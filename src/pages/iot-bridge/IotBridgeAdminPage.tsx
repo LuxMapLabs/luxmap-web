@@ -16,7 +16,6 @@ import type { IotNodeStatus } from '../../types/iot/nodes'
 import type { IotServerStatus } from '../../types/iot/servers'
 import { IOT_GATEWAY_STATUS, IOT_NODE_STATUS, IOT_TONE_CLASS, iotStatusBadge, type IotTone } from '../../constants/iot'
 import { isSystemAdmin } from '../../utils/roleUtils'
-import { feederOnRelayOne } from '../../utils/iot/iotRegistration'
 import { formatRelativeTime } from '../../utils/admin-dashboard/formatters'
 import { IotServerFormModal, type CommuneLoadStatus } from './components/IotServerFormModal'
 import { ServerCredentialPanel } from './components/ServerCredentialPanel'
@@ -498,12 +497,10 @@ export const IotBridgeAdminPage: React.FC = () => {
                     filteredNodes.map((node) => {
                       const badge = iotStatusBadge(IOT_NODE_STATUS, node.status)
                       const isServerSelected = Boolean(selectedServerId && node.server_id === selectedServerId)
-                      const attachedFeeder = feederOnRelayOne(feeders, node.node_id)
+                      // Mạch của nguồn đo đang gán lấy từ `GET /iot/nodes` (`feeder_id`); null khi chưa gán hoặc đã gỡ.
+                      const attachedFeeder = node.feeder_id ? feeders.find((f) => f.feeder_id === node.feeder_id) : undefined
                       const attachedFeederLabel =
-                        attachedFeeder?.external_ref ||
-                        attachedFeeder?.feeder_name ||
-                        attachedFeeder?.feeder_id ||
-                        null
+                        attachedFeeder?.external_ref || attachedFeeder?.feeder_name || node.feeder_id || null
                       return (
                         <tr key={node.node_id || ''} className={`border-b border-slate-100 transition ${isServerSelected ? 'bg-blue-50/50' : ''}`}>
                           <td className="py-2.5 pr-3 font-mono font-bold text-slate-900">{node.node_id}</td>
@@ -545,7 +542,7 @@ export const IotBridgeAdminPage: React.FC = () => {
                                 menuItems={
                                   canManage
                                     ? ([
-                                        attachedFeeder && attachedFeederLabel
+                                        attachedFeederLabel
                                           ? {
                                               key: 'detach',
                                               label: 'Gỡ khỏi mạch',

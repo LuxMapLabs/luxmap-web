@@ -44,6 +44,7 @@ export const RegisterNodeModal: React.FC<{
 }> = ({ servers, communes, communeStatus, onClose, onSaved }) => {
   const dispatch = useDispatch<AppDispatch>()
   const {
+    nodes,
     cabinets,
     feeders,
     nodeAssetsStatus,
@@ -86,13 +87,16 @@ export const RegisterNodeModal: React.FC<{
     }
   }, [nodeSubmit, registeredNode, onSaved])
 
-  // Một tủ gắn được nhiều node, mỗi node đúng một mạch (backend: `iot_node_ids` của tủ, `control.node_id` của mạch).
+  // Một tủ gắn được nhiều node, mỗi node đúng một mạch (mạch của node lấy từ `feeder_id` trong `GET /iot/nodes`).
   const communeCabinets = useMemo(
     () => cabinets.filter((c) => c.cabinet_id && c.commune_id === communeId),
     [cabinets, communeId]
   )
+  const takenFeederIds = useMemo(() => new Set(nodes.map((n) => n.feeder_id).filter(Boolean)), [nodes])
   // Chỉ mạch chưa gắn node của tủ đã chọn.
-  const cabinetFeeders = feeders.filter((f) => f.feeder_id && f.cabinet?.cabinet_id === cabinetId && !f.control?.node_id)
+  const cabinetFeeders = feeders.filter(
+    (f) => f.feeder_id && f.cabinet?.cabinet_id === cabinetId && !takenFeederIds.has(f.feeder_id)
+  )
   const communeServers = servers.filter((s) => s.server_id && s.commune_id === communeId)
   const selectedServer = communeServers.find((s) => s.server_id === serverId) ?? null
   const selectedCabinet = communeCabinets.find((c) => c.cabinet_id === cabinetId)

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { EditNodeModal } from '../../pages/iot-bridge/components/EditNodeModal'
-import iotBridgeReducer from '../../feature/iot/iotBridgeSlice'
+import iotBridgeReducer, { fetchNodesSuccess } from '../../feature/iot/iotBridgeSlice'
 import iotBridgeSaga from '../../feature/iot/iotBridgeSaga'
 import iotMonitorReducer from '../../feature/iot/iotMonitorSlice'
 import iotMonitorSaga from '../../feature/iot/iotMonitorSaga'
@@ -61,7 +61,6 @@ const feeders = [
     feeder_id: 'FDR-001',
     feeder_name: 'Mạch 1',
     cabinet: { cabinet_id: 'CAB-001' },
-    control: { node_id: 'NODE-001', relay_no: 1 },
   },
   {
     feeder_id: 'FDR-002',
@@ -72,7 +71,6 @@ const feeders = [
     feeder_id: 'FDR-003',
     feeder_name: 'Mạch đã gắn node khác',
     cabinet: { cabinet_id: 'CAB-001' },
-    control: { node_id: 'NODE-999', relay_no: 1 },
   },
 ]
 
@@ -81,11 +79,14 @@ const node = {
   server_id: 'iot-server-01',
   cabinet_id: 'CAB-001',
   commune_id: 'COM-001',
+  feeder_id: 'FDR-001',
   status: 'online' as const,
 }
+// FDR-003 đã có node khác gắn (theo `feeder_id` trong `GET /iot/nodes`).
+const otherNode = { node_id: 'NODE-999', server_id: 'iot-server-01', cabinet_id: 'CAB-001', commune_id: 'COM-001', feeder_id: 'FDR-003' }
 
-const renderModal = (onClose = vi.fn(), target: typeof node | (Omit<typeof node, 'cabinet_id'> & { cabinet_id: null }) = node) =>
-  renderWithSagaStore(
+const renderModal = (onClose = vi.fn(), target: typeof node | (Omit<typeof node, 'cabinet_id'> & { cabinet_id: null }) = node) => {
+  const result = renderWithSagaStore(
     <EditNodeModal node={target} servers={servers} onClose={onClose} />,
     {
       role: 'system_admin',
@@ -93,6 +94,11 @@ const renderModal = (onClose = vi.fn(), target: typeof node | (Omit<typeof node,
       sagas: [iotBridgeSaga, iotMonitorSaga],
     }
   )
+  act(() => {
+    result.store.dispatch(fetchNodesSuccess([node, otherNode]))
+  })
+  return result
+}
 
 describe('EditNodeModal (PUT /iot/nodes/{nodeId})', () => {
   beforeEach(() => {
