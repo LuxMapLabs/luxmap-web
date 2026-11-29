@@ -3,6 +3,7 @@ import type { SettingItem, SettingsResponse, UpdateSettingRequest } from '../../
 
 export interface SettingsState {
   items: SettingItem[]
+  hasLoaded: boolean
   isLoading: boolean
   error: string | null
   isUpdating: boolean
@@ -12,6 +13,7 @@ export interface SettingsState {
 
 const initialState: SettingsState = {
   items: [],
+  hasLoaded: false,
   isLoading: false,
   error: null,
   isUpdating: false,
@@ -36,6 +38,7 @@ const settingsSlice = createSlice({
     fetchSettingsSuccess: (state, action: PayloadAction<SettingsResponse>) => {
       state.isLoading = false
       state.items = action.payload.items || []
+      state.hasLoaded = true
       state.error = null
     },
     fetchSettingsFailure: (state, action: PayloadAction<string>) => {

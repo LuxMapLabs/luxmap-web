@@ -28,6 +28,15 @@
     <section>
       <h2>Đã hoàn thành</h2>
       <dl>
+        <dt>29/11/2026 — Cấu hình hệ thống: hiện đúng giá trị và quy tắc thật</dt>
+        <dd>
+          Không hiện số dự phòng khi tải lỗi; giới hạn và giá trị mặc định lấy từ API. Giá trị gửi đi đúng với số đang hiện.
+          Chỉ bật Lưu khi giá trị đổi, lưu xong thì xoá lý do. Lỗi API hiện bằng tiếng Việt.
+          Câu quy tắc ghi rõ ngưỡng offline không áp dụng cho thiết bị Bridge (backend IOT-CONS-1 chưa chốt).
+          File: <code>SystemSettingsPage.tsx</code>, <code>settingsSaga.ts</code>, <code>settingsSlice.ts</code> và 2 file test.
+          Kiểm tra: tsc, lint (0 lỗi), build, 997 test đạt; thử trên trình duyệt với API giả, chưa thử với backend thật.
+          Commit: <code>fix(settings): show real values and correct rules on the admin page</code>
+        </dd>
         <dt>26/11/2026 — Báo cáo QR công dân: gửi toạ độ bằng dấu chấm thập phân</dt>
         <dd>Mọi báo cáo QR có vị trí đều 400 trên VPS (<code>lat and lng come together, as finite WGS 84 degrees</code>). <code>submitReport</code> đổi <code>.</code> thành <code>,</code> cho máy Windows vi-VN; VPS (culture invariant) đọc phẩy là phân cách hàng nghìn → <code>10,82</code> thành 1082. Giờ gửi <code>String(lat)</code> / <code>String(lng)</code>. Backend cùng lúc ghim culture invariant cho mọi request (<code>fix/FORM-invariant-culture</code>) nên máy dev Windows cũng đọc dấu chấm đúng.</dd>
         <dt>File thay đổi</dt>
