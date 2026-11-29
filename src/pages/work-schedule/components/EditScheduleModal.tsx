@@ -294,24 +294,26 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
             />
           </div>
 
-          {/* Ghi chú vật tư / yêu cầu kỹ thuật */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-              <Wrench className="w-3.5 h-3.5 text-emerald-600" />
-              Ghi chú vật tư & yêu cầu kỹ thuật
-            </label>
-            <textarea
-              rows={3}
-              value={materialsNote}
-              onChange={(e) => setMaterialsNote(e.target.value)}
-              placeholder={
-                isIotOrder
-                  ? 'Ví dụ: Kiểm tra nguồn tủ, cầu chì, cảm biến dòng/áp, kết nối Node IoT...'
-                  : 'Ví dụ: Cần mang theo thang nâng 12m, 02 bóng LED 100W, đồng hồ đo Lux...'
-              }
-              className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white resize-none transition"
-            />
-          </div>
+          {/* Ghi chú vật tư / yêu cầu kỹ thuật (ẩn với phiếu Cập nhật vị trí cột) */}
+          {currentPhase.phaseType !== 'pole_gps_update' && (
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <Wrench className="w-3.5 h-3.5 text-emerald-600" />
+                Ghi chú vật tư & yêu cầu kỹ thuật
+              </label>
+              <textarea
+                rows={3}
+                value={materialsNote}
+                onChange={(e) => setMaterialsNote(e.target.value)}
+                placeholder={
+                  isIotOrder
+                    ? 'Ví dụ: Kiểm tra nguồn tủ, cầu chì, cảm biến dòng/áp, kết nối Node IoT...'
+                    : 'Ví dụ: Cần mang theo thang nâng 12m, 02 bóng LED 100W, đồng hồ đo Lux...'
+                }
+                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white resize-none transition"
+              />
+            </div>
+          )}
 
           {/* Modal Footer */}
           <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-2.5 mt-2">

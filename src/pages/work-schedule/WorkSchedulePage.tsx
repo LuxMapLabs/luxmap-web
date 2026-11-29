@@ -4,6 +4,7 @@ import { useLocation, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { RootState } from '../../redux/rootReducer'
 import type { TaskKind } from '../../types/common/enums'
+import type { FaultItem } from '../../types/faults/faults'
 import type { CreateWorkOrderRequest } from '../../types/workorders/orders'
 import {
   setCurrentMonth,
@@ -179,60 +180,92 @@ export const WorkSchedulePage: React.FC = () => {
     }
   } | null>(null)
 
-  // Nhận diện điều hướng từ Bảng Giám Sát Sự Cố Dashboard (Hàng Chưa Phân Lịch)
+  // Nhận diện điều hướng từ Bảng Giám Sát Sự Cố Dashboard (Hàng Chưa Phân Lịch hoặc Cột Chưa Có GPS)
   useEffect(() => {
-    if (location.state && (location.state as any).openCreateModal) {
-      const state = location.state as any
-      const fault = state.prefillFault
-      const poleId = state.prefillPoleId || fault?.pole_id
-      const faultId = state.prefillFaultId || fault?.fault_id
-      const faultIds: string[] =
-        Array.isArray(state.prefillFaultIds) && state.prefillFaultIds.length > 0
-          ? state.prefillFaultIds
-          : faultId
-          ? [faultId]
-          : []
-      const segmentId = state.prefillSegmentId || fault?.segment_id
-      const note = state.prefillNote || fault?.note || fault?.review_note || ''
-      const isIotFault = !poleId && !segmentId && Boolean(fault?.origin_node_id || fault?.cabinet_id || fault?.feeder_id)
+    const rawState = location.state as
+      | {
+          openCreateModal?: boolean
+          initialTaskKind?: 'survey' | 'inspection' | 'repair' | 'pole_gps_update'
+          prefillFault?: FaultItem
+          prefillSegmentId?: string
+          prefillPoleId?: string
+          prefillPoleIds?: string[]
+          prefillFaultId?: string
+          prefillFaultIds?: string[]
+          prefillNote?: string
+        }
+      | null
+      | undefined
 
-      const iotParts = [
-        fault?.cabinet_id && `Tủ ${fault.cabinet_id}`,
-        fault?.origin_node_id && `Node ${fault.origin_node_id}`,
-        fault?.feeder_id && `Mạch ${fault.feeder_id}`,
-      ]
-        .filter(Boolean)
-        .join(' · ')
+    if (rawState?.openCreateModal) {
+      if (rawState.initialTaskKind === 'pole_gps_update') {
+        const segmentId = rawState.prefillSegmentId
+        const poleIds =
+          Array.isArray(rawState.prefillPoleIds) && rawState.prefillPoleIds.length > 0
+            ? rawState.prefillPoleIds
+            : rawState.prefillPoleId
+            ? [rawState.prefillPoleId]
+            : []
 
-      const suggestedTitle = poleId
-        ? `Kiểm tra sự cố mất sáng - Cột ${poleId}`
-        : isIotFault
-        ? `Kiểm tra sự cố IoT - ${iotParts || fault?.origin_node_id}`
-        : `Kiểm tra sự cố hiện trường ${segmentId ? `(${segmentId})` : ''}`
+        setPrefillContext({
+          initialPhase: 'pole_gps_update',
+          initialSegmentId: segmentId,
+          initialPoleIds: poleIds,
+          initialFaultIds: [],
+        })
+      } else {
+        const fault = rawState.prefillFault
+        const poleId = rawState.prefillPoleId || fault?.pole_id
+        const faultId = rawState.prefillFaultId || fault?.fault_id
+        const faultIds: string[] =
+          Array.isArray(rawState.prefillFaultIds) && rawState.prefillFaultIds.length > 0
+            ? rawState.prefillFaultIds
+            : faultId
+            ? [faultId]
+            : []
+        const segmentId = rawState.prefillSegmentId || fault?.segment_id || undefined
+        const note = rawState.prefillNote || fault?.note || fault?.review_note || ''
+        const isIotFault =
+          !poleId && !segmentId && Boolean(fault?.origin_node_id || fault?.cabinet_id || fault?.feeder_id)
 
-      const prefillNotes = isIotFault
-        ? `[Sự cố IoT${iotParts ? ` - ${iotParts}` : ''}]: ${note || 'Kiểm tra thiết bị và tủ điện theo tọa độ GPS đính kèm.'}`
-        : note
-        ? `[Khảo sát hiện trường ghi nhận]: ${note}`
-        : undefined
+        const iotParts = [
+          fault?.cabinet_id && `Tủ ${fault.cabinet_id}`,
+          fault?.origin_node_id && `Node ${fault.origin_node_id}`,
+          fault?.feeder_id && `Mạch ${fault.feeder_id}`,
+        ]
+          .filter(Boolean)
+          .join(' · ')
 
-      setPrefillContext({
-        initialPhase: 'inspection',
-        initialSegmentId: segmentId,
-        initialPoleIds: poleId ? [poleId] : [],
-        initialFaultIds: faultIds,
-        initialTitle: suggestedTitle,
-        initialNotes: prefillNotes,
-        initialIotTarget: isIotFault
-          ? {
-              cabinetId: fault?.cabinet_id,
-              nodeId: fault?.origin_node_id,
-              feederId: fault?.feeder_id,
-              faultId,
-              anomalyCode: fault?.iot_anomaly_code,
-            }
-          : undefined,
-      })
+        const suggestedTitle = poleId
+          ? `Kiểm tra sự cố mất sáng - Cột ${poleId}`
+          : isIotFault
+          ? `Kiểm tra sự cố IoT - ${iotParts || fault?.origin_node_id}`
+          : `Kiểm tra sự cố hiện trường ${segmentId ? `(${segmentId})` : ''}`
+
+        const prefillNotes = isIotFault
+          ? `[Sự cố IoT${iotParts ? ` - ${iotParts}` : ''}]: ${note || 'Kiểm tra thiết bị và tủ điện theo tọa độ GPS đính kèm.'}`
+          : note
+          ? `[Khảo sát hiện trường ghi nhận]: ${note}`
+          : undefined
+
+        setPrefillContext({
+          initialPhase: 'inspection',
+          initialSegmentId: segmentId,
+          initialPoleIds: poleId ? [poleId] : [],
+          initialFaultIds: faultIds,
+          initialTitle: suggestedTitle,
+          initialNotes: prefillNotes,
+          initialIotTarget: isIotFault
+            ? {
+                cabinetId: fault?.cabinet_id,
+                nodeId: fault?.origin_node_id,
+                feederId: fault?.feeder_id,
+                faultId,
+                anomalyCode: fault?.iot_anomaly_code,
+              }
+            : undefined,
+        })
+      }
 
       setManualDefaultDate(getTodayStr())
       setIsDateLockedFromCell(false)

@@ -8,12 +8,22 @@ import { EvidenceImage } from '../../work-schedule/components/EvidenceImage'
 interface ReportDetailModalProps {
   isOpen: boolean
   report: SuperiorReportItem | null
+  superiorApproverName?: string
   onClose: () => void
+}
+
+function extractReportYear(dateStr?: string): number {
+  if (dateStr) {
+    const match = dateStr.match(/\b(20\d{2})\b/)
+    if (match) return Number(match[1])
+  }
+  return new Date().getFullYear()
 }
 
 export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
   isOpen,
   report,
+  superiorApproverName = '-',
   onClose,
 }) => {
   const paperRef = useRef<HTMLDivElement>(null)
@@ -29,13 +39,16 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
     if (!report || isExporting) return
     try {
       setIsExporting(true)
-      await exportReportToPdf(report, paperRef.current)
+      await exportReportToPdf(report, paperRef.current, superiorApproverName)
     } catch (err) {
       console.error('Lỗi xuất PDF:', err)
     } finally {
       setIsExporting(false)
     }
   }
+
+  const reportYear = extractReportYear(report.verifiedDate || report.completedDate)
+  const isIotReport = /^(Tủ\s+|Node\s+|Mạch\s+)/i.test((report.road || '').trim())
 
   const beforePhoto = report.evidencePhotos?.find((p) => p.kind === 'before') || report.evidencePhotos?.[0]
   const afterPhoto = report.evidencePhotos?.find((p) => p.kind === 'after') || report.evidencePhotos?.[1]
@@ -118,7 +131,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
                   {report.communeName}
                 </h3>
                 <p className="text-[11px] font-mono text-slate-500 mt-1">
-                  Số: {report.workOrderId}/BB-NTCS-2026
+                  Số: {report.workOrderId}/BB-NTCS-{reportYear}
                 </p>
               </div>
 
@@ -142,7 +155,9 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
                 BIÊN BẢN NGHIỆM THU KỸ THUẬT & BÀN GIAO
               </h1>
               <p className="text-xs text-slate-500 mt-1 italic">
-                V/v: Hoàn thành bảo trì, sửa chữa hệ thống chiếu sáng đường giao thông nông thôn
+                {isIotReport
+                  ? 'V/v: Hoàn thành bảo trì, sửa chữa thiết bị IoT & tủ điều khiển hệ thống chiếu sáng'
+                  : 'V/v: Hoàn thành bảo trì, sửa chữa hệ thống chiếu sáng đường giao thông nông thôn'}
               </p>
             </div>
 
@@ -173,7 +188,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
 
                 <div className="flex items-baseline gap-2">
                   <span className="font-semibold text-slate-500 min-w-[130px] shrink-0">
-                    Tuyến đường xử lý:
+                    {isIotReport ? 'Thiết bị / Tủ điện:' : 'Tuyến đường xử lý:'}
                   </span>
                   <span className="font-bold text-slate-900">{report.road}</span>
                 </div>
@@ -232,11 +247,6 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
                   <strong className="text-slate-900">2. Kết quả khắc phục thực địa:</strong>{' '}
                   {report.solutionDesc}
                 </p>
-                {report.reportNote && (
-                  <p className="text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic">
-                    Ghi chú từ kỹ sư: &ldquo;{report.reportNote}&rdquo;
-                  </p>
-                )}
               </div>
             </div>
 
@@ -296,11 +306,10 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
               </h3>
 
               <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3.5 text-xs text-emerald-900 leading-relaxed">
-                <div className="flex items-center gap-2 font-bold text-emerald-800 mb-1.5">
+                <div className="flex items-center gap-2 font-bold text-emerald-800">
                   <ShieldCheck className="w-4 h-4 text-emerald-600" />
                   <span>KẾT QUẢ ĐÁNH GIÁ: ĐẠT TIÊU CHUẨN NGHIỆM THU</span>
                 </div>
-                <p className="italic">&ldquo;{report.reviewNote}&rdquo;</p>
               </div>
             </div>
 
@@ -338,12 +347,14 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
                   <div className="border border-dashed border-[#4A7AA3] text-[#3B6385] bg-[#EEF4FA]/70 px-3 py-1 rounded-md text-[10px] font-bold">
                     <span>✔ ĐÃ TIẾP NHẬN HỒ SƠ</span>
                     <span className="block text-[9px] text-[#4A7AA3] font-normal">
-                      Phòng Kinh tế & Hạ tầng
+                      {report.communeName && report.communeName !== '-'
+                        ? `Cơ quan quản lý • ${report.communeName}`
+                        : 'Cơ quan quản lý cấp trên'}
                     </span>
                   </div>
                 </div>
 
-                <p className="text-xs font-extrabold text-slate-900">Đặng Văn Cường</p>
+                <p className="text-xs font-extrabold text-slate-900">{superiorApproverName || '-'}</p>
               </div>
             </div>
           </div>

@@ -1,5 +1,5 @@
 import React from 'react'
-import { FileText, Download, Wrench, Search as SearchIcon, Video, MapPin, ChevronRight, Check, Loader2, X } from 'lucide-react'
+import { FileText, Download, Wrench, Search as SearchIcon, Video, MapPin, Cpu, ChevronRight, Check, Loader2, X } from 'lucide-react'
 import type { SuperiorReportItem } from '../../../types/reports/report'
 
 interface ReportTableProps {
@@ -110,9 +110,9 @@ export const ReportTable: React.FC<ReportTableProps> = ({
         <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF4FA] text-[#4A7AA3]">
           <FileText className="h-6 w-6" />
         </div>
-        <h4 className="text-sm font-bold text-slate-800">Không có báo cáo nghiệm thu phù hợp</h4>
+        <h4 className="text-sm font-bold text-slate-800">Không có báo cáo nghiệm thu sửa chữa phù hợp</h4>
         <p className="mt-1 text-xs text-slate-500">
-          Hãy đổi loại công tác hoặc chọn tháng khác để tìm hồ sơ.
+          Hãy chọn tháng khác hoặc thay đổi từ khóa tìm kiếm để tra cứu hồ sơ.
         </p>
       </div>
     )
@@ -163,7 +163,7 @@ export const ReportTable: React.FC<ReportTableProps> = ({
               <Box checked={allSelected} label="Chọn tất cả" onChange={onToggleSelectAll} />
             </th>
             <th className="w-[17%] px-3 py-3">Mã lệnh</th>
-            <th className="px-3 py-3">Tiêu đề và tuyến đường</th>
+            <th className="px-3 py-3">Tiêu đề &amp; phạm vi xử lý</th>
             <th className="w-[22%] px-3 py-3">Người phụ trách</th>
             <th className="w-[21%] px-5 py-3 text-right">Nghiệm thu</th>
           </tr>
@@ -195,7 +195,11 @@ export const ReportTable: React.FC<ReportTableProps> = ({
                   {item.title}
                 </div>
                 <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 min-w-0">
-                  <MapPin className="h-3 w-3 shrink-0 text-[#4A7AA3]" />
+                  {/^(Tủ\s+|Node\s+|Mạch\s+)/i.test((item.road || '').trim()) ? (
+                    <Cpu className="h-3 w-3 shrink-0 text-indigo-600" />
+                  ) : (
+                    <MapPin className="h-3 w-3 shrink-0 text-[#4A7AA3]" />
+                  )}
                   <span className="truncate">
                     {item.road} · <strong className="font-semibold text-slate-600">{item.communeName}</strong>
                   </span>
@@ -237,7 +241,11 @@ export const ReportTable: React.FC<ReportTableProps> = ({
             </div>
             <div className="mt-1.5 text-[13px] font-bold text-slate-900">{item.title}</div>
             <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500">
-              <MapPin className="h-3 w-3 shrink-0 text-[#4A7AA3]" />
+              {/^(Tủ\s+|Node\s+|Mạch\s+)/i.test((item.road || '').trim()) ? (
+                <Cpu className="h-3 w-3 shrink-0 text-indigo-600" />
+              ) : (
+                <MapPin className="h-3 w-3 shrink-0 text-[#4A7AA3]" />
+              )}
               <span className="truncate">
                 {item.road} · {item.communeName}
               </span>

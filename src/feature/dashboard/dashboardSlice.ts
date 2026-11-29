@@ -1,5 +1,6 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit'
 import type { SegmentListItem } from '../../types/assets/segments'
+import type { PoleListItem } from '../../types/assets/poles'
 import type { WarrantyList } from '../../types/statistics/warranty'
 import type { FaultItem } from '../../types/faults/faults'
 import type { FixtureStatusRow } from '../../types/statistics/fixture-status'
@@ -22,6 +23,8 @@ export interface DashboardState {
   iotServers: IotServerStatus[]
   /** Ánh xạ segment_id -> danh sách feeder_id thuộc tuyến */
   segmentFeederMap: Record<string, string[]>
+  /** Danh sách cột chưa có toạ độ GPS */
+  unlocatedPoles: PoleListItem[]
   /** Danh sách segment_id của từng cột chưa có toạ độ GPS */
   unlocatedPoleSegments: (string | null)[]
   /** True khi danh sách cột tải về chạm giới hạn page_size 200 */
@@ -57,6 +60,7 @@ const initialState: DashboardState = {
   iotSummary: [],
   iotServers: [],
   segmentFeederMap: {},
+  unlocatedPoles: [],
   unlocatedPoleSegments: [],
   polesCapped: false,
   includeCalibrationRig: false,
@@ -77,6 +81,7 @@ export interface FetchDashboardSuccessPayload {
   iotSummary: IotDiagnosticSummaryItem[]
   iotServers: IotServerStatus[]
   segmentFeederMap: Record<string, string[]>
+  unlocatedPoles: PoleListItem[]
   unlocatedPoleSegments: (string | null)[]
   polesCapped: boolean
 }
@@ -84,6 +89,9 @@ export interface FetchDashboardSuccessPayload {
 export interface FetchDashboardIotSuccessPayload {
   iotSummary: IotDiagnosticSummaryItem[]
   iotServers: IotServerStatus[]
+  unlocatedPoles?: PoleListItem[]
+  unlocatedPoleSegments?: (string | null)[]
+  polesCapped?: boolean
 }
 
 const dashboardSlice = createSlice({
@@ -106,6 +114,7 @@ const dashboardSlice = createSlice({
       state.iotSummary = action.payload.iotSummary
       state.iotServers = action.payload.iotServers
       state.segmentFeederMap = action.payload.segmentFeederMap
+      state.unlocatedPoles = action.payload.unlocatedPoles
       state.unlocatedPoleSegments = action.payload.unlocatedPoleSegments
       state.polesCapped = action.payload.polesCapped
       const nowIso = new Date().toISOString()
@@ -126,6 +135,15 @@ const dashboardSlice = createSlice({
     ) => {
       state.iotSummary = action.payload.iotSummary
       state.iotServers = action.payload.iotServers
+      if (action.payload.unlocatedPoles !== undefined) {
+        state.unlocatedPoles = action.payload.unlocatedPoles
+      }
+      if (action.payload.unlocatedPoleSegments !== undefined) {
+        state.unlocatedPoleSegments = action.payload.unlocatedPoleSegments
+      }
+      if (action.payload.polesCapped !== undefined) {
+        state.polesCapped = action.payload.polesCapped
+      }
       state.iotLastUpdated = new Date().toISOString()
     },
     setIncludeCalibrationRig: (state, action: PayloadAction<boolean>) => {

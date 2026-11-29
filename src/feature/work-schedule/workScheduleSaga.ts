@@ -195,6 +195,7 @@ function extractApiErrorMessage(err: unknown, fallbackMessage: string): string {
       INVALID_STATE_TRANSITION: 'Trạng thái phiếu công tác hiện tại không cho phép thực hiện thao tác này.',
       CONCURRENT_MODIFICATION: 'Phiếu công tác vừa được cập nhật ở nơi khác. Vui lòng tải lại và thử lại.',
       AFTER_EVIDENCE_REQUIRED: 'Cần có ảnh chụp sau sửa chữa trước khi hoàn tất phiếu.',
+      POLE_EVIDENCE_REQUIRED: 'Mỗi cột có báo cáo tọa độ GPS bắt buộc phải có ít nhất 01 ảnh bằng chứng hiện trường gắn với cột đó.',
       NOTHING_TO_FOLLOW_UP: 'Không có cột đèn nào ghi nhận sự cố hợp lệ từ bước trước để tạo lịch tiếp theo.',
       POLE_PHOTO_ALREADY_DECIDED: 'Báo cáo cột đèn này đã được phê duyệt trước đó.',
       POLE_PHOTO_NOT_FOUND: 'Không tìm thấy dữ liệu ảnh/video báo cáo cột đèn.',
@@ -360,6 +361,7 @@ function* handleCreateWorkOrder(
       toast.success('Đã tạo thành công lệnh công tác mới trên máy chủ!')
     }
     yield put(fetchWorkOrdersRequest(undefined))
+    yield put(fetchDashboardDataRequest())
     if (requestPayload.task_kind === 'pole_gps_update' && requestPayload.segment_id) {
       yield put(fetchBusyGpsPolesRequest(requestPayload.segment_id))
     }
@@ -904,10 +906,12 @@ function* handleCancelWorkOrder(
   const { workOrderId, note, successMessage } = action.payload
   try {
     yield call(workScheduleAPI.cancelWorkOrder, workOrderId, { note })
+    yield put(clearEditedGpsLocations(workOrderId))
     yield put(cancelWorkOrderSuccess())
     yield put(closeCaseDetail())
     toast.info(successMessage || `Đã hủy lịch công tác [${workOrderId}] thành công!`)
     yield put(fetchWorkOrdersRequest(undefined))
+    yield put(fetchDashboardDataRequest())
   } catch (error: any) {
     const errorMsg = extractApiErrorMessage(error, 'Không thể hủy sự vụ trên máy chủ')
     yield put(cancelWorkOrderFailure(errorMsg))
@@ -927,10 +931,12 @@ function* handleReturnWorkOrder(
   const { workOrderId, note } = action.payload
   try {
     yield call(workScheduleAPI.returnWorkOrder, workOrderId, { note })
+    yield put(clearEditedGpsLocations(workOrderId))
     yield put(returnWorkOrderSuccess())
     yield put(closeCaseDetail())
     toast.success('✓ Đã gửi yêu cầu làm lại cho Kỹ sư hiện trường trên máy chủ!')
     yield put(fetchWorkOrdersRequest(undefined))
+    yield put(fetchDashboardDataRequest())
   } catch (error: any) {
     const errorMsg = extractApiErrorMessage(error, 'Không thể gửi yêu cầu làm lại trên máy chủ')
     yield put(returnWorkOrderFailure(errorMsg))

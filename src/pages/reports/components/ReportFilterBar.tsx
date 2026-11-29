@@ -7,16 +7,17 @@ import {
   ChevronRight,
   ChevronDown,
   Search,
+  Wrench,
 } from 'lucide-react'
 
 interface ReportFilterBarProps {
   currentMonth: number
   currentYear: number
-  filterPhase: string
+  filterPhase?: string
   searchQuery: string
   onSelectMonthYear: (month: number, year: number) => void
   onResetToday: () => void
-  onFilterPhaseChange: (phase: string) => void
+  onFilterPhaseChange?: (phase: string) => void
   onSearchChange: (query: string) => void
   onRefresh: () => void
   isLoading: boolean
@@ -37,23 +38,14 @@ const MONTH_NAMES = [
   'Tháng 12',
 ]
 
-const PHASE_OPTIONS = [
-  { value: 'all', label: 'Tất cả' },
-  { value: 'survey', label: 'Khảo sát' },
-  { value: 'inspection', label: 'Kiểm tra' },
-  { value: 'repair', label: 'Sửa chữa' },
-]
-
 const YEAR_OPTIONS = [2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030]
 
 export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
   currentMonth,
   currentYear,
-  filterPhase,
   searchQuery,
   onSelectMonthYear,
   onResetToday,
-  onFilterPhaseChange,
   onSearchChange,
   onRefresh,
   isLoading,
@@ -221,23 +213,13 @@ export const ReportFilterBar: React.FC<ReportFilterBarProps> = ({
           />
         </div>
 
-        {/* Lọc theo loại công tác */}
-        <div className="order-3 flex items-center gap-1 rounded-xl bg-[#EEF4FA] p-1" role="group" aria-label="Loại công tác">
-          {PHASE_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onFilterPhaseChange(opt.value)}
-              aria-pressed={filterPhase === opt.value}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
-                filterPhase === opt.value
-                  ? 'bg-white text-[#3B6385] shadow-[0_2px_8px_-3px_rgba(59,99,133,0.4)]'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
+        {/* Nhãn giai đoạn cố định: Cấp trên chỉ tiếp nhận biên bản nghiệm thu Sửa chữa */}
+        <div
+          className="order-3 inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-bold text-emerald-800"
+          title="Cơ quan cấp trên chỉ tiếp nhận các báo cáo đã hoàn tất giai đoạn Sửa chữa và được Quản lý nghiệm thu"
+        >
+          <Wrench className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+          <span>Hồ sơ nghiệm thu: Sửa chữa</span>
         </div>
 
 
