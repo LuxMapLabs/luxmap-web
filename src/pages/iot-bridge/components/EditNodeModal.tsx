@@ -155,9 +155,11 @@ export const EditNodeModal: React.FC<EditNodeModalProps> = ({ node, servers, onC
   const outOfRange = isWithinCoverage(selectedServer, selectedCabinet?.location) === false
   const communeBoundary = useCommuneBoundary(node.commune_id || null)
   // Xã chưa vẽ ranh giới (polygon) thì bản đồ dùng khung bbox của xã.
-  const communeBbox = useSelector((s: RootState) =>
+  const commune = useSelector((s: RootState) =>
     s.iotBridge.communes.find((c) => c.commune_id === node.commune_id)
-  )?.bbox
+  )
+  const communeBbox = commune?.bbox
+  const communeLabel = commune?.name ? `${commune.name} (${commune.commune_id})` : node.commune_id || '-'
 
   const saving = nodeEdit === 'submitting'
   const assetsLoaded = nodeAssetsStatus === 'ready' || nodeAssetsStatus === 'error'
@@ -273,6 +275,14 @@ export const EditNodeModal: React.FC<EditNodeModalProps> = ({ node, servers, onC
           </FormSection>
 
           <FormSection icon={<PlugZap className="w-4 h-4" />} title="Vị trí đấu nối">
+            <Field label="Xã / phường" hint="Cố định theo xã lúc đăng ký node, không đổi được.">
+              <input
+                aria-label="Xã / phường"
+                disabled
+                className={inputClass}
+                value={communeLabel}
+              />
+            </Field>
             <Field
               label="Tủ điện"
               hint={
