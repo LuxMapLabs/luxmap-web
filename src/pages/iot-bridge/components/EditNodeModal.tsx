@@ -14,7 +14,7 @@ import {
 } from '../../../feature/iot/iotMonitorSlice'
 import type { IotNodeStatus } from '../../../types/iot/nodes'
 import type { IotServerStatus } from '../../../types/iot/servers'
-import { feederOnRelayOne, isValidBridgeId } from '../../../utils/iot/iotRegistration'
+import { isValidBridgeId } from '../../../utils/iot/iotRegistration'
 import { isWithinCoverage } from '../../../utils/iot/serverCoverage'
 import { useCommuneBoundary } from '../../../hooks/gis-map/useCommuneBoundary'
 import { NodeCoverageMap } from './NodeCoverageMap'
@@ -47,7 +47,7 @@ export const EditNodeModal: React.FC<EditNodeModalProps> = ({ node, servers, onC
   const dispatch = useDispatch<AppDispatch>()
   const nodeId = node.node_id || ''
 
-  const { cabinets, feeders, nodeAssetsStatus, nodeAssetsError, nodeEdit, nodeEditError } = useSelector(
+  const { nodes, cabinets, feeders, nodeAssetsStatus, nodeAssetsError, nodeEdit, nodeEditError } = useSelector(
     (s: RootState) => s.iotBridge
   )
   const sourceEntry = useSelector((s: RootState) => selectNodeSource(s, nodeId))
@@ -56,7 +56,7 @@ export const EditNodeModal: React.FC<EditNodeModalProps> = ({ node, servers, onC
   const [serverId, setServerId] = useState(node.server_id || '')
   const [deviceId, setDeviceId] = useState('')
   const [cabinetId, setCabinetId] = useState(node.cabinet_id || '')
-  const [feederId, setFeederId] = useState('')
+  const [feederId, setFeederId] = useState(node.feeder_id || '')
   const [voltage, setVoltage] = useState('')
   const [currentMa, setCurrentMa] = useState('')
   const [powerMw, setPowerMw] = useState('')
@@ -64,7 +64,6 @@ export const EditNodeModal: React.FC<EditNodeModalProps> = ({ node, servers, onC
   const [localError, setLocalError] = useState<string | null>(null)
 
   const hydratedSourceRef = useRef(false)
-  const hydratedFeederRef = useRef(false)
   const submittedRef = useRef(false)
   const closedRef = useRef(false)
 
@@ -87,10 +86,7 @@ export const EditNodeModal: React.FC<EditNodeModalProps> = ({ node, servers, onC
     hydratedSourceRef.current = true
     if (sourceData.server_id) setServerId(sourceData.server_id)
     if (sourceData.device_id) setDeviceId(sourceData.device_id)
-    if (sourceData.feeder_id) {
-      setFeederId(sourceData.feeder_id)
-      hydratedFeederRef.current = true
-    }
+    if (sourceData.feeder_id) setFeederId(sourceData.feeder_id)
     if (typeof sourceData.nominal_voltage === 'number' && Number.isFinite(sourceData.nominal_voltage)) {
       setVoltage(String(sourceData.nominal_voltage))
     }
@@ -101,15 +97,6 @@ export const EditNodeModal: React.FC<EditNodeModalProps> = ({ node, servers, onC
       setPowerMw(String(sourceData.nominal_power_mw))
     }
   }, [sourceData])
-
-  useEffect(() => {
-    if (hydratedFeederRef.current || !nodeId) return
-    const currentFeeder = feederOnRelayOne(feeders, nodeId)
-    if (currentFeeder?.feeder_id) {
-      setFeederId(currentFeeder.feeder_id)
-      hydratedFeederRef.current = true
-    }
-  }, [feeders, nodeId])
 
   useEffect(() => {
     if (submittedRef.current && nodeEdit === 'succeeded' && !closedRef.current) {
@@ -133,15 +120,17 @@ export const EditNodeModal: React.FC<EditNodeModalProps> = ({ node, servers, onC
     [cabinets, node.commune_id]
   )
 
+  // Mạch đã có node khác gắn (theo `feeder_id` trong `GET /iot/nodes`) thì không cho chọn.
+  const takenFeederIds = useMemo(
+    () => new Set(nodes.filter((n) => n.node_id !== nodeId).map((n) => n.feeder_id).filter(Boolean)),
+    [nodes, nodeId]
+  )
   const cabinetFeeders = useMemo(
     () =>
       feeders.filter(
-        (f) =>
-          f.feeder_id &&
-          f.cabinet?.cabinet_id === cabinetId &&
-          (!f.control?.node_id || f.control.node_id === nodeId)
+        (f) => f.feeder_id && f.cabinet?.cabinet_id === cabinetId && !takenFeederIds.has(f.feeder_id)
       ),
-    [feeders, cabinetId, nodeId]
+    [feeders, cabinetId, takenFeederIds]
   )
 
   // Mạch đã có sẵn (đang gắn node này) mà chưa biết tủ thì lấy tủ của mạch đó.

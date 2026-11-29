@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { IotBridgeAdminPage } from '../../pages/iot-bridge/IotBridgeAdminPage'
 import { RegisterNodeModal } from '../../pages/iot-bridge/components/RegisterNodeModal'
 import { IotNodeDetailModal } from '../../pages/assets/components/iot/components/IotNodeDetailModal'
-import iotBridgeReducer from '../../feature/iot/iotBridgeSlice'
+import iotBridgeReducer, { fetchNodesSuccess } from '../../feature/iot/iotBridgeSlice'
 import iotBridgeSaga from '../../feature/iot/iotBridgeSaga'
 import iotMonitorReducer from '../../feature/iot/iotMonitorSlice'
 import iotMonitorSaga from '../../feature/iot/iotMonitorSaga'
@@ -66,7 +66,7 @@ const servers = [
   { server_id: 'iot-server-01', status: 'online' as const, commune_id: 'COM-001', location: { lat: 10.78, lng: 106.7 } },
   { server_id: 'iot-server-09', status: 'offline' as const, commune_id: 'COM-009', location: undefined },
 ]
-const nodes = [{ node_id: 'NODE-001', server_id: 'iot-server-01', status: 'online' as const, cabinet_id: 'CAB-001', commune_id: 'COM-001' }]
+const nodes = [{ node_id: 'NODE-001', server_id: 'iot-server-01', status: 'online' as const, cabinet_id: 'CAB-001', commune_id: 'COM-001', feeder_id: 'FDR-001' }]
 
 const renderPage = (role: string) =>
   renderWithSagaStore(<IotBridgeAdminPage />, {
@@ -97,7 +97,6 @@ describe('IotBridgeAdminPage role gating (server và node: Admin tạo / chỉnh
           external_ref: 'FDR-001',
           feeder_name: 'Mạch 1',
           cabinet: { cabinet_id: 'CAB-001' },
-          control: { node_id: 'NODE-001', relay_no: 1 },
         },
       ],
     } as never)
@@ -322,18 +321,26 @@ describe('RegisterNodeModal (POST /iot/nodes)', () => {
   const modal = (onSaved = vi.fn()) => (
     <RegisterNodeModal servers={servers} communes={communeList} communeStatus="ready" onClose={vi.fn()} onSaved={onSaved} />
   )
-  const renderModal = (onSaved = vi.fn()) =>
-    renderWithSagaStore(modal(onSaved), {
+  const renderModal = (onSaved = vi.fn()) => {
+    const result = renderWithSagaStore(modal(onSaved), {
       reducers: { iotBridge: iotBridgeReducer, map: mapReducer },
       sagas: [iotBridgeSaga],
     })
+    // FDR-003 đã có NODE-003 gắn (theo `feeder_id` trong `GET /iot/nodes`).
+    act(() => {
+      result.store.dispatch(
+        fetchNodesSuccess([{ node_id: 'NODE-003', cabinet_id: 'CAB-002', commune_id: 'COM-001', feeder_id: 'FDR-003' }])
+      )
+    })
+    return result
+  }
 
   const select = (name: string) => screen.getByRole('combobox', { name })
   const feeders = [
     { feeder_id: 'FDR-001', feeder_name: 'Mạch 1', cabinet: { cabinet_id: 'CAB-001' } },
     { feeder_id: 'FDR-002', feeder_name: 'Mạch 2', cabinet: { cabinet_id: 'CAB-002' } },
     // Mạch đã gắn node: không chọn lại được (mỗi mạch một node), dù tủ vẫn nhận node cho mạch khác
-    { feeder_id: 'FDR-003', feeder_name: 'Mạch 3', cabinet: { cabinet_id: 'CAB-002' }, control: { node_id: 'NODE-003', relay_no: 1 } },
+    { feeder_id: 'FDR-003', feeder_name: 'Mạch 3', cabinet: { cabinet_id: 'CAB-002' } },
   ]
 
   beforeEach(() => {

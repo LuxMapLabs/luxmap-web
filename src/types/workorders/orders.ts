@@ -22,6 +22,11 @@ export interface AgendaWorkOrder {
     cancellation_reject_note?: string | null
     cancellation_rejected_at?: string | null
     assigned_to?: string | null
+    assigned_to_name?: string | null
+    created_by: string | null
+    created_by_name?: string | null
+    verified_by?: string | null
+    verified_by_name?: string | null
     priority_score?: number
     created_at?: string | null
     updated_at?: string | null
@@ -376,6 +381,11 @@ export interface WorkOrderDetail {
     cancellation_reject_note?: string | null
     cancellation_rejected_at?: string | null
     assigned_to?: string | null
+    assigned_to_name?: string | null
+    created_by: string | null
+    created_by_name?: string | null
+    verified_by?: string | null
+    verified_by_name?: string | null
     priority_score?: number
     created_at?: string | null
     updated_at?: string | null
@@ -389,7 +399,6 @@ export interface WorkOrderDetail {
     report_note?: string | null
     materials_note?: string | null
     materials_used?: string | null
-    created_by: string | null
     assigned_at?: string | null
     started_at?: string | null
     assignee_eligible?: boolean
@@ -433,6 +442,11 @@ export interface WorkOrderItem {
     cancellation_reject_note?: string | null
     cancellation_rejected_at?: string | null
     assigned_to?: string | null
+    assigned_to_name?: string | null
+    created_by: string | null
+    created_by_name?: string | null
+    verified_by?: string | null
+    verified_by_name?: string | null
     priority_score?: number
     created_at?: string | null
     updated_at?: string | null
