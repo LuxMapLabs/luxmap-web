@@ -467,6 +467,16 @@ describe('Khung mạch điện: Bật / Tắt / AUTO gửi POST /iot/nodes/{node
     expect(await screen.findByRole('dialog', { name: 'Lịch sử mạch FDR-CAB-TL8-B' })).toBeInTheDocument()
   })
 
+  it('Mạch không có node vẫn có nút Lịch sử, mở modal theo feeder', async () => {
+    vi.mocked(iotAPI.getFeederElectricalHistory).mockResolvedValue({ page: 1, page_size: 200, total: 0, items: [] })
+    setup('manager', { selectedPole: null, selectedFeeder: feeder(null) })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem lịch sử mạch' }))
+    expect(await screen.findByRole('dialog', { name: 'Lịch sử mạch FDR-CAB-TL8-B' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lịch sử thông số' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Lịch sử lệnh' })).not.toBeInTheDocument()
+  })
+
   it('Cấp giám sát: không hiện nút Xem lịch sử mạch và nút Lịch sử lệnh', () => {
     setup('superior', { selectedPole: null, selectedFeeder: feeder('NODE-004') })
 

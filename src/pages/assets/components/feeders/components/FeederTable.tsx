@@ -148,7 +148,7 @@ export const FeederTable: React.FC<FeederTableProps> = ({
                   {/* Thao Tác */}
                   <td className="py-3.5 px-4 text-right">
                     <div className="flex items-center justify-end gap-1">
-                      {onViewHistory && feeder.control?.node_id && (
+                      {onViewHistory && (
                         <button
                           type="button"
                           onClick={() => onViewHistory(feeder)}

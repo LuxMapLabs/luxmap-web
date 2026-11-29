@@ -1286,7 +1286,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                                 <FeederStateBadges powerState={feeder.power_state} lampState={feeder.lamp_state} />
                                 <span className="whitespace-nowrap">{poleCount} cột đèn</span>
                               </div>
-                              {canControlLighting && nodeId && (
+                              {canControlLighting && (
                                 <button
                                   type="button"
                                   onClick={() => setFeederHistory({ feederId: fId, feederLabel: fCode, nodeId, tab: 'electrical' })}
@@ -1319,7 +1319,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                   <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700/60">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-slate-800 dark:text-slate-200 text-xs">Số đo điện của mạch</span>
-                      {canControlLighting && nodeId && (
+                      {canControlLighting && (
                         <button
                           type="button"
                           onClick={() =>

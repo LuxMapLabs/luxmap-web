@@ -334,7 +334,7 @@ describe('FeedersTab & Feeder Components Integration Tests', () => {
     expect(review.errorMsg).toContain('Tủ điện [CAB-NON-EXISTENT] chưa tồn tại trong hệ thống GIS')
   })
 
-  it('9. Quản lý thấy nút "Xem lịch sử mạch" ở dòng có node và mở dialog Lịch sử mạch; dòng không có node và Cấp giám sát không thấy', async () => {
+  it('9. Quản lý thấy nút "Xem lịch sử mạch" ở mọi dòng, kể cả mạch không có node; Cấp giám sát không thấy', async () => {
     const feedersWithNode: FeederListItem[] = [
       { ...mockFeeders[0], control: { node_id: 'NODE-001', relay_no: 1 } },
       mockFeeders[1],
@@ -352,12 +352,22 @@ describe('FeedersTab & Feeder Components Integration Tests', () => {
       'manager'
     )
 
-    // Chỉ có đúng 1 nút Xem lịch sử mạch (dòng có node_id; dòng thứ 2 không có node không hiện)
+    // Lịch sử đọc theo feeder nên dòng không có node vẫn có nút
     const historyBtns = screen.getAllByRole('button', { name: 'Xem lịch sử mạch' })
-    expect(historyBtns).toHaveLength(1)
+    expect(historyBtns).toHaveLength(2)
 
     fireEvent.click(historyBtns[0])
     expect(await screen.findByRole('dialog', { name: 'Lịch sử mạch FDR-CAB-TL8-A' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lịch sử lệnh' })).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('Đóng'))
+
+    // Mạch không có node: vẫn mở được, có thông số + sự cố, chưa có tab lệnh (API lệnh còn theo node)
+    fireEvent.click(historyBtns[1])
+    const dialog = await screen.findByRole('dialog', { name: `Lịch sử mạch ${mockFeeders[1].external_ref}` })
+    expect(dialog).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lịch sử thông số' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lịch sử sự cố' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Lịch sử lệnh' })).not.toBeInTheDocument()
     unmount()
 
     // Cấp giám sát: không hiện nút Xem lịch sử mạch dù dòng có node
