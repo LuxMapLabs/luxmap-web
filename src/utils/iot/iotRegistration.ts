@@ -10,11 +10,11 @@ export function isValidBridgeId(id: string): boolean {
   return id.length <= 64 && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id)
 }
 
-/** Mạch đang đấu vào rơ-le #1 của node, đọc từ `GET /assets/feeders` (`control.node_id`). Hồ sơ nguồn đo bridge chỉ dùng rơ-le #1. */
-export function feederOnRelayOne<T extends { feeder_id: string | null; control?: { node_id?: string | null; relay_no?: number } }>(
+/** Mạch đang gắn node, đọc từ `GET /assets/feeders` (`node_id`; null khi chưa gắn hoặc đã gỡ). */
+export function feederOfNode<T extends { feeder_id: string | null; node_id?: string | null }>(
   feeders: T[],
   nodeId: string | null | undefined
 ): T | undefined {
   if (!nodeId) return undefined
-  return feeders.find((f) => f.control?.node_id === nodeId && f.control.relay_no === 1)
+  return feeders.find((f) => f.node_id === nodeId)
 }

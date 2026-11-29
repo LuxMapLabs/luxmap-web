@@ -7,7 +7,7 @@ import type { FeederListItem } from '../../../../../types/assets/feeders'
 import { IotNodeTableSkeleton } from './IotNodeTableSkeleton'
 import { formatFriendlyCommuneName } from '../../../../../utils/assets/communeUtils'
 import { IOT_NODE_STATUS, IOT_TONE_CLASS, iotAnomalyLabel, iotStatusBadge } from '../../../../../constants/iot'
-import { feederOnRelayOne } from '../../../../../utils/iot/iotRegistration'
+import { feederOfNode } from '../../../../../utils/iot/iotRegistration'
 
 export interface IotNodeTableProps {
   /** Một trang của `GET /iot/nodes`. */
@@ -75,7 +75,7 @@ export const IotNodeTable: React.FC<IotNodeTableProps> = ({
               iotNodes.map((node) => {
                 const nodeId = node.node_id || 'Chưa cấp mã'
                 const cabinet = cabinetOf(node.cabinet_id)
-                const feederId = feederOnRelayOne(feeders, node.node_id)?.feeder_id
+                const feederId = feederOfNode(feeders, node.node_id)?.feeder_id
                 const badge = iotStatusBadge(IOT_NODE_STATUS, node.status)
                 const receivedAt = formatDateTime(node.last_received_at)
                 const diag = node.node_id ? diagnosticsByNode?.[node.node_id] : undefined

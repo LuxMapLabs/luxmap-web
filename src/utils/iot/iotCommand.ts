@@ -1,4 +1,5 @@
-import type { IotAutoSchedule, IotCommandHistoryItem, IotCommandRequest, IotCommandStatus } from '../../types/iot/nodes'
+import type { IotAutoSchedule, IotCommandRequest, IotCommandStatus } from '../../types/iot/nodes'
+import type { IotCommandHistoryItem } from '../../types/iot/feeders'
 
 /** Lịch AUTO mặc định khi node chưa có lịch nào. */
 export const DEFAULT_AUTO_SCHEDULE = { day_start: '06:00', night_start: '18:00' }

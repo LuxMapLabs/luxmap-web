@@ -600,7 +600,7 @@ describe('IotNodeDetailModal (read-only, mục 5)', () => {
 
     expect(await screen.findByRole('dialog', { name: 'Lịch sử mạch FDR-001' })).toBeInTheDocument()
     await waitFor(() =>
-      expect(api.getCommandHistory).toHaveBeenCalledWith('NODE-001', { page: 1, page_size: 10 })
+      expect(api.getCommandHistory).toHaveBeenCalledWith('FDR-001', { page: 1, page_size: 10 })
     )
   })
 })

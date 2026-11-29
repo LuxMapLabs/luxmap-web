@@ -175,7 +175,7 @@ export const FeedersTab: React.FC<FeedersTabProps> = ({
         <FeederHistoryModal
           feederId={historyFeeder.feeder_id}
           feederLabel={historyFeeder.external_ref || historyFeeder.feeder_id}
-          nodeId={historyFeeder.control?.node_id ?? null}
+          nodeId={historyFeeder.node_id ?? null}
           onClose={() => setHistoryFeeder(null)}
         />
       )}

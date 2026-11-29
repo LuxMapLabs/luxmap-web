@@ -2,8 +2,35 @@
  * Auto-generated Types for: iot/feeders
  * Sinh tự động từ endpoint Backend
  */
-import type { ElectricalWindowAssessment, IotAnomaly, IotMeasurement, IotSensorHealth } from './nodes'
-import type { FeederPowerState } from '../common/enums'
+import type { FeederPowerState, IotCommandHistoryStatus } from '../common/enums'
+import type { ElectricalWindowAssessment, IotAnomaly, IotAutoSchedule, IotMeasurement, IotSensorHealth } from './nodes'
+
+export interface IotCommandHistoryItem {
+    command_id?: string | null
+    node_id?: string | null
+    feeder_id?: string | null
+    server_id?: string | null
+    device_id?: string | null
+    mode?: string | null
+    command?: string | null
+    auto_schedule?: IotAutoSchedule
+    requested_by?: string | null
+    requested_at?: string | null
+    bridge_accepted_at?: string | null
+    status?: IotCommandHistoryStatus
+    auto_type?: string | null
+    executed_at?: string | null
+    acknowledged_at?: string | null
+    late_ack?: boolean
+    expires_at?: string | null
+}
+
+export interface IotCommandHistoryItemPagedResult {
+    page?: number
+    page_size?: number
+    total?: number
+    items?: IotCommandHistoryItem[]
+}
 
 export interface IotDiagnosticHistoryItem {
     history_id?: number

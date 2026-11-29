@@ -475,12 +475,12 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
           feeder_id: fId,
           external_ref: assetMatch?.external_ref || fId,
           feeder_name: assetMatch?.feeder_name || `Mạch ${idx + 1} - Lộ ${idx + 1}`,
-          relay_no: fState.relay_no ?? assetMatch?.control?.relay_no,
-          control_mode: fState.control_mode ?? assetMatch?.control?.control_mode,
+          relay_no: fState.relay_no,
+          control_mode: fState.control_mode,
           // power_state của /map/cabinets là bật/tắt; sức khỏe chỉ có ở /assets/feeders
           power_state: assetMatch?.power_state,
           lamp_state: assetMatch?.lamp_state ?? fState.power_state,
-          mode_reported_at: fState.mode_reported_at ?? assetMatch?.control?.mode_reported_at,
+          mode_reported_at: fState.mode_reported_at,
           pole_count: feederPoles.length || assetMatch?.pole_count || 0,
           cabinet: {
             cabinet_id: selectedCabinet.cabinet_id,
@@ -526,9 +526,9 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
     }))
   }, [selectedCabinet, assetFeeders, cabinetConnectedPoles])
 
-  // Node IoT của mạch: mỗi IoT gán đúng một mạch (feeder.control.node_id)
+  // Node IoT đang gắn mạch: feeder.node_id của /assets/feeders (null khi chưa gắn hoặc đã gỡ)
   const feederNodeId = (feederId: string, feeder?: any): string | null =>
-    (assetFeeders || []).find((af: any) => af.feeder_id === feederId)?.control?.node_id || feeder?.control?.node_id || null
+    (assetFeeders || []).find((af: any) => af.feeder_id === feederId)?.node_id || feeder?.node_id || null
   const cabinetIotCount = cabinetFeeders.filter((f: any) => feederNodeId(f.feeder_id, f)).length
   const selectedFeederNodeId = selectedFeeder
     ? feederNodeId(selectedFeeder.feeder_id || selectedFeeder.external_ref, selectedFeeder)
@@ -1286,7 +1286,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                                 <FeederStateBadges powerState={feeder.power_state} lampState={feeder.lamp_state} />
                                 <span className="whitespace-nowrap">{poleCount} cột đèn</span>
                               </div>
-                              {canControlLighting && nodeId && (
+                              {canControlLighting && (
                                 <button
                                   type="button"
                                   onClick={() => setFeederHistory({ feederId: fId, feederLabel: fCode, nodeId, tab: 'electrical' })}
@@ -1319,7 +1319,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                   <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700/60">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-slate-800 dark:text-slate-200 text-xs">Số đo điện của mạch</span>
-                      {canControlLighting && nodeId && (
+                      {canControlLighting && (
                         <button
                           type="button"
                           onClick={() =>
@@ -1351,12 +1351,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                     <span>{canControlLighting ? 'Điều khiển nguồn Mạch điện (IoT)' : 'Nguồn Mạch điện'}</span>
                   </span>
                   {(() => {
-                    const selId = selectedFeeder.feeder_id || selectedFeeder.external_ref
-                    const assetFeeder = (assetFeeders || []).find((af: any) => af.feeder_id === selId)
-                    const mode: FeederControlMode | undefined =
-                      selectedFeeder.control?.control_mode ||
-                      selectedFeeder.control_mode ||
-                      assetFeeder?.control?.control_mode
+                    const mode: FeederControlMode | undefined = selectedFeeder.control_mode
                     if (!mode) return null
                     return (
                       <span

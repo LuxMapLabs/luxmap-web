@@ -44,13 +44,12 @@ describe('FeederHistoryModal (modal lịch sử theo mạch)', () => {
     )
   })
 
-  it('shows "Lịch sử lệnh" tab only when nodeId is provided', () => {
-    const { unmount } = renderModal(<FeederHistoryModal feederId="FDR-001" onClose={vi.fn()} />)
-    expect(screen.queryByRole('button', { name: 'Lịch sử lệnh' })).not.toBeInTheDocument()
-    unmount()
-
-    renderModal(<FeederHistoryModal feederId="FDR-001" nodeId="NODE-001" onClose={vi.fn()} />)
-    expect(screen.getByRole('button', { name: 'Lịch sử lệnh' })).toBeInTheDocument()
+  it('shows "Lịch sử lệnh" tab even without a node and reads it by feeder', async () => {
+    renderModal(<FeederHistoryModal feederId="FDR-001" onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Lịch sử lệnh' }))
+    await waitFor(() =>
+      expect(api.getCommandHistory).toHaveBeenCalledWith('FDR-001', expect.objectContaining({ page: 1 }))
+    )
   })
 
   it('calls getFeederDiagnosticHistory with feederId when initialTab="faults"', async () => {

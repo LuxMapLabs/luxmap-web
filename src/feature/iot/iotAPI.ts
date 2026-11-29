@@ -8,7 +8,6 @@ import type {
   ServerLocationRequest,
 } from '../../types/iot/servers'
 import type {
-  IotCommandHistoryItemPagedResult,
   IotCommandRequest,
   IotCommandStatus,
   IotDiagnosticResult,
@@ -21,6 +20,7 @@ import type {
   UpdateNodeRequest,
 } from '../../types/iot/nodes'
 import type {
+  IotCommandHistoryItemPagedResult,
   IotDiagnosticHistoryItemPagedResult,
   IotFeederElectricalResult,
   IotFeederHistoryResult,
@@ -64,13 +64,16 @@ export const iotAPI = {
     return response.data
   },
 
-  /** GET /api/v1/iot/nodes/{nodeId}/command/history — lệnh đã ghi audit, mới nhất trước, kèm `status` success | pending | expired. */
+  /**
+   * GET /api/v1/iot/feeders/{feederId}/command/history — lệnh đã ghi audit của mạch, mới nhất trước, kèm `status`
+   * success | pending | expired. Gộp mọi node từng gắn mạch (kể cả node đã xoá); `node_id` từng mục là node thực hiện.
+   */
   getCommandHistory: async (
-    nodeId: string,
+    feederId: string,
     params: { page?: number; page_size?: number } = {}
   ): Promise<IotCommandHistoryItemPagedResult> => {
     const response = await apiClient.get<IotCommandHistoryItemPagedResult>(
-      `/iot/nodes/${encodeURIComponent(nodeId)}/command/history`,
+      `/iot/feeders/${encodeURIComponent(feederId)}/command/history`,
       { params }
     )
     return response.data

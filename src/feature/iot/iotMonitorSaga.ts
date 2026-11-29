@@ -78,7 +78,6 @@ import {
   type IotMonitorState,
 } from './iotMonitorSlice'
 import type {
-  IotCommandHistoryItemPagedResult,
   IotCommandStatus,
   IotDiagnosticResult,
   IotElectricalResult,
@@ -87,6 +86,7 @@ import type {
   IotNodeStatusPagedResult,
 } from '../../types/iot/nodes'
 import type {
+  IotCommandHistoryItemPagedResult,
   IotDiagnosticHistoryItemPagedResult,
   IotFeederHistorySample,
   IotFeederElectricalResult,
@@ -1069,29 +1069,29 @@ function* watchFetchNodesTab() {
 // ==========================================
 function* loadCommandHistoryWorker({
   key,
-  nodeId,
+  feederId,
   page,
   pageSize = HISTORY_PAGE_SIZE,
 }: {
   key: string
-  nodeId: string
+  feederId: string
   page: number
   pageSize?: number
 }) {
   try {
     const result: IotCommandHistoryItemPagedResult = yield call(
       iotAPI.getCommandHistory,
-      nodeId,
+      feederId,
       { page, page_size: pageSize }
     )
     const items = result.items || []
     const total = result.total ?? items.length
-    yield put(fetchCommandHistorySuccess({ key, nodeId, items, total, page }))
+    yield put(fetchCommandHistorySuccess({ key, feederId, items, total, page }))
   } catch (err) {
     yield put(
       fetchCommandHistoryFailure({
         key,
-        nodeId,
+        feederId,
         error: apiErrorMessage(err, 'Không đọc được lịch sử lệnh.'),
       })
     )
@@ -1170,7 +1170,7 @@ function* fetchAutoPrefillWorker(
   try {
     const history: IotCommandHistoryItemPagedResult = yield call(
       iotAPI.getCommandHistory,
-      nodeId,
+      feederId,
       { page: 1, page_size: 20 }
     )
     const schedule = latestSuccessAutoSchedule(history?.items)

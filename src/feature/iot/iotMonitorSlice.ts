@@ -1,7 +1,6 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import type {
   IotAutoSchedule,
-  IotCommandHistoryItem,
   IotCommandRequest,
   IotDiagnosticResult,
   IotElectricalResult,
@@ -9,6 +8,7 @@ import type {
   IotNodeStatus,
 } from '../../types/iot/nodes'
 import type {
+  IotCommandHistoryItem,
   IotDiagnosticHistoryItem,
   IotFeederHistorySample,
   IotFeederElectricalResult,
@@ -80,7 +80,7 @@ export interface ElectricalChunksEntry {
 }
 
 export interface CommandHistoryEntry {
-  nodeId: string
+  feederId: string
   items: IotCommandHistoryItem[]
   total: number
   page: number
@@ -584,11 +584,11 @@ export const iotMonitorSlice = createSlice({
     // H. Command History
     resetCommandHistory: (
       state,
-      action: PayloadAction<{ key: string; nodeId: string }>
+      action: PayloadAction<{ key: string; feederId: string }>
     ) => {
-      const { key, nodeId } = action.payload
+      const { key, feederId } = action.payload
       state.commandHistory[key] = {
-        nodeId,
+        feederId,
         items: [],
         total: 0,
         page: 1,
@@ -603,7 +603,7 @@ export const iotMonitorSlice = createSlice({
       state,
       action: PayloadAction<{
         key: string
-        nodeId: string
+        feederId: string
         page: number
         pageSize?: number
       }>
@@ -617,15 +617,15 @@ export const iotMonitorSlice = createSlice({
       state,
       action: PayloadAction<{
         key: string
-        nodeId: string
+        feederId: string
         items: IotCommandHistoryItem[]
         total: number
         page: number
       }>
     ) => {
-      const { key, nodeId, items, total, page } = action.payload
+      const { key, feederId, items, total, page } = action.payload
       const entry = state.commandHistory[key]
-      if (entry && entry.nodeId === nodeId) {
+      if (entry && entry.feederId === feederId) {
         entry.items = items
         entry.total = total
         entry.page = page
@@ -637,13 +637,13 @@ export const iotMonitorSlice = createSlice({
       state,
       action: PayloadAction<{
         key: string
-        nodeId: string
+        feederId: string
         error: string
       }>
     ) => {
-      const { key, nodeId, error } = action.payload
+      const { key, feederId, error } = action.payload
       const entry = state.commandHistory[key]
-      if (entry && entry.nodeId === nodeId) {
+      if (entry && entry.feederId === feederId) {
         entry.loading = false
         entry.error = error
       }
