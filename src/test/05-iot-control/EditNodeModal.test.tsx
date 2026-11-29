@@ -84,9 +84,9 @@ const node = {
   status: 'online' as const,
 }
 
-const renderModal = (onClose = vi.fn()) =>
+const renderModal = (onClose = vi.fn(), target: typeof node | (Omit<typeof node, 'cabinet_id'> & { cabinet_id: null }) = node) =>
   renderWithSagaStore(
-    <EditNodeModal node={node} servers={servers} onClose={onClose} />,
+    <EditNodeModal node={target} servers={servers} onClose={onClose} />,
     {
       role: 'system_admin',
       reducers: { iotBridge: iotBridgeReducer, iotMonitor: iotMonitorReducer, map: mapReducer },
@@ -113,12 +113,11 @@ describe('EditNodeModal (PUT /iot/nodes/{nodeId})', () => {
     })
   })
 
-  it('picks the cabinet first, then only that cabinet’s free feeders; the map chip picks a cabinet too', async () => {
+  it('locks the cabinet of an attached node: only its free feeders, the map chip cannot switch cabinet', async () => {
     assets.getCabinets.mockResolvedValue({
       items: [
         { cabinet_id: 'CAB-001', cabinet_name: 'Tủ A', commune_id: 'COM-001', location: { lat: 10.9, lng: 106.5 } },
         { cabinet_id: 'CAB-002', cabinet_name: 'Tủ B', commune_id: 'COM-001', location: { lat: 10.95, lng: 106.55 } },
-        { cabinet_id: 'CAB-009', cabinet_name: 'Tủ xã khác', commune_id: 'COM-009', location: { lat: 11, lng: 106.6 } },
       ],
     } as never)
     assets.getFeeders.mockResolvedValue({
@@ -129,6 +128,32 @@ describe('EditNodeModal (PUT /iot/nodes/{nodeId})', () => {
     await waitFor(() => expect(screen.getByLabelText('Mạch (rơ-le #1)')).toHaveValue('FDR-001'))
     const cabinetSelect = screen.getByLabelText('Tủ điện')
     expect(cabinetSelect).toHaveValue('CAB-001')
+    expect(cabinetSelect).toBeDisabled()
+    expect(screen.getByText(/Muốn đổi tủ: xoá node rồi đăng ký node mới/)).toBeInTheDocument()
+    const feederSelect = screen.getByLabelText('Mạch (rơ-le #1)')
+    expect(within(feederSelect).getAllByRole('option').map((o) => (o as HTMLOptionElement).value)).toEqual(['', 'FDR-001', 'FDR-002'])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Chấm CAB-002' }))
+    expect(screen.getByLabelText('Tủ điện')).toHaveValue('CAB-001')
+    expect(screen.getByLabelText('Mạch (rơ-le #1)')).toHaveValue('FDR-001')
+  })
+
+  it('lets a node without cabinet pick a cabinet of its commune first, then that cabinet’s free feeders', async () => {
+    assets.getCabinets.mockResolvedValue({
+      items: [
+        { cabinet_id: 'CAB-001', cabinet_name: 'Tủ A', commune_id: 'COM-001', location: { lat: 10.9, lng: 106.5 } },
+        { cabinet_id: 'CAB-002', cabinet_name: 'Tủ B', commune_id: 'COM-001', location: { lat: 10.95, lng: 106.55 } },
+        { cabinet_id: 'CAB-009', cabinet_name: 'Tủ xã khác', commune_id: 'COM-009', location: { lat: 11, lng: 106.6 } },
+      ],
+    } as never)
+    assets.getFeeders.mockResolvedValue({
+      items: [...feeders, { feeder_id: 'FDR-004', feeder_name: 'Mạch tủ B', cabinet: { cabinet_id: 'CAB-002' } }],
+    } as never)
+    renderModal(vi.fn(), { ...node, cabinet_id: null })
+
+    const cabinetSelect = await screen.findByLabelText('Tủ điện')
+    await waitFor(() => expect(within(cabinetSelect).getByRole('option', { name: /CAB-002/ })).toBeInTheDocument())
+    expect(cabinetSelect).not.toBeDisabled()
     expect(within(cabinetSelect).queryByRole('option', { name: /CAB-009/ })).not.toBeInTheDocument()
 
     fireEvent.change(cabinetSelect, { target: { value: 'CAB-002' } })

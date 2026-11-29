@@ -47,6 +47,12 @@ import {
   detachNodeFeederRequest,
   detachNodeFeederSuccess,
   detachNodeFeederFailure,
+  deleteNodeRequest,
+  deleteNodeSuccess,
+  deleteNodeFailure,
+  deleteServerRequest,
+  deleteServerSuccess,
+  deleteServerFailure,
   importNodesRequest,
   importNodesSuccess,
   importNodesFailure,
@@ -179,6 +185,31 @@ function* handleDetachNodeFeeder(action: PayloadAction<string>) {
   }
 }
 
+function* handleDeleteNode(action: PayloadAction<string>) {
+  const nodeId = action.payload
+  try {
+    yield call(iotAPI.deleteNode, nodeId)
+    yield put(deleteNodeSuccess())
+    toast.success(`Đã xoá node ${nodeId}`)
+    yield put(fetchBridgeRequest())
+    yield put(fetchNodeAssetsRequest())
+  } catch (err: unknown) {
+    yield put(deleteNodeFailure(apiErrorMessage(err, 'Không xoá được node IoT.')))
+  }
+}
+
+function* handleDeleteServer(action: PayloadAction<string>) {
+  const serverId = action.payload
+  try {
+    yield call(iotAPI.deleteServer, serverId)
+    yield put(deleteServerSuccess())
+    toast.success(`Đã xoá server ${serverId}`)
+    yield put(fetchBridgeRequest())
+  } catch (err: unknown) {
+    yield put(deleteServerFailure(apiErrorMessage(err, 'Không xoá được server IoT.')))
+  }
+}
+
 function* handleImportNodes(action: PayloadAction<File>) {
   try {
     const result: IotNodeImportResult = yield call(iotAPI.importNodes, action.payload)
@@ -269,6 +300,8 @@ export function* iotBridgeSaga() {
     takeEvery(registerNodeRequest.type, handleRegisterNode),
     takeEvery(updateNodeRequest.type, handleUpdateNode),
     takeEvery(detachNodeFeederRequest.type, handleDetachNodeFeeder),
+    takeEvery(deleteNodeRequest.type, handleDeleteNode),
+    takeEvery(deleteServerRequest.type, handleDeleteServer),
     takeEvery(importNodesRequest.type, handleImportNodes),
     takeEvery(downloadNodeTemplateRequest.type, handleDownloadNodeTemplate),
     takeEvery(issueServerCredentialRequest.type, handleIssueServerCredential),

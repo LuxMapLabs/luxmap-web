@@ -20,6 +20,8 @@ vi.mock('../../feature/iot/iotAPI', () => ({
     registerNode: vi.fn(),
     updateNode: vi.fn(),
     detachNodeFeeder: vi.fn(),
+    deleteNode: vi.fn(),
+    deleteServer: vi.fn(),
     getElectrical: vi.fn(),
     getNodeSource: vi.fn(),
     getFeederElectricalHistory: vi.fn(),
@@ -127,12 +129,14 @@ describe('IotBridgeAdminPage role gating (server và node: Admin tạo / chỉnh
       'Cấp key',
       'Xem key',
       'Thu hồi',
+      'Xoá server',
+      'Thêm thao tác',
     ]
     for (const label of MANAGER_HIDDEN_CONTROLS) {
       expect(screen.queryByRole('button', { name: new RegExp(label) })).not.toBeInTheDocument()
     }
     expect(screen.queryByRole('heading', { name: 'Key MQTT của server' })).not.toBeInTheDocument()
-    expect(within(nodeRow).getByRole('button', { name: /Chi tiết/ })).toBeInTheDocument()
+    expect(within(nodeRow).getByRole('button', { name: 'Xem chi tiết node NODE-001' })).toBeInTheDocument()
   })
 
   it('opens the node registration form only for system_admin', async () => {
@@ -225,8 +229,9 @@ describe('IotBridgeAdminPage role gating (server và node: Admin tạo / chỉnh
     expect(await screen.findByRole('dialog', { name: 'Sửa node NODE-001' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Huỷ' }))
 
-    const detachBtn = await screen.findByRole('button', { name: 'Gỡ node NODE-001 khỏi mạch' })
-    fireEvent.click(detachBtn)
+    const nodeRow = screen.getByText('NODE-001').closest('tr')!
+    fireEvent.click(within(nodeRow).getByRole('button', { name: 'Thêm thao tác' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Gỡ khỏi mạch' }))
     const confirmDialog = await screen.findByRole('dialog', { name: 'Gỡ node khỏi mạch' })
     expect(confirmDialog).toHaveTextContent(/Gỡ node NODE-001 khỏi mạch FDR-001/)
 
@@ -239,7 +244,68 @@ describe('IotBridgeAdminPage role gating (server và node: Admin tạo / chỉnh
     await screen.findByText('NODE-001')
 
     expect(screen.queryByRole('button', { name: 'Sửa node NODE-001' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Gỡ node NODE-001 khỏi mạch' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Thêm thao tác' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Xoá node' })).not.toBeInTheDocument()
+  })
+
+  it('Admin deletes a node from the row menu after confirming what is lost and kept', async () => {
+    api.deleteNode.mockResolvedValue(undefined)
+    renderPage('system_admin')
+    const nodeRow = (await screen.findByText('NODE-001')).closest('tr')!
+
+    fireEvent.click(within(nodeRow).getByRole('button', { name: 'Thêm thao tác' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Xoá node' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Xoá node' })
+    expect(dialog).toHaveTextContent(/Xoá hẳn node NODE-001/)
+    expect(dialog).toHaveTextContent(/Giữ: lịch sử điện/)
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá node' }))
+    await waitFor(() => expect(api.deleteNode).toHaveBeenCalledWith('NODE-001'))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Xoá node' })).not.toBeInTheDocument())
+  })
+
+  it('keeps the node delete dialog open with the backend message when delete fails', async () => {
+    api.deleteNode.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 503, data: { error: { code: 'IOT_SOURCE_UNAVAILABLE', message: 'Bridge chưa thu hồi được quyền MQTT.' } } },
+    })
+    renderPage('system_admin')
+    const nodeRow = (await screen.findByText('NODE-001')).closest('tr')!
+
+    fireEvent.click(within(nodeRow).getByRole('button', { name: 'Thêm thao tác' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Xoá node' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Xoá node' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá node' }))
+
+    expect(await within(dialog).findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Xoá node' })).toBeInTheDocument()
+  })
+
+  it('blocks deleting a server that still has nodes and explains why', async () => {
+    renderPage('system_admin')
+    expect(await screen.findByRole('heading', { name: 'iot-server-01' })).toBeInTheDocument()
+    await screen.findByText('NODE-001')
+
+    expect(screen.getByRole('button', { name: /Xoá server/ })).toBeDisabled()
+    expect(screen.getByText(/Còn 1 node dùng server này/)).toBeInTheDocument()
+  })
+
+  it('Admin deletes a server without nodes after confirming', async () => {
+    api.deleteServer.mockResolvedValue(undefined)
+    renderPage('system_admin')
+    await screen.findByText('NODE-001')
+    fireEvent.click(screen.getByRole('button', { name: /iot-server-09/ }))
+    expect(await screen.findByRole('heading', { name: 'iot-server-09' })).toBeInTheDocument()
+
+    const deleteBtn = screen.getByRole('button', { name: /Xoá server/ })
+    expect(deleteBtn).not.toBeDisabled()
+    fireEvent.click(deleteBtn)
+    const dialog = await screen.findByRole('dialog', { name: 'Xoá server IoT' })
+    expect(dialog).toHaveTextContent(/Xoá hẳn server iot-server-09/)
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá server' }))
+    await waitFor(() => expect(api.deleteServer).toHaveBeenCalledWith('iot-server-09'))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Xoá server IoT' })).not.toBeInTheDocument())
   })
 })
 
