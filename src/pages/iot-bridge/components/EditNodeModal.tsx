@@ -126,7 +126,8 @@ export const EditNodeModal: React.FC<EditNodeModalProps> = ({ node, servers, onC
     [servers, node.commune_id]
   )
 
-  // Node đã gỡ khỏi tủ vẫn gắn lại được vào tủ khác cùng xã: backend suy ra tủ từ mạch được chọn.
+  // Node đang ở tủ chỉ được chọn mạch cùng tủ (backend từ chối tủ khác); node chưa có tủ thì chọn tủ cùng xã.
+  const cabinetLocked = Boolean(node.cabinet_id)
   const communeCabinets = useMemo(
     () => cabinets.filter((c) => c.cabinet_id && (!node.commune_id || c.commune_id === node.commune_id)),
     [cabinets, node.commune_id]
@@ -291,6 +292,8 @@ export const EditNodeModal: React.FC<EditNodeModalProps> = ({ node, servers, onC
                     <AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden />
                     Ngoài vùng phủ sóng của server đã chọn, kiểm tra lại trước khi lưu.
                   </span>
+                ) : cabinetLocked ? (
+                  'Node đang ở tủ này. Muốn đổi tủ: xoá node rồi đăng ký node mới.'
                 ) : assetsLoaded && communeCabinets.length === 0 ? (
                   'Xã này chưa có tủ điện.'
                 ) : (
@@ -302,6 +305,7 @@ export const EditNodeModal: React.FC<EditNodeModalProps> = ({ node, servers, onC
                 aria-label="Tủ điện"
                 className={`${inputClass} cursor-pointer`}
                 value={cabinetId}
+                disabled={cabinetLocked}
                 onChange={(e) => {
                   setCabinetId(e.target.value)
                   setFeederId('')
@@ -371,6 +375,7 @@ export const EditNodeModal: React.FC<EditNodeModalProps> = ({ node, servers, onC
               height="clamp(300px, 46vh, 420px)"
               nodeRadiusKm={parseNodeRadiusKm(radiusText) ?? 0}
               onSelectCabinet={(id) => {
+                if (cabinetLocked) return
                 setCabinetId(id)
                 setFeederId('')
               }}
