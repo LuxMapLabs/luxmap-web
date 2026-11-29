@@ -198,6 +198,22 @@ export const iotAPI = {
   },
 
   /**
+   * DELETE /api/v1/iot/nodes/{nodeId} — xoá hẳn hồ sơ node, gỡ tủ/mạch và thu hồi quyền MQTT; giữ lịch sử.
+   * 204 khi thành công; mã không còn tồn tại → 404. Mã node đã xoá không được tái sử dụng.
+   */
+  deleteNode: async (nodeId: string): Promise<void> => {
+    await apiClient.delete(`/iot/nodes/${encodeURIComponent(nodeId)}`)
+  },
+
+  /**
+   * DELETE /api/v1/iot/servers/{serverId} — thu hồi key gateway rồi xoá server; giữ lịch sử trên Bridge.
+   * 204 khi thành công; còn node dùng server → 409 ASSET_IN_USE; Bridge không xác nhận → 503.
+   */
+  deleteServer: async (serverId: string): Promise<void> => {
+    await apiClient.delete(`/iot/servers/${encodeURIComponent(serverId)}`)
+  },
+
+  /**
    * POST /api/v1/iot/nodes/import — nhập danh sách node IoT từ tệp Excel (.xlsx).
    * Trả 200 kèm kết quả từng dòng kể cả khi có dòng lỗi.
    */
