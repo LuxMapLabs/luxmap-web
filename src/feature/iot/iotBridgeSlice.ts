@@ -42,6 +42,10 @@ export interface IotBridgeState {
   nodeEditError: string | null
   nodeDetach: IotSubmitStatus
   nodeDetachError: string | null
+  nodeDelete: IotSubmitStatus
+  nodeDeleteError: string | null
+  serverDelete: IotSubmitStatus
+  serverDeleteError: string | null
   nodeImport: IotSubmitStatus
   nodeImportError: string | null
   nodeImportResult: IotNodeImportResult | null
@@ -73,6 +77,10 @@ const initialState: IotBridgeState = {
   nodeEditError: null,
   nodeDetach: 'idle',
   nodeDetachError: null,
+  nodeDelete: 'idle',
+  nodeDeleteError: null,
+  serverDelete: 'idle',
+  serverDeleteError: null,
   nodeImport: 'idle',
   nodeImportError: null,
   nodeImportResult: null,
@@ -222,6 +230,40 @@ const iotBridgeSlice = createSlice({
       state.nodeDetachError = null
     },
 
+    // ---- 6d. Xoá hẳn node / server ----
+    deleteNodeRequest: (state, _action: PayloadAction<string>) => {
+      state.nodeDelete = 'submitting'
+      state.nodeDeleteError = null
+    },
+    deleteNodeSuccess: (state) => {
+      state.nodeDelete = 'succeeded'
+      state.nodeDeleteError = null
+    },
+    deleteNodeFailure: (state, action: PayloadAction<string>) => {
+      state.nodeDelete = 'failed'
+      state.nodeDeleteError = action.payload
+    },
+    resetNodeDelete: (state) => {
+      state.nodeDelete = 'idle'
+      state.nodeDeleteError = null
+    },
+    deleteServerRequest: (state, _action: PayloadAction<string>) => {
+      state.serverDelete = 'submitting'
+      state.serverDeleteError = null
+    },
+    deleteServerSuccess: (state) => {
+      state.serverDelete = 'succeeded'
+      state.serverDeleteError = null
+    },
+    deleteServerFailure: (state, action: PayloadAction<string>) => {
+      state.serverDelete = 'failed'
+      state.serverDeleteError = action.payload
+    },
+    resetServerDelete: (state) => {
+      state.serverDelete = 'idle'
+      state.serverDeleteError = null
+    },
+
     // ---- 6c. Node import (Excel) ----
     importNodesRequest: (state, _action: PayloadAction<File>) => {
       state.nodeImport = 'submitting'
@@ -311,6 +353,14 @@ export const {
   detachNodeFeederSuccess,
   detachNodeFeederFailure,
   resetNodeDetach,
+  deleteNodeRequest,
+  deleteNodeSuccess,
+  deleteNodeFailure,
+  resetNodeDelete,
+  deleteServerRequest,
+  deleteServerSuccess,
+  deleteServerFailure,
+  resetServerDelete,
   importNodesRequest,
   importNodesSuccess,
   importNodesFailure,

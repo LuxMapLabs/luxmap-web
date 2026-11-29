@@ -9,7 +9,7 @@ import {
   selectCommandHistory,
   type IotMonitorState,
 } from '../feature/iot/iotMonitorSlice'
-import type { IotCommandHistoryItem } from '../types/iot/nodes'
+import type { IotCommandHistoryItem } from '../types/iot/feeders'
 import type { IotCommandHistoryStatus } from '../types/common/enums'
 import { currentChoice, type IotCommandChoice } from '../utils/iot/iotCommand'
 
@@ -80,9 +80,10 @@ const formatTime = (value?: string | null) => (value ? new Date(value).toLocaleS
 const EMPTY_ITEMS: IotCommandHistoryItem[] = []
 
 /**
- * Danh sách lịch sử lệnh Bật / Tắt / AUTO của một node IoT (GET /iot/nodes/{nodeId}/command/history).
+ * Danh sách lịch sử lệnh Bật / Tắt / AUTO của một mạch (GET /iot/feeders/{feederId}/command/history),
+ * gộp mọi node từng gắn mạch.
  */
-export const IotCommandHistoryList: React.FC<{ nodeId: string | null }> = ({ nodeId }) => {
+export const IotCommandHistoryList: React.FC<{ feederId: string | null }> = ({ feederId }) => {
   const key = useId()
   const dispatch = useDispatch<AppDispatch>()
 
@@ -96,16 +97,16 @@ export const IotCommandHistoryList: React.FC<{ nodeId: string | null }> = ({ nod
 
   const loadPage = useCallback(
     (id: string, nextPage: number) => {
-      dispatch(fetchCommandHistoryRequest({ key, nodeId: id, page: nextPage }))
+      dispatch(fetchCommandHistoryRequest({ key, feederId: id, page: nextPage }))
     },
     [dispatch, key]
   )
 
   useEffect(() => {
-    dispatch(resetCommandHistory({ key, nodeId: nodeId ?? '' }))
+    dispatch(resetCommandHistory({ key, feederId: feederId ?? '' }))
     setFilter('all')
-    if (nodeId) loadPage(nodeId, 1)
-  }, [nodeId, loadPage, dispatch, key])
+    if (feederId) loadPage(feederId, 1)
+  }, [feederId, loadPage, dispatch, key])
 
   useEffect(() => {
     return () => {
@@ -116,10 +117,10 @@ export const IotCommandHistoryList: React.FC<{ nodeId: string | null }> = ({ nod
   const hasPending = items.some((item) => item.status === 'pending')
   // Lệnh đang chờ node xác nhận: đọc lại trang đang xem để thấy nó thành success / expired
   useEffect(() => {
-    if (!nodeId || !hasPending) return
-    const timer = window.setInterval(() => loadPage(nodeId, page), HISTORY_POLL_MS)
+    if (!feederId || !hasPending) return
+    const timer = window.setInterval(() => loadPage(feederId, page), HISTORY_POLL_MS)
     return () => window.clearInterval(timer)
-  }, [nodeId, hasPending, page, loadPage])
+  }, [feederId, hasPending, page, loadPage])
 
   const pages = Math.max(1, Math.ceil(total / HISTORY_PAGE_SIZE))
   const shown = filter === 'all' ? items : items.filter((item) => item.status === filter)
@@ -155,7 +156,7 @@ export const IotCommandHistoryList: React.FC<{ nodeId: string | null }> = ({ nod
       </div>
 
       <div className="flex-1 py-3 space-y-2.5">
-        {!nodeId && <p className="text-slate-500 italic">Mạch chưa gắn node IoT nên chưa có lệnh nào.</p>}
+        {!feederId && <p className="text-slate-500 italic">Chưa có mã mạch.</p>}
 
         {/* Lỗi khi chưa có dữ liệu (lần đầu hoặc đổi trang) */}
         {error && items.length === 0 && (
@@ -173,7 +174,7 @@ export const IotCommandHistoryList: React.FC<{ nodeId: string | null }> = ({ nod
                 <button
                   type="button"
                   disabled={loading}
-                  onClick={() => nodeId && loadPage(nodeId, page)}
+                  onClick={() => feederId && loadPage(feederId, page)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-semibold text-xs cursor-pointer disabled:cursor-not-allowed transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500"
                 >
                   <RotateCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -200,7 +201,7 @@ export const IotCommandHistoryList: React.FC<{ nodeId: string | null }> = ({ nod
             <button
               type="button"
               disabled={loading}
-              onClick={() => nodeId && loadPage(nodeId, page)}
+              onClick={() => feederId && loadPage(feederId, page)}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-semibold text-xs shrink-0 cursor-pointer disabled:cursor-not-allowed transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               <RotateCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
@@ -217,7 +218,7 @@ export const IotCommandHistoryList: React.FC<{ nodeId: string | null }> = ({ nod
           </div>
         )}
 
-        {nodeId && !loading && !error && shown.length === 0 && (
+        {feederId && !loading && !error && shown.length === 0 && (
           <p className="text-slate-400 italic">{items.length === 0 ? 'Chưa có lệnh nào.' : 'Không có lệnh ở trạng thái này.'}</p>
         )}
 
@@ -281,7 +282,7 @@ export const IotCommandHistoryList: React.FC<{ nodeId: string | null }> = ({ nod
         )}
       </div>
 
-      {nodeId && total > HISTORY_PAGE_SIZE && items.length > 0 && (
+      {feederId && total > HISTORY_PAGE_SIZE && items.length > 0 && (
         <nav
           aria-label="Phân trang"
           className="flex flex-wrap items-center justify-between gap-2 py-3 border-t border-slate-100 dark:border-slate-800 text-xs"
@@ -293,7 +294,7 @@ export const IotCommandHistoryList: React.FC<{ nodeId: string | null }> = ({ nod
             <button
               type="button"
               disabled={loading || page <= 1}
-              onClick={() => loadPage(nodeId, page - 1)}
+              onClick={() => loadPage(feederId, page - 1)}
               className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 font-semibold disabled:opacity-40 cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               Trước
@@ -309,7 +310,7 @@ export const IotCommandHistoryList: React.FC<{ nodeId: string | null }> = ({ nod
                   type="button"
                   aria-current={n === page ? 'page' : undefined}
                   disabled={loading}
-                  onClick={() => loadPage(nodeId, n)}
+                  onClick={() => loadPage(feederId, n)}
                   className={`min-w-7 px-2 py-1 rounded-lg font-semibold cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                     n === page ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
@@ -321,7 +322,7 @@ export const IotCommandHistoryList: React.FC<{ nodeId: string | null }> = ({ nod
             <button
               type="button"
               disabled={loading || page >= pages}
-              onClick={() => loadPage(nodeId, page + 1)}
+              onClick={() => loadPage(feederId, page + 1)}
               className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 font-semibold disabled:opacity-40 cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               Sau

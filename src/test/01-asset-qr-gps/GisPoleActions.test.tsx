@@ -371,7 +371,8 @@ describe('Khung mạch điện: Bật / Tắt / AUTO gửi POST /iot/nodes/{node
     feeder_id: 'FDR-010',
     external_ref: 'FDR-CAB-TL8-B',
     segment_id: 'SEG-001',
-    control: { node_id: nodeId, relay_no: 1, control_mode: 'auto' },
+    node_id: nodeId,
+    control_mode: 'auto',
   })
 
   it('gửi lệnh tới node gán cho mạch, không qua /lighting/commands', async () => {
@@ -399,7 +400,7 @@ describe('Khung mạch điện: Bật / Tắt / AUTO gửi POST /iot/nodes/{node
     fireEvent.click(screen.getByRole('button', { name: 'Auto' }))
     const dialog = await screen.findByRole('dialog', { name: 'Lịch AUTO mạch FDR-010' })
     expect(iotAPI.sendCommand).toHaveBeenCalledTimes(1)
-    expect(iotAPI.getCommandHistory).toHaveBeenCalledWith('NODE-004', { page: 1, page_size: 20 })
+    expect(iotAPI.getCommandHistory).toHaveBeenCalledWith('FDR-010', { page: 1, page_size: 20 })
     expect(screen.getByDisplayValue('05:45')).toBeInTheDocument()
     expect(screen.queryByDisplayValue('07:00')).not.toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi AUTO' }))
@@ -467,6 +468,16 @@ describe('Khung mạch điện: Bật / Tắt / AUTO gửi POST /iot/nodes/{node
     expect(await screen.findByRole('dialog', { name: 'Lịch sử mạch FDR-CAB-TL8-B' })).toBeInTheDocument()
   })
 
+  it('Mạch không có node vẫn có nút Lịch sử, mở modal theo feeder', async () => {
+    vi.mocked(iotAPI.getFeederElectricalHistory).mockResolvedValue({ page: 1, page_size: 200, total: 0, items: [] })
+    setup('manager', { selectedPole: null, selectedFeeder: feeder(null) })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem lịch sử mạch' }))
+    expect(await screen.findByRole('dialog', { name: 'Lịch sử mạch FDR-CAB-TL8-B' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lịch sử thông số' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lịch sử lệnh' })).toBeInTheDocument()
+  })
+
   it('Cấp giám sát: không hiện nút Xem lịch sử mạch và nút Lịch sử lệnh', () => {
     setup('superior', { selectedPole: null, selectedFeeder: feeder('NODE-004') })
 
@@ -526,19 +537,19 @@ describe('Khung tủ điện: danh sách mạch thu gọn, bấm mới mở chi 
             feeder_id: 'FDR-001',
             external_ref: 'FDR-001',
             feeder_name: 'Mạch 1 - Lộ 1',
-            control: { node_id: 'IOT-NODE-001', relay_no: 1, control_mode: 'auto' },
+            node_id: 'IOT-NODE-001',
           },
           {
             feeder_id: 'FDR-002',
             external_ref: 'FDR-002',
             feeder_name: 'Mạch 2 - Lộ 2',
-            control: { node_id: 'IOT-NODE-002', relay_no: 1, control_mode: 'auto' },
+            node_id: 'IOT-NODE-002',
           },
           {
             feeder_id: 'FDR-003',
             external_ref: 'FDR-003',
             feeder_name: 'Mạch 3 - Lộ 3',
-            control: { node_id: 'IOT-NODE-003', relay_no: 1, control_mode: 'auto' },
+            node_id: 'IOT-NODE-003',
           },
         ],
       }

@@ -37,7 +37,7 @@ const renderList = (ui: React.ReactElement) =>
     sagas: [iotMonitorSaga],
   })
 
-describe('IotCommandHistoryList (GET /iot/nodes/{nodeId}/command/history)', () => {
+describe('IotCommandHistoryList (GET /iot/feeders/{feederId}/command/history)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     api.getCommandHistory.mockReset()
@@ -53,10 +53,10 @@ describe('IotCommandHistoryList (GET /iot/nodes/{nodeId}/command/history)', () =
     })
   })
 
-  it('reads the history of the node and shows mode, status, sender and AUTO schedule', async () => {
-    renderList(<IotCommandHistoryList nodeId="NODE-004" />)
+  it('reads the history of the feeder and shows mode, status, sender and AUTO schedule', async () => {
+    renderList(<IotCommandHistoryList feederId="FDR-010" />)
 
-    await waitFor(() => expect(api.getCommandHistory).toHaveBeenCalledWith('NODE-004', { page: 1, page_size: HISTORY_PAGE_SIZE }))
+    await waitFor(() => expect(api.getCommandHistory).toHaveBeenCalledWith('FDR-010', { page: 1, page_size: HISTORY_PAGE_SIZE }))
     const rows = await screen.findAllByTestId('iot-command-row')
     expect(rows).toHaveLength(3)
     expect(rows[0]).toHaveTextContent('AUTO')
@@ -69,7 +69,7 @@ describe('IotCommandHistoryList (GET /iot/nodes/{nodeId}/command/history)', () =
   })
 
   it('filters by status on the loaded commands', async () => {
-    renderList(<IotCommandHistoryList nodeId="NODE-004" />)
+    renderList(<IotCommandHistoryList feederId="FDR-010" />)
     await screen.findAllByTestId('iot-command-row')
 
     const status = screen.getByRole('group', { name: 'Trạng thái' })
@@ -85,7 +85,7 @@ describe('IotCommandHistoryList (GET /iot/nodes/{nodeId}/command/history)', () =
     api.getCommandHistory.mockRejectedValueOnce({
       response: { data: { error: { message: 'Lỗi mạng' } } },
     })
-    renderList(<IotCommandHistoryList nodeId="NODE-004" />)
+    renderList(<IotCommandHistoryList feederId="FDR-010" />)
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Không tải được nhật ký lệnh')
@@ -113,7 +113,7 @@ describe('IotCommandHistoryList (GET /iot/nodes/{nodeId}/command/history)', () =
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('ignores late-arriving responses from previous node after switching to new node', async () => {
+  it('ignores late-arriving responses from previous feeder after switching to new feeder', async () => {
     let resolveNodeA: (value: unknown) => void = () => {}
     api.getCommandHistory
       .mockImplementationOnce(
@@ -129,10 +129,10 @@ describe('IotCommandHistoryList (GET /iot/nodes/{nodeId}/command/history)', () =
         items: [item('cmd-b', 'MANUAL', 'ON', 'success', { node_id: 'NODE-005', feeder_id: 'FDR-011' })],
       })
 
-    const { rerender } = renderList(<IotCommandHistoryList nodeId="NODE-004" />)
+    const { rerender } = renderList(<IotCommandHistoryList feederId="FDR-010" />)
 
     // While Node A is loading, switch to Node B
-    rerender(<IotCommandHistoryList nodeId="NODE-005" />)
+    rerender(<IotCommandHistoryList feederId="FDR-011" />)
 
     // Node B loads and renders its row
     await waitFor(() => expect(screen.getByText('FDR-011')).toBeInTheDocument())
@@ -152,7 +152,7 @@ describe('IotCommandHistoryList (GET /iot/nodes/{nodeId}/command/history)', () =
     expect(screen.getByText('FDR-011')).toBeInTheDocument()
   })
 
-  it('clears error alert and shows loading when switching from failed node A to loading node B', async () => {
+  it('clears error alert and shows loading when switching from failed feeder A to loading feeder B', async () => {
     let resolveNodeB: (value: unknown) => void = () => {}
     api.getCommandHistory
       .mockRejectedValueOnce({
@@ -165,14 +165,14 @@ describe('IotCommandHistoryList (GET /iot/nodes/{nodeId}/command/history)', () =
           }) as never
       )
 
-    const { rerender } = renderList(<IotCommandHistoryList nodeId="NODE-004" />)
+    const { rerender } = renderList(<IotCommandHistoryList feederId="FDR-010" />)
 
     // Node A fails with role="alert"
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Lỗi node A')
 
     // Switch to Node B (which is now loading)
-    rerender(<IotCommandHistoryList nodeId="NODE-005" />)
+    rerender(<IotCommandHistoryList feederId="FDR-011" />)
 
     // Immediately while B is loading: no role="alert", shows loading text
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -195,7 +195,7 @@ describe('IotCommandHistoryList (GET /iot/nodes/{nodeId}/command/history)', () =
     api.getCommandHistory
       .mockResolvedValueOnce({ page: 1, page_size: HISTORY_PAGE_SIZE, total: 25, items: [item('c25', 'MANUAL', 'OFF', 'success')] })
       .mockResolvedValueOnce({ page: 3, page_size: HISTORY_PAGE_SIZE, total: 25, items: [item('c5', 'MANUAL', 'ON', 'success')] })
-    renderList(<IotCommandHistoryList nodeId="NODE-004" />)
+    renderList(<IotCommandHistoryList feederId="FDR-010" />)
     await screen.findAllByTestId('iot-command-row')
 
     const nav = screen.getByRole('navigation', { name: 'Phân trang' })
@@ -203,7 +203,7 @@ describe('IotCommandHistoryList (GET /iot/nodes/{nodeId}/command/history)', () =
     expect(within(nav).getByRole('button', { name: 'Trước' })).toBeDisabled()
     fireEvent.click(within(nav).getByRole('button', { name: '3' }))
 
-    await waitFor(() => expect(api.getCommandHistory).toHaveBeenLastCalledWith('NODE-004', { page: 3, page_size: HISTORY_PAGE_SIZE }))
+    await waitFor(() => expect(api.getCommandHistory).toHaveBeenLastCalledWith('FDR-010', { page: 3, page_size: HISTORY_PAGE_SIZE }))
     expect(await screen.findByText('Trang 3 / 3 · 25 lệnh')).toBeInTheDocument()
     expect(screen.getAllByTestId('iot-command-row')).toHaveLength(1)
     expect(within(nav).getByRole('button', { name: 'Sau' })).toBeDisabled()
@@ -216,13 +216,13 @@ describe('IotCommandHistoryList (GET /iot/nodes/{nodeId}/command/history)', () =
       total: 1,
       items: [{ ...item('c1', 'MANUAL', 'ON', 'success'), status: undefined }],
     })
-    renderList(<IotCommandHistoryList nodeId="NODE-004" />)
+    renderList(<IotCommandHistoryList feederId="FDR-010" />)
     expect(await screen.findByText('Chưa rõ trạng thái')).toBeInTheDocument()
   })
 
-  it('a null nodeId calls nothing and says so', () => {
-    renderList(<IotCommandHistoryList nodeId={null} />)
-    expect(screen.getByText('Mạch chưa gắn node IoT nên chưa có lệnh nào.')).toBeInTheDocument()
+  it('a null feederId calls nothing and says so', () => {
+    renderList(<IotCommandHistoryList feederId={null} />)
+    expect(screen.getByText('Chưa có mã mạch.')).toBeInTheDocument()
     expect(api.getCommandHistory).not.toHaveBeenCalled()
   })
 })

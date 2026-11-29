@@ -1,25 +1,29 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { Cpu, Download, Eye, FileSpreadsheet, Loader2, MapPin, Pencil, Plus, Server, Unlink } from 'lucide-react'
+import { Cpu, Download, FileSpreadsheet, Loader2, MapPin, Plus, Server, Trash2, Unlink } from 'lucide-react'
 import type { AppDispatch, RootState } from '../../redux/store'
 import {
+  deleteNodeRequest,
+  deleteServerRequest,
   detachNodeFeederRequest,
   fetchBridgeRequest,
   fetchNodeAssetsRequest,
+  resetNodeDelete,
   resetNodeDetach,
+  resetServerDelete,
 } from '../../feature/iot/iotBridgeSlice'
 import type { IotNodeStatus } from '../../types/iot/nodes'
 import type { IotServerStatus } from '../../types/iot/servers'
 import { IOT_GATEWAY_STATUS, IOT_NODE_STATUS, IOT_TONE_CLASS, iotStatusBadge, type IotTone } from '../../constants/iot'
 import { isSystemAdmin } from '../../utils/roleUtils'
-import { feederOnRelayOne } from '../../utils/iot/iotRegistration'
 import { formatRelativeTime } from '../../utils/admin-dashboard/formatters'
 import { IotServerFormModal, type CommuneLoadStatus } from './components/IotServerFormModal'
 import { ServerCredentialPanel } from './components/ServerCredentialPanel'
 import { RegisterNodeModal } from './components/RegisterNodeModal'
 import { EditNodeModal } from './components/EditNodeModal'
 import { ImportNodesModal } from './components/ImportNodesModal'
-import { IotBridgeModal, secondaryButtonClass } from './components/IotBridgeModal'
+import { ConfirmModal, IotBridgeModal, secondaryButtonClass } from './components/IotBridgeModal'
+import { RowActions, type RowActionMenuItem } from '../assets/components/common/RowActions'
 import { IotNodeDetailModal } from '../assets/components/iot/components/IotNodeDetailModal'
 
 const SERVER_SHORT_STATUS_LABELS: Record<string, string> = {
@@ -64,6 +68,10 @@ export const IotBridgeAdminPage: React.FC = () => {
     feeders,
     nodeDetach,
     nodeDetachError,
+    nodeDelete,
+    nodeDeleteError,
+    serverDelete,
+    serverDeleteError,
   } = useSelector((state: RootState) => state.iotBridge)
 
   const [formServer, setFormServer] = useState<IotServerStatus | null | undefined>(undefined)
@@ -74,7 +82,11 @@ export const IotBridgeAdminPage: React.FC = () => {
   const [detachingNode, setDetachingNode] = useState<{ nodeId: string; feederLabel: string } | null>(null)
   const [detailNodeId, setDetailNodeId] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [deletingNodeId, setDeletingNodeId] = useState<string | null>(null)
+  const [deletingServerId, setDeletingServerId] = useState<string | null>(null)
   const detachSubmittedRef = useRef(false)
+  const deleteNodeSubmittedRef = useRef(false)
+  const deleteServerSubmittedRef = useRef(false)
 
   useEffect(() => {
     dispatch(fetchBridgeRequest())
@@ -91,6 +103,22 @@ export const IotBridgeAdminPage: React.FC = () => {
       dispatch(fetchNodeAssetsRequest())
     }
   }, [nodeDetach, dispatch])
+
+  useEffect(() => {
+    if (deleteNodeSubmittedRef.current && nodeDelete === 'succeeded') {
+      deleteNodeSubmittedRef.current = false
+      setDeletingNodeId(null)
+      dispatch(resetNodeDelete())
+    }
+  }, [nodeDelete, dispatch])
+
+  useEffect(() => {
+    if (deleteServerSubmittedRef.current && serverDelete === 'succeeded') {
+      deleteServerSubmittedRef.current = false
+      setDeletingServerId(null)
+      dispatch(resetServerDelete())
+    }
+  }, [serverDelete, dispatch])
 
   // Tự chọn server đầu tiên khi danh sách tải xong và chưa chọn gì; server đang chọn biến mất khỏi danh sách thì chọn lại server đầu
   useEffect(() => {
@@ -109,6 +137,9 @@ export const IotBridgeAdminPage: React.FC = () => {
     communesStatus === 'ready' ? 'ready' : communesStatus === 'error' ? 'failed' : 'loading'
 
   const selectedServer = servers.find((s) => s.server_id === selectedServerId)
+  const selectedServerNodeCount = selectedServer
+    ? nodes.filter((n) => n.server_id === selectedServer.server_id).length
+    : 0
 
   // Danh sách các trạng thái có trong danh sách node hiện tại
   const availableStatuses = useMemo(() => {
@@ -249,15 +280,35 @@ export const IotBridgeAdminPage: React.FC = () => {
                         })()}
                       </div>
                       {canManage && (
-                        <button
-                          type="button"
-                          onClick={() => setFormServer(selectedServer)}
-                          className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition focus-visible:ring-2 ring-primary/40 focus:outline-none"
-                        >
-                          <MapPin className="w-3.5 h-3.5" /> Sửa vị trí
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setFormServer(selectedServer)}
+                            className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition focus-visible:ring-2 ring-primary/40 focus:outline-none"
+                          >
+                            <MapPin className="w-3.5 h-3.5" /> Sửa vị trí
+                          </button>
+                          <button
+                            type="button"
+                            disabled={selectedServerNodeCount > 0}
+                            aria-describedby={selectedServerNodeCount > 0 ? 'server-delete-blocked' : undefined}
+                            onClick={() => {
+                              dispatch(resetServerDelete())
+                              setDeletingServerId(selectedServer.server_id || null)
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition focus-visible:ring-2 ring-primary/40 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-rose-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Xoá server
+                          </button>
+                        </div>
                       )}
                     </div>
+
+                    {canManage && selectedServerNodeCount > 0 && (
+                      <p id="server-delete-blocked" className="text-[11px] text-slate-500">
+                        Còn {selectedServerNodeCount} node dùng server này. Xoá hoặc chuyển node sang server khác trước khi xoá server.
+                      </p>
+                    )}
 
                     {selectedServer.status && selectedServer.status !== 'online' && SERVER_STATUS_DESCRIPTIONS[selectedServer.status] && (
                       <p className="text-xs text-slate-500">
@@ -446,12 +497,10 @@ export const IotBridgeAdminPage: React.FC = () => {
                     filteredNodes.map((node) => {
                       const badge = iotStatusBadge(IOT_NODE_STATUS, node.status)
                       const isServerSelected = Boolean(selectedServerId && node.server_id === selectedServerId)
-                      const attachedFeeder = feederOnRelayOne(feeders, node.node_id)
+                      // Mạch của nguồn đo đang gán lấy từ `GET /iot/nodes` (`feeder_id`); null khi chưa gán hoặc đã gỡ.
+                      const attachedFeeder = node.feeder_id ? feeders.find((f) => f.feeder_id === node.feeder_id) : undefined
                       const attachedFeederLabel =
-                        attachedFeeder?.external_ref ||
-                        attachedFeeder?.feeder_name ||
-                        attachedFeeder?.feeder_id ||
-                        null
+                        attachedFeeder?.external_ref || attachedFeeder?.feeder_name || node.feeder_id || null
                       return (
                         <tr key={node.node_id || ''} className={`border-b border-slate-100 transition ${isServerSelected ? 'bg-blue-50/50' : ''}`}>
                           <td className="py-2.5 pr-3 font-mono font-bold text-slate-900">{node.node_id}</td>
@@ -485,41 +534,39 @@ export const IotBridgeAdminPage: React.FC = () => {
                           </td>
                           <td className="py-2.5 text-right">
                             {node.node_id && (
-                              <div className="inline-flex items-center justify-end gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setDetailNodeId(node.node_id!)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold cursor-pointer text-slate-700 transition focus-visible:ring-2 ring-primary/40 focus:outline-none"
-                                >
-                                  <Eye className="w-3.5 h-3.5" /> Chi tiết
-                                </button>
-                                {canManage && (
-                                  <button
-                                    type="button"
-                                    aria-label={`Sửa node ${node.node_id}`}
-                                    onClick={() => setEditingNode(node)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold cursor-pointer text-slate-700 transition focus-visible:ring-2 ring-primary/40 focus:outline-none"
-                                  >
-                                    <Pencil className="w-3.5 h-3.5" /> Sửa
-                                  </button>
-                                )}
-                                {canManage && attachedFeeder && attachedFeederLabel && (
-                                  <button
-                                    type="button"
-                                    aria-label={`Gỡ node ${node.node_id} khỏi mạch`}
-                                    onClick={() => {
-                                      dispatch(resetNodeDetach())
-                                      setDetachingNode({
-                                        nodeId: node.node_id!,
-                                        feederLabel: attachedFeederLabel,
-                                      })
-                                    }}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 font-semibold cursor-pointer text-rose-700 transition focus-visible:ring-2 ring-primary/40 focus:outline-none"
-                                  >
-                                    <Unlink className="w-3.5 h-3.5" /> Gỡ khỏi mạch
-                                  </button>
-                                )}
-                              </div>
+                              <RowActions
+                                viewLabel={`Xem chi tiết node ${node.node_id}`}
+                                editLabel={`Sửa node ${node.node_id}`}
+                                onView={() => setDetailNodeId(node.node_id!)}
+                                onEdit={canManage ? () => setEditingNode(node) : undefined}
+                                menuItems={
+                                  canManage
+                                    ? ([
+                                        attachedFeederLabel
+                                          ? {
+                                              key: 'detach',
+                                              label: 'Gỡ khỏi mạch',
+                                              icon: <Unlink />,
+                                              onClick: () => {
+                                                dispatch(resetNodeDetach())
+                                                setDetachingNode({ nodeId: node.node_id!, feederLabel: attachedFeederLabel })
+                                              },
+                                            }
+                                          : null,
+                                        {
+                                          key: 'delete',
+                                          label: 'Xoá node',
+                                          icon: <Trash2 />,
+                                          danger: true,
+                                          onClick: () => {
+                                            dispatch(resetNodeDelete())
+                                            setDeletingNodeId(node.node_id!)
+                                          },
+                                        },
+                                      ].filter(Boolean) as RowActionMenuItem[])
+                                    : []
+                                }
+                              />
                             )}
                           </td>
                         </tr>
@@ -584,7 +631,7 @@ export const IotBridgeAdminPage: React.FC = () => {
             <p className="text-xs text-slate-600 leading-relaxed">
               Gỡ node <span className="font-mono font-bold text-slate-800">{detachingNode.nodeId}</span> khỏi mạch{' '}
               <span className="font-mono font-bold text-slate-800">{detachingNode.feederLabel}</span>? Node vẫn ở trong
-              tủ và lịch sử được giữ.
+              tủ và lịch sử được giữ. Gắn lại bằng nút Sửa, chỉ chọn được mạch cùng tủ.
             </p>
             <div className="flex justify-end gap-2 pt-2">
               <button
@@ -612,6 +659,64 @@ export const IotBridgeAdminPage: React.FC = () => {
               </button>
             </div>
           </IotBridgeModal>
+        )}
+
+        {canManage && deletingNodeId && (
+          <ConfirmModal
+            title="Xoá node"
+            tone="danger"
+            confirmLabel="Xoá node"
+            busy={nodeDelete === 'submitting'}
+            message={`Xoá hẳn node ${deletingNodeId}? Thao tác này không hoàn tác được.`}
+            onConfirm={() => {
+              deleteNodeSubmittedRef.current = true
+              dispatch(deleteNodeRequest(deletingNodeId))
+            }}
+            onCancel={() => {
+              setDeletingNodeId(null)
+              dispatch(resetNodeDelete())
+            }}
+          >
+            <ul className="text-xs text-slate-600 leading-relaxed list-disc pl-4 space-y-1">
+              <li>Mất: hồ sơ node, liên kết tủ / mạch và quyền gửi MQTT của thiết bị.</li>
+              <li>Mã node đã xoá không dùng lại được; muốn lắp lại phải đăng ký node mới.</li>
+              <li>Giữ: lịch sử điện, lỗi theo mạch và lịch sử lệnh theo mã node cũ.</li>
+            </ul>
+            {nodeDeleteError && (
+              <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+                {nodeDeleteError}
+              </div>
+            )}
+          </ConfirmModal>
+        )}
+
+        {canManage && deletingServerId && (
+          <ConfirmModal
+            title="Xoá server IoT"
+            tone="danger"
+            confirmLabel="Xoá server"
+            busy={serverDelete === 'submitting'}
+            message={`Xoá hẳn server ${deletingServerId}? Thao tác này không hoàn tác được.`}
+            onConfirm={() => {
+              deleteServerSubmittedRef.current = true
+              dispatch(deleteServerRequest(deletingServerId))
+            }}
+            onCancel={() => {
+              setDeletingServerId(null)
+              dispatch(resetServerDelete())
+            }}
+          >
+            <ul className="text-xs text-slate-600 leading-relaxed list-disc pl-4 space-y-1">
+              <li>Thu hồi key MQTT, gateway bị ngắt kết nối. Thiết bị ESP32 không tự tắt.</li>
+              <li>Mã server đã xoá không dùng lại được.</li>
+              <li>Giữ: dữ liệu điện trên Bridge và lịch sử.</li>
+            </ul>
+            {serverDeleteError && (
+              <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+                {serverDeleteError}
+              </div>
+            )}
+          </ConfirmModal>
         )}
 
         {detailNodeId && (

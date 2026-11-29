@@ -1,7 +1,6 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import type {
   IotAutoSchedule,
-  IotCommandHistoryItem,
   IotCommandRequest,
   IotDiagnosticResult,
   IotElectricalResult,
@@ -9,9 +8,11 @@ import type {
   IotNodeStatus,
 } from '../../types/iot/nodes'
 import type {
+  IotCommandHistoryItem,
   IotDiagnosticHistoryItem,
   IotFeederHistorySample,
   IotFeederElectricalResult,
+  IotFeederRepairPeriod,
 } from '../../types/iot/feeders'
 import type { IotServerStatus } from '../../types/iot/servers'
 import {
@@ -73,11 +74,13 @@ export interface ElectricalChunksEntry {
   live: boolean
   points: ElectricalPoint[]
   chunks: Record<number, ElectricalChunkState>
+  /** Các khoảng sửa feeder theo phiếu (`repair_periods` của lịch sử điện), xếp theo giờ bắt đầu. */
+  repairPeriods: IotFeederRepairPeriod[]
   error: string | null
 }
 
 export interface CommandHistoryEntry {
-  nodeId: string
+  feederId: string
   items: IotCommandHistoryItem[]
   total: number
   page: number
@@ -321,6 +324,7 @@ export const iotMonitorSlice = createSlice({
         live,
         points: [],
         chunks: {},
+        repairPeriods: [],
         error: null,
       }
     },
@@ -370,6 +374,21 @@ export const iotMonitorSlice = createSlice({
       const samples = action.payload.samples
       if (!samples || samples.length === 0) return
       entry.points = mergeElectricalPoints(entry.points, samples, Number.MAX_SAFE_INTEGER, entry.timeBasis)
+    },
+    /** Gộp khoảng sửa theo phiếu + giờ bắt đầu; bản mới ghi đè (khoảng đang mở có `ended_at` khi sửa xong). */
+    electricalRepairPeriodsAbsorb: (
+      state,
+      action: PayloadAction<{ key: string; periods: IotFeederRepairPeriod[] }>
+    ) => {
+      const entry = state.electricalChunks[action.payload.key]
+      if (!entry || action.payload.periods.length === 0) return
+      const byKey = new Map(entry.repairPeriods.map((r) => [`${r.work_order_id}|${r.started_at}`, r]))
+      action.payload.periods.forEach((r) => {
+        if (r.started_at) byKey.set(`${r.work_order_id}|${r.started_at}`, r)
+      })
+      entry.repairPeriods = [...byKey.values()].sort(
+        (a, b) => Date.parse(a.started_at ?? '') - Date.parse(b.started_at ?? '')
+      )
     },
     setElectricalChunksError: (
       state,
@@ -565,11 +584,11 @@ export const iotMonitorSlice = createSlice({
     // H. Command History
     resetCommandHistory: (
       state,
-      action: PayloadAction<{ key: string; nodeId: string }>
+      action: PayloadAction<{ key: string; feederId: string }>
     ) => {
-      const { key, nodeId } = action.payload
+      const { key, feederId } = action.payload
       state.commandHistory[key] = {
-        nodeId,
+        feederId,
         items: [],
         total: 0,
         page: 1,
@@ -584,7 +603,7 @@ export const iotMonitorSlice = createSlice({
       state,
       action: PayloadAction<{
         key: string
-        nodeId: string
+        feederId: string
         page: number
         pageSize?: number
       }>
@@ -598,15 +617,15 @@ export const iotMonitorSlice = createSlice({
       state,
       action: PayloadAction<{
         key: string
-        nodeId: string
+        feederId: string
         items: IotCommandHistoryItem[]
         total: number
         page: number
       }>
     ) => {
-      const { key, nodeId, items, total, page } = action.payload
+      const { key, feederId, items, total, page } = action.payload
       const entry = state.commandHistory[key]
-      if (entry && entry.nodeId === nodeId) {
+      if (entry && entry.feederId === feederId) {
         entry.items = items
         entry.total = total
         entry.page = page
@@ -618,13 +637,13 @@ export const iotMonitorSlice = createSlice({
       state,
       action: PayloadAction<{
         key: string
-        nodeId: string
+        feederId: string
         error: string
       }>
     ) => {
-      const { key, nodeId, error } = action.payload
+      const { key, feederId, error } = action.payload
       const entry = state.commandHistory[key]
-      if (entry && entry.nodeId === nodeId) {
+      if (entry && entry.feederId === feederId) {
         entry.loading = false
         entry.error = error
       }
@@ -793,6 +812,7 @@ export const {
   requestElectricalChunks,
   setElectricalChunkState,
   electricalChunksAbsorb,
+  electricalRepairPeriodsAbsorb,
   setElectricalChunksError,
   startCommandModes,
   stopCommandModes,
