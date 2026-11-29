@@ -22,7 +22,8 @@ export interface FeederHistoryModalProps {
 }
 
 /**
- * Modal lịch sử theo mạch điện (feeder): Lịch sử thông số, Lịch sử sự cố, và (nếu có node) Lịch sử lệnh.
+ * Modal lịch sử theo mạch điện (feeder): Lịch sử thông số, Lịch sử sự cố và Lịch sử lệnh, đọc theo feeder nên
+ * mạch chưa gắn hoặc đã gỡ node vẫn xem được. `nodeId` chỉ để hiện node đang gắn.
  */
 export const FeederHistoryModal: React.FC<FeederHistoryModalProps> = ({
   feederId,
@@ -32,9 +33,7 @@ export const FeederHistoryModal: React.FC<FeederHistoryModalProps> = ({
   allowReceivedTime = false,
   onClose,
 }) => {
-  const [activeTab, setActiveTab] = useState<FeederHistoryTab>(
-    initialTab === 'commands' && !nodeId ? 'electrical' : initialTab
-  )
+  const [activeTab, setActiveTab] = useState<FeederHistoryTab>(initialTab)
   const [windowMs, setWindowMs] = useState(ELECTRICAL_DEFAULT_WINDOW_MS)
   const [timeBasis, setTimeBasis] = useState<ElectricalTimeBasis>('measured_at')
   const [viewMode, setViewMode] = useState<'recent' | 'by_date'>('recent')
@@ -71,7 +70,7 @@ export const FeederHistoryModal: React.FC<FeederHistoryModalProps> = ({
   const tabs = [
     { id: 'electrical', label: 'Lịch sử thông số' },
     { id: 'faults', label: 'Lịch sử sự cố' },
-    ...(nodeId ? [{ id: 'commands', label: 'Lịch sử lệnh' }] : []),
+    { id: 'commands', label: 'Lịch sử lệnh' },
   ]
 
   return createPortal(
@@ -239,10 +238,9 @@ export const FeederHistoryModal: React.FC<FeederHistoryModalProps> = ({
           </div>
         )}
 
-        {activeTab === 'commands' && nodeId && (
+        {activeTab === 'commands' && (
           <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
-            {/* Tạm: BE chưa có API lệnh theo mạch nên gọi theo node của mạch; đổi sang feeder khi BE có. */}
-            <IotCommandHistoryList nodeId={nodeId} />
+            <IotCommandHistoryList feederId={feederId} />
           </div>
         )}
       </div>

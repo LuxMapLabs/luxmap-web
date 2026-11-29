@@ -208,7 +208,7 @@ describe('IotCommandHistoryList', () => {
     api.getCommandHistory.mockReset()
   })
 
-  it('loads command rows for nodeId and filters by status', async () => {
+  it('loads command rows for feederId and filters by status', async () => {
     api.getCommandHistory.mockResolvedValue({
       page: 1,
       page_size: 10,
@@ -239,7 +239,7 @@ describe('IotCommandHistoryList', () => {
       ],
     })
 
-    renderWithStore(<IotCommandHistoryList nodeId="NODE-009" />)
+    renderWithStore(<IotCommandHistoryList feederId="FDR-009" />)
 
     const rows = await screen.findAllByTestId('iot-command-row')
     expect(rows).toHaveLength(2)

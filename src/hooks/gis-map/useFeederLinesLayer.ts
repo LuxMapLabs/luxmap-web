@@ -375,9 +375,6 @@ export function useFeederLinesLayer({
           }
           if (fdr.power_state) feederHealthMap.set(fdr.feeder_id, fdr.power_state)
           if (fdr.lamp_state) feederLampMap.set(fdr.feeder_id, fdr.lamp_state)
-          if (fdr.control?.control_mode && !feederControlModeMap.has(fdr.feeder_id)) {
-            feederControlModeMap.set(fdr.feeder_id, fdr.control.control_mode)
-          }
         }
       })
     }

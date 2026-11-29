@@ -336,7 +336,7 @@ describe('FeedersTab & Feeder Components Integration Tests', () => {
 
   it('9. Quản lý thấy nút "Xem lịch sử mạch" ở mọi dòng, kể cả mạch không có node; Cấp giám sát không thấy', async () => {
     const feedersWithNode: FeederListItem[] = [
-      { ...mockFeeders[0], control: { node_id: 'NODE-001', relay_no: 1 } },
+      { ...mockFeeders[0], node_id: 'NODE-001' },
       mockFeeders[1],
     ]
 
@@ -361,13 +361,13 @@ describe('FeedersTab & Feeder Components Integration Tests', () => {
     expect(screen.getByRole('button', { name: 'Lịch sử lệnh' })).toBeInTheDocument()
     fireEvent.click(screen.getByTitle('Đóng'))
 
-    // Mạch không có node: vẫn mở được, có thông số + sự cố, chưa có tab lệnh (API lệnh còn theo node)
+    // Mạch không có node: vẫn mở được đủ 3 tab vì lịch sử đọc theo feeder
     fireEvent.click(historyBtns[1])
     const dialog = await screen.findByRole('dialog', { name: `Lịch sử mạch ${mockFeeders[1].external_ref}` })
     expect(dialog).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Lịch sử thông số' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Lịch sử sự cố' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Lịch sử lệnh' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lịch sử lệnh' })).toBeInTheDocument()
     unmount()
 
     // Cấp giám sát: không hiện nút Xem lịch sử mạch dù dòng có node

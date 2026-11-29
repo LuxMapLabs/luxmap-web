@@ -41,10 +41,10 @@ describe('IotNodesTab (GET /iot/nodes)', () => {
     { cabinet_id: 'CAB-002', external_ref: 'CAB-TL8-B', cabinet_name: 'Tủ B - Tỉnh Lộ 8', commune_id: 'COM-002' },
   ] as CabinetListItem[]
 
-  // FDR-001 đấu vào rơ-le #1 của IOT-NODE-001; IOT-NODE-002 chỉ có mạch ở rơ-le #2.
+  // FDR-001 đang gắn IOT-NODE-001; FDR-002 chưa gắn node nên IOT-NODE-002 chưa có mạch.
   const feeders = [
-    { feeder_id: 'FDR-001', control: { node_id: 'IOT-NODE-001', relay_no: 1 } },
-    { feeder_id: 'FDR-002', control: { node_id: 'IOT-NODE-002', relay_no: 2 } },
+    { feeder_id: 'FDR-001', node_id: 'IOT-NODE-001' },
+    { feeder_id: 'FDR-002', node_id: null },
   ] as FeederListItem[]
 
   const nodes = [
@@ -74,7 +74,7 @@ describe('IotNodesTab (GET /iot/nodes)', () => {
     api.getDiagnostics.mockResolvedValue({ node_id: 'IOT-NODE-001', anomalies: [] })
   })
 
-  it('lists the nodes from /iot/nodes with bridge status, server and the feeder on relay 1', async () => {
+  it('lists the nodes from /iot/nodes with bridge status, server and the attached feeder', async () => {
     renderTab(<IotNodesTab cabinets={cabinets} feeders={feeders} />)
 
     const row1 = (await screen.findByText('IOT-NODE-001')).closest('tr')!
@@ -84,7 +84,7 @@ describe('IotNodesTab (GET /iot/nodes)', () => {
     expect(within(row1).getByText('Node online')).toBeInTheDocument()
     expect(within(row1).getByText('FDR-001')).toBeInTheDocument()
 
-    // Mạch ở rơ-le #2 không phải mạch của nguồn đo bridge.
+    // Node chưa gắn mạch nào.
     const row2 = screen.getByText('IOT-NODE-002').closest('tr')!
     expect(within(row2).getByText('Chưa gán nguồn đo')).toBeInTheDocument()
     expect(within(row2).getByText('Chưa đấu nối')).toBeInTheDocument()

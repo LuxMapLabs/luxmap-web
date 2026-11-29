@@ -11,7 +11,7 @@ import type { FeederListItem } from '../../../../types/assets/feeders'
 import { IotNodeTable } from './components/IotNodeTable'
 import { IotNodeDetailModal } from './components/IotNodeDetailModal'
 import { TablePagination } from '../common/TablePagination'
-import { feederOnRelayOne } from '../../../../utils/iot/iotRegistration'
+import { feederOfNode } from '../../../../utils/iot/iotRegistration'
 
 export interface IotNodesTabProps {
   cabinets: CabinetListItem[]
@@ -117,7 +117,7 @@ export const IotNodesTab: React.FC<IotNodesTabProps> = ({ cabinets, feeders }) =
 
       {detailNodeId && (() => {
         const detailNode = nodes.find((n) => n.node_id === detailNodeId) ?? null
-        const detailFeeder = feederOnRelayOne(feeders, detailNodeId)
+        const detailFeeder = feederOfNode(feeders, detailNodeId)
         const detailCabinet = detailNode?.cabinet_id
           ? cabinets.find((c) => c.cabinet_id === detailNode.cabinet_id) ?? null
           : null
