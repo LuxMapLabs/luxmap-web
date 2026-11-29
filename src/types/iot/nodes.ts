@@ -151,6 +151,7 @@ export interface IotNodeSourceDetails {
     nominal_current_ma?: number
     nominal_power_mw?: number
     radius_km?: number
+    cabinet_id?: string | null
 }
 
 export interface IotNodeStatus {
@@ -158,6 +159,7 @@ export interface IotNodeStatus {
     server_id?: string | null
     status?: 'online' | 'offline' | 'no_data' | 'unconfigured' | 'source_unavailable'
     last_received_at?: string | null
+    feeder_id?: string | null
     electrical_status?: 'fresh' | 'stale' | 'no_data' | 'unconfigured' | 'source_unavailable'
     last_seen_at?: string | null
     last_command_ack_at?: string | null
