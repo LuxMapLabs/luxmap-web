@@ -8,6 +8,7 @@ import {
   fetchFixtureStatusStatistics,
   fetchDashboardPoles,
   fetchDashboardUnlocatedPoles,
+  fetchBusyGpsPoleIds,
   fetchCitizenScreeningStatistics,
 } from './dashboardAPI'
 import type { SegmentListItem } from '../../types/assets/segments'
@@ -84,6 +85,7 @@ function* handleFetchDashboardData() {
       fixtureStatusRes,
       poles,
       unlocatedPolesRes,
+      busyGpsPoleIds,
       iotSummary,
       iotServers,
     ]: [
@@ -93,6 +95,7 @@ function* handleFetchDashboardData() {
       FixtureStatusStatistics,
       PoleListItem[],
       PoleListItemPagedResult,
+      string[],
       IotDiagnosticSummaryItem[],
       IotServerStatus[]
     ] = yield all([
@@ -110,6 +113,7 @@ function* handleFetchDashboardData() {
       call(fetchFixtureStatusStatistics, { group_by: 'segment' }),
       call(fetchDashboardPoles),
       call(fetchDashboardUnlocatedPoles),
+      call(fetchBusyGpsPoleIds),
       call(fetchIotSummarySafe),
       call(fetchIotServersSafe),
     ])
@@ -130,17 +134,21 @@ function* handleFetchDashboardData() {
       typeof pole.location.lat !== 'number' ||
       typeof pole.location.lng !== 'number'
 
+    const busySet = new Set(busyGpsPoleIds || [])
     const rawUnlocatedItems = (unlocatedPolesRes?.items || []).filter(isMissingGps)
-    const fallbackUnlocatedItems =
+    const allUnlocatedItems =
       rawUnlocatedItems.length > 0 ? rawUnlocatedItems : poleList.filter(isMissingGps)
+    const fallbackUnlocatedItems = allUnlocatedItems.filter(
+      (pole) => !pole.pole_id || !busySet.has(pole.pole_id)
+    )
 
     const unlocatedPoleSegments = fallbackUnlocatedItems.map((pole) => pole.segment_id ?? null)
-    const unlocatedTotal =
+    const rawUnlocatedTotal =
       typeof unlocatedPolesRes?.total === 'number' && unlocatedPolesRes.total > 0
         ? unlocatedPolesRes.total
-        : unlocatedPoleSegments.length
+        : allUnlocatedItems.length
     const polesCapped =
-      unlocatedTotal > unlocatedPoleSegments.length || unlocatedPoleSegments.length >= 200
+      rawUnlocatedTotal > allUnlocatedItems.length || allUnlocatedItems.length >= 200
 
     yield put(
       fetchDashboardDataSuccess({
@@ -151,6 +159,7 @@ function* handleFetchDashboardData() {
         iotSummary: iotSummary || [],
         iotServers: iotServers || [],
         segmentFeederMap: buildSegmentFeederMap(poleList),
+        unlocatedPoles: fallbackUnlocatedItems,
         unlocatedPoleSegments,
         polesCapped,
       })
@@ -170,10 +179,12 @@ function* handleFetchDashboardIot() {
   const includeRig: boolean = yield select(
     (state: RootState) => state.dashboard.includeCalibrationRig
   )
-  const [iotSummary, iotServers, faults]: [
+  const [iotSummary, iotServers, faults, unlocatedPolesRes, busyGpsPoleIds]: [
     IotDiagnosticSummaryItem[],
     IotServerStatus[],
-    FaultItem[]
+    FaultItem[],
+    PoleListItemPagedResult,
+    string[]
   ] = yield all([
     call(fetchIotSummarySafe),
     call(fetchIotServersSafe),
@@ -182,8 +193,37 @@ function* handleFetchDashboardIot() {
       page_size: 100,
       data_source: includeRig ? ALL_FAULT_DATA_SOURCES : undefined,
     }),
+    call(fetchDashboardUnlocatedPoles),
+    call(fetchBusyGpsPoleIds),
   ])
-  yield put(fetchDashboardIotSuccess({ iotSummary, iotServers }))
+
+  const isMissingGps = (pole: PoleListItem) =>
+    !pole.location ||
+    typeof pole.location.lat !== 'number' ||
+    typeof pole.location.lng !== 'number'
+
+  const busySet = new Set(busyGpsPoleIds || [])
+  const rawUnlocatedItems = (unlocatedPolesRes?.items || []).filter(isMissingGps)
+  const unlocatedPoles = rawUnlocatedItems.filter(
+    (pole) => !pole.pole_id || !busySet.has(pole.pole_id)
+  )
+  const unlocatedPoleSegments = unlocatedPoles.map((pole) => pole.segment_id ?? null)
+  const rawUnlocatedTotal =
+    typeof unlocatedPolesRes?.total === 'number' && unlocatedPolesRes.total > 0
+      ? unlocatedPolesRes.total
+      : rawUnlocatedItems.length
+  const polesCapped =
+    rawUnlocatedTotal > rawUnlocatedItems.length || rawUnlocatedItems.length >= 200
+
+  yield put(
+    fetchDashboardIotSuccess({
+      iotSummary,
+      iotServers,
+      unlocatedPoles,
+      unlocatedPoleSegments,
+      polesCapped,
+    })
+  )
   if (faults) {
     yield put(updateFaultsListSuccess(faults))
   }

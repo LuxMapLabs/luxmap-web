@@ -11,6 +11,7 @@ export type { WarrantyItem }
 
 import type { SegmentListItem, SegmentListItemPagedResult } from '../../types/assets/segments'
 import type { PoleListItem, PoleListItemPagedResult } from '../../types/assets/poles'
+import type { WorkOrderItemPagedResult } from '../../types/workorders/orders'
 
 // --- CÁC HÀM GỌI API BACKEND THỰC TẾ ---
 
@@ -206,6 +207,38 @@ export async function fetchDashboardUnlocatedPoles(): Promise<PoleListItemPagedR
       total: 0,
       items: [],
     }
+  }
+}
+
+/**
+ * Lấy tập các pole_id đang nằm trong lệnh pole_gps_update chưa đóng (open, assigned, in_progress, done)
+ * để loại trừ khỏi thẻ "Cần xử lý ngay" (Sự cố chưa có lịch công tác)
+ */
+export async function fetchBusyGpsPoleIds(): Promise<string[]> {
+  try {
+    const busy = new Set<string>()
+    let page = 1
+    while (page <= 10) {
+      const res = await apiClient.get<WorkOrderItemPagedResult>('/work-orders', {
+        params: { task_kind: 'pole_gps_update', page, page_size: 100 },
+      })
+      const items = res.data?.items || []
+      for (const wo of items) {
+        if (wo.wo_status !== 'verified' && wo.wo_status !== 'cancelled') {
+          for (const pid of wo.pole_ids || []) {
+            if (pid) busy.add(pid)
+          }
+        }
+      }
+      const pageSize = res.data?.page_size || 100
+      const total = res.data?.total ?? 0
+      if (items.length === 0 || page * pageSize >= total) break
+      page += 1
+    }
+    return Array.from(busy)
+  } catch (error) {
+    console.warn('[DashboardAPI] Fetch busy GPS pole IDs failed:', error)
+    return []
   }
 }
 

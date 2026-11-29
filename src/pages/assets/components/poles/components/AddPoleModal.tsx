@@ -369,11 +369,17 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
   const handleAddRow = () => {
     setErrorMsg(null)
 
+    if (!selectedSegmentId) {
+      setErrorMsg('Vui lòng chọn Tuyến đường áp dụng ở mục 1 trước khi thêm cột đèn!')
+      return
+    }
+
+    if (!selectedCabinetId) {
+      setErrorMsg('Vui lòng chọn Tủ điện điều khiển trực tiếp quản lý các cột đèn này!')
+      return
+    }
+
     if (noGps) {
-      if (!selectedCabinetId) {
-        setErrorMsg('Vui lòng chọn Tủ điện điều khiển trực tiếp quản lý các cột đèn này!')
-        return
-      }
       setRows((prev) => [
         ...prev,
         {
@@ -385,16 +391,6 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
           near_sensitive_poi: false,
         },
       ])
-      return
-    }
-
-    if (!selectedSegmentId) {
-      setErrorMsg('Vui lòng chọn Tuyến đường áp dụng ở mục 1 trước khi thêm cột đèn!')
-      return
-    }
-
-    if (!selectedCabinetId) {
-      setErrorMsg('Vui lòng chọn Tủ điện điều khiển trực tiếp quản lý các cột đèn này!')
       return
     }
 
@@ -880,7 +876,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
     e.preventDefault()
     setErrorMsg(null)
 
-    if (!noGps && !selectedSegmentId) {
+    if (!selectedSegmentId) {
       setErrorMsg('Vui lòng chọn Tuyến đường áp dụng!')
       return
     }
@@ -1039,7 +1035,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                     <label className="font-bold text-slate-700 dark:text-slate-300 text-xs flex items-center justify-between">
                       <span>Tuyến đường áp dụng:</span>
                       <span className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold">
-                        {noGps ? '(Không bắt buộc)' : '(Bắt buộc)'}
+                        (Bắt buộc)
                       </span>
                     </label>
                     <select
@@ -1051,8 +1047,8 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                           : 'text-slate-900 dark:text-slate-100 border-slate-300 hover:border-slate-400 dark:border-slate-600 dark:hover:border-slate-500'
                       }`}
                     >
-                      <option value="" disabled={!noGps} className="text-slate-400 font-normal">
-                        {noGps ? '-- Chưa gán tuyến đường --' : '-- Chọn tuyến đường áp dụng --'}
+                      <option value="" disabled className="text-slate-400 font-normal">
+                        -- Chọn tuyến đường áp dụng --
                       </option>
                       {segmentList.map((seg) => (
                         <option key={seg.segment_id || ''} value={seg.segment_id || ''} className="text-slate-900 dark:text-slate-100">
@@ -1076,15 +1072,15 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                         setErrorMsg(null)
                       }}
                       placeholder={
-                        selectedSegmentId || noGps
+                        selectedSegmentId
                           ? availableCabinetsOnSegment.length > 0
                             ? '-- Chọn tủ điện quản lý --'
                             : '-- Chưa có tủ điện phù hợp --'
                           : '-- Vui lòng chọn Tuyến trước --'
                       }
-                      disabled={(!selectedSegmentId && !noGps) || availableCabinetsOnSegment.length === 0}
+                      disabled={!selectedSegmentId || availableCabinetsOnSegment.length === 0}
                       disabledPlaceholder={
-                        !selectedSegmentId && !noGps
+                        !selectedSegmentId
                           ? '-- Vui lòng chọn Tuyến trước --'
                           : '-- Chưa có tủ điện phù hợp --'
                       }

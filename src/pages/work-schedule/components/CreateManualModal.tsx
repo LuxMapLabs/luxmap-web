@@ -235,11 +235,30 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
   // PDF tem QR luôn suy ra từ các cột đang chọn; chỉ tạo lại khi bộ cột hoặc tuyến thay đổi
   const getQrLabelsPdf = async (): Promise<File | null> => {
     const segmentId = extractSegmentId(segment)
-    const key = `${segmentId}|${[...selectedPoleIds].sort().join(',')}`
+    const matchedPoles = storePoles.filter((p) => p.pole_id && selectedPoleIds.includes(p.pole_id))
+    const key = `${segmentId}|${[...selectedPoleIds].sort().join(',')}|${matchedPoles.length}`
     if (qrPdfCacheRef.current?.key === key) return qrPdfCacheRef.current.file
 
+    const polesForQr =
+      matchedPoles.length === selectedPoleIds.length
+        ? matchedPoles
+        : selectedPoleIds.map(
+            (pid) =>
+              storePoles.find((p) => p.pole_id === pid) || {
+                pole_id: pid,
+                external_ref: pid,
+                segment_id: segmentId || null,
+                commune_id: storeSegments.find((s) => s.segment_id === segmentId)?.commune_id || null,
+                commune_name: storeSegments.find((s) => s.segment_id === segmentId)?.commune_name || null,
+                data_source: 'field' as const,
+                near_sensitive_poi: false,
+                location: null as unknown as (typeof storePoles)[number]['location'],
+                updated_at: new Date().toISOString(),
+              }
+          )
+
     const file = await generateQrLabelsPdf({
-      poles: storePoles.filter((p) => p.pole_id && selectedPoleIds.includes(p.pole_id)),
+      poles: polesForQr,
       segmentId,
       segmentName: segment.split(' (')[0],
     })
@@ -290,7 +309,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
     (isManualIotMode && selectedFaultIds.length === 0) ||
     (initPhase === 'repair' && selectedFaultIds.length === 0) ||
     (initPhase === 'inspection' && !isIotCabinetFault && selectedPoleIds.length === 0) ||
-    (initPhase === 'pole_gps_update' && selectedPoleIds.length === 0)
+    (initPhase === 'pole_gps_update' && (selectedPoleIds.length === 0 || isLoadingAssets))
 
   if (!isOpen) return null
 
@@ -479,11 +498,6 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                   },
                 ]}
               />
-              {initPhase === 'pole_gps_update' && (
-                <div className="px-3 py-2 rounded-xl bg-violet-50 border border-violet-200 text-[11px] text-violet-800 font-medium">
-                  Giai đoạn này hoạt động <strong>độc lập hoàn toàn</strong>, không liên kết với chuỗi Khảo sát → Kiểm tra → Sửa chữa.
-                </div>
-              )}
             </div>
 
             {/* Tiêu đề vụ việc (ẩn khi là Cập nhật vị trí cột để đúng thứ tự Tuyến -> Cột -> Kỹ sư -> Ngày -> File -> Note) */}
@@ -773,7 +787,9 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                         : 'Chưa chọn cột nào'}
                     </div>
                     <div className="text-[11px] text-slate-500">
-                      {isGeneratingQrPdf
+                      {isLoadingAssets
+                        ? 'Đang tải thông tin cột đèn...'
+                        : isGeneratingQrPdf
                         ? 'Đang tạo file PDF tem QR...'
                         : 'Tự tạo từ các cột đã chọn và đính kèm vào phiếu khi bấm Tạo sự vụ'}
                     </div>
@@ -782,10 +798,10 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                     <button
                       type="button"
                       onClick={handlePreviewQrPdf}
-                      disabled={selectedPoleIds.length === 0 || isGeneratingQrPdf}
+                      disabled={selectedPoleIds.length === 0 || isGeneratingQrPdf || isLoadingAssets}
                       className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold text-violet-700 hover:text-violet-900 bg-white hover:bg-violet-100 border border-violet-200 rounded-lg transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      {isGeneratingQrPdf ? (
+                      {isGeneratingQrPdf || isLoadingAssets ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
                         <Eye className="w-3.5 h-3.5" />
@@ -795,7 +811,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                     <button
                       type="button"
                       onClick={handleDownloadQrPdf}
-                      disabled={selectedPoleIds.length === 0 || isGeneratingQrPdf}
+                      disabled={selectedPoleIds.length === 0 || isGeneratingQrPdf || isLoadingAssets}
                       className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold text-violet-700 hover:text-violet-900 bg-white hover:bg-violet-100 border border-violet-200 rounded-lg transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Download className="w-3.5 h-3.5" />

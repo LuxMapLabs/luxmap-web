@@ -1,6 +1,7 @@
 import React from 'react'
-import { AlertTriangle, CalendarPlus, CheckCircle2, ChevronRight, MapPinOff } from 'lucide-react'
+import { AlertTriangle, CalendarPlus, CheckCircle2, MapPinOff } from 'lucide-react'
 import type { FaultItem } from '../../../types/faults/faults'
+import type { PoleListItem } from '../../../types/assets/poles'
 import { OpsCard } from '../../../components/ops/OpsCard'
 
 interface UrgentFaultsCardProps {
@@ -8,8 +9,9 @@ interface UrgentFaultsCardProps {
   segmentNameMap: Record<string, string>
   onCreateSchedule: (fault: FaultItem) => void
   unlocatedPoleCount: number
+  unlocatedPoles?: PoleListItem[]
   polesCapped: boolean
-  onFixUnlocatedPoles: () => void
+  onFixUnlocatedPoles: (segmentId?: string, poleIds?: string[]) => void
 }
 
 const MAX_ITEMS = 4
@@ -76,13 +78,65 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
   segmentNameMap,
   onCreateSchedule,
   unlocatedPoleCount,
+  unlocatedPoles = [],
   polesCapped,
   onFixUnlocatedPoles,
 }) => {
-  const hasUnlocatedRow = unlocatedPoleCount > 0
-  const totalCount = faults.length + (hasUnlocatedRow ? 1 : 0)
-  const maxFaultItems = hasUnlocatedRow ? MAX_ITEMS - 1 : MAX_ITEMS
+  const unlocatedGroups = React.useMemo(() => {
+    if (unlocatedPoleCount <= 0) return []
+    if (unlocatedPoles.length === 0) {
+      return [
+        {
+          key: '__all__',
+          segmentId: undefined as string | undefined,
+          segmentLabel: 'Cần cập nhật vị trí GPS trên tuyến',
+          count: unlocatedPoleCount,
+          poleIds: [] as string[],
+          primaryText: `${unlocatedPoleCount}${polesCapped ? '+' : ''} cột chưa có GPS`,
+        },
+      ]
+    }
+
+    const bySeg = new Map<string, PoleListItem[]>()
+    for (const pole of unlocatedPoles) {
+      const segKey = pole.segment_id || '__unassigned__'
+      const list = bySeg.get(segKey) || []
+      list.push(pole)
+      bySeg.set(segKey, list)
+    }
+
+    return Array.from(bySeg.entries()).map(([segKey, polesInSeg], idx, arr) => {
+      const segId = segKey === '__unassigned__' ? undefined : segKey
+      const segmentLabel = segId
+        ? segmentNameMap[segId] || segId
+        : 'Cần cập nhật vị trí GPS trên tuyến'
+      const poleIds = polesInSeg
+        .map((p) => p.pole_id)
+        .filter((id): id is string => Boolean(id))
+      const count = polesInSeg.length
+      const showPlus = polesCapped && arr.length === 1 && idx === 0
+      const singlePoleCode =
+        count === 1 && !showPlus ? polesInSeg[0].pole_id || polesInSeg[0].external_ref : null
+      const primaryText = singlePoleCode
+        ? `1 cột chưa có GPS • ${singlePoleCode}`
+        : `${count}${showPlus ? '+' : ''} cột chưa có GPS`
+
+      return {
+        key: segKey,
+        segmentId: segId,
+        segmentLabel,
+        count,
+        poleIds,
+        primaryText,
+      }
+    })
+  }, [unlocatedPoleCount, unlocatedPoles, segmentNameMap, polesCapped])
+
+  const visibleUnlocatedGroups = unlocatedGroups.slice(0, MAX_ITEMS)
+  const totalCount = faults.length + unlocatedGroups.length
+  const maxFaultItems = Math.max(0, MAX_ITEMS - visibleUnlocatedGroups.length)
   const visibleFaults = faults.slice(0, maxFaultItems)
+  const remainingUnlocated = unlocatedGroups.length - visibleUnlocatedGroups.length
   const remainingFaults = faults.length - visibleFaults.length
 
   return (
@@ -97,7 +151,7 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
         ) : undefined
       }
     >
-      {faults.length === 0 && !hasUnlocatedRow ? (
+      {faults.length === 0 && unlocatedGroups.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
           <CheckCircle2 className="h-9 w-9 text-emerald-500" />
           <p className="text-sm font-bold text-slate-700">Không có sự cố chờ phân lịch</p>
@@ -105,11 +159,15 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
         </div>
       ) : (
         <ul className="space-y-2.5">
-          {hasUnlocatedRow && (
-            <li key="unlocated-poles" style={{ '--i': 4 } as React.CSSProperties} className="ops-rise">
+          {visibleUnlocatedGroups.map((group, idx) => (
+            <li
+              key={`unlocated-poles-${group.key}`}
+              style={{ '--i': 4 + idx } as React.CSSProperties}
+              className="ops-rise"
+            >
               <button
                 type="button"
-                onClick={onFixUnlocatedPoles}
+                onClick={() => onFixUnlocatedPoles(group.segmentId, group.poleIds)}
                 className="group flex w-full items-center gap-3 rounded-2xl bg-slate-50 p-3 text-left transition-all duration-200 hover:translate-x-1 hover:bg-white hover:shadow-ops-hover cursor-pointer"
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-sky-50 text-sky-600">
@@ -117,22 +175,21 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
-                    <span className="truncate text-[13px] font-bold text-slate-900">
-                      {unlocatedPoleCount}
-                      {polesCapped ? '+' : ''} cột chưa có GPS
+                    <span className="truncate text-[13px] font-bold text-slate-900" title={group.primaryText}>
+                      {group.primaryText}
                     </span>
                     <span className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold bg-sky-50 text-sky-700 border-sky-200/70">
                       Thiếu GPS
                     </span>
                   </span>
-                  <span className="block truncate text-xs text-slate-400 mt-0.5" title="Cần cập nhật thông tin cột">
-                    Cần cập nhật thông tin cột
+                  <span className="block truncate text-xs text-slate-400 mt-0.5" title={group.segmentLabel}>
+                    {group.segmentLabel}
                   </span>
                 </span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-slate-300 transition-colors group-hover:text-teal-600" />
+                <CalendarPlus className="h-4 w-4 shrink-0 text-slate-300 transition-colors group-hover:text-teal-600" />
               </button>
             </li>
-          )}
+          ))}
           {visibleFaults.map((fault, idx) => {
             const { primaryText, secondaryText, typeLabel, typeBadgeClass } = getUrgentFaultDisplay(
               fault,
@@ -141,7 +198,7 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
             return (
               <li
                 key={fault.fault_id || idx}
-                style={{ '--i': idx + 4 + (hasUnlocatedRow ? 1 : 0) } as React.CSSProperties}
+                style={{ '--i': idx + 4 + visibleUnlocatedGroups.length } as React.CSSProperties}
                 className="ops-rise"
               >
                 <button
@@ -175,9 +232,9 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
               </li>
             )
           })}
-          {remainingFaults > 0 && (
+          {(remainingFaults > 0 || remainingUnlocated > 0) && (
             <li className="pt-1 text-center text-xs text-slate-400">
-              và {remainingFaults} sự cố khác trong bảng bên dưới
+              và {remainingFaults + remainingUnlocated} mục khác cần xử lý
             </li>
           )}
         </ul>

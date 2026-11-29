@@ -21,8 +21,10 @@ export const SuperiorReportsPage: React.FC = () => {
   const [currentMonth, setCurrentMonth] = useState<number>(() => new Date().getMonth())
   const [currentYear, setCurrentYear] = useState<number>(() => new Date().getFullYear())
 
-  // Tên xã lấy từ hồ sơ tài khoản đang đăng nhập
-  const userCommunes = useSelector((state: RootState) => state.auth.user?.communes)
+  // Tên xã và tên đại diện Superior lấy từ hồ sơ tài khoản đang đăng nhập
+  const currentUser = useSelector((state: RootState) => state.auth.user)
+  const userCommunes = currentUser?.communes
+  const superiorApproverName = currentUser?.full_name || currentUser?.user_id || '-'
   const communeNames = useMemo(() => {
     const map: Record<string, string> = {}
     userCommunes?.forEach((c) => {
@@ -31,8 +33,8 @@ export const SuperiorReportsPage: React.FC = () => {
     return map
   }, [userCommunes])
 
-  // Bộ lọc
-  const [filterPhase, setFilterPhase] = useState<string>('all')
+  // Bộ lọc (Cấp trên chỉ nhận báo cáo nghiệm thu của tiến trình Sửa chữa - repair)
+  const [filterPhase, setFilterPhase] = useState<string>('repair')
   const [searchQuery, setSearchQuery] = useState<string>('')
 
   // Dữ liệu & Loading: tải qua Saga, lưu ở store reports
@@ -77,7 +79,7 @@ export const SuperiorReportsPage: React.FC = () => {
   const handleExportPdf = async (report: SuperiorReportItem) => {
     const toastId = toast.loading(`Đang khởi tạo biên bản PDF cho lệnh ${report.workOrderId}...`)
     try {
-      await exportReportToPdf(report)
+      await exportReportToPdf(report, null, superiorApproverName)
       toast.success(`🎉 Đã xuất thành công biên bản PDF cho lệnh ${report.workOrderId}`, { id: toastId })
     } catch (err) {
       console.error('Lỗi xuất PDF:', err)
@@ -124,7 +126,7 @@ export const SuperiorReportsPage: React.FC = () => {
     for (let i = 0; i < targets.length; i++) {
       toast.loading(`Đang tạo biên bản PDF ${i + 1}/${targets.length}...`, { id: toastId })
       try {
-        await exportReportToPdf(targets[i])
+        await exportReportToPdf(targets[i], null, superiorApproverName)
       } catch (err) {
         console.error('Lỗi xuất PDF:', err)
         failed.push(targets[i].workOrderId)
@@ -143,7 +145,7 @@ export const SuperiorReportsPage: React.FC = () => {
     const today = new Date()
     setCurrentMonth(today.getMonth())
     setCurrentYear(today.getFullYear())
-    setFilterPhase('all')
+    setFilterPhase('repair')
     setSearchQuery('')
     toast.info('Đã trở về thời gian hiện tại')
   }
@@ -211,6 +213,7 @@ export const SuperiorReportsPage: React.FC = () => {
       <ReportDetailModal
         isOpen={selectedReport !== null}
         report={selectedReport}
+        superiorApproverName={superiorApproverName}
         onClose={() => dispatch(closeReport())}
       />
     </div>

@@ -392,6 +392,11 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
     e.preventDefault()
     setErrorMsg(null)
 
+    if (!segmentId) {
+      setErrorMsg('Vui lòng chọn Tuyến đường chiếu sáng!')
+      return
+    }
+
     const validatedCoords = hasPosition ? validateAndFormatCoords(lngStr, latStr) : null
     if (hasPosition && !validatedCoords) {
       return
@@ -494,14 +499,16 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
 
             <div className="space-y-1">
               <label className="font-bold text-slate-700 dark:text-slate-300">
-                Tuyến Đường Chiếu Sáng:
+                Tuyến Đường Chiếu Sáng <span className="text-rose-500">*</span>:
               </label>
               <select
                 value={segmentId}
                 onChange={(e) => handleSegmentChange(e.target.value)}
                 className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500 cursor-pointer"
               >
-                <option value="">-- Chưa gán tuyến đường --</option>
+                <option value="" disabled>
+                  -- Chọn tuyến đường chiếu sáng --
+                </option>
                 {segments.map((s) => (
                   <option
                     key={s.segment_id || s.external_ref || Math.random()}

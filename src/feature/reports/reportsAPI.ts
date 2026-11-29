@@ -16,9 +16,44 @@ const TASK_KIND_NAMES: Record<string, string> = {
   survey: 'Khảo sát',
 }
 
-// Backend chỉ trả mã tài khoản (assigned_to, created_by), chưa có họ tên: hiển thị mã, thiếu thì '-'
+// Giải quyết nhãn Tuyến đường hoặc Tủ điện IoT từ chi tiết lệnh công tác
+function resolveRoadOrCabinetLabel(
+  raw: WorkOrderItem & Partial<WorkOrderDetail>,
+  segmentNames: Record<string, string>
+): string {
+  const segLabel = segmentLabelFromIds(
+    [
+      raw.segment_id,
+      ...(raw.segment_ids ?? []),
+      ...(raw.faults || []).map((f) => f.segment_id),
+    ],
+    segmentNames
+  )
+  if (segLabel) return segLabel
+
+  const cabinets = Array.from(
+    new Set((raw.faults || []).map((f) => f.cabinet_id).filter((v): v is string => Boolean(v)))
+  )
+  const nodes = Array.from(
+    new Set((raw.faults || []).map((f) => f.origin_node_id).filter((v): v is string => Boolean(v)))
+  )
+  const feeders = Array.from(
+    new Set((raw.faults || []).map((f) => f.feeder_id).filter((v): v is string => Boolean(v)))
+  )
+  const iotParts = [
+    cabinets.length > 0 ? `Tủ ${cabinets.join(', ')}` : '',
+    nodes.length > 0 ? `Node ${nodes.join(', ')}` : '',
+    feeders.length > 0 ? `Mạch ${feeders.join(', ')}` : '',
+  ].filter(Boolean)
+
+  if (iotParts.length > 0) return iotParts.join(' · ')
+  return '-'
+}
+
+// Backend trả các trường tên hiển thị (assigned_to_name, verified_by_name) trực tiếp trên WorkOrderItem & WorkOrderDetail.
+// Lưu ý: "Quản lý thẩm duyệt", ô chữ ký và cột "Duyệt" dùng verified_by_name (nếu null thì hiện '-', không dùng created_by).
 const toReportItem = (
-  raw: WorkOrderItem,
+  raw: WorkOrderItem & Partial<WorkOrderDetail>,
   communeNames: Record<string, string>,
   segmentNames: Record<string, string>
 ): SuperiorReportItem => {
@@ -27,19 +62,21 @@ const toReportItem = (
     workOrderId: raw.work_order_id || '',
     caseId: raw.case_id || '',
     title: raw.title || '-',
-    road: segmentLabelFromIds([raw.segment_id], segmentNames) || '-',
+    road: resolveRoadOrCabinetLabel(raw, segmentNames),
     communeId,
     communeName: communeNames[communeId] || '-',
-    taskKind: raw.task_kind as ReportTaskKind,
+    taskKind: (raw.task_kind || 'repair') as ReportTaskKind,
     taskKindName: (raw.task_kind && TASK_KIND_NAMES[raw.task_kind]) || '-',
-    managerName: '-',
-    engineerName: raw.assigned_to || '-',
+    managerName: raw.verified_by_name || '-',
+    managerId: raw.verified_by || undefined,
+    engineerName: raw.assigned_to_name || raw.assigned_to || '-',
     engineerId: raw.assigned_to || undefined,
-    completedDate: '-',
-    verifiedDate: formatDate(raw.updated_at) || '-',
-    initialFaultDesc: '-',
-    solutionDesc: '-',
-    reviewNote: '-',
+    completedDate: formatDate(raw.completed_at) || '-',
+    verifiedDate: formatDate(raw.closed_at || raw.updated_at) || '-',
+    initialFaultDesc: raw.note || '-',
+    solutionDesc: raw.report_note || '-',
+    reviewNote: raw.review_note || '-',
+    reportNote: raw.report_note || undefined,
   }
 }
 
@@ -95,19 +132,56 @@ async function loadSegmentNames(): Promise<Record<string, string>> {
 
 export const reportsAPI = {
   /**
-   * Lấy danh sách các lệnh công tác đã được Quản lý thẩm duyệt nghiệm thu (wo_status = 'verified').
-   * Lỗi mạng / máy chủ được ném ra để trang hiển thị trạng thái lỗi.
+   * Lấy danh sách các lệnh Sửa chữa (task_kind = 'repair') đã được Quản lý nghiệm thu và gửi lên Superior (wo_status = 'verified').
+   * Các tiến trình Khảo sát, Kiểm tra, Cập nhật vị trí cột chỉ duyệt ở cấp Quản lý, không gửi báo cáo nghiệm thu lên Superior.
    */
   async getVerifiedReports(
     filter: ReportFilterOptions | undefined,
     communeNames: Record<string, string>
   ): Promise<SuperiorReportItem[]> {
     const [ordersRes, segmentNames] = await Promise.all([
-      apiClient.get<WorkOrderItemPagedResult>('/work-orders', { params: { wo_status: 'verified', page_size: 200 } }),
+      apiClient.get<WorkOrderItemPagedResult>('/work-orders', {
+        params: { wo_status: 'verified', task_kind: 'repair', page_size: 200 },
+      }),
       loadSegmentNames(),
     ])
-    const items = (ordersRes.data?.items || []).map((raw) => toReportItem(raw, communeNames, segmentNames))
-    return reportsAPI.filterReports(items, filter)
+    const repairOrders = (ordersRes.data?.items || []).filter(
+      (raw) => !raw.task_kind || raw.task_kind === 'repair'
+    )
+
+    // Bổ sung thông tin chi tiết (created_by, closed_at, completed_at, faults/tủ IoT, ghi chú, ảnh hiện trường) cho các lệnh sửa chữa đã nghiệm thu
+    const detailedItems = await Promise.all(
+      repairOrders.map(async (raw) => {
+        if (!raw.work_order_id) return toReportItem(raw, communeNames, segmentNames)
+        try {
+          const [detailRes, evidenceRes] = await Promise.all([
+            apiClient.get<WorkOrderDetail>(`/work-orders/${raw.work_order_id}`),
+            apiClient
+              .get<EvidenceItemPagedResult>(`/work-orders/${raw.work_order_id}/evidence`)
+              .catch(() => null),
+          ])
+          const item = toReportItem({ ...raw, ...detailRes.data }, communeNames, segmentNames)
+          const evidencePhotos: ReportEvidencePhoto[] = (evidenceRes?.data?.items || [])
+            .filter((e) => e.evidence_id && e.original_url && e.kind)
+            .map((e) => ({
+              id: e.evidence_id as string,
+              kind: e.kind as ReportEvidencePhoto['kind'],
+              url: e.original_url as string,
+              capturedAt: e.captured_at ? new Date(e.captured_at).toLocaleString('vi-VN') : undefined,
+              locationText:
+                e.lat != null && e.lng != null ? `Toạ độ: ${e.lat.toFixed(4)}°N, ${e.lng.toFixed(4)}°E` : undefined,
+            }))
+          if (evidencePhotos.length > 0) {
+            item.evidencePhotos = evidencePhotos
+          }
+          return item
+        } catch {
+          return toReportItem(raw, communeNames, segmentNames)
+        }
+      })
+    )
+
+    return reportsAPI.filterReports(detailedItems, filter)
   },
 
   /**
@@ -131,17 +205,21 @@ export const reportsAPI = {
           e.lat != null && e.lng != null ? `Toạ độ: ${e.lat.toFixed(4)}°N, ${e.lng.toFixed(4)}°E` : undefined,
       }))
 
+    const resolvedRoad = resolveRoadOrCabinetLabel(raw, segmentNames)
+
     return {
       ...summary,
-      road: segmentLabelFromIds([raw.segment_id, ...(raw.segment_ids ?? [])], segmentNames) || summary.road,
-      managerName: raw.created_by || '-',
-      managerId: raw.created_by || undefined,
-      completedDate: formatDate(raw.completed_at) || '-',
+      road: resolvedRoad !== '-' ? resolvedRoad : summary.road,
+      managerName: raw.verified_by_name || (summary.managerName && summary.managerName !== '-' ? summary.managerName : '-'),
+      managerId: raw.verified_by || summary.managerId || undefined,
+      engineerName: raw.assigned_to_name || raw.assigned_to || summary.engineerName || '-',
+      engineerId: raw.assigned_to || summary.engineerId || undefined,
+      completedDate: formatDate(raw.completed_at) || summary.completedDate || '-',
       verifiedDate: formatDate(raw.closed_at) || summary.verifiedDate,
-      initialFaultDesc: raw.note || '-',
-      solutionDesc: raw.report_note || '-',
-      reviewNote: raw.review_note || '-',
-      reportNote: raw.report_note || undefined,
+      initialFaultDesc: raw.note || summary.initialFaultDesc || '-',
+      solutionDesc: raw.report_note || summary.solutionDesc || '-',
+      reviewNote: raw.review_note || summary.reviewNote || '-',
+      reportNote: raw.report_note || summary.reportNote || undefined,
       evidencePhotos: evidencePhotos.length > 0 ? evidencePhotos : undefined,
     }
   },
@@ -151,6 +229,11 @@ export const reportsAPI = {
     filter?: ReportFilterOptions
   ): SuperiorReportItem[] {
     return reports.filter((item) => {
+      // 0. Chỉ giữ lại các báo cáo thuộc giai đoạn Sửa chữa (repair) được chuyển lên Superior
+      if (item.taskKind && item.taskKind !== 'repair') {
+        return false
+      }
+
       // 1. Lọc theo Tháng & Năm (dựa vào verifiedDate hoặc completedDate)
       if (filter?.month !== undefined && filter?.year !== undefined) {
         const dateObj = parseReportMonthYear(item.verifiedDate || item.completedDate)

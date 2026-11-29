@@ -39,6 +39,7 @@ export const ManagerDashboardPage: React.FC = () => {
     iotSummary,
     iotServers,
     segmentFeederMap,
+    unlocatedPoles,
     unlocatedPoleSegments,
     polesCapped,
     includeCalibrationRig,
@@ -380,10 +381,44 @@ export const ManagerDashboardPage: React.FC = () => {
       })
   }, [segmentFaults])
 
+  const filteredUnlocatedPoles = useMemo(() => {
+    if (selectedSegment === 'all') return unlocatedPoles
+    return unlocatedPoles.filter((pole) => pole.segment_id === selectedSegment)
+  }, [unlocatedPoles, selectedSegment])
+
   const unlocatedPoleCount = useMemo(() => {
+    if (filteredUnlocatedPoles.length > 0) return filteredUnlocatedPoles.length
     if (selectedSegment === 'all') return unlocatedPoleSegments.length
     return unlocatedPoleSegments.filter((segId) => segId === selectedSegment).length
-  }, [unlocatedPoleSegments, selectedSegment])
+  }, [filteredUnlocatedPoles, unlocatedPoleSegments, selectedSegment])
+
+  const handleNavigateToCreateGpsSchedule = useCallback(
+    (segmentIdArg?: string, poleIdsArg?: string[]) => {
+      const targetSegmentId =
+        segmentIdArg ||
+        (selectedSegment !== 'all'
+          ? selectedSegment
+          : filteredUnlocatedPoles.find((p) => Boolean(p.segment_id))?.segment_id || undefined)
+
+      const targetPoleIds =
+        poleIdsArg && poleIdsArg.length > 0
+          ? poleIdsArg
+          : filteredUnlocatedPoles
+              .filter((p) => !targetSegmentId || p.segment_id === targetSegmentId)
+              .map((p) => p.pole_id)
+              .filter((id): id is string => Boolean(id))
+
+      navigate('/work-schedule', {
+        state: {
+          openCreateModal: true,
+          initialTaskKind: 'pole_gps_update',
+          prefillSegmentId: targetSegmentId,
+          prefillPoleIds: targetPoleIds,
+        },
+      })
+    },
+    [navigate, selectedSegment, filteredUnlocatedPoles]
+  )
 
   const filteredFaults = useMemo(() => {
     let list = segmentFaults
@@ -453,8 +488,9 @@ export const ManagerDashboardPage: React.FC = () => {
             segmentNameMap={segmentNameMap}
             onCreateSchedule={handleNavigateToCreateSchedule}
             unlocatedPoleCount={unlocatedPoleCount}
+            unlocatedPoles={filteredUnlocatedPoles}
             polesCapped={polesCapped}
-            onFixUnlocatedPoles={() => navigate('/assets')}
+            onFixUnlocatedPoles={handleNavigateToCreateGpsSchedule}
           />
         </div>
 

@@ -58,14 +58,35 @@ export async function exportReportElementToPdf(
   pdf.save(filename.endsWith('.pdf') ? filename : `${filename}.pdf`)
 }
 
+function extractReportYear(dateStr?: string): number {
+  if (dateStr) {
+    const match = dateStr.match(/\b(20\d{2})\b/)
+    if (match) return Number(match[1])
+  }
+  return new Date().getFullYear()
+}
+
 /**
  * Xây dựng giao diện HTML văn bản A4 chuẩn thể thức hành chính cho một báo cáo
  */
-function buildReportHtmlString(report: SuperiorReportItem): string {
+function buildReportHtmlString(
+  report: SuperiorReportItem,
+  superiorApproverName = '-'
+): string {
   const beforePhoto = report.evidencePhotos?.find((p) => p.kind === 'before') || report.evidencePhotos?.[0]
   const afterPhoto = report.evidencePhotos?.find((p) => p.kind === 'after') || report.evidencePhotos?.[1]
 
   const hasPhotos = Boolean(beforePhoto || afterPhoto)
+  const reportYear = extractReportYear(report.verifiedDate || report.completedDate)
+  const isIotReport = /^(Tủ\s+|Node\s+|Mạch\s+)/i.test((report.road || '').trim())
+  const targetLabel = isIotReport ? 'Thiết bị / Tủ điện:' : 'Tuyến đường xử lý:'
+  const subtitleText = isIotReport
+    ? 'V/v: Hoàn thành bảo trì, sửa chữa thiết bị IoT & tủ điều khiển hệ thống chiếu sáng'
+    : 'V/v: Hoàn thành bảo trì, sửa chữa hệ thống chiếu sáng đường giao thông nông thôn'
+  const agencyLabel =
+    report.communeName && report.communeName !== '-'
+      ? `Cơ quan quản lý • ${report.communeName}`
+      : 'Cơ quan quản lý cấp trên'
 
   return `
     <div style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b; background: #ffffff; padding: 36px 44px; width: 780px; box-sizing: border-box; line-height: 1.5;">
@@ -75,7 +96,7 @@ function buildReportHtmlString(report: SuperiorReportItem): string {
           <td style="vertical-align: top; width: 48%;">
             <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #64748b; letter-spacing: 0.5px;">Đơn vị quản lý</div>
             <div style="font-size: 13px; font-weight: 800; text-transform: uppercase; color: #0f172a; margin-top: 3px;">${report.communeName}</div>
-            <div style="font-size: 11px; font-family: monospace; color: #64748b; margin-top: 5px;">Số: ${report.workOrderId}/BB-NTCS-2026</div>
+            <div style="font-size: 11px; font-family: monospace; color: #64748b; margin-top: 5px;">Số: ${report.workOrderId}/BB-NTCS-${reportYear}</div>
           </td>
           <td style="vertical-align: top; width: 52%; text-align: center;">
             <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: #0f172a; letter-spacing: 0.5px;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
@@ -89,7 +110,7 @@ function buildReportHtmlString(report: SuperiorReportItem): string {
       <!-- Tiêu đề văn bản -->
       <div style="text-align: center; margin: 24px 0 20px 0;">
         <h1 style="font-size: 16px; font-weight: 900; text-transform: uppercase; color: #0f172a; margin: 0; letter-spacing: 0.5px;">BIÊN BẢN NGHIỆM THU KỸ THUẬT & BÀN GIAO</h1>
-        <p style="font-size: 11px; color: #64748b; font-style: italic; margin-top: 5px;">V/v: Hoàn thành bảo trì, sửa chữa hệ thống chiếu sáng đường giao thông nông thôn</p>
+        <p style="font-size: 11px; color: #64748b; font-style: italic; margin-top: 5px;">${subtitleText}</p>
       </div>
 
       <!-- I. THÔNG TIN LỆNH CÔNG TÁC -->
@@ -105,7 +126,7 @@ function buildReportHtmlString(report: SuperiorReportItem): string {
             <td style="padding: 4px 0; font-weight: 700; color: #0f172a;">${report.taskKindName} (${report.taskKind})</td>
           </tr>
           <tr>
-            <td style="padding: 4px 0; color: #64748b;">Tuyến đường xử lý:</td>
+            <td style="padding: 4px 0; color: #64748b;">${targetLabel}</td>
             <td style="padding: 4px 0; font-weight: 700; color: #0f172a;">${report.road}</td>
             <td style="padding: 4px 0; color: #64748b;">Địa bàn hành chính:</td>
             <td style="padding: 4px 0; font-weight: 700; color: #0f172a;">${report.communeName}</td>
@@ -132,8 +153,7 @@ function buildReportHtmlString(report: SuperiorReportItem): string {
         </div>
         <div style="font-size: 11.5px; line-height: 1.6; color: #334155;">
           <p style="margin: 0 0 6px 0;"><strong>1. Hiện trạng ban đầu:</strong> ${report.initialFaultDesc}</p>
-          <p style="margin: 0 0 6px 0;"><strong>2. Kết quả khắc phục thực địa:</strong> ${report.solutionDesc}</p>
-          ${report.reportNote ? `<p style="margin: 0; padding: 6px 10px; background: #f8fafc; border-left: 3px solid #94a3b8; font-style: italic; color: #475569;">Ghi chú từ kỹ sư: "${report.reportNote}"</p>` : ''}
+          <p style="margin: 0;"><strong>2. Kết quả khắc phục thực địa:</strong> ${report.solutionDesc}</p>
         </div>
       </div>
 
@@ -194,8 +214,7 @@ function buildReportHtmlString(report: SuperiorReportItem): string {
           IV. Ý KIẾN THẨM DUYỆT CỦA CÁN BỘ QUẢN LÝ
         </div>
         <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 10px 14px; font-size: 11.5px; color: #166534; line-height: 1.5;">
-          <div style="font-weight: 800; margin-bottom: 4px;">✔ KẾT QUẢ ĐÁNH GIÁ: ĐẠT TIÊU CHUẨN NGHIỆM THU</div>
-          <div style="font-style: italic;">"${report.reviewNote}"</div>
+          <div style="font-weight: 800;">✔ KẾT QUẢ ĐÁNH GIÁ: ĐẠT TIÊU CHUẨN NGHIỆM THU</div>
         </div>
       </div>
 
@@ -216,9 +235,9 @@ function buildReportHtmlString(report: SuperiorReportItem): string {
             <div style="font-size: 10px; color: #64748b; font-style: italic; margin-top: 2px;">(Phê chuẩn & Tiếp nhận hồ sơ)</div>
             <div style="margin: 16px auto; display: inline-block; border: 1px dashed #3b82f6; background: #eff6ff; color: #1d4ed8; padding: 4px 10px; border-radius: 6px; font-size: 9.5px; font-weight: 700;">
               ✔ ĐÃ TIẾP NHẬN HỒ SƠ
-              <div style="font-size: 8.5px; font-weight: 400; color: #2563eb; margin-top: 1px;">Phòng Kinh tế & Hạ tầng</div>
+              <div style="font-size: 8.5px; font-weight: 400; color: #2563eb; margin-top: 1px;">${agencyLabel}</div>
             </div>
-            <div style="font-size: 12px; font-weight: 800; color: #0f172a;">Đặng Văn Cường</div>
+            <div style="font-size: 12px; font-weight: 800; color: #0f172a;">${superiorApproverName || '-'}</div>
           </td>
         </tr>
       </table>
@@ -231,7 +250,8 @@ function buildReportHtmlString(report: SuperiorReportItem): string {
  */
 export async function exportReportToPdf(
   report: SuperiorReportItem,
-  sourceElement?: HTMLElement | null
+  sourceElement?: HTMLElement | null,
+  superiorApproverName = '-'
 ): Promise<void> {
   const filename = `Bien_Ban_Nghiem_Thu_${report.workOrderId}.pdf`
 
@@ -267,7 +287,7 @@ export async function exportReportToPdf(
   container.style.width = '780px'
   container.style.background = '#ffffff'
   container.style.zIndex = '-9999'
-  container.innerHTML = buildReportHtmlString(preparedReport)
+  container.innerHTML = buildReportHtmlString(preparedReport, superiorApproverName)
 
   document.body.appendChild(container)
 
