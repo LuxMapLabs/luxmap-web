@@ -59,12 +59,14 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
       try {
         const res = await faultAPI.getFaults({
           segment_id: segmentId,
-          status: 'detected,confirmed,in_progress',
+          status: 'detected',
           page_size: 100,
         })
         if (!isCancelled) {
-          // Chỉ lấy các sự cố chưa nằm trong bất kỳ lệnh công tác nào (!f.work_order_id)
-          const availableFaults = (res.items || []).filter((f) => !f.work_order_id)
+          // Chỉ lấy các sự cố mới phát hiện (detected) chưa nằm trong bất kỳ lệnh công tác nào (!f.work_order_id)
+          const availableFaults = (res.items || []).filter(
+            (f) => !f.work_order_id && f.fault_status === 'detected'
+          )
           setFaults(availableFaults)
         }
       } catch (err) {
@@ -86,12 +88,17 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
     setVisibleCount(4)
   }, [segmentStr, searchTerm])
 
-  // Ánh xạ giữa mã cột và mã sự cố (poleId -> faultId)
+  // Ánh xạ giữa mã cột và danh sách mã sự cố đang mở trên cột (poleId -> faultIds[])
   const poleFaultMap = useMemo(() => {
-    const map: Record<string, string> = {}
+    const map: Record<string, string[]> = {}
     faults.forEach((f) => {
-      if (f.pole_id && f.fault_id && !map[f.pole_id]) {
-        map[f.pole_id] = f.fault_id
+      if (f.pole_id && f.fault_id) {
+        if (!map[f.pole_id]) {
+          map[f.pole_id] = []
+        }
+        if (!map[f.pole_id].includes(f.fault_id)) {
+          map[f.pole_id].push(f.fault_id)
+        }
       }
     })
     return map
@@ -137,9 +144,9 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
 
   // Helper kích hoạt onChange với cả poleIds và faultIds tương ứng
   const emitChange = (newPoleIds: string[]) => {
-    const correspondingFaultIds = newPoleIds
-      .map((pid) => poleFaultMap[pid])
-      .filter((fid): fid is string => Boolean(fid))
+    const correspondingFaultIds = Array.from(
+      new Set(newPoleIds.flatMap((pid) => poleFaultMap[pid] || []))
+    )
     onChange(newPoleIds, correspondingFaultIds)
   }
 

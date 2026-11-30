@@ -154,18 +154,25 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
     }
   }, [isOpen, storeSegments.length, isLoadingAssets, dispatch])
 
-  // Đồng bộ tuyến đường mặc định khi danh sách tuyến đã tải xong
+  // Đồng bộ tuyến đường mặc định khi mở modal hoặc khi danh sách tuyến đã tải xong
   useEffect(() => {
-    if (segmentsList.length === 0) return
+    if (!isOpen || segmentsList.length === 0) return
     if (initialSegmentId) {
       const found = segmentsList.find((s) => s.includes(initialSegmentId))
       if (found) {
+        prevSegmentRef.current = found
         setSegment(found)
         return
       }
     }
-    setSegment((prev) => (prev && segmentsList.includes(prev) ? prev : segmentsList[0]))
-  }, [segmentsList, initialSegmentId])
+    setSegment((prev) => {
+      const next = prev && segmentsList.includes(prev) ? prev : segmentsList[0]
+      if (!prevSegmentRef.current) {
+        prevSegmentRef.current = next
+      }
+      return next
+    })
+  }, [isOpen, segmentsList, initialSegmentId])
 
   // Đồng bộ kỹ sư khi danh sách assignees tải xong từ API
   useEffect(() => {
@@ -179,8 +186,9 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
     if (isOpen) {
       const todayStr = getTodayStr()
       const effectiveDate = defaultDate && defaultDate >= todayStr ? defaultDate : todayStr
+      const nextPhase = initialPhase || 'survey'
       setDate(effectiveDate)
-      setInitPhase(initialPhase || 'survey')
+      setInitPhase(nextPhase)
       setTargetMode('segment')
       setSelectedCabinetId('__ALL__')
       setTitle(initialTitle || '')
@@ -189,12 +197,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
       setSelectedPoleIds(initialPoleIds && initialPoleIds.length > 0 ? initialPoleIds : [])
       setSelectedFaultIds(initialFaultIds && initialFaultIds.length > 0 ? initialFaultIds : [])
       qrPdfCacheRef.current = null
-      if (initialSegmentId && segmentsList.length > 0) {
-        const found = segmentsList.find((s) => s.includes(initialSegmentId))
-        if (found) {
-          setSegment(found)
-        }
-      }
+      prevPhaseRef.current = nextPhase
       isPrefillAppliedRef.current = true
     } else {
       isPrefillAppliedRef.current = false
@@ -208,7 +211,6 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
     initialPoleIds,
     initialFaultIds,
     initialSegmentId,
-    segmentsList,
   ])
 
   // Reset khi người dùng chủ động đổi tuyến đường hoặc giai đoạn (bỏ qua khi prefill hoặc lần nạp tuyến đầu tiên)

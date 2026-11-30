@@ -236,20 +236,26 @@ export const WorkSchedulePage: React.FC = () => {
           .filter(Boolean)
           .join(' · ')
 
+        const targetPhase: TaskKind =
+          rawState.initialTaskKind === 'repair' || fault?.fault_status === 'confirmed'
+            ? 'repair'
+            : 'inspection'
+        const actionLabel = targetPhase === 'repair' ? 'Sửa chữa' : 'Kiểm tra'
+
         const suggestedTitle = poleId
-          ? `Kiểm tra sự cố mất sáng - Cột ${poleId}`
+          ? `${actionLabel} sự cố mất sáng - Cột ${poleId}`
           : isIotFault
-          ? `Kiểm tra sự cố IoT - ${iotParts || fault?.origin_node_id}`
-          : `Kiểm tra sự cố hiện trường ${segmentId ? `(${segmentId})` : ''}`
+          ? `${actionLabel} sự cố IoT - ${iotParts || fault?.origin_node_id}`
+          : `${actionLabel} sự cố hiện trường ${segmentId ? `(${segmentId})` : ''}`
 
         const prefillNotes = isIotFault
-          ? `[Sự cố IoT${iotParts ? ` - ${iotParts}` : ''}]: ${note || 'Kiểm tra thiết bị và tủ điện theo tọa độ GPS đính kèm.'}`
+          ? `[Sự cố IoT${iotParts ? ` - ${iotParts}` : ''}]: ${note || `${actionLabel} thiết bị và tủ điện theo tọa độ GPS đính kèm.`}`
           : note
           ? `[Khảo sát hiện trường ghi nhận]: ${note}`
           : undefined
 
         setPrefillContext({
-          initialPhase: 'inspection',
+          initialPhase: targetPhase,
           initialSegmentId: segmentId,
           initialPoleIds: poleId ? [poleId] : [],
           initialFaultIds: faultIds,

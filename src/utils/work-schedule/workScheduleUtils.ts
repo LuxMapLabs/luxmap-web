@@ -188,6 +188,7 @@ export function mapWorkOrdersToScheduleCases(
       materialsNote: raw.materials_note || undefined,
       workOrderId,
       poleIds: raw.pole_ids || undefined,
+      lampStatePoleIds: raw.lamp_state_pole_ids || undefined,
       segmentId: raw.segment_id || undefined,
       qrPdfFiles: rawAttachments,
       returnReason:

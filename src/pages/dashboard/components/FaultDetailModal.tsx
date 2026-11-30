@@ -1,4 +1,4 @@
-import { X, Calendar, MapPin, AlertCircle, CheckCircle2 } from 'lucide-react'
+import { X, Calendar, MapPin, AlertCircle, CheckCircle2, CalendarPlus } from 'lucide-react'
 import type { FaultItem } from '../../../types/faults/faults'
 import { getFaultProgressInfo } from './FaultsTableCard'
 import { iotAnomalyLabel } from '../../../constants/iot'
@@ -7,12 +7,14 @@ interface FaultDetailModalProps {
   fault: FaultItem | null
   onClose: () => void
   segmentNameMap: Record<string, string>
+  onNavigateToCreateSchedule?: (fault: FaultItem) => void
 }
 
 export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
   fault,
   onClose,
   segmentNameMap,
+  onNavigateToCreateSchedule,
 }) => {
   if (!fault) return null
 
@@ -193,7 +195,21 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
               Mô tả chi tiết:
             </span>
             <p className="text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-100 leading-relaxed font-sans">
-              {fault.note || (isOffline ? 'Bộ điều khiển IoT ngắt kết nối tín hiệu với máy chủ trung tâm.' : 'Không có ghi chú thêm.')}
+              {fault.note
+                ? fault.note
+                : fault.iot_anomaly_code
+                ? `Cảnh báo thiết bị IoT: ${iotAnomalyLabel(fault.iot_anomaly_code)} (${fault.iot_anomaly_code}).`
+                : isOffline
+                ? 'Bộ điều khiển IoT ngắt kết nối tín hiệu với máy chủ trung tâm.'
+                : isCitizen
+                ? 'Sự cố được người dân phản ánh qua mã QR tại hiện trường.'
+                : sourceChannel.includes('field')
+                ? fault.fault_status === 'confirmed'
+                  ? 'Sự cố được kỹ sư hiện trường ghi nhận và quản lý đã duyệt xác nhận, đang chờ bố trí lịch sửa chữa.'
+                  : 'Sự cố được ghi nhận từ báo cáo hiện trường, đang chờ kiểm tra xác minh.'
+                : sourceChannel.includes('iot')
+                ? 'Thiết bị IoT phát hiện thông số vận hành bất thường gửi về máy chủ trung tâm.'
+                : 'Sự cố được phát hiện tự động qua phiên khảo sát hình ảnh/AI. Cần kiểm tra thực địa điện áp và bóng đèn.'}
             </p>
           </div>
 
@@ -238,7 +254,37 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
           </div>
         </div>
 
-        <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+          {!fault.work_order_id &&
+            (fault.fault_status === 'detected' || fault.fault_status === 'confirmed') &&
+            Boolean(
+              fault.pole_id ||
+                fault.segment_id ||
+                fault.origin_node_id ||
+                fault.feeder_id ||
+                fault.cabinet_id
+            ) &&
+            onNavigateToCreateSchedule && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose()
+                  onNavigateToCreateSchedule(fault)
+                }}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 text-white font-bold rounded-xl text-xs transition cursor-pointer shadow-xs ${
+                  fault.fault_status === 'confirmed'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-blue-600 hover:bg-blue-700'
+                }`}
+              >
+                <CalendarPlus className="w-3.5 h-3.5" />
+                <span>
+                  {fault.fault_status === 'confirmed'
+                    ? 'Tạo lịch sửa chữa ngay'
+                    : 'Tạo lịch kiểm tra ngay'}
+                </span>
+              </button>
+            )}
           <button
             onClick={onClose}
             className="px-4 py-2 bg-white border border-slate-200 text-slate-700 font-semibold rounded-xl text-xs hover:bg-blue-50 transition cursor-pointer"

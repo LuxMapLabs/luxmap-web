@@ -2,7 +2,7 @@
  * Auto-generated Types for: workorders/orders
  * Sinh tự động từ endpoint Backend
  */
-import type { AgendaFlag, CancellationRequestStatus, DataSource, EvidenceKind, FaultStatus, FaultType, FixtureStatus, FixtureType, InspectionOutcome, SchedulingSuggestionKind, SchedulingSuggestionState, Severity, TaskKind, WorkOrderStatus } from '../common/enums'
+import type { AgendaFlag, CancellationRequestStatus, DataSource, EvidenceKind, FaultStatus, FaultType, FixtureStatus, FixtureType, InspectionOutcome, ObservedLampState, SchedulingSuggestionKind, SchedulingSuggestionState, Severity, TaskKind, WorkOrderStatus } from '../common/enums'
 
 export interface AgendaWorkOrder {
     work_order_id: string | null
@@ -178,6 +178,7 @@ export interface PoleLocationReport {
     lng?: number
     accuracy_m?: number
     captured_at?: string | null
+    observed_lamp_state?: ObservedLampState
 }
 
 export interface PolePhotoDecisionRequest {
@@ -405,6 +406,7 @@ export interface WorkOrderDetail {
     allowed_actions: string[]
     faults: WorkOrderFaultDetail[]
     pole_locations?: WorkOrderPoleLocation[]
+    lamp_state_pole_ids?: string[]
     attachments?: WorkOrderAttachmentItem[]
 }
 
@@ -492,6 +494,7 @@ export interface WorkOrderPoleLocation {
     lng?: number
     accuracy_m?: number
     captured_at?: string | null
+    observed_lamp_state?: ObservedLampState
 }
 
 export interface WorkOrderPolePagedResult {

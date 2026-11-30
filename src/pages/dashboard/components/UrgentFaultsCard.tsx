@@ -195,6 +195,7 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
               fault,
               segmentNameMap
             )
+            const isConfirmed = fault.fault_status === 'confirmed'
             return (
               <li
                 key={fault.fault_id || idx}
@@ -204,6 +205,7 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onCreateSchedule(fault)}
+                  title={isConfirmed ? 'Tạo lịch sửa chữa ngay' : 'Tạo lịch kiểm tra ngay'}
                   className="group flex w-full items-center gap-3 rounded-2xl bg-slate-50 p-3 text-left transition-all duration-200 hover:translate-x-1 hover:bg-white hover:shadow-ops-hover cursor-pointer"
                 >
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-red-50 text-red-600">
@@ -216,6 +218,15 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
                         className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${typeBadgeClass}`}
                       >
                         {typeLabel}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                          isConfirmed
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
+                            : 'bg-blue-50 text-blue-700 border-blue-200/70'
+                        }`}
+                      >
+                        {isConfirmed ? 'Chờ sửa chữa' : 'Chờ kiểm tra'}
                       </span>
                       {fault.recovered_at && (
                         <span className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border-emerald-200/70">

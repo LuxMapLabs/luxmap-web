@@ -45,6 +45,7 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
   const [faults, setFaults] = useState<FaultItem[]>([])
 
   const segmentId = useMemo(() => extractSegmentId(segmentStr), [segmentStr])
+  const prevSegmentIdRef = React.useRef(segmentId)
 
   // Tải danh sách sự cố đã xác nhận thuộc tuyến từ Backend API
   const fetchFaults = async () => {
@@ -76,7 +77,10 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
 
   useEffect(() => {
     fetchFaults()
-    onChange([]) // Reset lựa chọn khi đổi tuyến
+    if (prevSegmentIdRef.current && prevSegmentIdRef.current !== segmentId) {
+      onChange([]) // Chỉ reset lựa chọn khi người dùng thực sự đổi sang tuyến khác
+    }
+    prevSegmentIdRef.current = segmentId
   }, [segmentId])
 
   const filteredFaults = useMemo(() => {

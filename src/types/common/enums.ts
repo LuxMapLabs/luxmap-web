@@ -53,6 +53,8 @@ export type NotificationEntityType = 'work_order' | 'survey_sweep' | 'fault' | '
 
 export type NotificationType = 'work_order_cancellation_requested' | 'work_order_cancellation_rejected' | 'work_order_assigned' | 'work_order_unassigned' | 'work_order_rescheduled' | 'work_order_returned' | 'work_order_cancelled' | 'work_order_completed' | 'work_order_verified' | 'survey_returned' | 'survey_ready_for_review' | 'survey_processing_failed' | 'fault_reported' | 'citizen_report_received' | 'work_order_overdue'
 
+export type ObservedLampState = 'on' | 'off'
+
 export type PhotosDroppedReason = 'over_quota' | 'over_budget'
 
 export type PowerSource = 'grid'
