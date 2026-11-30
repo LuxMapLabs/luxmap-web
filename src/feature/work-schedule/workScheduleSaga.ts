@@ -561,71 +561,87 @@ function* handleVerifyWorkOrder(
           }
         }
       }
-
-      for (const reportedLoc of reportedPoleLocations) {
-        const poleId = reportedLoc.pole_id
-        if (
-          !poleId ||
-          typeof reportedLoc.lat !== 'number' ||
-          typeof reportedLoc.lng !== 'number'
-        ) {
-          continue
-        }
-        const poleMeta = currentAssetPoles.find((p) => p.pole_id === poleId)
-        if (!poleMeta) continue
-
-        yield call(assetAPI.updatePole, poleId, {
-          external_ref: poleMeta.external_ref,
-          segment_id: poleMeta.segment_id,
-          feeder_id: poleMeta.feeder_id,
-          feeder_source: poleMeta.feeder_source,
-          geom_wkt: `POINT(${reportedLoc.lng} ${reportedLoc.lat})`,
-          near_sensitive_poi: poleMeta.near_sensitive_poi,
-          data_source: poleMeta.data_source,
-          note: poleMeta.note,
-        })
-        stagedRollbackPoles.push({
-          poleMeta,
-          fallbackLoc: savedEdits[poleId] || { lat: reportedLoc.lat, lng: reportedLoc.lng },
-        })
-      }
     }
 
-    // 2. Nghiệm thu lệnh công tác trên Backend (nếu bị từ chối vì lý do khác, tự động hoàn tác vị trí các cột đã đồng bộ tạm ở bước 1b)
+    // 2. Nghiệm thu lệnh công tác trên Backend (ưu tiên gọi thẳng verifyWorkOrder để Backend tự ghi pole.Geom,
+    //    sinh Audit Relocated gắn work_order_id chuẩn PG-12 và publish trạng thái đèn PG-20 trong cùng 1 transaction;
+    //    chỉ khi tuyến cũ cách cột mới > 25m gây lỗi POLE_OFF_SEGMENT thì mới đồng bộ vị trí cột trước rồi gọi lại verify).
     let verifiedDetail: WorkOrderDetail
     try {
       verifiedDetail = yield call(workScheduleAPI.verifyWorkOrder, workOrderId, {
         note,
         materials_note,
       })
-    } catch (verifyErr: unknown) {
-      for (const item of stagedRollbackPoles) {
-        if (item.poleMeta.pole_id) {
-          try {
-            const origLoc = item.poleMeta.location
-            if (origLoc && typeof origLoc.lat === 'number' && typeof origLoc.lng === 'number') {
-              yield call(assetAPI.updatePole, item.poleMeta.pole_id, {
-                external_ref: item.poleMeta.external_ref,
-                segment_id: item.poleMeta.segment_id,
-                feeder_id: item.poleMeta.feeder_id,
-                feeder_source: item.poleMeta.feeder_source,
-                geom_wkt: `POINT(${origLoc.lng} ${origLoc.lat})`,
-                near_sensitive_poi: item.poleMeta.near_sensitive_poi,
-                data_source: item.poleMeta.data_source,
-                note: item.poleMeta.note,
-              })
-            } else if (item.fallbackLoc) {
-              yield call(assetAPI.setPoleLocation, item.poleMeta.pole_id, {
-                lat: item.fallbackLoc.lat,
-                lng: item.fallbackLoc.lng,
-              })
-            }
-          } catch {
-            // Bỏ qua lỗi phụ khi rollback
+    } catch (firstVerifyErr: unknown) {
+      const errCode = (
+        firstVerifyErr as { response?: { data?: { error?: { code?: string }; code?: string } } }
+      )?.response?.data?.error?.code
+      if (errCode === 'POLE_OFF_SEGMENT' && isPoleGpsOrderInitial && reportedPoleLocations.length > 0) {
+        for (const reportedLoc of reportedPoleLocations) {
+          const poleId = reportedLoc.pole_id
+          if (
+            !poleId ||
+            typeof reportedLoc.lat !== 'number' ||
+            typeof reportedLoc.lng !== 'number'
+          ) {
+            continue
           }
+          const poleMeta = currentAssetPoles.find((p) => p.pole_id === poleId)
+          if (!poleMeta) continue
+
+          yield call(assetAPI.updatePole, poleId, {
+            external_ref: poleMeta.external_ref,
+            segment_id: poleMeta.segment_id,
+            feeder_id: poleMeta.feeder_id,
+            feeder_source: poleMeta.feeder_source,
+            geom_wkt: `POINT(${reportedLoc.lng} ${reportedLoc.lat})`,
+            near_sensitive_poi: poleMeta.near_sensitive_poi,
+            data_source: poleMeta.data_source,
+            note: poleMeta.note,
+          })
+          stagedRollbackPoles.push({
+            poleMeta,
+            fallbackLoc: savedEdits[poleId] || { lat: reportedLoc.lat, lng: reportedLoc.lng },
+          })
         }
+
+        try {
+          verifiedDetail = yield call(workScheduleAPI.verifyWorkOrder, workOrderId, {
+            note,
+            materials_note,
+          })
+        } catch (retryVerifyErr: unknown) {
+          for (const item of stagedRollbackPoles) {
+            if (item.poleMeta.pole_id) {
+              try {
+                const origLoc = item.poleMeta.location
+                if (origLoc && typeof origLoc.lat === 'number' && typeof origLoc.lng === 'number') {
+                  yield call(assetAPI.updatePole, item.poleMeta.pole_id, {
+                    external_ref: item.poleMeta.external_ref,
+                    segment_id: item.poleMeta.segment_id,
+                    feeder_id: item.poleMeta.feeder_id,
+                    feeder_source: item.poleMeta.feeder_source,
+                    geom_wkt: `POINT(${origLoc.lng} ${origLoc.lat})`,
+                    near_sensitive_poi: item.poleMeta.near_sensitive_poi,
+                    data_source: item.poleMeta.data_source,
+                    note: item.poleMeta.note,
+                  })
+                } else if (item.fallbackLoc) {
+                  yield call(assetAPI.setPoleLocation, item.poleMeta.pole_id, {
+                    lat: item.fallbackLoc.lat,
+                    lng: item.fallbackLoc.lng,
+                  })
+                }
+              } catch {
+                // Bỏ qua lỗi phụ khi rollback
+              }
+            }
+          }
+          throw retryVerifyErr
+        }
+      } else {
+        throw firstVerifyErr
       }
-      throw verifyErr
     }
 
     // 3. Nếu Quản lý có kéo thả tinh chỉnh tọa độ trong Xem GIS, cập nhật tạm bằng updatePole trước để tất cả cột nằm đúng trên đường tuyến mới khi gọi updateSegment

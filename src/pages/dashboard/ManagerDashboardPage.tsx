@@ -87,6 +87,8 @@ export const ManagerDashboardPage: React.FC = () => {
       return
     }
 
+    const targetTaskKind = fault.fault_status === 'confirmed' ? 'repair' : 'inspection'
+    const targetFaultStatus = fault.fault_status === 'confirmed' ? 'confirmed' : 'detected'
     const isIotNodeFault = !fault.pole_id && !fault.segment_id && Boolean(fault.origin_node_id)
     const groupedIotFaults = isIotNodeFault
       ? faultsList.filter(
@@ -95,7 +97,7 @@ export const ManagerDashboardPage: React.FC = () => {
             !f.segment_id &&
             f.origin_node_id === fault.origin_node_id &&
             (!fault.feeder_id || f.feeder_id === fault.feeder_id) &&
-            f.fault_status === 'detected' &&
+            f.fault_status === targetFaultStatus &&
             !f.work_order_id &&
             Boolean(f.fault_id)
         )
@@ -106,7 +108,7 @@ export const ManagerDashboardPage: React.FC = () => {
         ? Array.from(
             new Set(
               [
-                ...(fault.fault_status === 'detected' && !fault.work_order_id && fault.fault_id
+                ...(fault.fault_status === targetFaultStatus && !fault.work_order_id && fault.fault_id
                   ? [fault.fault_id]
                   : []),
                 ...groupedIotFaults.map((f) => f.fault_id).filter((id): id is string => Boolean(id)),
@@ -128,7 +130,7 @@ export const ManagerDashboardPage: React.FC = () => {
     navigate('/work-schedule', {
       state: {
         openCreateModal: true,
-        initialTaskKind: 'inspection',
+        initialTaskKind: targetTaskKind,
         prefillFault: fault,
         prefillSegmentId: fault.segment_id,
         prefillPoleId: fault.pole_id,
@@ -354,7 +356,7 @@ export const ManagerDashboardPage: React.FC = () => {
       .filter(
         (f) =>
           getFaultProgressInfo(f).key === 'unassigned' &&
-          Boolean(f.pole_id || f.segment_id || f.origin_node_id || f.feeder_id)
+          Boolean(f.pole_id || f.segment_id || f.origin_node_id || f.feeder_id || f.cabinet_id)
       )
       .sort((a, b) => {
         // 1. Theo mức độ nghiêm trọng giảm dần (-severity: critical -> high -> medium -> low) đúng chuẩn BE
@@ -550,6 +552,7 @@ export const ManagerDashboardPage: React.FC = () => {
         fault={selectedFault}
         onClose={() => setSelectedFault(null)}
         segmentNameMap={segmentNameMap}
+        onNavigateToCreateSchedule={handleNavigateToCreateSchedule}
       />
     </div>
   )

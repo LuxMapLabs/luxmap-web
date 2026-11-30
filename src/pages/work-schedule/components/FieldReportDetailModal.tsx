@@ -298,11 +298,17 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
           : g.lng
       if (typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)) {
         const existing = mapByPoleId.get(g.pole_id)
+        const lampStatus =
+          g.observed_lamp_state === 'off'
+            ? 'out'
+            : g.observed_lamp_state === 'on'
+            ? 'normal'
+            : existing?.status || 'normal'
         mapByPoleId.set(g.pole_id, {
           id: g.pole_id,
           code: existing?.code || g.pole_id,
           coord: [lng, lat],
-          status: existing?.status || 'normal',
+          status: lampStatus,
           atlas: existing?.atlas,
         })
       }
@@ -1174,17 +1180,56 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                 const missingGpsPoles = assignedGpsPoles.filter(
                   (pid) => !reportedGpsSet.has(pid)
                 )
-                if (missingGpsPoles.length === 0) return null
+                const lampOffPoles = effectivePoleGpsLocations.filter(
+                  (g) => g.observed_lamp_state === 'off'
+                )
+                if (missingGpsPoles.length === 0 && lampOffPoles.length === 0) return null
                 return (
-                  <div className="p-3 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2.5">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                    <div>
-                      <strong>
-                        Đã báo cáo {effectivePoleGpsLocations.length}/{assignedGpsPoles.length} cột được giao:
-                      </strong>{' '}
-                      Còn <strong>{missingGpsPoles.length} cột</strong> chưa được kỹ sư gửi tọa độ GPS về (
-                      <strong className="font-mono">{missingGpsPoles.join(', ')}</strong>).
-                    </div>
+                  <div className="flex flex-col gap-2">
+                    {lampOffPoles.length > 0 && (
+                      <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2.5">
+                        <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        <div>
+                          {phase.status === 'ended' ? (
+                            <>
+                              <strong>
+                                Đã ghi nhận {lampOffPoles.length} cột Đèn tắt (
+                                <span className="font-mono">
+                                  {lampOffPoles.map((g) => g.pole_id || '-').join(', ')}
+                                </span>
+                                ):
+                              </strong>{' '}
+                              Hệ thống đã cập nhật trạng thái đèn tắt trên Bản đồ GIS và tạo sự cố{' '}
+                              <strong>Mất sáng (Đã xác nhận)</strong> chờ phân lịch sửa chữa.
+                            </>
+                          ) : (
+                            <>
+                              <strong>
+                                Phát hiện {lampOffPoles.length} cột Đèn tắt (
+                                <span className="font-mono">
+                                  {lampOffPoles.map((g) => g.pole_id || '-').join(', ')}
+                                </span>
+                                ):
+                              </strong>{' '}
+                              Khi Quản lý bấm <strong>Duyệt &amp; Import GIS</strong>, hệ thống sẽ cập nhật trạng thái đèn tắt trên Bản đồ GIS và tự động tạo sự cố{' '}
+                              <strong>Mất sáng (Đã xác nhận)</strong> chờ phân lịch sửa chữa.
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {missingGpsPoles.length > 0 && (
+                      <div className="p-3 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2.5">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div>
+                          <strong>
+                            Đã báo cáo {effectivePoleGpsLocations.length}/{assignedGpsPoles.length} cột được giao:
+                          </strong>{' '}
+                          Còn <strong>{missingGpsPoles.length} cột</strong> chưa được kỹ sư gửi tọa độ GPS về (
+                          <strong className="font-mono">{missingGpsPoles.join(', ')}</strong>).
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )
               })()}
@@ -1198,6 +1243,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                       <th className="py-2.5 px-3 font-extrabold">Vĩ độ (Lat)</th>
                       <th className="py-2.5 px-3 font-extrabold">Kinh độ (Lng)</th>
                       <th className="py-2.5 px-3 font-extrabold">Sai số GPS</th>
+                      <th className="py-2.5 px-3 font-extrabold">Trạng thái đèn</th>
                       <th className="py-2.5 px-3 font-extrabold">Thời gian ghi nhận</th>
                     </tr>
                   </thead>
@@ -1214,6 +1260,13 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                           ]
                         : effectivePoleGpsLocations
                       ).map((g, idx) => {
+                        const lampStatePoleIds =
+                          (isTargetDetail && workOrderDetail?.lamp_state_pole_ids) ||
+                          phase.lampStatePoleIds ||
+                          []
+                        const isLampEligible = Boolean(
+                          g.pole_id && lampStatePoleIds.includes(g.pole_id)
+                        )
                         const evidenceMatches = g.pole_id
                           ? backendEvidence.filter((ev) => ev.pole_id === g.pole_id)
                           : []
@@ -1362,6 +1415,25 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                                   ±{g.accuracy_m.toFixed(1)} m
                                 </span>
                               ) : (
+                                <span className="text-[11px] text-slate-400 font-medium">Không rõ</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {g.observed_lamp_state === 'on' ? (
+                                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                  Đèn sáng
+                                </span>
+                              ) : g.observed_lamp_state === 'off' ? (
+                                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200 text-[11px] font-bold">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                  Đèn tắt
+                                </span>
+                              ) : isLampEligible ? (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-semibold">
+                                  Không ghi nhận
+                                </span>
+                              ) : (
                                 <span className="text-[11px] text-slate-400">-</span>
                               )}
                             </td>
@@ -1402,7 +1474,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                       })
                     ) : (
                       <tr>
-                        <td colSpan={6} className="py-6 text-center text-slate-400">
+                        <td colSpan={7} className="py-6 text-center text-slate-400">
                           Chưa có dữ liệu tọa độ GPS chi tiết cho từng cột.
                         </td>
                       </tr>

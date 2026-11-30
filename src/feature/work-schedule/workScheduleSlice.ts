@@ -32,6 +32,7 @@ export interface SchedulePhase {
   workOrderId?: string
   segmentId?: string
   poleIds?: string[] // Danh sách các cột đèn cụ thể cần kiểm tra / sửa chữa / cập nhật GPS
+  lampStatePoleIds?: string[] // Danh sách cột chưa có GPS lúc tạo lịch (cho phép ghi nhận trạng thái đèn)
   qrPdfFiles?: WorkOrderAttachmentItem[] // File PDF chứa mã QR quản lý gửi xuống cho kỹ sư
   cancellationRequest?: {
     status: 'none' | 'pending' | 'rejected'
@@ -228,6 +229,9 @@ export const workScheduleSlice = createSlice({
           if (p.workOrderId === detail.work_order_id) {
             if (poleIds.length > 0) {
               p.poleIds = poleIds
+            }
+            if (detail.lamp_state_pole_ids) {
+              p.lampStatePoleIds = detail.lamp_state_pole_ids
             }
             if (detail.note) {
               p.notes = detail.note

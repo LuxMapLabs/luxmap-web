@@ -69,10 +69,32 @@ export function getFaultProgressInfo(fault: FaultItem): {
     }
   }
 
-  if (status === 'confirmed' || (status === 'detected' && woId)) {
+  if (status === 'confirmed' && !woId) {
+    return {
+      key: 'unassigned',
+      label: 'Chưa phân lịch sửa chữa',
+      bgClass: 'bg-rose-100',
+      textClass: 'text-rose-800',
+      borderClass: 'border-rose-300',
+      dotClass: 'bg-rose-600',
+    }
+  }
+
+  if (status === 'confirmed' && woId) {
     return {
       key: 'waiting_repair',
-      label: woId ? `Chờ sửa chữa (${woId})` : 'Chờ sửa chữa',
+      label: `Đã phân lịch sửa chữa (${woId})`,
+      bgClass: 'bg-purple-50',
+      textClass: 'text-purple-700',
+      borderClass: 'border-purple-200/70',
+      dotClass: 'bg-purple-500',
+    }
+  }
+
+  if (status === 'detected' && woId) {
+    return {
+      key: 'waiting_repair',
+      label: `Đã phân lịch kiểm tra (${woId})`,
       bgClass: 'bg-blue-50',
       textClass: 'text-blue-700',
       borderClass: 'border-blue-200/70',
@@ -103,7 +125,7 @@ export function getFaultProgressInfo(fault: FaultItem): {
 
   return {
     key: 'unassigned',
-    label: 'Chưa phân lịch',
+    label: 'Chưa phân lịch kiểm tra',
     bgClass: 'bg-rose-100',
     textClass: 'text-rose-800',
     borderClass: 'border-rose-300',
@@ -117,7 +139,6 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
   onTabChange,
   segmentNameMap,
   onSelectFault,
-  onNavigateToCreateSchedule,
   totalCount,
   blackoutCount,
   dimCount,
@@ -197,15 +218,15 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
               value: 'unassigned',
               label: 'Chưa phân lịch',
               nativeLabel: `Chưa phân lịch (${progressCounts.unassigned})`,
-              subLabel: 'Mới phát hiện, chờ giao ca kiểm tra',
+              subLabel: 'Chờ giao ca kiểm tra hoặc sửa chữa',
               dotColor: 'bg-rose-500',
               badge: progressCounts.unassigned,
             },
             {
               value: 'waiting_repair',
-              label: 'Chờ sửa chữa',
-              nativeLabel: `Chờ sửa chữa (${progressCounts.waitingRepair})`,
-              subLabel: 'Đã kiểm tra xác minh, chờ ca sửa chữa',
+              label: 'Đã phân lịch',
+              nativeLabel: `Đã phân lịch (${progressCounts.waitingRepair})`,
+              subLabel: 'Đã giao ca kiểm tra / sửa chữa, chờ thực hiện',
               dotColor: 'bg-amber-400',
               badge: progressCounts.waitingRepair,
             },
@@ -308,29 +329,16 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
 
                   const progress = getFaultProgressInfo(fault)
                   const isUnassigned = progress.key === 'unassigned'
-                  const canSchedulePole = Boolean(
-                    fault.pole_id || fault.segment_id || fault.origin_node_id || fault.feeder_id
-                  )
 
                   return (
                     <tr
                       key={fault.fault_id || idx}
-                      onClick={() => {
-                        if (isUnassigned && canSchedulePole && onNavigateToCreateSchedule) {
-                          onNavigateToCreateSchedule(fault)
-                        } else {
-                          onSelectFault(fault)
-                        }
-                      }}
+                      onClick={() => onSelectFault(fault)}
                       style={{ '--i': idx } as React.CSSProperties}
                       className={`ops-rise group cursor-pointer border-b border-[#eef2f6] transition-colors duration-150 shadow-[inset_3px_0_0_transparent] hover:shadow-[inset_3px_0_0_var(--color-blue-600)] ${
                         isUnassigned ? 'bg-amber-50/60 hover:bg-amber-50' : 'hover:bg-teal-50/40'
                       }`}
-                      title={
-                        isUnassigned && canSchedulePole
-                          ? 'Tạo lịch ngay'
-                          : 'Bấm vào hàng để xem tọa độ GPS chi tiết'
-                      }
+                      title="Bấm vào hàng để xem chi tiết sự cố"
                     >
                       <td className="py-3 px-6">
                         <span
@@ -407,7 +415,7 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
                         {isUnassigned ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-300 whitespace-nowrap ops-ping">
                             <AlertCircle className="w-3 h-3 text-rose-600" />
-                            Chưa phân lịch
+                            {progress.label}
                           </span>
                         ) : (
                           <span
@@ -439,7 +447,7 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
         </span>
         <span className="flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-xs border border-amber-200 bg-amber-50" />
-          Hàng nền vàng là sự cố chưa phân lịch, bấm để tạo lịch
+          Hàng nền vàng là sự cố chưa phân lịch, bấm để xem chi tiết &amp; tạo lịch
         </span>
       </div>
     </OpsCard>
