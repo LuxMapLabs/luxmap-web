@@ -566,6 +566,13 @@ describe('Khung tủ điện: danh sách mạch thu gọn, bấm mới mở chi 
     expect(screen.getAllByText('online').length).toBeGreaterThanOrEqual(2)
     expect(screen.getByText('mất tín hiệu')).toBeInTheDocument()
 
+    // Chỉ mạch có node mất tín hiệu bị khóa cụm Bật / Tắt / Auto
+    for (const name of ['Bật', 'Tắt', 'Auto']) {
+      const buttons = screen.getAllByRole('button', { name })
+      expect(buttons.filter((b) => (b as HTMLButtonElement).disabled)).toHaveLength(1)
+      expect(buttons.find((b) => (b as HTMLButtonElement).disabled)).toHaveAttribute('aria-pressed', 'false')
+    }
+
     // Trước khi bấm, getFeederElectricalHistory KHÔNG được gọi và không thấy nút Xem lịch sử mạch
     expect(iotAPI.getFeederElectricalHistory).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: 'Xem lịch sử mạch' })).not.toBeInTheDocument()

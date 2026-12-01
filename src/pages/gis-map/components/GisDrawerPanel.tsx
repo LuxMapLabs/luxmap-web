@@ -89,6 +89,9 @@ const NODE_STATUS_SHORT: Record<string, string> = {
   unconfigured: 'chưa gán nguồn',
 }
 
+const OFFLINE_CONTROL_TITLE = 'Node mất tín hiệu, không gửi được lệnh'
+const MODE_LABEL: Record<FeederControlMode, string> = { on: 'Bật', off: 'Tắt', auto: 'Auto' }
+
 // Nhãn trạng thái cột: fixture_status + power_state của mạch (poleLampState)
 const poleStatusBadge = (p?: { fixture_status?: string | null; power_state?: string | null } | null) => {
   const ui = POLE_LAMP_UI[poleFeatureLampState(p)]
@@ -562,13 +565,21 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
     setExpandedFeederId(null)
   }, [selectedCabinet?.cabinet_id])
 
-  const cabinetId = selectedCabinet?.cabinet_id || null
+  // Xem riêng một mạch vẫn cần trạng thái node nên đọc theo tủ của mạch đó
+  const cabinetId =
+    selectedCabinet?.cabinet_id ||
+    selectedFeeder?.cabinet?.cabinet_id ||
+    (assetFeeders || []).find((af: any) => af.feeder_id === selectedFeeder?.feeder_id)?.cabinet?.cabinet_id ||
+    null
   const {
     nodes: cabinetIotNodes,
     servers: cabinetIotServers,
     loading: cabinetIotLoading,
     error: cabinetIotError,
   } = useCabinetIotStatus(cabinetId)
+
+  const isNodeOffline = (nodeId: string | null) =>
+    Boolean(nodeId) && cabinetIotNodes.some((n) => n.node_id === nodeId && n.status === 'offline')
 
   const cabinetNodeGroups = useMemo(() => {
     if (cabinetIotNodes.length === 0) return []
@@ -1143,7 +1154,10 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                   {cabinetFeeders.map((feeder: any, idx: number) => {
                     const fId = feeder.feeder_id || feeder.external_ref || `fdr-${idx}`
                     const nodeId = feederNodeId(fId, feeder)
-                    const currentMode = modeOf(nodeId)
+                    // Mất tín hiệu: không biết đèn đang bật hay tắt, chỉ ghi lại lệnh cuối
+                    const offline = isNodeOffline(nodeId)
+                    const lastMode = modeOf(nodeId)
+                    const currentMode = offline ? undefined : lastMode
                     const feederPoles = cabinetConnectedPoles.filter(
                       (p) => p.properties.feeder_id === fId || (idx === 0 && !p.properties.feeder_id)
                     )
@@ -1225,19 +1239,28 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                                 </span>
                               )}
                             </div>
+                            {offline && lastMode && (
+                              <div className="pl-3.5 text-[10.5px] text-slate-500 dark:text-slate-400">
+                                Lệnh cuối: {MODE_LABEL[lastMode]}
+                              </div>
+                            )}
                           </button>
 
                           {/* 3-State Segmented Control: ON / OFF / AUTO */}
                           {canControlLighting && (
-                            <div className="inline-flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0">
+                            <div
+                              title={offline ? OFFLINE_CONTROL_TITLE : undefined}
+                              className={`inline-flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 ${offline ? 'opacity-50' : ''}`}
+                            >
                               <button
                                 type="button"
                                 onClick={() => handleControlFeederMode(fId, 'on', { feederName: fName, feederCode: fCode, poleCount })}
+                                disabled={offline}
                                 aria-pressed={currentMode === 'on'}
-                                className={`px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                                className={`px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                                   currentMode === 'on'
                                     ? 'bg-emerald-600 text-white shadow-xs'
-                                    : 'text-slate-600 dark:text-slate-400 hover:text-emerald-600'
+                                    : 'text-slate-600 dark:text-slate-400 enabled:hover:text-emerald-600'
                                 }`}
                                 title="Bật nguồn cưỡng bức ngay lập tức"
                               >
@@ -1247,11 +1270,12 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleControlFeederMode(fId, 'off', { feederName: fName, feederCode: fCode, poleCount })}
+                                disabled={offline}
                                 aria-pressed={currentMode === 'off'}
-                                className={`px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                                className={`px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                                   currentMode === 'off'
                                     ? 'bg-rose-600 text-white shadow-xs'
-                                    : 'text-slate-600 dark:text-slate-400 hover:text-rose-600'
+                                    : 'text-slate-600 dark:text-slate-400 enabled:hover:text-rose-600'
                                 }`}
                                 title="Ngắt nguồn cưỡng bức (Tắt)"
                               >
@@ -1261,11 +1285,12 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleControlFeederMode(fId, 'auto', { feederName: fName, feederCode: fCode, poleCount })}
+                                disabled={offline}
                                 aria-pressed={currentMode === 'auto'}
-                                className={`px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                                className={`px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                                   currentMode === 'auto'
                                     ? 'bg-indigo-600 text-white shadow-xs'
-                                    : 'text-slate-600 dark:text-slate-400 hover:text-indigo-600'
+                                    : 'text-slate-600 dark:text-slate-400 enabled:hover:text-indigo-600'
                                 }`}
                                 title="Chạy tự động theo lịch hẹn giờ"
                               >
@@ -1299,7 +1324,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                                 </button>
                               )}
                             </div>
-                            <FeederElectricalSummary feederId={fId} nodeId={nodeId} />
+                            <FeederElectricalSummary feederId={fId} nodeId={nodeId} offline={offline} />
                           </div>
                         )}
                       </div>
@@ -1339,7 +1364,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                         </button>
                       )}
                     </div>
-                    <FeederElectricalSummary feederId={selId} nodeId={nodeId} />
+                    <FeederElectricalSummary feederId={selId} nodeId={nodeId} offline={isNodeOffline(nodeId)} />
                   </div>
                 )
               })()}
@@ -1352,7 +1377,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                   </span>
                   {(() => {
                     const mode: FeederControlMode | undefined = selectedFeeder.control_mode
-                    if (!mode) return null
+                    if (!mode || isNodeOffline(selectedFeederNodeId)) return null
                     return (
                       <span
                         className={`text-[9.5px] font-bold px-2 py-0.5 rounded ${
@@ -1376,7 +1401,12 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                     </div>
                     {canControlLighting && (
                       <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Chuyển đổi trạng thái nguồn rơ-le điều khiển mạch
+                        {isNodeOffline(selectedFeederNodeId) ? OFFLINE_CONTROL_TITLE : 'Chuyển đổi trạng thái nguồn rơ-le điều khiển mạch'}
+                      </div>
+                    )}
+                    {isNodeOffline(selectedFeederNodeId) && modeOf(selectedFeederNodeId) && (
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Lệnh cuối: {MODE_LABEL[modeOf(selectedFeederNodeId)!]}
                       </div>
                     )}
                   </div>
@@ -1384,18 +1414,23 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                   {/* 3-Mode Tri-State Control Buttons */}
                   {(() => {
                     const selId = selectedFeeder.feeder_id || selectedFeeder.external_ref
-                    const currentMode = modeOf(selectedFeederNodeId)
+                    const offline = isNodeOffline(selectedFeederNodeId)
+                    const currentMode = offline ? undefined : modeOf(selectedFeederNodeId)
                     if (!canControlLighting) return null
                     return (
-                      <div className="inline-flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0">
+                      <div
+                        title={offline ? OFFLINE_CONTROL_TITLE : undefined}
+                        className={`inline-flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 ${offline ? 'opacity-50' : ''}`}
+                      >
                         <button
                           type="button"
                           onClick={() => handleControlFeederMode(selId, 'on', selectedFeederInfo)}
+                          disabled={offline}
                           aria-pressed={currentMode === 'on'}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer disabled:cursor-not-allowed ${
                             currentMode === 'on'
                               ? 'bg-emerald-600 text-white shadow-xs'
-                              : 'text-slate-600 dark:text-slate-400 hover:text-emerald-600'
+                              : 'text-slate-600 dark:text-slate-400 enabled:hover:text-emerald-600'
                           }`}
                           title="Bật nguồn cưỡng bức ngay lập tức"
                         >
@@ -1406,11 +1441,12 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => handleControlFeederMode(selId, 'off', selectedFeederInfo)}
+                          disabled={offline}
                           aria-pressed={currentMode === 'off'}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer disabled:cursor-not-allowed ${
                             currentMode === 'off'
                               ? 'bg-rose-600 text-white shadow-xs'
-                              : 'text-slate-600 dark:text-slate-400 hover:text-rose-600'
+                              : 'text-slate-600 dark:text-slate-400 enabled:hover:text-rose-600'
                           }`}
                           title="Ngắt nguồn cưỡng bức (Tắt)"
                         >
@@ -1421,11 +1457,12 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => handleControlFeederMode(selId, 'auto', selectedFeederInfo)}
+                          disabled={offline}
                           aria-pressed={currentMode === 'auto'}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer disabled:cursor-not-allowed ${
                             currentMode === 'auto'
                               ? 'bg-indigo-600 text-white shadow-xs'
-                              : 'text-slate-600 dark:text-slate-400 hover:text-indigo-600'
+                              : 'text-slate-600 dark:text-slate-400 enabled:hover:text-indigo-600'
                           }`}
                           title="Chạy tự động theo lịch hẹn giờ"
                         >

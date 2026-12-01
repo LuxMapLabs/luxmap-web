@@ -24,8 +24,8 @@ import {
 } from '../../utils/iot/electricalSeries'
 import type { IotCommandChoice } from '../../utils/iot/iotCommand'
 
-/** Chu kỳ đọc lại trạng thái node và gateway của tủ (30 giây). */
-export const CABINET_IOT_REFRESH_MS = 30_000
+/** Chu kỳ đọc lại trạng thái node và gateway của tủ (5 giây). */
+export const CABINET_IOT_REFRESH_MS = 5_000
 
 /**
  * Chu kỳ lấy mẫu mới định kỳ cho mạch đang gắn node (trang 1, 20 mẫu gần nhất).
