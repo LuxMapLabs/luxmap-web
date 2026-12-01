@@ -28,6 +28,27 @@ export function segmentLabelFromIds(
 }
 
 /**
+ * Như segmentLabelFromIds nhưng thêm mã external_ref trong ngoặc: "Phước Thiện 2 (TD-PT-02)".
+ * CHỈ để hiển thị — không dùng kết quả này để dò lại mã tuyến (các chỗ dò tuyến đọc chuỗi tên thuần).
+ * Không có mã, hoặc mã trùng với tên đang hiện, thì giữ nguyên tên.
+ */
+export function segmentLabelWithRefs(
+  ids: Array<string | null | undefined>,
+  names: SegmentNameMap,
+  refs: SegmentNameMap
+): string | null {
+  const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))]
+  if (unique.length === 0) return null
+  return unique
+    .map((id) => {
+      const name = names[id] || id
+      const ref = refs[id]
+      return ref && ref !== name ? `${name} (${ref})` : name
+    })
+    .join(', ')
+}
+
+/**
  * Định dạng tên hiển thị tuyến đường từ dữ liệu API.
  * Nếu lệnh công tác (như Khảo sát) chỉ có segment_id = null ở API danh sách nhưng tiêu đề chứa tên tuyến,
  * tự động đối chiếu với bảng tên tuyến segmentNames để giữ nguyên tên tuyến đường.

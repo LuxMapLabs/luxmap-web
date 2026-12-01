@@ -35,6 +35,7 @@ import {
   fetchWorkOrdersRequest,
   fetchWorkOrdersSuccess,
   fetchSegmentNamesSuccess,
+  fetchSegmentRefsSuccess,
   fetchWorkOrdersFailure,
   fetchWorkOrderDetailRequest,
   fetchWorkOrderDetailSuccess,
@@ -285,10 +286,13 @@ function* handleFetchWorkOrders(action: PayloadAction<GetWorkOrdersFilter | unde
       call(fetchSegmentsList),
     ])
     const segmentNames: Record<string, string> = {}
+    const segmentRefs: Record<string, string> = {}
     segments.forEach((s) => {
       if (s.segment_id && s.segment_name) segmentNames[s.segment_id] = s.segment_name
+      if (s.segment_id && s.external_ref) segmentRefs[s.segment_id] = s.external_ref
     })
     yield put(fetchSegmentNamesSuccess(segmentNames))
+    yield put(fetchSegmentRefsSuccess(segmentRefs))
     const allItems = [...(firstPage.items || [])]
     const total = firstPage.total ?? allItems.length
     const pageSize = firstPage.page_size || 50

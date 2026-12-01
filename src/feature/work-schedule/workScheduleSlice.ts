@@ -81,8 +81,10 @@ export interface WorkScheduleState {
   assignees: WorkOrderAssignee[]
   /** segment_id -> tên tuyến (từ API tuyến đường) để hiển thị lịch và chi tiết lệnh */
   segmentNames: SegmentNameMap
+  /** segment_id -> external_ref (mã tuyến do nhóm quản lý). Chỉ để hiển thị "Tên (mã)", không dùng để dò tuyến */
+  segmentRefs: SegmentNameMap
 
-  // 2. Loading & Error flags 
+  // 2. Loading & Error flags
   isLoadingWorkOrders: boolean
   workOrdersError: string | null
   isLoadingDetail: boolean
@@ -132,6 +134,7 @@ const initialState: WorkScheduleState = {
   workOrderDetail: null,
   assignees: [],
   segmentNames: {},
+  segmentRefs: {},
 
   isLoadingWorkOrders: false,
   workOrdersError: null,
@@ -312,6 +315,9 @@ export const workScheduleSlice = createSlice({
     },
     fetchSegmentNamesSuccess(state, action: PayloadAction<SegmentNameMap>) {
       state.segmentNames = action.payload
+    },
+    fetchSegmentRefsSuccess(state, action: PayloadAction<SegmentNameMap>) {
+      state.segmentRefs = action.payload
     },
     fetchWorkOrdersFailure(state, action: PayloadAction<string>) {
       state.isLoadingWorkOrders = false
@@ -616,6 +622,7 @@ export const {
   fetchWorkOrdersRequest,
   fetchWorkOrdersSuccess,
   fetchSegmentNamesSuccess,
+  fetchSegmentRefsSuccess,
   fetchWorkOrdersFailure,
   fetchWorkOrderDetailRequest,
   fetchWorkOrderDetailSuccess,
