@@ -14,6 +14,9 @@ import { iotAnomalyLabel } from '../../../constants/iot'
 /** Số mẫu gần nhất tải để lấy số đo mới nhất. */
 export const SPARKLINE_SAMPLES = 30
 
+/** Chu kỳ gọi lại chẩn đoán khi drawer đang mở (bằng nhịp làm mới màu mạch). */
+export const DIAGNOSTICS_POLL_MS = 5_000
+
 /**
  * Khối tóm tắt số đo điện của mạch trong drawer GIS: node IoT, số điện mới nhất (W / mA / V)
  * và cảnh báo chẩn đoán (chỉ hiển thị số đo/trạng thái).
@@ -29,11 +32,16 @@ export const FeederElectricalSummary: React.FC<{
   })
   const dispatch = useDispatch<AppDispatch>()
   const entry = useSelector((s: { iotMonitor: IotMonitorState }) => selectNodeDiagnostics(s, nodeId))
-  const diagnostics = entry && !entry.loading ? entry.data : null
+  // Giữ kết quả cũ trong lúc tải lại để khung cảnh báo không nháy
+  const diagnostics = entry?.data
 
   useEffect(() => {
     if (!nodeId) return
     dispatch(fetchDiagnosticsRequest(nodeId))
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') dispatch(fetchDiagnosticsRequest(nodeId))
+    }, DIAGNOSTICS_POLL_MS)
+    return () => window.clearInterval(timer)
   }, [nodeId, dispatch])
 
   const anomalies = diagnostics?.anomalies || []
@@ -79,7 +87,7 @@ export const FeederElectricalSummary: React.FC<{
         <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-[10.5px] text-rose-800 dark:text-rose-200 space-y-0.5">
           <div className="font-bold flex items-center gap-1">
             <AlertTriangle className="w-3 h-3 shrink-0" />
-            <span>Cảnh báo chẩn đoán ({anomalies.length})</span>
+            <span>Cảnh báo chẩn đoán</span>
           </div>
           <ul className="list-disc list-inside space-y-0.5">
             {anomalies.map((a, idx) => (
