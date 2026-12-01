@@ -136,8 +136,6 @@ export async function fetchWarrantyStatistics(params: {
  * 4. Lấy danh sách bóng đèn đang gặp sự cố
  * GET /api/v1/faults
  */
-export const ALL_FAULT_DATA_SOURCES = 'field,public_imagery,simulated,calibration_rig'
-
 export async function fetchFaultsList(params: {
   commune_id?: string
   segment_id?: string

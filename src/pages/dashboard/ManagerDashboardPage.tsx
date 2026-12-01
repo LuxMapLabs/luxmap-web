@@ -7,7 +7,6 @@ import {
   fetchDashboardIotRequest,
   fetchFeederHistoryRequest,
   fetchCitizenScreeningRequest,
-  setIncludeCalibrationRig,
 } from '../../feature/dashboard/dashboardSlice'
 import type { FaultItem } from '../../types/faults/faults'
 
@@ -42,7 +41,6 @@ export const ManagerDashboardPage: React.FC = () => {
     unlocatedPoles,
     unlocatedPoleSegments,
     polesCapped,
-    includeCalibrationRig,
     selectedFeederHistory,
     selectedFeederHistoryLoading,
     iotLastUpdated,
@@ -509,8 +507,6 @@ export const ManagerDashboardPage: React.FC = () => {
             blackoutCount={blackoutFaultsCount}
             dimCount={dimFaultsCount}
             offlineCount={offlineFaultsCount}
-            includeCalibrationRig={includeCalibrationRig}
-            onToggleCalibrationRig={(checked) => dispatch(setIncludeCalibrationRig(checked))}
           />
         </div>
 

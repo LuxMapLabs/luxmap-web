@@ -1,8 +1,11 @@
 import apiClient from '../../config/apiClient'
 import type { FaultItemPagedResult, FaultItem } from '../../types/faults/faults'
+import { ALL_FAULT_DATA_SOURCES } from '../../constants/enums'
 
 export interface GetFaultsFilter {
   segment_id?: string
+  /** CSV nguồn dữ liệu; mặc định đủ 4 nguồn để không ẩn sự cố thiết bị IoT testbed (calibration_rig) */
+  data_source?: string
   pole_id?: string
   status?: string
   severity?: string
@@ -25,6 +28,7 @@ export const faultAPI = {
     if (filter?.severity) params.severity = filter.severity
     if (filter?.fault_type) params.fault_type = filter.fault_type
     if (filter?.commune_id?.length) params.commune_id = filter.commune_id
+    params.data_source = filter?.data_source || ALL_FAULT_DATA_SOURCES
     if (filter?.page) params.page = filter.page
     if (filter?.page_size) params.page_size = filter.page_size
 
