@@ -24,7 +24,9 @@ export const DIAGNOSTICS_POLL_MS = 5_000
 export const FeederElectricalSummary: React.FC<{
   feederId: string
   nodeId: string | null
-}> = ({ feederId, nodeId }) => {
+  /** Node mất tín hiệu: số đo đang hiện là mẫu cũ. */
+  offline?: boolean
+}> = ({ feederId, nodeId, offline = false }) => {
   const { latest, loading, error } = useElectricalSeries(feederId, {
     initial: SPARKLINE_SAMPLES,
     maxPoints: SPARKLINE_SAMPLES,
@@ -64,7 +66,7 @@ export const FeederElectricalSummary: React.FC<{
           {nodeId ? (
             <>
               <span className="font-mono whitespace-nowrap shrink-0">{nodeId}</span>
-              {latest && <span className="shrink-0">· {new Date(latest.time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>}
+              {latest && <span className="shrink-0">· {offline && 'số đo cũ lúc '}{new Date(latest.time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>}
             </>
           ) : (
             <span>Không gắn node · mẫu cuối {new Date(latest!.time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
@@ -75,7 +77,7 @@ export const FeederElectricalSummary: React.FC<{
         ) : loading ? (
           <p className="text-[10.5px] text-slate-400">Đang tải số đo…</p>
         ) : latest ? (
-          <p className="text-[11px] font-mono text-slate-800 dark:text-slate-100">
+          <p className={`text-[11px] font-mono text-slate-800 dark:text-slate-100 ${offline ? 'opacity-50' : ''}`}>
             <strong>{formatMetric(latest.power, 'power')}</strong>
             <span className="text-slate-500 dark:text-slate-400"> · {formatMetric(latest.current, 'current')} · {formatMetric(latest.voltage, 'voltage')}</span>
           </p>
