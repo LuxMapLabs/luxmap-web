@@ -124,7 +124,7 @@ describe('useCabinetIotStatus', () => {
     expect(result.current.servers[0].server_id).toBe('SRV-1')
   })
 
-  it('30s gọi lại', async () => {
+  it('5s gọi lại', async () => {
     vi.mocked(iotAPI.getNodes).mockResolvedValue({
       total: 1,
       items: [{ node_id: 'N-1', cabinet_id: 'CAB-1', server_id: 'SRV-1', status: 'online' }],
@@ -168,7 +168,7 @@ describe('useCabinetIotStatus', () => {
     expect(result.current.nodes[0].node_id).toBe('N-1')
     expect(result.current.error).toBeNull()
 
-    // 30s sau: getNodes bị lỗi
+    // 5s sau: getNodes bị lỗi
     vi.mocked(iotAPI.getNodes).mockRejectedValueOnce(new Error('Network error'))
     vi.mocked(iotAPI.getServers).mockResolvedValueOnce([
       { server_id: 'SRV-1', status: 'online' },
