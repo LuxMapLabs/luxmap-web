@@ -29,8 +29,6 @@ export interface DashboardState {
   unlocatedPoleSegments: (string | null)[]
   /** True khi danh sách cột tải về chạm giới hạn page_size 200 */
   polesCapped: boolean
-  /** Kèm dữ liệu bộ thử (calibration_rig) trong danh sách sự cố */
-  includeCalibrationRig: boolean
   /** Mã mạch đang chọn để hiển thị lịch sử điện trên biểu đồ IoT */
   selectedFeederId: string | null
   /** Lịch sử điện của mạch đang chọn trên biểu đồ IoT */
@@ -63,7 +61,6 @@ const initialState: DashboardState = {
   unlocatedPoles: [],
   unlocatedPoleSegments: [],
   polesCapped: false,
-  includeCalibrationRig: false,
   selectedFeederId: null,
   selectedFeederHistory: [],
   selectedFeederHistoryLoading: false,
@@ -146,9 +143,6 @@ const dashboardSlice = createSlice({
       }
       state.iotLastUpdated = new Date().toISOString()
     },
-    setIncludeCalibrationRig: (state, action: PayloadAction<boolean>) => {
-      state.includeCalibrationRig = action.payload
-    },
     updateFaultsListSuccess: (state, action: PayloadAction<FaultItem[]>) => {
       state.faultsList = action.payload
     },
@@ -200,7 +194,6 @@ export const {
   fetchDashboardDataFailure,
   fetchDashboardIotRequest,
   fetchDashboardIotSuccess,
-  setIncludeCalibrationRig,
   updateFaultsListSuccess,
   fetchFeederHistoryRequest,
   fetchFeederHistorySuccess,

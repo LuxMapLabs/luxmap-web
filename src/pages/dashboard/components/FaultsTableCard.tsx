@@ -6,6 +6,13 @@ import { OpsTabs } from '../../../components/ops/OpsTabs'
 import type { FaultItem } from '../../../types/faults/faults'
 import { iotAnomalyLabel } from '../../../constants/iot'
 
+/** Nhãn nguồn dữ liệu không phải thực địa, để sự cố testbed / mô phỏng không lẫn với sự cố thật trên bảng */
+const NON_FIELD_SOURCE_BADGES: Record<string, string> = {
+  calibration_rig: 'Bộ thử',
+  simulated: 'Mô phỏng',
+  public_imagery: 'Ảnh công khai',
+}
+
 export type ProgressFilterType =
   | 'all'
   | 'unassigned'
@@ -24,8 +31,6 @@ interface FaultsTableCardProps {
   blackoutCount: number
   dimCount: number
   offlineCount: number
-  includeCalibrationRig?: boolean
-  onToggleCalibrationRig?: (checked: boolean) => void
 }
 
 export function getFaultProgressInfo(fault: FaultItem): {
@@ -143,8 +148,6 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
   blackoutCount,
   dimCount,
   offlineCount,
-  includeCalibrationRig = false,
-  onToggleCalibrationRig,
 }) => {
   // State lọc theo Tiến độ xử lý
   const [progressFilter, setProgressFilter] = useState<ProgressFilterType>('all')
@@ -186,17 +189,6 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
       description="Tổng hợp từ xe quét AI, khảo sát, cảm biến IoT và người dân quét QR"
       actions={
         <div className="flex flex-wrap items-center gap-2.5">
-          {onToggleCalibrationRig && (
-            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={includeCalibrationRig}
-                onChange={(e) => onToggleCalibrationRig(e.target.checked)}
-                className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 cursor-pointer"
-              />
-              <span>Kèm dữ liệu bộ thử</span>
-            </label>
-          )}
           <OpsSelect
             value={progressFilter}
           onChange={(val) => setProgressFilter(val as ProgressFilterType)}
@@ -404,7 +396,14 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
                         </div>
                       </td>
                       <td className="py-3 px-3">
-                        <div className="font-semibold text-slate-800">{sourceText}</div>
+                        <div className="flex flex-wrap items-center gap-1 font-semibold text-slate-800">
+                          <span>{sourceText}</span>
+                          {fault.data_source && NON_FIELD_SOURCE_BADGES[fault.data_source] && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                              {NON_FIELD_SOURCE_BADGES[fault.data_source]}
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[10px] text-slate-400">
                           {fault.detected_at
                             ? new Date(fault.detected_at).toLocaleDateString('vi-VN')

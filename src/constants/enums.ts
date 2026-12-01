@@ -59,6 +59,12 @@ export const DATA_SOURCE_LABELS: Record<string, string> = {
 }
 
 /**
+ * Đủ 4 nguồn dữ liệu cho query `data_source` của GET /faults.
+ * Backend mặc định ẩn `calibration_rig` (thiết bị IoT testbed) nếu không truyền tham số này.
+ */
+export const ALL_FAULT_DATA_SOURCES = 'field,public_imagery,simulated,calibration_rig'
+
+/**
  * Lấy nhãn tiếng Việt tương ứng cho nguồn dữ liệu
  */
 export function getDataSourceDisplayName(source?: string | null): string {

@@ -12,6 +12,7 @@ import { fetchFaultsList } from '../../../feature/dashboard/dashboardAPI'
 import type { FaultItem } from '../../../types/faults/faults'
 import { FAULT_TYPE_LABELS_VN } from '../../../utils/citizen-report/citizenReviewFormat'
 import { iotAnomalyLabel } from '../../../constants/iot'
+import { ALL_FAULT_DATA_SOURCES } from '../../../constants/enums'
 
 interface IotFaultSelectorProps {
   cabinetId: string
@@ -19,8 +20,6 @@ interface IotFaultSelectorProps {
   selectedFaultIds: string[]
   onChange: (faultIds: string[]) => void
 }
-
-const ALL_IOT_DATA_SOURCES = 'field,public_imagery,simulated,calibration_rig'
 
 const extractCabinetFromNote = (fault: FaultItem): string | null => {
   if (fault.cabinet_id) return fault.cabinet_id
@@ -46,7 +45,7 @@ export const IotFaultSelector: React.FC<IotFaultSelectorProps> = ({
       const statusParam = taskKind === 'inspection' ? 'detected' : 'confirmed,in_progress'
       const items = await fetchFaultsList({
         status: statusParam,
-        data_source: ALL_IOT_DATA_SOURCES,
+        data_source: ALL_FAULT_DATA_SOURCES,
         sort: '-detected_at',
         page_size: 100,
       })

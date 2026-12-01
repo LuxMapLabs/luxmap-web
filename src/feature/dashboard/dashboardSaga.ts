@@ -1,7 +1,7 @@
 import { all, call, put, select, takeLatest } from 'redux-saga/effects'
 import { toast } from 'sonner'
+import { ALL_FAULT_DATA_SOURCES } from '../../constants/enums'
 import {
-  ALL_FAULT_DATA_SOURCES,
   fetchSegmentsList,
   fetchWarrantyStatistics,
   fetchFaultsList,
@@ -29,7 +29,6 @@ import {
   fetchDashboardDataFailure,
   fetchDashboardIotRequest,
   fetchDashboardIotSuccess,
-  setIncludeCalibrationRig,
   updateFaultsListSuccess,
   fetchFeederHistoryRequest,
   fetchFeederHistorySuccess,
@@ -74,10 +73,6 @@ function buildSegmentFeederMap(poles: PoleListItem[]): Record<string, string[]> 
  */
 function* handleFetchDashboardData() {
   try {
-    const includeRig: boolean = yield select(
-      (state: RootState) => state.dashboard.includeCalibrationRig
-    )
-
     const [
       segments,
       warrantyRes,
@@ -108,7 +103,7 @@ function* handleFetchDashboardData() {
       call(fetchFaultsList, {
         sort: '-detected_at',
         page_size: 100,
-        data_source: includeRig ? ALL_FAULT_DATA_SOURCES : undefined,
+        data_source: ALL_FAULT_DATA_SOURCES,
       }),
       call(fetchFixtureStatusStatistics, { group_by: 'segment' }),
       call(fetchDashboardPoles),
@@ -176,9 +171,6 @@ function* handleFetchDashboardData() {
 }
 
 function* handleFetchDashboardIot() {
-  const includeRig: boolean = yield select(
-    (state: RootState) => state.dashboard.includeCalibrationRig
-  )
   const [iotSummary, iotServers, faults, unlocatedPolesRes, busyGpsPoleIds]: [
     IotDiagnosticSummaryItem[],
     IotServerStatus[],
@@ -191,7 +183,7 @@ function* handleFetchDashboardIot() {
     call(fetchFaultsList, {
       sort: '-detected_at',
       page_size: 100,
-      data_source: includeRig ? ALL_FAULT_DATA_SOURCES : undefined,
+      data_source: ALL_FAULT_DATA_SOURCES,
     }),
     call(fetchDashboardUnlocatedPoles),
     call(fetchBusyGpsPoleIds),
@@ -229,15 +221,6 @@ function* handleFetchDashboardIot() {
   }
 }
 
-function* handleToggleCalibrationRig(action: ReturnType<typeof setIncludeCalibrationRig>) {
-  const includeRig = action.payload
-  const faults: FaultItem[] = yield call(fetchFaultsList, {
-    sort: '-detected_at',
-    page_size: 100,
-    data_source: includeRig ? ALL_FAULT_DATA_SOURCES : undefined,
-  })
-  yield put(updateFaultsListSuccess(faults || []))
-}
 
 function* handleFetchFeederHistory(action: ReturnType<typeof fetchFeederHistoryRequest>) {
   const requestedFeederId = action.payload
@@ -284,7 +267,6 @@ function* handleFetchCitizenScreening(action: ReturnType<typeof fetchCitizenScre
 export default function* dashboardSaga() {
   yield takeLatest(fetchDashboardDataRequest.type, handleFetchDashboardData)
   yield takeLatest(fetchDashboardIotRequest.type, handleFetchDashboardIot)
-  yield takeLatest(setIncludeCalibrationRig.type, handleToggleCalibrationRig)
   yield takeLatest(fetchFeederHistoryRequest.type, handleFetchFeederHistory)
   yield takeLatest(fetchCitizenScreeningRequest.type, handleFetchCitizenScreening)
 }
