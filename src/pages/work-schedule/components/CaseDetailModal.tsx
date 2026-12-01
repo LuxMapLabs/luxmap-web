@@ -48,6 +48,7 @@ import {
 import {
   formatSegmentDisplay,
   segmentLabelFromIds,
+  segmentLabelWithRefs,
 } from '../../../utils/work-schedule/workScheduleUtils'
 import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
 import { faultAPI } from '../../../feature/faults/faultAPI'
@@ -126,6 +127,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const workOrderDetail = useSelector((state: RootState) => state.workSchedule.workOrderDetail)
   const remoteChange = useSelector((state: RootState) => state.workSchedule.remoteWorkOrderChange)
   const segmentNames = useSelector((state: RootState) => state.workSchedule.segmentNames)
+  const segmentRefs = useSelector((state: RootState) => state.workSchedule.segmentRefs)
   const editedGpsByWorkOrder = useSelector((state: RootState) => state.workSchedule.editedGpsByWorkOrder)
   const orderedGpsPolesByWorkOrder = useSelector(
     (state: RootState) => state.workSchedule.orderedGpsPolesByWorkOrder
@@ -914,6 +916,23 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                   const hasSegment = Boolean(
                     normalizedSeg && normalizedSeg !== '-' && normalizedSeg !== '—'
                   )
+                  // Chỉ phần chữ hiển thị trong ô này thêm mã tuyến "Tên (mã)"; resolvedSegment giữ nguyên cho logic khác.
+                  // Cùng thứ tự ưu tiên với resolvedSegment: tuyến của chi tiết phiếu, rồi tuyến của bước.
+                  const segmentLabelWithRef =
+                    (detailSegmentLabel &&
+                      detailForCurrentPhase &&
+                      segmentLabelWithRefs(
+                        [
+                          detailForCurrentPhase.segment_id,
+                          ...(detailForCurrentPhase.segment_ids ?? []),
+                          ...(detailForCurrentPhase.faults || []).map((f) => f.segment_id),
+                        ],
+                        segmentNames,
+                        segmentRefs
+                      )) ||
+                    (phaseSegmentLabel &&
+                      segmentLabelWithRefs([currentPhase.segmentId], segmentNames, segmentRefs)) ||
+                    resolvedSegment
                   const detailFaults = detailForCurrentPhase?.faults || []
                   const iotCabinets = Array.from(
                     new Set(
@@ -942,7 +961,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       </div>
                       <div className="text-xs font-bold text-slate-800 mt-1 font-mono">
                         {hasSegment
-                          ? resolvedSegment
+                          ? segmentLabelWithRef
                           : iotCabinets.length > 0
                             ? iotCabinets.join(', ')
                             : '-'}
