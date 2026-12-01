@@ -23,7 +23,11 @@ import {
   fetchWorkOrderDetailRequest,
   clearWorkOrderDetail,
   rejectCancellationRequest,
+  checkWorkOrderFreshnessRequest,
 } from '../../feature/work-schedule/workScheduleSlice'
+
+/** Chu kỳ tự làm mới trang Lịch làm việc khi tab đang mở */
+const WORK_SCHEDULE_AUTO_REFRESH_MS = 30_000
 import { workScheduleAPI } from '../../feature/work-schedule/workScheduleAPI'
 import { ScheduleFilterBar } from './components/ScheduleFilterBar'
 import { CalendarGrid } from './components/CalendarGrid'
@@ -294,6 +298,45 @@ export const WorkSchedulePage: React.FC = () => {
   } | null>(null)
 
   const selectedCase = (cases || []).find((c) => c?.code === selectedCaseCode) || null
+
+  // Tự làm mới khi phiếu bị đổi ở nơi khác (kỹ sư trên mobile, phiên Quản lý khác) — backend không có kênh realtime.
+  // - Không mở sự vụ: tải lại lịch của tháng đang xem.
+  // - Đang mở sự vụ: chỉ hỏi phiếu có đổi không; popup hiện nút "Tải lại" thay vì tự ghi đè (form sửa lịch sẽ bị đặt lại).
+  // - Tạm dừng khi tab ẩn, đang gửi thao tác, hoặc đang mở form tạo / phân lịch.
+  const autoRefreshRef = useRef<() => void>(() => {})
+  autoRefreshRef.current = () => {
+    if (document.visibilityState !== 'visible' || isSubmitting) return
+    if (isCreateManualOpen || isAutoDispatchOpen || isRecurringSurveyOpen || isNextPhaseModalOpen) return
+    if (selectedCase) {
+      const phase =
+        selectedCase.phases[viewingPhaseIndex] ||
+        selectedCase.phases[selectedCase.currentPhaseIndex]
+      if (phase?.workOrderId) dispatch(checkWorkOrderFreshnessRequest(phase.workOrderId))
+      return
+    }
+    const lastDay = new Date(currentYear, currentMonth + 1, 0).getDate()
+    const month = String(currentMonth + 1).padStart(2, '0')
+    dispatch(
+      fetchWorkOrdersRequest({
+        scheduled_from: `${currentYear}-${month}-01`,
+        scheduled_to: `${currentYear}-${month}-${String(lastDay).padStart(2, '0')}`,
+        commune_id: activeCommuneId ? [activeCommuneId] : undefined,
+      })
+    )
+  }
+
+  useEffect(() => {
+    const tick = () => autoRefreshRef.current()
+    const timer = window.setInterval(tick, WORK_SCHEDULE_AUTO_REFRESH_MS)
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') tick()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [])
 
   // Tự động tải chi tiết lệnh công tác (bao gồm danh sách cột và sự cố) khi mở chi tiết sự vụ
   useEffect(() => {

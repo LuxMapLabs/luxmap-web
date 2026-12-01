@@ -116,6 +116,11 @@ export interface WorkScheduleState {
   editedGpsByWorkOrder: Record<string, Record<string, SetPoleLocationRequest>>
   /** Thứ tự các cột được Quản lý sắp xếp khi cập nhật tuần tự trong popup Xem GIS */
   orderedGpsPolesByWorkOrder: Record<string, string[]>
+  /**
+   * Phiếu đang mở vừa bị thay đổi ở nơi khác (kỹ sư trên mobile, phiên Quản lý khác).
+   * Chỉ báo cho Quản lý bấm Tải lại, không tự ghi đè dữ liệu đang xem để không xoá form đang nhập dở.
+   */
+  remoteWorkOrderChange: { workOrderId: string; woStatus?: WorkOrderDetail['wo_status'] } | null
 }
 
 const now = new Date()
@@ -151,6 +156,124 @@ const initialState: WorkScheduleState = {
   filterPhase: 'all',
   editedGpsByWorkOrder: {},
   orderedGpsPolesByWorkOrder: {},
+  remoteWorkOrderChange: null,
+}
+
+/**
+ * Điền dữ liệu chỉ có ở chi tiết phiếu (ghi chú, ghi chú vật tư, cột, file đính kèm, báo cáo...) vào giai đoạn tương ứng.
+ * GET /work-orders (danh sách) KHÔNG trả note / materials_note, nên gọi lại hàm này sau mỗi lần dựng lại lịch từ danh sách;
+ * nếu không, ghi chú bị thay bằng tiêu đề và form Chỉnh sửa lịch gửi ghi chú vật tư rỗng lên máy chủ.
+ */
+function mergeDetailIntoCases(state: WorkScheduleState, detail: WorkOrderDetail) {
+    // Tự động gán poleIds, cập nhật báo cáo và segment từ chi tiết vào phase và case tương ứng
+        const faultPoleIds = (detail.faults || []).map((f) => f.pole_id).filter(Boolean) as string[]
+    const targetPoleIds = (detail.pole_ids || []).filter(Boolean) as string[]
+    const poleIds = Array.from(new Set([...targetPoleIds, ...faultPoleIds]))
+    const segmentLabel = segmentLabelFromIds(
+      [
+        detail.segment_id,
+        ...(detail.segment_ids ?? []),
+        ...(detail.segment_id || detail.segment_ids?.length ? [] : [detail.faults?.[0]?.segment_id]),
+      ],
+      state.segmentNames
+    )
+
+    state.cases.forEach((c) => {
+      c.phases.forEach((p) => {
+        if (p.workOrderId === detail.work_order_id) {
+          if (poleIds.length > 0) {
+            p.poleIds = poleIds
+          }
+          if (detail.lamp_state_pole_ids) {
+            p.lampStatePoleIds = detail.lamp_state_pole_ids
+          }
+          if (detail.note) {
+            p.notes = detail.note
+          }
+          if (detail.materials_note) {
+            p.materialsNote = detail.materials_note
+          }
+          if (detail.attachments && detail.attachments.length > 0) {
+            p.qrPdfFiles = detail.attachments
+          }
+          if (detail.scheduled_date) {
+            p.date = detail.scheduled_date.substring(0, 10)
+          }
+          if (detail.due_date) {
+            p.dueDate = detail.due_date.substring(0, 10)
+          }
+          if (detail.assigned_to !== undefined) {
+            p.assigneeId = detail.assigned_to || ''
+            const matchedAssignee = state.assignees.find((a) => a.user_id === detail.assigned_to)
+            if (matchedAssignee?.full_name) {
+              p.assigneeName = matchedAssignee.full_name
+            } else if (!detail.assigned_to) {
+              p.assigneeName = 'Chưa phân công'
+            }
+          }
+          if (detail.wo_status) {
+            p.rawStatus = detail.wo_status
+            if (detail.wo_status === 'done') p.status = 'reported'
+            else if (detail.wo_status === 'verified') p.status = 'ended'
+          }
+          p.returnReason =
+            detail.wo_status !== 'done' && detail.wo_status !== 'verified' && detail.review_note
+              ? detail.review_note
+              : undefined
+          if (
+            detail.report_note ||
+            detail.wo_status === 'done' ||
+            detail.wo_status === 'verified' ||
+            Boolean(detail.pole_locations && detail.pole_locations.length > 0)
+          ) {
+            p.report = {
+              ...(p.report || {
+                submittedAt: `${p.date} 17:00`,
+                summary: 'Báo cáo kỹ thuật hiện trường',
+              }),
+              summary: detail.report_note || p.report?.summary || 'Báo cáo kỹ thuật hiện trường',
+              submittedAt: detail.completed_at
+                ? new Date(detail.completed_at).toLocaleString('vi-VN')
+                : p.report?.submittedAt || `${p.date} 17:00`,
+              usedMaterialsNote: detail.materials_used || p.report?.usedMaterialsNote,
+              suggestedMaterialsNote: detail.materials_note || p.report?.suggestedMaterialsNote,
+              poleGpsLocations:
+                detail.pole_locations && detail.pole_locations.length > 0
+                  ? detail.pole_locations
+                  : p.report?.poleGpsLocations,
+            }
+          }
+        }
+      })
+      if (c.code === (detail.case_id || detail.work_order_id)) {
+        if (poleIds.length > 0) {
+          c.poleIds = poleIds
+        }
+        if (segmentLabel) {
+          c.segment = formatSegmentDisplay(segmentLabel, detail.title, state.segmentNames)
+        } else if (!c.segment || c.segment === '-') {
+          const fallbackSeg = formatSegmentDisplay(undefined, detail.title, state.segmentNames)
+          if (fallbackSeg !== '-') {
+            c.segment = fallbackSeg
+          }
+        }
+      }
+    })
+}
+
+/**
+ * Dựng lại lịch từ danh sách rồi điền lại dữ liệu của chi tiết phiếu đang mở (danh sách không có ghi chú).
+ * Bỏ qua bước điền lại khi danh sách đã mới hơn chi tiết: chi tiết cũ sẽ kéo trạng thái / ngày về giá trị cũ,
+ * và lần tải chi tiết kế tiếp sẽ điền lại.
+ */
+function rebuildCases(state: WorkScheduleState) {
+  state.cases = mapWorkOrdersToScheduleCases(state.workOrders, state.assignees, state.segmentNames)
+  const detail = state.workOrderDetail
+  if (!detail?.work_order_id) return
+  const listed = state.workOrders.find((w) => w.work_order_id === detail.work_order_id)
+  const listedAt = listed?.updated_at ? Date.parse(listed.updated_at) : NaN
+  const detailAt = detail.updated_at ? Date.parse(detail.updated_at) : NaN
+  if (!(listedAt > detailAt)) mergeDetailIntoCases(state, detail)
 }
 
 export const workScheduleSlice = createSlice({
@@ -175,7 +298,7 @@ export const workScheduleSlice = createSlice({
       state.totalWorkOrders = action.payload.total || 0
 
       // Ánh xạ an toàn sang cấu trúc Stepper cho giao diện Lịch
-      state.cases = mapWorkOrdersToScheduleCases(state.workOrders, state.assignees, state.segmentNames)
+      rebuildCases(state)
 
       if (state.selectedCaseCode) {
         const found = state.cases.find((c) => c.code === state.selectedCaseCode)
@@ -209,102 +332,11 @@ export const workScheduleSlice = createSlice({
       state.isLoadingDetail = false
       state.workOrderDetail = action.payload
       state.detailError = null
+      if (state.remoteWorkOrderChange?.workOrderId === action.payload.work_order_id) {
+        state.remoteWorkOrderChange = null
+      }
 
-      // Tự động gán poleIds, cập nhật báo cáo và segment từ chi tiết vào phase và case tương ứng
-      const detail = action.payload
-      const faultPoleIds = (detail.faults || []).map((f) => f.pole_id).filter(Boolean) as string[]
-      const targetPoleIds = (detail.pole_ids || []).filter(Boolean) as string[]
-      const poleIds = Array.from(new Set([...targetPoleIds, ...faultPoleIds]))
-      const segmentLabel = segmentLabelFromIds(
-        [
-          detail.segment_id,
-          ...(detail.segment_ids ?? []),
-          ...(detail.segment_id || detail.segment_ids?.length ? [] : [detail.faults?.[0]?.segment_id]),
-        ],
-        state.segmentNames
-      )
-
-      state.cases.forEach((c) => {
-        c.phases.forEach((p) => {
-          if (p.workOrderId === detail.work_order_id) {
-            if (poleIds.length > 0) {
-              p.poleIds = poleIds
-            }
-            if (detail.lamp_state_pole_ids) {
-              p.lampStatePoleIds = detail.lamp_state_pole_ids
-            }
-            if (detail.note) {
-              p.notes = detail.note
-            }
-            if (detail.materials_note) {
-              p.materialsNote = detail.materials_note
-            }
-            if (detail.attachments && detail.attachments.length > 0) {
-              p.qrPdfFiles = detail.attachments
-            }
-            if (detail.scheduled_date) {
-              p.date = detail.scheduled_date.substring(0, 10)
-            }
-            if (detail.due_date) {
-              p.dueDate = detail.due_date.substring(0, 10)
-            }
-            if (detail.assigned_to !== undefined) {
-              p.assigneeId = detail.assigned_to || ''
-              const matchedAssignee = state.assignees.find((a) => a.user_id === detail.assigned_to)
-              if (matchedAssignee?.full_name) {
-                p.assigneeName = matchedAssignee.full_name
-              } else if (!detail.assigned_to) {
-                p.assigneeName = 'Chưa phân công'
-              }
-            }
-            if (detail.wo_status) {
-              p.rawStatus = detail.wo_status
-              if (detail.wo_status === 'done') p.status = 'reported'
-              else if (detail.wo_status === 'verified') p.status = 'ended'
-            }
-            p.returnReason =
-              detail.wo_status !== 'done' && detail.wo_status !== 'verified' && detail.review_note
-                ? detail.review_note
-                : undefined
-            if (
-              detail.report_note ||
-              detail.wo_status === 'done' ||
-              detail.wo_status === 'verified' ||
-              Boolean(detail.pole_locations && detail.pole_locations.length > 0)
-            ) {
-              p.report = {
-                ...(p.report || {
-                  submittedAt: `${p.date} 17:00`,
-                  summary: 'Báo cáo kỹ thuật hiện trường',
-                }),
-                summary: detail.report_note || p.report?.summary || 'Báo cáo kỹ thuật hiện trường',
-                submittedAt: detail.completed_at
-                  ? new Date(detail.completed_at).toLocaleString('vi-VN')
-                  : p.report?.submittedAt || `${p.date} 17:00`,
-                usedMaterialsNote: detail.materials_used || p.report?.usedMaterialsNote,
-                suggestedMaterialsNote: detail.materials_note || p.report?.suggestedMaterialsNote,
-                poleGpsLocations:
-                  detail.pole_locations && detail.pole_locations.length > 0
-                    ? detail.pole_locations
-                    : p.report?.poleGpsLocations,
-              }
-            }
-          }
-        })
-        if (c.code === (detail.case_id || detail.work_order_id)) {
-          if (poleIds.length > 0) {
-            c.poleIds = poleIds
-          }
-          if (segmentLabel) {
-            c.segment = formatSegmentDisplay(segmentLabel, detail.title, state.segmentNames)
-          } else if (!c.segment || c.segment === '-') {
-            const fallbackSeg = formatSegmentDisplay(undefined, detail.title, state.segmentNames)
-            if (fallbackSeg !== '-') {
-              c.segment = fallbackSeg
-            }
-          }
-        }
-      })
+      mergeDetailIntoCases(state, action.payload)
     },
     fetchWorkOrderDetailFailure(state, action: PayloadAction<string>) {
       state.isLoadingDetail = false
@@ -329,7 +361,7 @@ export const workScheduleSlice = createSlice({
       state.assigneesError = null
       state.assignees = action.payload || []
       if (state.workOrders.length > 0) {
-        state.cases = mapWorkOrdersToScheduleCases(state.workOrders, state.assignees, state.segmentNames)
+        rebuildCases(state)
       }
     },
     fetchAssigneesFailure(state, action: PayloadAction<string>) {
@@ -513,6 +545,15 @@ export const workScheduleSlice = createSlice({
     },
     closeCaseDetail(state) {
       state.selectedCaseCode = null
+      state.remoteWorkOrderChange = null
+    },
+    /** Hỏi lại máy chủ xem phiếu đang mở có bị đổi ở nơi khác không (saga so updated_at / trạng thái) */
+    checkWorkOrderFreshnessRequest(_state, _action: PayloadAction<string>) {},
+    setRemoteWorkOrderChange(
+      state,
+      action: PayloadAction<WorkScheduleState['remoteWorkOrderChange']>
+    ) {
+      state.remoteWorkOrderChange = action.payload
     },
     setViewingPhaseIndex(state, action: PayloadAction<number>) {
       state.viewingPhaseIndex = action.payload
@@ -615,6 +656,8 @@ export const {
   setFilterPhase,
   openCaseDetail,
   closeCaseDetail,
+  checkWorkOrderFreshnessRequest,
+  setRemoteWorkOrderChange,
   setViewingPhaseIndex,
   resetScheduleToDefault,
 } = workScheduleSlice.actions

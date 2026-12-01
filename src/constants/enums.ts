@@ -59,6 +59,18 @@ export const DATA_SOURCE_LABELS: Record<string, string> = {
 }
 
 /**
+ * Nhãn tiếng Việt cho trạng thái phiếu công tác (wo_status)
+ */
+export const WO_STATUS_LABELS_VN: Record<string, string> = {
+  open: 'Chưa giao',
+  assigned: 'Đã giao việc',
+  in_progress: 'Đang thực hiện',
+  done: 'Đã nộp báo cáo',
+  verified: 'Đã nghiệm thu',
+  cancelled: 'Đã hủy',
+}
+
+/**
  * Đủ 4 nguồn dữ liệu cho query `data_source` của GET /faults.
  * Backend mặc định ẩn `calibration_rig` (thiết bị IoT testbed) nếu không truyền tham số này.
  */

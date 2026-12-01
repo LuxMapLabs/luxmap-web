@@ -68,7 +68,10 @@ import {
   rejectCancellationSuccess,
   rejectCancellationFailure,
   closeCaseDetail,
+  checkWorkOrderFreshnessRequest,
+  setRemoteWorkOrderChange,
 } from './workScheduleSlice'
+import { WO_STATUS_LABELS_VN } from '../../constants/enums'
 
 interface ApiErrorDetailPole {
   pole_id?: string
@@ -112,7 +115,23 @@ function formatOffSegmentPoles(rawPoles: unknown): string {
     .join(', ')
 }
 
-function extractApiErrorMessage(err: unknown, fallbackMessage: string): string {
+function getApiErrorPayload(err: unknown): ApiErrorPayload | undefined {
+  const errObj = (err && typeof err === 'object' ? err : {}) as ApiResponseErrorShape
+  const apiError = errObj.response?.data?.error
+  return apiError && typeof apiError === 'object' ? apiError : undefined
+}
+
+/**
+ * Phiếu đã đổi trạng thái ở nơi khác (bị hủy, kỹ sư đã nộp báo cáo...) nên thao tác bị từ chối:
+ * tải lại danh sách và chi tiết để popup hiện đúng trạng thái thật thay vì dữ liệu cũ.
+ */
+function* reloadIfStateChanged(err: unknown, workOrderId: string) {
+  if (getApiErrorPayload(err)?.code !== 'INVALID_STATE_TRANSITION') return
+  yield put(fetchWorkOrdersRequest(undefined))
+  yield put(fetchWorkOrderDetailRequest(workOrderId))
+}
+
+export function extractApiErrorMessage(err: unknown, fallbackMessage: string): string {
   const errObj = (err && typeof err === 'object' ? err : {}) as ApiResponseErrorShape
   const errData = errObj.response?.data
   const apiError = errData?.error
@@ -121,6 +140,11 @@ function extractApiErrorMessage(err: unknown, fallbackMessage: string): string {
   if (apiError && typeof apiError === 'object') {
     const details = apiError.details && typeof apiError.details === 'object' ? apiError.details : undefined
     const code = apiError.code
+
+    if (code === 'INVALID_STATE_TRANSITION' && typeof details?.wo_status === 'string') {
+      const statusLabel = WO_STATUS_LABELS_VN[details.wo_status] || details.wo_status
+      return `Phiếu công tác hiện đang ở trạng thái "${statusLabel}" nên không thể thực hiện thao tác này. Đã tải lại dữ liệu mới nhất.`
+    }
 
     if (code === 'POLE_OFF_SEGMENT') {
       const polesText = formatOffSegmentPoles(details?.poles)
@@ -375,7 +399,7 @@ function* handleCreateWorkOrder(
 /**
  * Worker saga chỉnh sửa lịch công tác
  */
-function* handlePatchWorkOrder(
+export function* handlePatchWorkOrder(
   action: PayloadAction<{
     workOrderId: string
     payload: PatchWorkOrderRequest
@@ -396,6 +420,7 @@ function* handlePatchWorkOrder(
     const errorMsg = extractApiErrorMessage(error, 'Không thể cập nhật lịch làm việc trên máy chủ')
     yield put(patchWorkOrderFailure(errorMsg))
     toast.error(errorMsg)
+    yield* reloadIfStateChanged(error, workOrderId)
   }
 }
 
@@ -434,6 +459,7 @@ function* handleFollowUpWorkOrder(
     const errorMsg = extractApiErrorMessage(error, 'Không thể mở giai đoạn tiếp theo trên máy chủ')
     yield put(followUpWorkOrderFailure(errorMsg))
     toast.error(errorMsg)
+    yield* reloadIfStateChanged(error, parentWorkOrderId)
   }
 }
 
@@ -906,6 +932,7 @@ function* handleVerifyWorkOrder(
     const errorMsg = extractApiErrorMessage(error, 'Không thể duyệt nghiệm thu trên máy chủ')
     yield put(verifyWorkOrderFailure(errorMsg))
     toast.error(errorMsg)
+    yield* reloadIfStateChanged(error, workOrderId)
   }
 }
 
@@ -932,6 +959,7 @@ function* handleCancelWorkOrder(
     const errorMsg = extractApiErrorMessage(error, 'Không thể hủy sự vụ trên máy chủ')
     yield put(cancelWorkOrderFailure(errorMsg))
     toast.error(errorMsg)
+    yield* reloadIfStateChanged(error, workOrderId)
   }
 }
 
@@ -957,6 +985,7 @@ function* handleReturnWorkOrder(
     const errorMsg = extractApiErrorMessage(error, 'Không thể gửi yêu cầu làm lại trên máy chủ')
     yield put(returnWorkOrderFailure(errorMsg))
     toast.error(errorMsg)
+    yield* reloadIfStateChanged(error, workOrderId)
   }
 }
 
@@ -984,6 +1013,7 @@ function* handleRejectCancellation(
     const errorMsg = extractApiErrorMessage(error, 'Không thể gửi phản hồi từ chối yêu cầu hủy')
     yield put(rejectCancellationFailure(errorMsg))
     toast.error(errorMsg)
+    yield* reloadIfStateChanged(error, workOrderId)
   }
 }
 
@@ -1024,8 +1054,34 @@ function* handleFetchBusyGpsPoles(action: PayloadAction<string>) {
   }
 }
 
+/**
+ * Hỏi lại máy chủ phiếu đang mở có bị đổi ở nơi khác không (kỹ sư bắt đầu / nộp báo cáo / xin hủy, phiên khác hủy lịch).
+ * Chỉ bật cờ để popup hiện "Tải lại", KHÔNG ghi đè chi tiết đang xem (form Chỉnh sửa lịch tự đặt lại khi dữ liệu đổi).
+ * Lỗi mạng bỏ qua im lặng: lần hỏi sau sẽ thử lại.
+ */
+export function* handleCheckWorkOrderFreshness(action: PayloadAction<string>) {
+  const workOrderId = action.payload
+  try {
+    const latest: WorkOrderDetail = yield call(workScheduleAPI.getWorkOrderDetail, workOrderId)
+    const shown: WorkOrderDetail | null = yield select(
+      (state: RootState) => state.workSchedule.workOrderDetail
+    )
+    if (!shown || shown.work_order_id !== workOrderId) return
+    const changed =
+      latest.wo_status !== shown.wo_status ||
+      latest.cancellation_request_status !== shown.cancellation_request_status ||
+      (latest.updated_at ?? null) !== (shown.updated_at ?? null)
+    if (changed) {
+      yield put(setRemoteWorkOrderChange({ workOrderId, woStatus: latest.wo_status }))
+    }
+  } catch {
+    // Bỏ qua: chỉ là kiểm tra nền
+  }
+}
+
 export default function* workScheduleSaga() {
   yield all([
+    takeLatest(checkWorkOrderFreshnessRequest.type, handleCheckWorkOrderFreshness),
     takeLatest(fetchWorkOrdersRequest.type, handleFetchWorkOrders),
     takeLatest(fetchWorkOrderDetailRequest.type, handleFetchWorkOrderDetail),
     takeLatest(fetchAssigneesRequest.type, handleFetchAssignees),
