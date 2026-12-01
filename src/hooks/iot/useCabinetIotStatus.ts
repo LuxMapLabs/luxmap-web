@@ -10,7 +10,7 @@ import {
   type IotMonitorState,
 } from '../../feature/iot/iotMonitorSlice'
 
-/** Chu kỳ đọc lại trạng thái node và gateway của tủ (30 giây). */
+/** Chu kỳ đọc lại trạng thái node và gateway của tủ (5 giây). */
 export { CABINET_IOT_REFRESH_MS } from '../../feature/iot/iotMonitorSlice'
 
 export interface UseCabinetIotStatusResult {
@@ -25,7 +25,7 @@ const EMPTY_SERVERS: IotServerStatus[] = []
 
 /**
  * Trạng thái IoT của một tủ điện: danh sách node gắn tủ và gateway phụ trách các node đó.
- * Định kỳ 30s đọc lại; huỷ khi unmount hoặc đổi tủ; lỗi thì giữ dữ liệu cũ.
+ * Định kỳ 5s đọc lại; huỷ khi unmount hoặc đổi tủ; lỗi thì giữ dữ liệu cũ.
  */
 export function useCabinetIotStatus(cabinetId: string | null): UseCabinetIotStatusResult {
   const key = useId()
