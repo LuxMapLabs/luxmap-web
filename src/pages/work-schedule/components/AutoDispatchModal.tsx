@@ -23,6 +23,10 @@ import type {
   WorkOrderAssignee,
 } from '../../../types/workorders/orders'
 import { OpsSelect } from '../../../components/ops/OpsSelect'
+import type { FaultItem } from '../../../types/faults/faults'
+import { fetchFaultsList } from '../../../feature/dashboard/dashboardAPI'
+import { ALL_FAULT_DATA_SOURCES } from '../../../constants/enums'
+import { buildDispatchNote } from '../../../utils/work-schedule/dispatchNote'
 
 interface AutoDispatchModalProps {
   isOpen: boolean
@@ -61,17 +65,34 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
     const fetchData = async () => {
       setLoading(true)
       try {
-        const [previewResult, engineersResult] = await Promise.allSettled([
-          workScheduleAPI.getAutoDispatchPreview(communeId && communeId !== '*' ? { commune_id: communeId } : {}),
-          communeId && communeId !== '*'
-            ? workScheduleAPI.getAssignees(communeId)
-            : Promise.resolve({ items: [] }),
+        const scopedCommune = communeId && communeId !== '*' ? communeId : undefined
+        const [previewResult, engineersResult, faultsResult] = await Promise.allSettled([
+          workScheduleAPI.getAutoDispatchPreview(scopedCommune ? { commune_id: scopedCommune } : {}),
+          scopedCommune ? workScheduleAPI.getAssignees(scopedCommune) : Promise.resolve({ items: [] }),
+          // Chỉ để soạn ghi chú gợi ý theo loại lỗi; lỗi tải thì giữ ghi chú dạng tủ / tuyến
+          fetchFaultsList({
+            status: 'detected',
+            data_source: ALL_FAULT_DATA_SOURCES,
+            commune_id: scopedCommune,
+            page_size: 200,
+          }),
         ])
 
         if (isMounted) {
           if (previewResult.status === 'fulfilled') {
+            const faultsById: Record<string, FaultItem> = {}
+            if (faultsResult.status === 'fulfilled') {
+              faultsResult.value.forEach((f) => {
+                if (f.fault_id) faultsById[f.fault_id] = f
+              })
+            }
             setPreview(previewResult.value)
-            setProposals(previewResult.value.proposals || [])
+            setProposals(
+              (previewResult.value.proposals || []).map((p) => ({
+                ...p,
+                note: buildDispatchNote(p, faultsById),
+              }))
+            )
           } else {
             console.error('[AutoDispatchModal] Fetch preview failed:', previewResult.reason)
             toast.error('Không thể lấy đề xuất phân lịch tự động từ hệ thống.')

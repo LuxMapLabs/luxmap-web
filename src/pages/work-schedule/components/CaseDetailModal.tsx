@@ -25,7 +25,12 @@ import {
 import { toast } from 'sonner'
 import { useDispatch, useSelector } from 'react-redux'
 import type { RootState } from '../../../redux/rootReducer'
-import { fetchWorkOrdersRequest, type ScheduleCase } from '../../../feature/work-schedule/workScheduleSlice'
+import {
+  fetchWorkOrdersRequest,
+  fetchWorkOrderDetailRequest,
+  type ScheduleCase,
+} from '../../../feature/work-schedule/workScheduleSlice'
+import { WO_STATUS_LABELS_VN } from '../../../constants/enums'
 import { fetchDashboardDataRequest } from '../../../feature/dashboard/dashboardSlice'
 import type { WorkOrderAssignee, WorkOrderPoleLocation, EvidenceItem, PolePhotoItem } from '../../../types/workorders/orders'
 import { FAULT_TYPE_LABELS_VN } from '../../../utils/citizen-report/citizenReviewFormat'
@@ -119,6 +124,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const dispatch = useDispatch()
   // Dữ liệu chi tiết lệnh công tác từ máy chủ
   const workOrderDetail = useSelector((state: RootState) => state.workSchedule.workOrderDetail)
+  const remoteChange = useSelector((state: RootState) => state.workSchedule.remoteWorkOrderChange)
   const segmentNames = useSelector((state: RootState) => state.workSchedule.segmentNames)
   const editedGpsByWorkOrder = useSelector((state: RootState) => state.workSchedule.editedGpsByWorkOrder)
   const orderedGpsPolesByWorkOrder = useSelector(
@@ -805,6 +811,36 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
           {/* ======================================================== */}
           {currentPhase ? (
             <div className="flex flex-col gap-4">
+              {/* Phiếu vừa bị đổi ở nơi khác (kỹ sư / phiên khác): báo và cho tải lại, không tự ghi đè */}
+              {remoteChange && remoteChange.workOrderId === currentPhase.workOrderId && (
+                <div
+                  role="status"
+                  className="p-3 bg-sky-50 border border-sky-200 rounded-2xl flex items-center justify-between gap-2 flex-wrap text-xs text-sky-950 shadow-2xs"
+                >
+                  <span className="flex items-center gap-2 font-semibold">
+                    <AlertCircle className="w-4 h-4 text-sky-600 shrink-0" />
+                    <span>
+                      Phiếu {remoteChange.workOrderId} vừa được cập nhật ở nơi khác
+                      {remoteChange.woStatus
+                        ? ` (trạng thái hiện tại: ${WO_STATUS_LABELS_VN[remoteChange.woStatus] || remoteChange.woStatus})`
+                        : ''}
+                      . Thông tin đang hiển thị có thể đã cũ.
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      dispatch(fetchWorkOrdersRequest(undefined))
+                      dispatch(fetchWorkOrderDetailRequest(remoteChange.workOrderId))
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Tải lại
+                  </button>
+                </div>
+              )}
+
               {/* Thông báo quy chế Chỉnh sửa & Hủy lịch */}
               {!caseItem.isTerminated && currentPhase.status !== 'ended' && (
                 <>
@@ -973,7 +1009,8 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                           Đang thực hiện
                         </span>
                       )
-                    ) : effectiveRawStatus === 'assigned' || Boolean(currentPhase.assigneeId) ? (
+                    ) : effectiveRawStatus === 'assigned' ||
+                      (!effectiveRawStatus && Boolean(currentPhase.assigneeId)) ? (
                       overdueInfo.isOverdue ? (
                         <span className="text-orange-700 font-extrabold flex items-center gap-1">
                           <AlertTriangle className="w-3.5 h-3.5 text-orange-600 shrink-0" />

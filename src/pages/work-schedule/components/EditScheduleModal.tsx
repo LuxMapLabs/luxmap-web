@@ -43,6 +43,13 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
   const overdueInfo = getPhaseOverdueInfo(currentPhase, caseItem?.isTerminated, undefined, todayYmd)
   const isScheduledDateLocked = overdueInfo.isOverdue
 
+  // Ghi chú vật tư gốc lấy từ CHI TIẾT phiếu: danh sách lịch không có trường này nên giá trị trên phase có thể rỗng
+  const isDetailOfPhase = Boolean(
+    workOrderDetail && currentPhase && workOrderDetail.work_order_id === currentPhase.workOrderId
+  )
+  const originalMaterialsNote =
+    (isDetailOfPhase ? workOrderDetail?.materials_note : currentPhase?.materialsNote) || ''
+
   useEffect(() => {
     if (isOpen && currentPhase && caseItem) {
       const todayStr = getLocalTodayYmd()
@@ -52,9 +59,9 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
       const currentDue = currentPhase.dueDate || initialDate
       setDueDate(currentDue < todayStr ? todayStr : currentDue)
       setAssigneeId(currentPhase.assigneeId || assignees[0]?.user_id || '')
-      setMaterialsNote(currentPhase.materialsNote || '')
+      setMaterialsNote(originalMaterialsNote)
     }
-  }, [isOpen, currentPhase, caseItem, assignees])
+  }, [isOpen, currentPhase, caseItem, assignees, originalMaterialsNote])
 
   if (!isOpen || !caseItem || !currentPhase) return null
 
@@ -111,7 +118,13 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
         scheduledDate,
         dueDate: dueDate || scheduledDate,
         newAssigneeId: assigneeId,
-        materialsNote: materialsNote.trim(),
+        // Chỉ gửi khi Quản lý thật sự sửa ô này: gửi chuỗi rỗng là máy chủ XOÁ ghi chú vật tư.
+        // Phiếu Cập nhật vị trí cột ẩn ô này nên không bao giờ gửi.
+        materialsNote:
+          currentPhase.phaseType !== 'pole_gps_update' &&
+          materialsNote.trim() !== originalMaterialsNote.trim()
+            ? materialsNote.trim()
+            : undefined,
       })
       onClose()
     } finally {
