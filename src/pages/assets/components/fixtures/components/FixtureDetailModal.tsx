@@ -7,6 +7,7 @@ import type { PoleListItem } from '../../../../../types/assets/poles'
 import type { SegmentListItem } from '../../../../../types/assets/segments'
 import { formatFriendlyCommuneName } from '../../../../../utils/assets/communeUtils'
 import { findByIdOrRef } from '../../../../../utils/assets/findByIdOrRef'
+import { FixtureLifetime } from './FixtureLifetime'
 
 export interface FixtureDetailModalProps {
   isOpen: boolean
@@ -151,6 +152,14 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
               </div>
             </div>
           </div>
+
+          <FixtureLifetime
+            ratedHours={fixture.rated_lifetime_hours}
+            onHours={fixture.total_on_hours}
+            remainingHours={fixture.remaining_lifetime_hours}
+            trackedFrom={fixture.runtime_tracked_from}
+            updatedAt={fixture.runtime_updated_at}
+          />
 
           {/* Cụm Vị trí Lắp đặt: Cột & Tuyến đường */}
           <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/60 space-y-2.5">

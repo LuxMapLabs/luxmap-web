@@ -72,6 +72,8 @@ import {
   type IotTone,
 } from '../../../constants/iot'
 import { useCabinetIotStatus } from '../../../hooks/iot/useCabinetIotStatus'
+import { FixtureLifetime } from '../../assets/components/fixtures/components/FixtureLifetime'
+import { getFixtureLifetime, isLifetimeAlert } from '../../../utils/assets/fixtureLifetime'
 
 const IOT_TONE_ORDER: Record<IotTone, number> = {
   bad: 0,
@@ -402,12 +404,24 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
             lamp_count: editingFixture.lamp_count ?? 1,
             install_date: editingFixture.install_date ?? null,
             warranty_expiry: editingFixture.warranty_expiry ?? null,
+            rated_lifetime_hours: editingFixture.rated_lifetime_hours,
             data_source: poleItem.data_source,
             note: editingFixture.note ?? null,
           },
           poleLabel: poleLabel || '',
         }
       : undefined
+  // Tuổi thọ chỉ hiện trên GIS khi sắp hết hoặc đã quá
+  const lifetimeFixture = poleFixtures[0]
+  const showLifetime =
+    !!lifetimeFixture &&
+    isLifetimeAlert(
+      getFixtureLifetime(
+        lifetimeFixture.rated_lifetime_hours,
+        lifetimeFixture.total_on_hours,
+        lifetimeFixture.remaining_lifetime_hours,
+      ).state,
+    )
   /** Chỉ gắn khi cột chưa có bộ đèn đang dùng; bộ cũ phải tháo trước (như trang Tài sản). */
   const canAddFixture = !!detailOfThisPole && !!poleItem && poleFixtures.length === 0
 
@@ -808,6 +822,19 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                           {formatDate(poleDetail?.fixture?.warranty_expiry || selectedPole.properties.warranty_expiry) || '—'}
                         </span>
                       </div>
+                      {showLifetime && lifetimeFixture && (
+                        <div className="flex justify-between items-start gap-3">
+                          <span className="shrink-0">Tuổi thọ:</span>
+                          <div className="w-40 text-right">
+                            <FixtureLifetime
+                              variant="compact"
+                              ratedHours={lifetimeFixture.rated_lifetime_hours}
+                              onHours={lifetimeFixture.total_on_hours}
+                              remainingHours={lifetimeFixture.remaining_lifetime_hours}
+                            />
+                          </div>
+                        </div>
+                      )}
                       {selectedPole.properties.near_sensitive_poi && (
                         <div className="flex justify-between items-center text-slate-600 dark:text-slate-400 font-medium">
                           <span>Vị trí nhạy cảm:</span>

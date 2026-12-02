@@ -359,6 +359,55 @@ describe('Fixture & Pole Lamp Count (Số lượng bóng đèn trên cột) Test
     expect(screen.getByText('Vui lòng nhập Ngày lắp.')).toBeInTheDocument()
   })
 
+  it('8c. Gắn bộ đèn: có nhập tuổi thọ định mức thì gửi số, để trống thì không gửi trường này', () => {
+    const polesOnSeg: PoleListItem[] = ['A', 'B'].map((k) => ({
+      ...mockPoles[2],
+      pole_id: `POLE-L${k}`,
+      external_ref: `POLE-L${k}`,
+      active_fixture: undefined,
+    }))
+    const onAddFixtures = vi.fn()
+    const { unmount } = renderWithStore(
+      <AddFixtureModal isOpen={true} onClose={vi.fn()} poles={polesOnSeg} segments={mockSegments} onAddFixtures={onAddFixtures} />
+    )
+    fireEvent.change(screen.getByLabelText(/Tuyến đường/i), { target: { value: 'SEG-001' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn tất cả' }))
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận thêm/ }))
+    const blank = onAddFixtures.mock.calls[0][0] as CreateFixtureRequest[]
+    expect(blank.some((r) => 'rated_lifetime_hours' in r)).toBe(false)
+    unmount()
+
+    renderWithStore(
+      <AddFixtureModal isOpen={true} onClose={vi.fn()} poles={polesOnSeg} segments={mockSegments} onAddFixtures={onAddFixtures} />
+    )
+    fireEvent.change(screen.getByLabelText(/Tuyến đường/i), { target: { value: 'SEG-001' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn tất cả' }))
+    fireEvent.change(screen.getByLabelText('Tuổi thọ định mức (giờ)'), { target: { value: '50000' } })
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận thêm/ }))
+    const filled = onAddFixtures.mock.calls[1][0] as CreateFixtureRequest[]
+    expect(filled.map((r) => r.rated_lifetime_hours)).toEqual([50000, 50000])
+  })
+
+  it('8d. Sửa bộ đèn: điền sẵn tuổi thọ, gửi giá trị mới, số không hợp lệ thì báo lỗi', () => {
+    const onUpdateFixture = vi.fn()
+    const target = { ...EDIT_TARGET, fixture: { ...EDIT_TARGET.fixture, rated_lifetime_hours: 50000 } }
+    renderWithStore(
+      <AddFixtureModal isOpen={true} onClose={vi.fn()} poles={mockPoles} editFixture={target} onUpdateFixture={onUpdateFixture} />
+    )
+    const input = screen.getByLabelText('Tuổi thọ định mức (giờ)') as HTMLInputElement
+    expect(input.value).toBe('50000')
+    expect(screen.getByText(/Để trống thì giữ giá trị đã lưu/)).toBeInTheDocument()
+
+    fireEvent.change(input, { target: { value: '0' } })
+    fireEvent.click(screen.getByRole('button', { name: /Lưu thay đổi/ }))
+    expect(onUpdateFixture).not.toHaveBeenCalled()
+    expect(screen.getByText('Tuổi thọ định mức phải lớn hơn 0 và không quá 10.000.000 giờ.')).toBeInTheDocument()
+
+    fireEvent.change(input, { target: { value: '60000' } })
+    fireEvent.click(screen.getByRole('button', { name: /Lưu thay đổi/ }))
+    expect(onUpdateFixture).toHaveBeenCalledWith('FIX-0001', expect.objectContaining({ rated_lifetime_hours: 60000 }))
+  })
+
   it('9. FixtureTable hiển thị nút Tháo dỡ khi bộ đèn đang hoạt động và ẩn khi đã tháo dỡ', () => {
     const onRetireMock = vi.fn()
     const retiredFixture: ManagedFixture = {

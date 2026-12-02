@@ -6,6 +6,7 @@ import type { FixtureType, PowerSource, DataSource } from '../../../../../types/
 import type { PoleListItem } from '../../../../../types/assets/poles'
 import type { SegmentListItem } from '../../../../../types/assets/segments'
 import { useCloseAfterMutation } from '../../../../../hooks/assets/useCloseAfterMutation'
+import { parseRatedLifetime } from '../../../../../utils/assets/fixtureLifetime'
 
 export interface AddFixtureModalProps {
   isOpen: boolean
@@ -34,6 +35,8 @@ interface FixtureConfig {
   power_source: PowerSource
   install_date: string
   warranty_expiry: string
+  /** Ô nhập tuổi thọ định mức (giờ), để chuỗi để giữ được ô trống. */
+  rated_lifetime_hours: string
   data_source: DataSource
   note: string
 }
@@ -71,6 +74,7 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
     power_source: 'grid',
     install_date: today,
     warranty_expiry: defaultWarranty,
+    rated_lifetime_hours: '',
     data_source: 'field',
     note: '',
   })
@@ -110,6 +114,8 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
               power_source: current.power_source || 'grid',
               install_date: current.install_date || '',
               warranty_expiry: current.warranty_expiry || '',
+              rated_lifetime_hours:
+                typeof current.rated_lifetime_hours === 'number' ? String(current.rated_lifetime_hours) : '',
               data_source: current.data_source,
               note: current.note || '',
             }
@@ -142,6 +148,14 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
 
+    // Trống = không gửi (sửa thì BE giữ giá trị cũ)
+    const ratedLifetime = parseRatedLifetime(config.rated_lifetime_hours)
+    if (ratedLifetime === 'invalid') {
+      setValidationError('Tuổi thọ định mức phải lớn hơn 0 và không quá 10.000.000 giờ.')
+      return
+    }
+    const ratedLifetimeField = ratedLifetime === undefined ? {} : { rated_lifetime_hours: ratedLifetime }
+
     if (editFixture) {
       if (!config.install_date) {
         setValidationError('Vui lòng nhập Ngày lắp.')
@@ -156,6 +170,7 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
         install_date: config.install_date,
         warranty_expiry: config.warranty_expiry || null,
         note: config.note.trim() || null,
+        ...ratedLifetimeField,
       })
       markSent()
       return
@@ -186,6 +201,7 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
         warranty_expiry: config.warranty_expiry || null,
         data_source: fixedPole ? p.data_source || config.data_source : config.data_source,
         note: config.note.trim() || null,
+        ...ratedLifetimeField,
       }))
 
     if (onAddFixtures) {
@@ -402,6 +418,23 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
                   onChange={(e) => updateConfig('warranty_expiry', e.target.value)}
                   className={FIELD_CLASS}
                 />
+              </div>
+              <div>
+                <label htmlFor="add-fixture-lifetime" className={LABEL_CLASS}>Tuổi thọ định mức (giờ)</label>
+                <input
+                  id="add-fixture-lifetime"
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  value={config.rated_lifetime_hours}
+                  onChange={(e) => updateConfig('rated_lifetime_hours', e.target.value)}
+                  placeholder="Ví dụ 50000"
+                  aria-describedby="add-fixture-lifetime-hint"
+                  className={`${FIELD_CLASS} cursor-text`}
+                />
+                <p id="add-fixture-lifetime-hint" className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  {isEdit ? 'Theo thông số nhà sản xuất. Để trống thì giữ giá trị đã lưu.' : 'Theo thông số nhà sản xuất. Không bắt buộc.'}
+                </p>
               </div>
             </div>
             <div>
