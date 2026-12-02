@@ -51,6 +51,16 @@ const screeningStats = (verdict: 'not_analyzed' | 'cv_off'): CitizenScreeningSta
       not_analyzed: verdict === 'not_analyzed' ? 1 : 0,
       no_photo: 0,
     },
+    pending: {
+      by_verdict: {
+        cv_off: verdict === 'cv_off' ? 1 : 0,
+        cv_on: 0,
+        inconclusive: 0,
+        not_analyzed: verdict === 'not_analyzed' ? 1 : 0,
+        no_photo: 0,
+      },
+      contradicted: 0,
+    },
     by_claim: [],
     contradicted: 0,
     agreement: {
@@ -197,6 +207,45 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     expect(api.fetchCitizenScreeningStatistics).toHaveBeenCalledTimes(2)
   })
 
+  it('mở khi tab ẩn thì quay lại tab tải ngay, không chờ 60 giây', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    renderDashboard()
+    await tick(5_000)
+    expect(api.fetchCitizenScreeningStatistics).not.toHaveBeenCalled()
+
+    visibility.mockReturnValue('visible')
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    await tick(0)
+    expect(api.fetchCitizenScreeningStatistics).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Đang tải số liệu báo cáo QR…')).not.toBeInTheDocument()
+    expect(screen.getByTitle('CV chưa chạy xong hoặc không chạy được')).toBeInTheDocument()
+  })
+
+  it('hai thẻ CV chỉ đếm báo cáo đang chờ, phần cơ cấu vẫn gồm cả đã quyết', async () => {
+    const stats = screeningStats('cv_off')
+    stats.sources[0] = {
+      ...stats.sources[0],
+      reports: 5,
+      by_status: { pending: 2, accepted: 1, merged: 0, rejected: 2 },
+      by_verdict: { cv_off: 3, cv_on: 2, inconclusive: 0, not_analyzed: 0, no_photo: 0 },
+      contradicted: 2,
+      pending: {
+        by_verdict: { cv_off: 1, cv_on: 0, inconclusive: 0, not_analyzed: 0, no_photo: 1 },
+        contradicted: 1,
+      },
+    }
+    api.fetchCitizenScreeningStatistics.mockResolvedValue(stats)
+    renderDashboard()
+    await tick(0)
+    expect(screen.getByText('trong 2 báo cáo đang chờ · 1 không có ảnh').previousElementSibling).toHaveTextContent('1')
+    expect(screen.getByText('Đang chờ duyệt, nên xem kỹ ảnh').previousElementSibling).toHaveTextContent('1')
+    expect(screen.getByText('Dân báo tắt, CV thấy sáng')).toBeInTheDocument()
+    expect(screen.getByText('(gồm cả đã quyết)')).toBeInTheDocument()
+    expect(screen.getByTitle('CV thấy đèn tắt trên ảnh, chỉ là gợi ý')).toHaveTextContent('3 (60%)')
+    // Số đo CV so với quyết định của Quản lý không nằm trên dashboard vận hành
+    expect(document.body).not.toHaveTextContent(/Mức khớp|CV so với quyết định|spam|Nghi nhầm/)
+  })
+
   it('tải lại lỗi cùng tuyến thì giữ số liệu cũ, lần sau tải được lại thì cập nhật', async () => {
     api.fetchCitizenScreeningStatistics
       .mockResolvedValueOnce(screeningStats('not_analyzed'))
@@ -242,9 +291,10 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     const pending = screen.getByTitle('CV chưa chạy xong hoặc không chạy được')
     expect(within(pending).getByText('Chưa phân tích')).toBeInTheDocument()
     expect(screen.getByText('Báo cáo có ảnh nhưng CV chưa chạy xong hoặc không chạy được nằm ở "Chưa phân tích".')).toBeInTheDocument()
-    expect(screen.getAllByText('CV thấy đèn tắt')).toHaveLength(3)
+    expect(screen.getAllByText('CV thấy đèn tắt')).toHaveLength(2)
     expect(screen.getByTitle('CV thấy đèn tắt trên ảnh, chỉ là gợi ý')).toBeInTheDocument()
-    expect(document.body).not.toHaveTextContent(/xác nhận|mở báo cáo lần đầu|báo cáo chưa ai mở/)
+    expect(screen.getByTitle('CV thấy đèn sáng trên ảnh, chỉ là gợi ý')).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent(/xác nhận|mở báo cáo lần đầu|báo cáo chưa ai mở|ảnh cho thấy/i)
     fireEvent.click(screen.getByRole('button', { name: 'Mở hàng chờ duyệt' }))
     expect(screen.getByRole('heading', { name: 'Hàng chờ duyệt' })).toBeInTheDocument()
   })

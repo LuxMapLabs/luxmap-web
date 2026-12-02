@@ -78,6 +78,12 @@ function openApiTypeToTs(prop) {
         return prop.$ref.split('/').pop()
     }
 
+    // Tham chiếu có thể null: backend viết `{ allOf: [{ $ref }], nullable: true }` (OpenAPI 3.0)
+    if (Array.isArray(prop.allOf) && prop.allOf.length === 1 && prop.allOf[0].$ref) {
+        const refType = openApiTypeToTs(prop.allOf[0])
+        return prop.nullable ? `${refType} | null` : refType
+    }
+
     if (prop.enum) {
         return prop.enum.map(v => v === null ? 'null' : (typeof v === 'string' ? `'${v}'` : v)).join(' | ')
     }

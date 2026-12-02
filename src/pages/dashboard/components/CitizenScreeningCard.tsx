@@ -12,7 +12,6 @@ import {
   SCREENING_NIGHTS,
   defaultSourceOf,
   fillNights,
-  formatRate,
   sourceOf,
 } from '../../../utils/dashboard/citizenScreening'
 
@@ -26,7 +25,7 @@ interface CitizenScreeningCardProps {
 // Thứ tự và màu của năm kết luận CV — dùng chung cho biểu đồ đêm, thanh cơ cấu và chú thích
 const VERDICTS: { key: keyof CitizenScreeningVerdictCounts; label: string; hint: string; color: string }[] = [
   { key: 'cv_off', label: 'CV thấy đèn tắt', hint: 'CV thấy đèn tắt trên ảnh, chỉ là gợi ý', color: '#ef4444' },
-  { key: 'cv_on', label: 'CV thấy đèn sáng', hint: 'Ảnh cho thấy đèn vẫn sáng', color: '#10b981' },
+  { key: 'cv_on', label: 'CV thấy đèn sáng', hint: 'CV thấy đèn sáng trên ảnh, chỉ là gợi ý', color: '#10b981' },
   { key: 'inconclusive', label: 'Không kết luận', hint: 'Ảnh ban ngày, không thấy bóng, hoặc ảnh mâu thuẫn', color: '#f59e0b' },
   { key: 'not_analyzed', label: 'Chưa phân tích', hint: 'CV chưa chạy xong hoặc không chạy được', color: '#94a3b8' },
   { key: 'no_photo', label: 'Không có ảnh', hint: 'Người dân không gửi ảnh', color: '#e2e8f0' },
@@ -69,7 +68,6 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
 
   const scope =
     selectedSegment === 'all' ? 'toàn địa bàn' : segmentNameMap[selectedSegment] || selectedSegment
-  const agreement = source?.agreement
   const versions = source?.artifact_versions ?? []
 
   return (
@@ -119,7 +117,7 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
       ) : (
         <div className="space-y-5">
           {/* KPI */}
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
             <Kpi
               label="Báo cáo nhận được"
               value={source.reports}
@@ -131,23 +129,18 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
               sub={`${source.by_status.accepted} nhận · ${source.by_status.merged} gộp · ${source.by_status.rejected} từ chối`}
               tone="text-[#0B72D9]"
             />
+            {/* Hai thẻ CV chỉ tính báo cáo đang chờ duyệt: việc Quản lý cần làm bây giờ */}
             <Kpi
               label="CV thấy đèn tắt"
-              value={source.by_verdict.cv_off}
-              sub={`${source.by_verdict.cv_on} báo cáo CV thấy đèn sáng`}
+              value={source.pending.by_verdict.cv_off}
+              sub={`trong ${source.by_status.pending} báo cáo đang chờ · ${source.pending.by_verdict.no_photo} không có ảnh`}
               tone="text-red-600"
             />
             <Kpi
-              label="Nghi báo nhầm / spam"
-              value={source.contradicted}
-              sub="Dân báo đèn tắt, ảnh cho thấy đèn sáng"
+              label="Dân báo tắt, CV thấy sáng"
+              value={source.pending.contradicted}
+              sub="Đang chờ duyệt, nên xem kỹ ảnh"
               tone="text-amber-600"
-            />
-            <Kpi
-              label="Mức khớp CV ↔ Quản lý"
-              value={formatRate(agreement?.agreement_rate)}
-              sub={agreement?.decided ? `trên ${agreement.decided} báo cáo đã quyết` : 'chưa có báo cáo đã quyết'}
-              tone="text-emerald-600"
             />
           </div>
 
@@ -176,7 +169,9 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
 
             {/* Cơ cấu kết luận CV */}
             <div>
-              <p className="text-xs font-bold text-slate-700 mb-2">Kết luận CV trên {source.reports} báo cáo</p>
+              <p className="text-xs font-bold text-slate-700 mb-2">
+                Kết luận CV trên {source.reports} báo cáo <span className="font-normal text-slate-500">(gồm cả đã quyết)</span>
+              </p>
               <div className="flex h-3 w-full overflow-hidden rounded-full bg-[#eaeff4] mb-3">
                 {VERDICTS.map((v) => {
                   const n = source.by_verdict[v.key]
@@ -209,50 +204,15 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
                   Báo cáo có ảnh nhưng CV chưa chạy xong hoặc không chạy được nằm ở "Chưa phân tích".
                 </p>
               )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-            {/* Mức khớp theo từng lớp */}
-            <div>
-              <p className="text-xs font-bold text-slate-700 mb-2">
-                CV so với quyết định của Quản lý <span className="font-normal text-slate-500">(báo cáo "đèn tắt" đã quyết)</span>
-              </p>
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="text-slate-500 text-left">
-                    <th className="py-1.5 font-semibold">Kết luận CV</th>
-                    <th className="py-1.5 font-semibold text-right">Quản lý nhận / gộp</th>
-                    <th className="py-1.5 font-semibold text-right">Quản lý từ chối</th>
-                    <th className="py-1.5 font-semibold text-right">Khớp</th>
-                  </tr>
-                </thead>
-                <tbody className="text-slate-700 tabular-nums">
-                  <tr className="border-t border-[#eef2f6]">
-                    <td className="py-1.5">CV thấy đèn tắt</td>
-                    <td className="py-1.5 text-right font-semibold text-emerald-700">{agreement?.cv_off_upheld ?? 0}</td>
-                    <td className="py-1.5 text-right">{agreement?.cv_off_rejected ?? 0}</td>
-                    <td className="py-1.5 text-right font-semibold">{formatRate(agreement?.cv_off_upheld_rate)}</td>
-                  </tr>
-                  <tr className="border-t border-[#eef2f6]">
-                    <td className="py-1.5">CV thấy đèn sáng</td>
-                    <td className="py-1.5 text-right">{agreement?.cv_on_upheld ?? 0}</td>
-                    <td className="py-1.5 text-right font-semibold text-emerald-700">{agreement?.cv_on_rejected ?? 0}</td>
-                    <td className="py-1.5 text-right font-semibold">{formatRate(agreement?.cv_on_rejected_rate)}</td>
-                  </tr>
-                </tbody>
-              </table>
-              <p className="text-[11px] text-slate-500 mt-2">
-                Mức khớp, không phải độ chính xác: quyết định của Quản lý không phải nhãn chuẩn. Báo "đèn mờ" không tính —
-                CV chỉ nhận ON/OFF, không đo độ sáng.
-              </p>
               {versions.length > 1 && (
                 <p className="text-[11px] text-amber-700 mt-1">
                   ⚠ Số liệu gộp {versions.length} phiên bản model: {versions.map((v) => `${v.artifact_version} (${v.photos} ảnh)`).join(', ')}
                 </p>
               )}
             </div>
+          </div>
 
+          <div>
             {/* Cột bị báo nhiều nhất */}
             <div>
               <p className="text-xs font-bold text-slate-700 mb-2">Cột bị báo nhiều nhất</p>
@@ -263,7 +223,7 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
                     <th className="py-1.5 font-semibold">Tuyến</th>
                     <th className="py-1.5 font-semibold text-right">Báo cáo</th>
                     <th className="py-1.5 font-semibold text-right">Lượt gửi</th>
-                    <th className="py-1.5 font-semibold text-right">Nghi nhầm</th>
+                    <th className="py-1.5 font-semibold text-right" title="Dân báo tắt, CV thấy sáng">Lệch CV</th>
                     <th className="py-1.5 font-semibold text-right">Đêm gần nhất</th>
                   </tr>
                 </thead>

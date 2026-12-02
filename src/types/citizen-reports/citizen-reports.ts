@@ -6,8 +6,8 @@ import type { CitizenPhotoHint, CitizenReportKind, CitizenReportStatus, DataSour
 
 export interface AcceptCitizenReportRequest {
     submission_count?: number
-    fault_type?: FaultType
-    severity?: Severity
+    fault_type?: FaultType | null
+    severity?: Severity | null
     note?: string | null
 }
 
@@ -23,7 +23,7 @@ export interface CitizenPhotoItem {
     position: number
     thumbnail_url: string | null
     original_url: string | null
-    ai_hint: CitizenPhotoAiHint
+    ai_hint: CitizenPhotoAiHint | null
 }
 
 export interface CitizenReportDetail {
@@ -88,7 +88,7 @@ export interface CitizenReportOpenFault {
 export interface CitizenReportPole {
     pole_id: string | null
     segment_id: string | null
-    location: ReportPoint
+    location: ReportPoint | null
     fixture_status: FixtureStatus
     last_seen_at: string | null
 }
@@ -98,7 +98,7 @@ export interface CitizenSubmissionItem {
     kind: CitizenReportKind
     description: string | null
     far_from_pole: boolean
-    photos_dropped: PhotosDroppedReason
+    photos_dropped: PhotosDroppedReason | null
     received_at: string | null
     photo_count: number
     photos: CitizenPhotoItem[]

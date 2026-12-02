@@ -75,7 +75,8 @@ Hệ thống LuxMap được thiết kế chuẩn hóa xoay quanh **5 luồng ng
 │    └─ B. Với phản ánh QR người dân ("pending"):                                                                │
 │         ├─ KHÔNG HỢP LỆ ──► Từ chối phản ánh (kèm lý do bắt buộc) -> Trạng thái: "rejected"                    │
 │         ├─ TRÙNG SỰ CỐ  ──► Gộp (Merge) vào sự cố đang mở sẵn trên cùng cột đèn -> Trạng thái: "merged"        │
-│         └─ HỢP LỆ MỚI   ──► Duyệt (Accept) -> Tự động tạo Fault mới ở trạng thái "confirmed" ngay lập tức      │
+│         └─ HỢP LỆ MỚI   ──► Duyệt (Accept) -> Tạo Fault mới ở trạng thái "detected" (chờ kiểm tra thực địa)    │
+│                             -> Kỹ sư kiểm tra ra lỗi thật (fault_present) mới chuyển "confirmed"               │
 └───────────────────────────────────────┬────────────────────────────────────────────────────────────────────────┘
                                         │
                                         ▼
