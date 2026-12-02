@@ -47,6 +47,7 @@ export const ManagerDashboardPage: React.FC = () => {
     selectedFeederHistoryLoading,
     iotLastUpdated,
     citizenScreening,
+    citizenScreeningScope,
     citizenScreeningLoading,
     loading,
   } = useSelector((state: RootState) => state.dashboard)
@@ -521,8 +522,8 @@ export const ManagerDashboardPage: React.FC = () => {
 
         {/* 4.2. Báo cáo QR của người dân và kết quả CV ON/OFF trên ảnh */}
         <CitizenScreeningCard
-          stats={citizenScreening}
-          loading={citizenScreeningLoading}
+          stats={citizenScreeningScope === selectedSegment ? citizenScreening : null}
+          loading={citizenScreeningLoading || citizenScreeningScope !== selectedSegment}
           selectedSegment={selectedSegment}
           segmentNameMap={segmentNameMap}
         />

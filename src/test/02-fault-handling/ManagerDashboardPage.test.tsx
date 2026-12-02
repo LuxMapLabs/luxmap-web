@@ -197,6 +197,45 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     expect(api.fetchCitizenScreeningStatistics).toHaveBeenCalledTimes(2)
   })
 
+  it('tải lại lỗi cùng tuyến thì giữ số liệu cũ, lần sau tải được lại thì cập nhật', async () => {
+    api.fetchCitizenScreeningStatistics
+      .mockResolvedValueOnce(screeningStats('not_analyzed'))
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(screeningStats('cv_off'))
+    renderDashboard()
+    await tick(0)
+    expect(screen.getByTitle('CV chưa chạy xong hoặc không chạy được')).toBeInTheDocument()
+
+    await tick(CITIZEN_SCREENING_REFRESH_MS)
+    expect(api.fetchCitizenScreeningStatistics).toHaveBeenCalledTimes(2)
+    expect(screen.getByTitle('CV chưa chạy xong hoặc không chạy được')).toBeInTheDocument()
+    expect(screen.queryByText('Không tải được số liệu báo cáo QR từ máy chủ.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Đang tải số liệu báo cáo QR…')).not.toBeInTheDocument()
+
+    await tick(CITIZEN_SCREENING_REFRESH_MS)
+    expect(screen.getByTitle('CV thấy đèn tắt trên ảnh, chỉ là gợi ý')).toBeInTheDocument()
+  })
+
+  it('đổi tuyến thì không hiện số liệu của tuyến cũ, kể cả khi tuyến mới tải lỗi', async () => {
+    renderDashboard()
+    await tick(0)
+    expect(screen.getByTitle('CV chưa chạy xong hoặc không chạy được')).toBeInTheDocument()
+
+    api.fetchCitizenScreeningStatistics.mockReturnValueOnce(new Promise(() => {}))
+    fireEvent.click(screen.getByTitle('Lọc theo tuyến đường'))
+    fireEvent.click(screen.getByRole('option', { name: 'Tuyến seg-1 0 cột' }))
+    await tick(0)
+    expect(screen.getByText('Đang tải số liệu báo cáo QR…')).toBeInTheDocument()
+    expect(screen.queryByTitle('CV chưa chạy xong hoặc không chạy được')).not.toBeInTheDocument()
+
+    api.fetchCitizenScreeningStatistics.mockResolvedValueOnce(null)
+    fireEvent.click(screen.getByTitle('Lọc theo tuyến đường'))
+    fireEvent.click(screen.getByRole('option', { name: 'Tuyến seg-2 0 cột' }))
+    await tick(0)
+    expect(screen.getByText('Không tải được số liệu báo cáo QR từ máy chủ.')).toBeInTheDocument()
+    expect(screen.queryByTitle('CV chưa chạy xong hoặc không chạy được')).not.toBeInTheDocument()
+  })
+
   it('giải thích CV chưa hoàn tất hoặc không chạy được, chỉ là gợi ý và vẫn mở hàng chờ được', async () => {
     renderDashboard()
     await tick(0)
