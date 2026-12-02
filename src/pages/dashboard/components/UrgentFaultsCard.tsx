@@ -1,3 +1,4 @@
+import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React from 'react'
 import { AlertTriangle, CalendarPlus, CheckCircle2, MapPinOff } from 'lucide-react'
 import type { FaultItem } from '../../../types/faults/faults'
@@ -17,7 +18,11 @@ interface UrgentFaultsCardProps {
 const MAX_ITEMS = 4
 
 // Unassigned faults card allowing quick schedule creation
-function getUrgentFaultDisplay(fault: FaultItem, segmentNameMap: Record<string, string>) {
+function getUrgentFaultDisplay(
+  fault: FaultItem,
+  segmentNameMap: Record<string, string>,
+  code: (poleId?: string | null) => string
+) {
   const faultTypeStr = String(fault.fault_type || '').toLowerCase()
   const isOffline = faultTypeStr.includes('offline') || faultTypeStr.includes('node')
   const isVoltageAnomaly = faultTypeStr === 'voltage_anomaly'
@@ -37,7 +42,7 @@ function getUrgentFaultDisplay(fault: FaultItem, segmentNameMap: Record<string, 
   const iotIdentity = [fault.origin_node_id, fault.cabinet_id].filter(Boolean).join(' • ')
 
   const primaryText = fault.pole_id
-    ? fault.pole_id
+    ? code(fault.pole_id)
     : iotIdentity
     ? iotIdentity
     : iotMatch
@@ -82,6 +87,7 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
   polesCapped,
   onFixUnlocatedPoles,
 }) => {
+  const code = usePoleCode()
   const unlocatedGroups = React.useMemo(() => {
     if (unlocatedPoleCount <= 0) return []
     if (unlocatedPoles.length === 0) {
@@ -116,7 +122,7 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
       const count = polesInSeg.length
       const showPlus = polesCapped && arr.length === 1 && idx === 0
       const singlePoleCode =
-        count === 1 && !showPlus ? polesInSeg[0].pole_id || polesInSeg[0].external_ref : null
+        count === 1 && !showPlus ? polesInSeg[0].external_ref || polesInSeg[0].pole_id : null
       const primaryText = singlePoleCode
         ? `1 cột chưa có GPS • ${singlePoleCode}`
         : `${count}${showPlus ? '+' : ''} cột chưa có GPS`
@@ -193,7 +199,8 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
           {visibleFaults.map((fault, idx) => {
             const { primaryText, secondaryText, typeLabel, typeBadgeClass } = getUrgentFaultDisplay(
               fault,
-              segmentNameMap
+              segmentNameMap,
+              code
             )
             const isConfirmed = fault.fault_status === 'confirmed'
             return (

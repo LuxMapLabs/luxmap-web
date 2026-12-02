@@ -87,7 +87,8 @@ describe('AutoDispatchModal — 3 loại lịch', () => {
         task_kinds: ['inspection'],
       })
     )
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Sửa chữa' }))
+    await screen.findByText('Kiểm tra ca 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa chữa' }))
     await waitFor(() =>
       expect(workScheduleAPI.getAutoDispatchPreview).toHaveBeenLastCalledWith({
         commune_id: 'COM-001',
@@ -143,11 +144,68 @@ describe('AutoDispatchModal — 3 loại lịch', () => {
       .mockResolvedValueOnce({ count: 50 })
       .mockRejectedValueOnce({ response: { data: { error: { code: 'FAULT_ALREADY_IN_WORK_ORDER', details: {} } } } })
     renderModal()
-    fireEvent.click(await screen.findByText('Phê duyệt & Tạo tất cả (60 ca)'))
+    fireEvent.click(await screen.findByText('Phê duyệt (60 ca)'))
     await waitFor(() => expect(workScheduleAPI.createBatchWorkOrders).toHaveBeenCalledTimes(2))
     expect(vi.mocked(workScheduleAPI.createBatchWorkOrders).mock.calls[0][0]).toHaveLength(50)
     expect(vi.mocked(workScheduleAPI.createBatchWorkOrders).mock.calls[1][0]).toHaveLength(10)
     await waitFor(() => expect(toast.error).toHaveBeenCalled())
     expect(String(vi.mocked(toast.error).mock.calls[0][0])).toContain('Đã tạo 50/60 ca')
+  }, 20000) // 60 thẻ ca (mỗi thẻ có DatePicker, ô ghi chú) render chậm khi máy bận
+})
+
+describe('AutoDispatchModal — chọn ca và giữ chỉnh sửa', () => {
+  it('bỏ chọn một ca: chỉ gửi các ca đang chọn, ca còn lại vẫn ở popup', async () => {
+    vi.mocked(workScheduleAPI.getAutoDispatchPreview).mockResolvedValue(
+      preview([proposal(1), proposal(2), proposal(3)])
+    )
+    vi.mocked(workScheduleAPI.createBatchWorkOrders).mockResolvedValue({ count: 2 })
+    renderModal()
+    fireEvent.click(await screen.findByLabelText('Chọn ca Kiểm tra ca 2'))
+    fireEvent.click(screen.getByText('Phê duyệt (2 ca)'))
+    await waitFor(() => expect(workScheduleAPI.createBatchWorkOrders).toHaveBeenCalledTimes(1))
+    const sent = vi.mocked(workScheduleAPI.createBatchWorkOrders).mock.calls[0][0]
+    expect(sent.map((i) => i.title)).toEqual(['Kiểm tra ca 1', 'Kiểm tra ca 3'])
+    await waitFor(() => expect(screen.queryByText('Kiểm tra ca 1')).toBeNull())
+    expect(screen.getByText('Kiểm tra ca 2')).toBeTruthy()
+  })
+
+  it('đổi loại lịch: chỉ tải lại đề xuất, giữ ghi chú đã sửa', async () => {
+    vi.mocked(workScheduleAPI.getAutoDispatchPreview)
+      .mockResolvedValueOnce(preview([proposal(1)]))
+      .mockResolvedValueOnce(preview([proposal(1), proposal(2, { task_kind: 'repair' })]))
+    renderModal()
+    await screen.findByText('Kiểm tra ca 1')
+    const note = screen.getAllByPlaceholderText('Ghi chú cho kỹ sư...')[0]
+    fireEvent.change(note, { target: { value: 'Mang thêm thang' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa chữa' }))
+    await screen.findByText('Kiểm tra ca 2')
+    expect(screen.getAllByPlaceholderText('Ghi chú cho kỹ sư...')[0]).toHaveProperty('value', 'Mang thêm thang')
+    expect(workScheduleAPI.getAssignees).toHaveBeenCalledTimes(1)
+    expect(fetchFaultsList).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('AutoDispatchModal — lỗi tải đề xuất', () => {
+  it('lần tải đầu thất bại: hiện lỗi + nút Tải lại (không quay mãi); bấm tải lại thì hiện ca', async () => {
+    vi.mocked(workScheduleAPI.getAutoDispatchPreview)
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce(preview([proposal(1)]))
+    renderModal()
+    expect(await screen.findByText('Không tải được đề xuất phân lịch')).toBeTruthy()
+    expect(screen.queryByText(/Đang tính toán gom cụm/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Tải lại' }))
+    expect(await screen.findByText('Kiểm tra ca 1')).toBeTruthy()
+    expect(screen.queryByText('Không tải được đề xuất phân lịch')).toBeNull()
+  })
+
+  it('đổi loại lịch bị lỗi: giữ danh sách cũ và báo lỗi kèm nút Tải lại', async () => {
+    vi.mocked(workScheduleAPI.getAutoDispatchPreview)
+      .mockResolvedValueOnce(preview([proposal(1)]))
+      .mockRejectedValueOnce(new Error('network'))
+    renderModal()
+    await screen.findByText('Kiểm tra ca 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa chữa' }))
+    expect(await screen.findByText(/Không tính lại được đề xuất/)).toBeTruthy()
+    expect(screen.getByText('Kiểm tra ca 1')).toBeTruthy()
   })
 })

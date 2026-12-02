@@ -1,3 +1,4 @@
+import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React, { useState, useMemo, useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import {
@@ -44,6 +45,7 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
   const [searchTerm, setSearchTerm] = useState('')
   const [visibleCount, setVisibleCount] = useState<number>(4)
   const dispatch = useDispatch()
+  const code = usePoleCode()
   const entry = useSelector((state: RootState) => state.faults.lists[POLE_FAULT_LIST_KEY])
   const isLoading = entry?.isLoading ?? false
 
@@ -105,11 +107,11 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
         segmentId: assetPole?.segment_id || segmentId,
         faultType: f.fault_type,
         lampWatt: typeof fixture?.lamp_watt === 'number' ? fixture.lamp_watt : null,
-        atlas: f.note?.trim() || assetPole?.note || `${f.pole_id} (${segmentShortName})`,
+        atlas: f.note?.trim() || assetPole?.note || `${code(f.pole_id)} (${segmentShortName})`,
       })
     })
     return [...byPole.values()]
-  }, [faults, segmentStr, segmentId, storePoles])
+  }, [faults, segmentStr, segmentId, storePoles, code])
 
   // Lọc theo từ khóa tìm kiếm
   const filteredPoles = useMemo(() => {
@@ -118,10 +120,11 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
     return poles.filter(
       (p) =>
         p.poleId.toLowerCase().includes(q) ||
+        code(p.poleId).toLowerCase().includes(q) ||
         p.atlas.toLowerCase().includes(q) ||
         faultTypeText(p.faultType).toLowerCase().includes(q)
     )
-  }, [poles, searchTerm])
+  }, [poles, searchTerm, code])
 
   // Lấy danh sách cột đèn được hiển thị theo phân trang visibleCount
   const displayedPoles = useMemo(() => {
@@ -275,7 +278,7 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
                 <div className="flex flex-col gap-0.5 flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1">
                     <span className="font-mono font-black text-xs text-slate-900">
-                      {pole.poleId}
+                      {code(pole.poleId)}
                     </span>
                     <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600">
                       {faultTypeText(pole.faultType)}

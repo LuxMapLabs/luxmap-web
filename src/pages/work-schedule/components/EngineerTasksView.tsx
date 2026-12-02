@@ -1,3 +1,4 @@
+import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React from 'react'
 import { FileEdit, CheckCircle, MapPin, Calendar, Zap } from 'lucide-react'
 import type { ScheduleCase } from '../../../feature/work-schedule/workScheduleSlice'
@@ -13,6 +14,7 @@ export const EngineerTasksView: React.FC<EngineerTasksViewProps> = ({
   currentEngineerId = '',
   onOpenReportModal,
 }) => {
+  const code = usePoleCode()
   // Lọc các vụ việc mà phase đang active được giao cho kỹ sư này
   const myTasks = cases
     .filter((sc) => !sc.isTerminated)
@@ -104,7 +106,7 @@ export const EngineerTasksView: React.FC<EngineerTasksViewProps> = ({
                             key={pId}
                             className="px-2 py-0.5 bg-white border border-amber-300 text-amber-950 font-mono text-[11px] font-bold rounded-md shadow-2xs"
                           >
-                            {pId}
+                            {code(pId)}
                           </span>
                         ))}
                       </div>

@@ -194,6 +194,8 @@ export interface AutoDispatchState {
   /** Kỹ sư của xã tải từ máy chủ; rỗng thì popup dùng danh sách kỹ sư truyền vào */
   engineers: WorkOrderAssignee[]
   isLoading: boolean
+  /** Lần tải đề xuất gần nhất thất bại (popup hiện lỗi kèm nút tải lại thay vì quay mãi) */
+  loadError: boolean
   isSubmitting: boolean
   batchProgress: { done: number; total: number } | null
   /** Tăng mỗi lần tải đề xuất thành công, để popup dựng lại danh sách ca đang chỉnh sửa */
@@ -205,6 +207,8 @@ export interface AutoDispatchState {
 export interface AutoDispatchFetchRequest {
   communeId?: string
   taskKinds: AutoDispatchRequest['task_kinds']
+  /** true: tải kèm kỹ sư và sự cố của xã (lần mở popup); false: chỉ tải lại đề xuất (đổi loại lịch) */
+  withContext: boolean
 }
 
 export interface CasePreviewRequest {
@@ -276,6 +280,7 @@ const initialState: WorkScheduleState = {
     engineers: [],
     // Popup mở lần đầu hiện "đang tải" ngay, trước khi kịp gửi yêu cầu
     isLoading: true,
+    loadError: false,
     isSubmitting: false,
     batchProgress: null,
     loadId: 0,
@@ -614,6 +619,8 @@ export const workScheduleSlice = createSlice({
       _action: PayloadAction<{
         workOrderId: string
         note: string
+        /** Hạn hoàn thành mới (YYYY-MM-DD); có thì đổi hạn của chính phiếu này sau khi trả về */
+        dueDate?: string
       }>
     ) {
       state.isSubmitting = true
@@ -881,26 +888,30 @@ export const workScheduleSlice = createSlice({
     // -------------------------------------------------------------
     fetchAutoDispatchPreviewRequest(state, _action: PayloadAction<AutoDispatchFetchRequest>) {
       state.autoDispatch.isLoading = true
+      state.autoDispatch.loadError = false
     },
     fetchAutoDispatchPreviewSuccess(
       state,
       action: PayloadAction<{
         preview: AutoDispatchPreview
-        faultsById: Record<string, FaultItem>
-        engineers: WorkOrderAssignee[]
+        /** Không có khi chỉ tải lại đề xuất: giữ sự cố / kỹ sư đã tải */
+        faultsById?: Record<string, FaultItem>
+        engineers?: WorkOrderAssignee[]
       }>
     ) {
       state.autoDispatch.preview = action.payload.preview
-      state.autoDispatch.faultsById = action.payload.faultsById
-      if (action.payload.engineers.length > 0) {
+      if (action.payload.faultsById) state.autoDispatch.faultsById = action.payload.faultsById
+      if (action.payload.engineers && action.payload.engineers.length > 0) {
         state.autoDispatch.engineers = action.payload.engineers
       }
       state.autoDispatch.isLoading = false
+      state.autoDispatch.loadError = false
       state.autoDispatch.loadId += 1
     },
     fetchAutoDispatchPreviewFailure(state) {
       // Giữ nguyên đề xuất đang hiện để Quản lý không mất các chỉnh sửa
       state.autoDispatch.isLoading = false
+      state.autoDispatch.loadError = true
     },
     submitAutoDispatchBatchRequest(state, _action: PayloadAction<CreateWorkOrderRequest[]>) {
       state.autoDispatch.isSubmitting = true

@@ -25,6 +25,7 @@ import { DownloadIcon } from '../components/ops/DownloadIcon'
 import { UploadIcon } from '../components/ops/UploadIcon'
 import { useModalEscape } from '../hooks/useModalEscape'
 import { useMediaQuery } from '../hooks/useMediaQuery'
+import { usePoleCode } from '../hooks/assets/usePoleCode'
 import luxmapMark from '../assets/images/luxmap-mark.svg'
 
 type TabId = 'dashboard' | 'gis-map' | 'work-schedule' | 'assets' | 'reports' | 'citizen-reports'
@@ -51,6 +52,8 @@ const formatToday = (): string =>
 // Layout riêng cho Manager và Superior: sidebar nổi, tiêu đề trang, nền sáng có lưới chấm mờ
 export const ManagerLayout: React.FC = () => {
   const dispatch = useDispatch()
+  // Tải sẵn bảng tra mã cột (external_ref) ngay khi vào, để các màn hình không hiện pole_id rồi mới đổi mã
+  usePoleCode()
   const location = useLocation()
   const { user } = useSelector((state: RootState) => state.auth)
   const isExporting = useSelector((state: RootState) => Boolean(state.assets.isExporting))

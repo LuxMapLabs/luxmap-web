@@ -61,6 +61,15 @@ export function toBatchItem(p: DispatchProposal): CreateWorkOrderRequest {
   return { ...base, fault_ids: p.fault_ids || [] }
 }
 
+/**
+ * Khóa ổn định của một đề xuất qua các lần tải lại (đổi loại lịch): cùng loại + cùng tập sự cố / cột / tuyến / tủ.
+ * Dùng để giữ ngày, kỹ sư, ghi chú Quản lý đã sửa và lựa chọn duyệt khi đề xuất được tính lại.
+ */
+export function proposalKey(p: DispatchProposal): string {
+  const sorted = (ids?: string[] | null) => [...(ids || [])].sort().join(',')
+  return [p.task_kind || '', p.segment_id || '', p.cabinet_id || '', sorted(p.fault_ids), sorted(p.pole_ids)].join('|')
+}
+
 /** Chia danh sách thành các lô liên tiếp, mỗi lô tối đa `size` phần tử */
 export function chunk<T>(items: T[], size: number = BATCH_MAX_ITEMS): T[][] {
   const out: T[][] = []

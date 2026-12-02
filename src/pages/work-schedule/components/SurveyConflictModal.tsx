@@ -1,3 +1,4 @@
+import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React from 'react'
 import { X, AlertTriangle, Trash2, Ban, ArrowRight } from 'lucide-react'
 
@@ -30,6 +31,7 @@ export const SurveyConflictModal: React.FC<SurveyConflictModalProps> = ({
   onRejectPolePhoto,
   onProceedWithFreePoles,
 }) => {
+  const code = usePoleCode()
   if (!isOpen || conflicts.length === 0) return null
 
   const hasFreePoles = freePoleIds.length > 0
@@ -82,7 +84,7 @@ export const SurveyConflictModal: React.FC<SurveyConflictModalProps> = ({
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
                     <span className="px-2 py-0.5 rounded-md bg-white border border-slate-300 font-mono font-black text-slate-900">
-                      {c.poleId}
+                      {code(c.poleId)}
                     </span>
                     <span className="text-slate-600">đang nằm trong phiếu</span>
                     <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 font-mono font-bold">

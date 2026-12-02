@@ -1,3 +1,4 @@
+import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React, { useEffect } from 'react'
 import {
   X,
@@ -155,6 +156,7 @@ export const ProposalFaultsModal: React.FC<ProposalFaultsModalProps> = ({
   faultIds,
 }) => {
   const dispatch = useDispatch()
+  const code = usePoleCode()
   const details = useSelector((state: RootState) => state.faults.details)
   const hasFaults = faultIds.length > 0
   const isCurrentRequest = hasFaults && details.requestKey === faultIds.join(',')
@@ -248,7 +250,7 @@ export const ProposalFaultsModal: React.FC<ProposalFaultsModalProps> = ({
                       {f.pole_id ? (
                         <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200/60">
                           <MapPin className="w-3 h-3 text-teal-600" />
-                          Cột {f.pole_id}
+                          Cột {code(f.pole_id)}
                         </span>
                       ) : f.origin_node_id || f.cabinet_id || f.feeder_id ? (
                         <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200/80">

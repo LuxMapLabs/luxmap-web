@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import { Provider } from 'react-redux'
+import { configureStore } from '@reduxjs/toolkit'
+import assetReducer from '../../feature/assets/assetSlice'
 import { FaultsTableCard } from '../../pages/dashboard/components/FaultsTableCard'
 import type { FaultItem } from '../../types/faults/faults'
 import type { DataSource } from '../../types/common/enums'
@@ -15,8 +18,10 @@ const makeFault = (faultId: string, dataSource: DataSource): FaultItem => ({
   allowed_actions: [],
 })
 
+// Thẻ tra mã cột (external_ref) từ store nên cần Provider; không có saga thì hiện pole_id
 const renderCard = (faults: FaultItem[]) =>
   render(
+    <Provider store={configureStore({ reducer: { assets: assetReducer } })}>
     <FaultsTableCard
       faults={faults}
       activeTab="all"
@@ -28,6 +33,7 @@ const renderCard = (faults: FaultItem[]) =>
       dimCount={0}
       offlineCount={faults.length}
     />
+    </Provider>
   )
 
 describe('FaultsTableCard — nguồn dữ liệu', () => {

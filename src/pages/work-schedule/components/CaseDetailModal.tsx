@@ -48,8 +48,11 @@ import { RejectCancellationModal } from './RejectCancellationModal'
 import { SurveyConflictModal, type SurveyPoleConflict } from './SurveyConflictModal'
 import {
   checkScheduleModificationAllowed,
+  getLocalTodayYmd,
   getPhaseOverdueInfo,
 } from '../../../utils/work-schedule/scheduleRules'
+import { DatePicker } from '../../../components/DatePicker'
+import { formatDate, parseDate } from '../../../utils/dateUtils'
 import {
   formatSegmentDisplay,
   segmentLabelFromIds,
@@ -58,6 +61,7 @@ import {
 import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
 import { EvidenceImage } from './EvidenceImage'
 import LuxVerdictBadge from './LuxVerdictBadge'
+import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import { luxAwaitingVerdict, luxVerdict } from '../../../utils/work-schedule/luxVerdict'
 
 interface CaseDetailModalProps {
@@ -67,7 +71,7 @@ interface CaseDetailModalProps {
   assignees?: WorkOrderAssignee[]
   onClose: () => void
   onSwitchViewingPhase: (index: number) => void
-  onReturnCurrentPhase: (code: string, note: string) => void
+  onReturnCurrentPhase: (code: string, note: string, dueDate?: string) => void
   onEndNormally: (code: string, reason: string) => void
   onOpenCreateNextPhaseModal: (
     code: string,
@@ -127,6 +131,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   onPreviewGis,
 }) => {
   const dispatch = useDispatch()
+  const code = usePoleCode()
   // Dữ liệu chi tiết lệnh công tác từ máy chủ
   const workOrderDetail = useSelector((state: RootState) => state.workSchedule.workOrderDetail)
   const remoteChange = useSelector((state: RootState) => state.workSchedule.remoteWorkOrderChange)
@@ -153,6 +158,8 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   // State mở modal Yêu cầu làm lại (POST /return)
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false)
   const [returnReason, setReturnReason] = useState('')
+  // Hạn hoàn thành mới của chính phiếu này khi yêu cầu làm lại (YYYY-MM-DD)
+  const [returnDueDate, setReturnDueDate] = useState('')
 
   // State mở modal Chỉnh sửa & Hủy lịch
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
@@ -227,9 +234,31 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
     }
   }, [caseItem, viewingPhaseIndex, isOpen, workOrderDetail, isFieldReportModalOpen, dispatch])
 
+  // Mở popup yêu cầu làm lại: gợi ý hạn hoàn thành. Hạn hiện tại còn hiệu lực thì giữ nguyên;
+  // đã qua thì gợi ý hôm nay + 2 ngày để Kỹ sư không bị trễ hạn ngay khi nhận lại phiếu.
+  useEffect(() => {
+    if (!isReturnModalOpen) return
+    const phase = caseItem?.phases[viewingPhaseIndex]
+    const today = getLocalTodayYmd()
+    const currentDue = phase?.dueDate || phase?.date || ''
+    const now = new Date()
+    setReturnDueDate(
+      currentDue >= today ? currentDue : getLocalTodayYmd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2))
+    )
+    // chỉ đặt lại gợi ý mỗi lần mở popup
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isReturnModalOpen])
+
   if (!isOpen || !caseItem) return null
 
   const currentPhase = caseItem.phases[viewingPhaseIndex]
+  // Yêu cầu làm lại giữ nguyên phiếu này (cùng mã, cùng kỹ sư); chỉ hạn hoàn thành được đổi nếu Quản lý chọn
+  const returnTodayYmd = getLocalTodayYmd()
+  const returnCurrentDueYmd = currentPhase?.dueDate || currentPhase?.date || ''
+  const returnMinDueYmd =
+    currentPhase?.date && currentPhase.date > returnTodayYmd ? currentPhase.date : returnTodayYmd
+  const returnDueChanged = Boolean(returnDueDate) && returnDueDate !== returnCurrentDueYmd
+  const ymdVn = (ymd?: string | null) => formatDate(parseDate(ymd || '')) || '-'
   const isActivePhase = viewingPhaseIndex === caseItem.currentPhaseIndex
   const isCurrentPhaseDetail = workOrderDetail?.work_order_id === currentPhase?.workOrderId
   // Phiếu đã nghiệm thu thì không còn gì để duyệt (chi tiết đã tải có thể còn ở trạng thái cũ)
@@ -1216,7 +1245,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                               {effectivePoleGpsLocations.length > 0 && (
                                 <div className="flex flex-wrap gap-1.5 pt-1 border-t border-violet-200/70">
                                   {effectivePoleGpsLocations.map((g, idx) => {
-                                    const poleId = g.pole_id || '-'
+                                    const poleId = code(g.pole_id)
                                     const accText =
                                       typeof g.accuracy_m === 'number'
                                         ? `±${g.accuracy_m.toFixed(1)}m`
@@ -1263,7 +1292,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                     <>
                                       <strong>Đã ghi nhận {lampOffPoles.length} cột Đèn tắt (</strong>
                                       <strong className="font-mono">
-                                        {lampOffPoles.map((g) => g.pole_id || '-').join(', ')}
+                                        {lampOffPoles.map((g) => code(g.pole_id)).join(', ')}
                                       </strong>
                                       <strong>):</strong> Hệ thống đã cập nhật trạng thái đèn tắt trên Bản đồ GIS và tạo sự cố{' '}
                                       <strong>Mất sáng (Đã xác nhận)</strong> chờ phân lịch sửa chữa.
@@ -1272,7 +1301,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                     <>
                                       <strong>Phát hiện {lampOffPoles.length} cột Đèn tắt (</strong>
                                       <strong className="font-mono">
-                                        {lampOffPoles.map((g) => g.pole_id || '-').join(', ')}
+                                        {lampOffPoles.map((g) => code(g.pole_id)).join(', ')}
                                       </strong>
                                       <strong>):</strong> Khi bấm <strong>Duyệt &amp; Import GIS</strong>, hệ thống sẽ cập nhật trạng thái đèn tắt trên Bản đồ GIS và tự động tạo sự cố{' '}
                                       <strong>Mất sáng (Đã xác nhận)</strong> chờ phân lịch sửa chữa.
@@ -1298,7 +1327,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                 📡 Có <strong>{highAccuracyErrorPoles.length} cột</strong> có sai số tín hiệu GPS hiện trường &gt; 10 m (
                                 <strong className="font-mono">
                                   {highAccuracyErrorPoles
-                                    .map((g) => `${g.pole_id} (±${g.accuracy_m?.toFixed(1)}m)`)
+                                    .map((g) => `${code(g.pole_id)} (±${g.accuracy_m?.toFixed(1)}m)`)
                                     .join(', ')}
                                 </strong>
                                 ). Khuyến nghị mở <strong>Xem GIS</strong> để kiểm tra và kéo chỉnh vị trí nếu cần.
@@ -1344,11 +1373,11 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                               <EvidenceImage
                                 evidenceId={ev.evidence_id}
                                 fallbackSrc={ev.thumbnail_url || ev.original_url || undefined}
-                                alt={`Ảnh cột ${ev.pole_id || idx + 1}`}
+                                alt={`Ảnh cột ${ev.pole_id ? code(ev.pole_id) : idx + 1}`}
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                               />
                               <span className="absolute bottom-1 inset-x-1 text-center bg-slate-900/80 text-white text-[9px] font-mono font-bold rounded py-0.5 truncate px-1">
-                                {ev.pole_id || `Ảnh #${idx + 1}`}
+                                {ev.pole_id ? code(ev.pole_id) : `Ảnh #${idx + 1}`}
                               </span>
                             </div>
                           ))}
@@ -1447,7 +1476,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                       </span>
                                       {f.pole_id && (
                                         <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200 font-mono text-[10.5px] font-bold">
-                                          Cột: {f.pole_id}
+                                          Cột: {code(f.pole_id)}
                                         </span>
                                       )}
                                       <span className="text-[11px] font-semibold text-slate-600">
@@ -1583,7 +1612,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                     <div className="flex items-center justify-between gap-2 flex-wrap">
                                       <div className="flex items-center gap-2 flex-wrap">
                                         <span className={`font-bold ${isRejected ? 'text-slate-500 line-through' : 'text-slate-900'}`}>
-                                          Cột <strong className="font-mono text-blue-700">{photo.pole_id || '-'}</strong>
+                                          Cột <strong className="font-mono text-blue-700">{code(photo.pole_id)}</strong>
                                         </span>
                                         {typeof photo.lux_value === 'number' && (
                                           <span
@@ -1684,7 +1713,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                   className="px-2.5 py-2 rounded-lg bg-white border border-amber-200 flex items-center justify-between gap-2 flex-wrap"
                                 >
                                   <span>
-                                    Cột <strong className="font-mono text-slate-900">{c.poleId}</strong> đang thuộc phiếu{' '}
+                                    Cột <strong className="font-mono text-slate-900">{code(c.poleId)}</strong> đang thuộc phiếu{' '}
                                     <strong className="font-mono text-rose-700">{c.workOrderId}</strong>
                                   </span>
                                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -2148,7 +2177,8 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
       {/* Popup Nhập Lý Do Yêu Cầu Làm Lại (POST /work-orders/{id}/return) */}
       {isReturnModalOpen && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 p-5 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150">
+          {/* Màn hình thấp thì cuộn trong popup; lịch chọn ngày nằm trong portal nên không bị cắt */}
+          <div className="bg-white w-full max-w-md max-h-[calc(100vh-2rem)] overflow-y-auto custom-scrollbar rounded-2xl shadow-2xl border border-slate-200 p-5 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h4 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
                 <span className="p-1 rounded-lg bg-amber-100 text-amber-700">
@@ -2168,6 +2198,51 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
             <p className="text-xs text-slate-600 leading-relaxed">
               Lệnh công tác sẽ được chuyển về trạng thái <strong>Đang thực hiện</strong> để Kỹ sư hiện trường bổ sung hồ sơ nghiệm thu hoặc làm lại theo yêu cầu.
             </p>
+
+            {/* Lịch làm lại: giữ nguyên phiếu, không tạo phiếu mới */}
+            <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 text-xs text-slate-700 flex flex-col gap-1.5">
+              <div className="flex items-center gap-1.5 font-bold text-amber-900">
+                <RotateCcw className="w-3.5 h-3.5 text-amber-600" />
+                Giữ nguyên phiếu{' '}
+                <span className="font-mono">{currentPhase?.workOrderId || caseItem.code}</span>
+                <span className="font-semibold text-amber-800">· không tạo phiếu mới</span>
+              </div>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+                <dt className="text-slate-500">Kỹ sư làm lại:</dt>
+                <dd className="font-semibold text-slate-800">{currentPhase?.assigneeName || '-'}</dd>
+                <dt className="text-slate-500">Ngày thực hiện:</dt>
+                <dd className="font-semibold text-slate-800">{ymdVn(currentPhase?.date)}</dd>
+                <dt className="text-slate-500">Hạn hoàn thành:</dt>
+                <dd className="font-semibold text-slate-800">
+                  {ymdVn(returnCurrentDueYmd)}
+                  {returnCurrentDueYmd && returnCurrentDueYmd < returnTodayYmd && (
+                    <span className="ml-1.5 px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-[10.5px] font-bold">
+                      Đã quá hạn
+                    </span>
+                  )}
+                </dd>
+              </dl>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                Hạn hoàn thành mới
+                <span className="font-medium text-slate-400">(Kỹ sư làm lại trước ngày này)</span>
+              </span>
+              <DatePicker
+                value={parseDate(returnDueDate)}
+                onChange={(date) => date && setReturnDueDate(getLocalTodayYmd(date))}
+                minDate={parseDate(returnMinDueYmd)}
+                clearable={false}
+                fullWidth
+                placeholder="Chọn hạn hoàn thành"
+              />
+              <p className="text-[11px] text-slate-500">
+                {returnDueChanged
+                  ? `Hạn hoàn thành sẽ đổi sang ${ymdVn(returnDueDate)}; Kỹ sư nhận thông báo đổi lịch.`
+                  : 'Giữ nguyên hạn hoàn thành hiện tại.'}
+              </p>
+            </div>
 
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-bold text-slate-700">
@@ -2198,7 +2273,11 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                     toast.warning('Vui lòng nhập lý do yêu cầu làm lại!')
                     return
                   }
-                  onReturnCurrentPhase(caseItem.code, returnReason.trim())
+                  onReturnCurrentPhase(
+                    caseItem.code,
+                    returnReason.trim(),
+                    returnDueChanged ? returnDueDate : undefined
+                  )
                   setIsReturnModalOpen(false)
                 }}
                 className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95"
@@ -2376,7 +2455,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
       <CancelScheduleModal
         isOpen={Boolean(conflictToCancel)}
         onClose={() => setConflictToCancel(null)}
-        caseCode={conflictToCancel?.poleId || ''}
+        caseCode={conflictToCancel ? code(conflictToCancel.poleId) : ''}
         workOrderId={conflictToCancel?.workOrderId || ''}
         onSubmit={handleConfirmCancelConflictOrder}
       />

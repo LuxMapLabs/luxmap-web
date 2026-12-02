@@ -547,6 +547,8 @@ export const ManagerDashboardPage: React.FC = () => {
         {/* 5. Bảng theo dõi bảo hành */}
         <div ref={warrantyTableRef} id="warranty-table-card" className="scroll-mt-4">
           <WarrantyTableCard
+            // đổi tuyến thì tìm kiếm và số trang của thẻ bắt đầu lại
+            key={selectedSegment}
             items={filteredWarrantyItems}
             activeTab={warrantyTab}
             onTabChange={setWarrantyTab}
