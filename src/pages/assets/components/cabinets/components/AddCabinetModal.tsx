@@ -20,11 +20,19 @@ import type { SegmentListItem } from '../../../../../types/assets/segments'
 
 interface CabinetRowDraft {
   rowId: string
-  cabinet_id: string
+  /** Mã tham chiếu (external_ref) do Quản lý nhập, bắt buộc */
+  external_ref: string
   cabinet_name: string
   lat: string
   lng: string
 }
+
+/** Một kiểu ô nhập cho cả hàng: cùng chiều cao, cùng cỡ chữ, có viền focus. */
+const CELL_INPUT_CLASS =
+  'w-full h-8 px-2 bg-white dark:bg-slate-950 border border-purple-200 hover:border-purple-300 dark:border-purple-900 rounded-lg text-xs font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus-visible:border-purple-500 focus-visible:ring-2 focus-visible:ring-purple-500/30'
+
+/** Nhãn nhỏ đặt ngay trên ô nhập. */
+const FIELD_LABEL_CLASS = 'block mb-1 text-[11px] font-medium text-slate-600 dark:text-slate-400'
 
 interface AddCabinetModalProps {
   isOpen: boolean
@@ -63,7 +71,6 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const currentSegment = segmentList.find((s) => s.segment_id === selectedSegmentId)
-  const resolvedSegmentName = currentSegment?.segment_name || ''
   const activeCommuneId = currentSegment?.commune_id || managerCommuneId
 
   // Fetch map layers if empty
@@ -95,28 +102,10 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
     return []
   }, [selectedSegmentId, mapSegments, currentSegment])
 
-  // Handle Segment Change: recalculate IDs
+  // Đổi tuyến chỉ để tô sáng tuyến trên bản đồ; tên và mã tủ do người dùng tự nhập
   const handleSegmentChange = (newSegmentId: string) => {
     setSelectedSegmentId(newSegmentId)
     setErrorMsg(null)
-
-    const seg = segmentList.find((s) => s.segment_id === newSegmentId)
-    const segName = seg?.segment_name || newSegmentId
-
-    let segCode = 'TL8'
-    if (segName.includes('Nguyễn Văn Ni') || newSegmentId.includes('002')) segCode = 'NVN'
-    else if (segName.includes('Huỳnh Văn Cọ') || newSegmentId.includes('003')) segCode = 'HVC'
-
-    setRows((prev) =>
-      prev.map((row, idx) => {
-        const letter = String.fromCharCode(65 + idx)
-        return {
-          ...row,
-          cabinet_id: newSegmentId ? `CAB-${segCode}-${letter}` : `CAB-${letter}`,
-          cabinet_name: newSegmentId ? `Tủ ${letter} - ${segName}` : `Tủ điện ${letter}`,
-        }
-      })
-    )
   }
 
   // Reset when open
@@ -132,20 +121,6 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
   // Add Row
   const handleAddRow = useCallback((coords?: { lat: number; lng: number }) => {
     setErrorMsg(null)
-
-    const nextIndex = rows.length
-    const letter = String.fromCharCode(65 + (nextIndex % 26))
-
-    let autoCabinetId = `CAB-${letter}`
-    let autoCabinetName = `Tủ điện ${letter}`
-
-    if (selectedSegmentId) {
-      let segCode = 'TL8'
-      if (resolvedSegmentName.includes('Nguyễn Văn Ni') || selectedSegmentId.includes('002')) segCode = 'NVN'
-      else if (resolvedSegmentName.includes('Huỳnh Văn Cọ') || selectedSegmentId.includes('003')) segCode = 'HVC'
-      autoCabinetId = `CAB-${segCode}-${letter}`
-      autoCabinetName = `Tủ ${letter} - ${resolvedSegmentName || selectedSegmentId}`
-    }
 
     let baseLat = 10.9701
     let baseLng = 106.4896
@@ -170,15 +145,15 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
     const newId = `cab-row-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`
     const newDraft: CabinetRowDraft = {
       rowId: newId,
-      cabinet_id: autoCabinetId,
-      cabinet_name: autoCabinetName,
+      external_ref: '',
+      cabinet_name: '',
       lat: baseLat.toFixed(6),
       lng: baseLng.toFixed(6),
     }
 
     setRows((prev) => [...prev, newDraft])
     setSelectedRowId(newId)
-  }, [selectedSegmentId, rows, resolvedSegmentName, segmentCoords])
+  }, [rows, segmentCoords])
 
   const handleDeleteRow = (rowId: string) => {
     setRows((prev) => prev.filter((r) => r.rowId !== rowId))
@@ -240,26 +215,35 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i]
       const trimmedName = row.cabinet_name.trim()
-      const autoId = row.cabinet_id.trim()
+      const ref = row.external_ref.trim()
 
       if (!trimmedName) {
         setErrorMsg(`Hàng #${i + 1}: Tên tủ điện không được để trống!`)
         return
       }
 
-      if (idSet.has(autoId.toLowerCase())) {
-        setErrorMsg(`Mã tủ "${autoId}" bị trùng lặp trong đợt thêm này!`)
+      // Mã tham chiếu bắt buộc và không được trùng (BE chặn trùng trong cùng xã)
+      if (!ref) {
+        setErrorMsg(`Hàng #${i + 1}: Mã tham chiếu không được để trống!`)
         return
       }
-      idSet.add(autoId.toLowerCase())
 
-      const alreadyExists = availableCabinets.some(
+      const key = ref.toLowerCase()
+      if (idSet.has(key)) {
+        setErrorMsg(`Hàng #${i + 1}: Mã tham chiếu "${ref}" bị trùng với hàng khác trong danh sách.`)
+        return
+      }
+      idSet.add(key)
+
+      const existing = availableCabinets.find(
         (c) =>
-          (c.cabinet_id && c.cabinet_id.toLowerCase() === autoId.toLowerCase()) ||
-          (c.external_ref && c.external_ref.toLowerCase() === autoId.toLowerCase())
+          (!activeCommuneId || !c.commune_id || c.commune_id === activeCommuneId) &&
+          c.external_ref?.trim().toLowerCase() === key
       )
-      if (alreadyExists) {
-        setErrorMsg(`Mã tủ điện "${autoId}" đã tồn tại trên hệ thống GIS! Vui lòng chọn ký hiệu khác!`)
+      if (existing) {
+        setErrorMsg(
+          `Hàng #${i + 1}: Mã tham chiếu "${ref}" đã dùng cho tủ "${existing.cabinet_name || '-'}". Vui lòng nhập mã khác.`
+        )
         return
       }
 
@@ -272,8 +256,8 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
       }
 
       cabinetsToSave.push({
-        cabinet_id: autoId,
-        external_ref: autoId,
+        cabinet_id: null,
+        external_ref: ref,
         cabinet_name: trimmedName,
         commune_id: activeCommuneId || null,
         commune_name: resolvedCommuneName,
@@ -341,7 +325,7 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
                     ))}
                   </select>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 italic">
-                    💡 Chọn tuyến đường để tô sáng trên bản đồ và gợi ý tên; hoặc nhấp chuột lên bản đồ để thêm tủ điện tự do.
+                    💡 Chọn tuyến đường để tô sáng trên bản đồ; hoặc nhấp chuột lên bản đồ để thêm tủ điện tự do.
                   </p>
                 </div>
               </div>
@@ -369,98 +353,135 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
                   </button>
                 </div>
 
-                {/* Table Container */}
-                <div className="border border-purple-200/80 dark:border-purple-900/60 rounded-2xl overflow-hidden bg-white dark:bg-slate-900 shadow-2xs flex-1 min-h-[180px]">
-                  <div className="overflow-x-auto max-h-[340px]">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead className="bg-purple-50/80 dark:bg-purple-950/40 text-purple-950 dark:text-purple-200 sticky top-0 z-10 font-bold border-b border-purple-200 dark:border-purple-900/60">
-                        <tr>
-                          <th className="py-2 px-2.5 w-9 text-center">#</th>
-                          <th className="py-2 px-2.5">Tên tủ điện</th>
-                          <th className="py-2 px-2.5 w-44">Tọa độ lat / lng</th>
-                          <th className="py-2 px-2 w-10 text-center">Xóa</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {rows.length === 0 ? (
-                          <tr>
-                            <td colSpan={4} className="py-8 text-center text-slate-400 dark:text-slate-500">
-                              <div className="flex flex-col items-center justify-center gap-2">
-                                <Zap className="w-7 h-7 text-purple-300 dark:text-purple-800 stroke-[1.5]" />
-                                <p className="font-medium text-xs">Chưa có tủ điện nào trong danh sách.</p>
-                                <p className="text-[11px] text-slate-400">
-                                  Bấm <strong className="text-purple-600 font-bold">"Thêm Tủ Điện"</strong> hoặc click trực tiếp lên bản đồ GIS bên phải.
-                                </p>
+                {/* Danh sách tủ: mỗi tủ một khối; huy hiệu ⚡A trùng nhãn ghim trên bản đồ */}
+                <div className="border border-purple-200/80 dark:border-purple-900/60 rounded-2xl overflow-hidden bg-white dark:bg-slate-900 flex-1 min-h-[180px]">
+                  {rows.length === 0 ? (
+                    <div className="py-8 px-4 flex flex-col items-center justify-center gap-2 text-center text-slate-400 dark:text-slate-500">
+                      <Zap className="w-7 h-7 text-purple-300 dark:text-purple-800 stroke-[1.5]" />
+                      <p className="font-medium text-xs">Chưa có tủ điện nào trong danh sách.</p>
+                      <p className="text-[11px] text-slate-400">
+                        Bấm <strong className="text-purple-600 font-bold">"Thêm Tủ Điện"</strong> hoặc bấm lên bản đồ bên phải để thêm tủ.
+                      </p>
+                    </div>
+                  ) : (
+                    <ul className="max-h-[340px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                      {rows.map((row, index) => {
+                        const isSelected = row.rowId === selectedRowId
+                        const letter = String.fromCharCode(65 + (index % 26))
+                        const fieldId = (name: string) => `cab-${row.rowId}-${name}`
+                        return (
+                          <li
+                            key={row.rowId}
+                            onClick={() => setSelectedRowId(row.rowId)}
+                            className={`relative flex items-start gap-3 p-3 cursor-pointer transition-colors duration-100 ${
+                              isSelected
+                                ? 'bg-purple-50 dark:bg-purple-950/30'
+                                : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                            }`}
+                          >
+                            {isSelected && (
+                              <span aria-hidden="true" className="absolute left-0 inset-y-0 w-0.5 bg-purple-600" />
+                            )}
+                            <span
+                              aria-hidden="true"
+                              className={`mt-[22px] shrink-0 inline-flex items-center justify-center h-8 min-w-10 px-1.5 rounded-lg text-[11px] font-bold ${
+                                isSelected
+                                  ? 'bg-purple-600 text-white'
+                                  : 'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-200'
+                              }`}
+                            >
+                              ⚡{letter}
+                            </span>
+
+                            <div className="flex-1 min-w-0 space-y-2">
+                              <div>
+                                <label htmlFor={fieldId('name')} className={FIELD_LABEL_CLASS}>
+                                  Tên tủ điện <span className="text-rose-500">*</span>
+                                </label>
+                                <input
+                                  id={fieldId('name')}
+                                  type="text"
+                                  value={row.cabinet_name}
+                                  maxLength={256}
+                                  aria-label={`Tên tủ điện hàng ${index + 1}`}
+                                  onFocus={() => setSelectedRowId(row.rowId)}
+                                  onChange={(e) => handleUpdateRow(row.rowId, 'cabinet_name', e.target.value)}
+                                  placeholder="Ví dụ: Tủ 3 - Nguyễn Xiển"
+                                  className={CELL_INPUT_CLASS}
+                                />
                               </div>
-                            </td>
-                          </tr>
-                        ) : (
-                          rows.map((row, index) => {
-                            const isSelected = row.rowId === selectedRowId
-                            return (
-                              <tr
-                                key={row.rowId}
-                                onClick={() => setSelectedRowId(row.rowId)}
-                                className={`cursor-pointer transition-colors duration-100 ${
-                                  isSelected
-                                    ? 'bg-purple-100/70 dark:bg-purple-900/40 font-semibold'
-                                    : 'hover:bg-purple-50/30 dark:hover:bg-purple-950/20'
-                                }`}
-                              >
-                                <td className="py-2 px-2.5 text-center text-purple-600 dark:text-purple-400 font-mono text-[11px]">
-                                  {index + 1}
-                                </td>
-                                <td className="py-2 px-2.5">
+                              <div className="grid grid-cols-3 gap-2">
+                                <div className="min-w-0">
+                                  <label htmlFor={fieldId('ref')} className={FIELD_LABEL_CLASS}>
+                                    Mã tham chiếu <span className="text-rose-500">*</span>
+                                  </label>
                                   <input
+                                    id={fieldId('ref')}
                                     type="text"
-                                    value={row.cabinet_name}
-                                    onClick={(e) => e.stopPropagation()}
-                                    onChange={(e) => handleUpdateRow(row.rowId, 'cabinet_name', e.target.value)}
-                                    placeholder="Tủ A - Tuyến đường"
-                                    className="w-full p-1 bg-slate-50 dark:bg-slate-950 border border-purple-200 hover:border-purple-300 dark:border-purple-900 rounded-lg text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none"
+                                    value={row.external_ref}
+                                    maxLength={64}
+                                    aria-label={`Mã tham chiếu hàng ${index + 1}`}
+                                    onFocus={() => setSelectedRowId(row.rowId)}
+                                    onChange={(e) => handleUpdateRow(row.rowId, 'external_ref', e.target.value)}
+                                    placeholder="VD: CAB-01"
+                                    className={CELL_INPUT_CLASS}
                                   />
-                                </td>
-                                <td className="py-2 px-2.5">
-                                  <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                                    <input
-                                      type="text"
-                                      value={row.lat}
-                                      onChange={(e) => handleUpdateRow(row.rowId, 'lat', e.target.value)}
-                                      placeholder="Lat"
-                                      className="w-20 p-1 bg-slate-50 dark:bg-slate-950 border border-purple-200 dark:border-purple-900 rounded-lg font-mono text-[11px] text-slate-900 dark:text-slate-100 focus:outline-none"
-                                    />
-                                    <span className="text-slate-400 text-[10px]">,</span>
-                                    <input
-                                      type="text"
-                                      value={row.lng}
-                                      onChange={(e) => handleUpdateRow(row.rowId, 'lng', e.target.value)}
-                                      placeholder="Lng"
-                                      className="w-20 p-1 bg-slate-50 dark:bg-slate-950 border border-purple-200 dark:border-purple-900 rounded-lg font-mono text-[11px] text-slate-900 dark:text-slate-100 focus:outline-none"
-                                    />
-                                  </div>
-                                </td>
-                                <td className="py-2 px-2 text-center" onClick={(e) => e.stopPropagation()}>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteRow(row.rowId)}
-                                    className="p-1 rounded-lg text-slate-400 hover:text-rose-600 transition cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </td>
-                              </tr>
-                            )
-                          })
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
+                                </div>
+                                <div className="min-w-0">
+                                  <label htmlFor={fieldId('lat')} className={FIELD_LABEL_CLASS}>
+                                    Vĩ độ
+                                  </label>
+                                  <input
+                                    id={fieldId('lat')}
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={row.lat}
+                                    aria-label={`Vĩ độ hàng ${index + 1}`}
+                                    onFocus={() => setSelectedRowId(row.rowId)}
+                                    onChange={(e) => handleUpdateRow(row.rowId, 'lat', e.target.value)}
+                                    className={`${CELL_INPUT_CLASS} tabular-nums`}
+                                  />
+                                </div>
+                                <div className="min-w-0">
+                                  <label htmlFor={fieldId('lng')} className={FIELD_LABEL_CLASS}>
+                                    Kinh độ
+                                  </label>
+                                  <input
+                                    id={fieldId('lng')}
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={row.lng}
+                                    aria-label={`Kinh độ hàng ${index + 1}`}
+                                    onFocus={() => setSelectedRowId(row.rowId)}
+                                    onChange={(e) => handleUpdateRow(row.rowId, 'lng', e.target.value)}
+                                    className={`${CELL_INPUT_CLASS} tabular-nums`}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              aria-label={`Xóa hàng ${index + 1}`}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleDeleteRow(row.rowId)
+                              }}
+                              className="mt-[22px] shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40 transition cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
                 </div>
 
                 <div className="p-2.5 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 flex items-start gap-2">
                   <HelpCircle className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
                   <span>
-                    <strong>Mẹo:</strong> Click chọn hàng tủ điện để chỉnh vị trí trên bản đồ, hoặc bấm trực tiếp trên bản đồ vệ tinh bên phải để kéo/đặt tủ điện.
+                    <strong>Mẹo:</strong> Chọn một tủ để kéo ghim ⚡ của tủ đó trên bản đồ, hoặc bấm lên bản đồ để thêm tủ mới.
                   </span>
                 </div>
               </div>
