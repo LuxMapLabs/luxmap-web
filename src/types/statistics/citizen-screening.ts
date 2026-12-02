@@ -32,6 +32,11 @@ export interface CitizenScreeningNight {
     contradicted: number
 }
 
+export interface CitizenScreeningPending {
+    by_verdict: CitizenScreeningVerdictCounts
+    contradicted: number
+}
+
 export interface CitizenScreeningPole {
     pole_id: string | null
     segment_id: string | null
@@ -48,6 +53,7 @@ export interface CitizenScreeningSource {
     far_from_pole: number
     by_status: CitizenScreeningStatusCounts
     by_verdict: CitizenScreeningVerdictCounts
+    pending: CitizenScreeningPending
     by_claim: CitizenScreeningClaim[]
     contradicted: number
     agreement: CitizenScreeningAgreement
