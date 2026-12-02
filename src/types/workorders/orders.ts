@@ -48,6 +48,7 @@ export interface AssignWorkOrderRequest {
 export interface AutoDispatchPreview {
     start_date?: string | null
     fault_count?: number
+    pole_target_count?: number
     order_count?: number
     proposals?: DispatchProposal[]
     skipped?: DispatchSkipped[]
@@ -55,6 +56,7 @@ export interface AutoDispatchPreview {
 
 export interface AutoDispatchRequest {
     commune_id?: string | null
+    task_kinds?: TaskKind[]
 }
 
 export interface BatchCreateWorkOrdersRequest {
@@ -109,7 +111,9 @@ export interface DispatchProposal {
 }
 
 export interface DispatchSkipped {
+    task_kind?: TaskKind
     fault_id?: string | null
+    pole_id?: string | null
     reason?: string | null
 }
 
@@ -472,7 +476,10 @@ export interface WorkOrderLocation {
 
 export interface WorkOrderPole {
     pole_id: string | null
+    external_ref: string | null
     segment_id: string | null
+    segment_external_ref: string | null
+    segment_name: string | null
     position?: number
     location: WorkOrderLocation
     fixture_status?: FixtureStatus

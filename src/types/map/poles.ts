@@ -39,6 +39,11 @@ export interface PoleMapDetail {
 }
 
 export interface PoleMapFixture {
+    rated_lifetime_hours?: number
+    total_on_hours?: number
+    remaining_lifetime_hours?: number
+    runtime_tracked_from?: string | null
+    runtime_updated_at?: string | null
     power_state?: FeederPowerState
     fixture_id: string | null
     fixture_type?: FixtureType

@@ -21,6 +21,8 @@ export interface IotAnomaly {
     reference?: number
     deviation_percent?: number
     limit?: number
+    metric?: string | null
+    unit?: string | null
 }
 
 export interface IotAutoSchedule {
