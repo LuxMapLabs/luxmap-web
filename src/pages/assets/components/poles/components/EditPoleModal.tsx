@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { CheckCircle2, Edit3, MapPin, Zap } from 'lucide-react'
 import {
@@ -259,57 +259,15 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
     }
   }, [allPoles, segmentId, pole?.pole_id])
 
-  // Lọc tủ điện cấp nguồn tương ứng với 1 tuyến đường
-  const getAvailableCabinetsForSegment = useCallback(
-    (targetSegId: string) => {
-      if (!targetSegId || !cabinets || cabinets.length === 0) return cabinets || []
-
-      // 1. Lấy ID tủ mà các cột trên tuyến này đang kết nối
-      const connectedCabinetIds = new Set<string>()
-      allPoles
-        .filter((p) => p.segment_id === targetSegId)
-        .forEach((p) => {
-          if (p.cabinet_id) connectedCabinetIds.add(p.cabinet_id)
-          if (p.feeder_id) connectedCabinetIds.add(p.feeder_id)
-        })
-
-      // 2. Lọc theo từ khóa tên tuyến (ví dụ: "Tỉnh Lộ 8")
-      const segObj = findByIdOrRef(segments, (s) => s.segment_id, targetSegId)
-      const segKeyword = segObj?.segment_name?.includes(' - ')
-        ? segObj.segment_name.split(' - ')[1].trim().toLowerCase()
-        : segObj?.segment_name?.toLowerCase() || ''
-
-      const filtered = cabinets.filter((cab) => {
-        if (
-          (cab.cabinet_id && connectedCabinetIds.has(cab.cabinet_id)) ||
-          (cab.external_ref && connectedCabinetIds.has(cab.external_ref))
-        ) {
-          return true
-        }
-        if (segKeyword && cab.cabinet_name?.toLowerCase().includes(segKeyword)) {
-          return true
-        }
-        return false
-      })
-
-      return filtered.length > 0 ? filtered : cabinets
-    },
-    [cabinets, segments, allPoles]
+  // Tủ cấp nguồn: mọi tủ cùng xã với cột. BE chỉ bắt mạch cùng xã với cột, không bắt tủ thuộc tuyến.
+  const communeCabinets = useMemo(
+    () => (cabinets || []).filter((c) => !pole?.commune_id || c.commune_id === pole.commune_id),
+    [cabinets, pole?.commune_id]
   )
 
-  // Lọc tủ điện cấp nguồn tương ứng với tuyến đường đang chọn
-  const availableCabinetsOnSegment = useMemo(() => {
-    return getAvailableCabinetsForSegment(segmentId)
-  }, [getAvailableCabinetsForSegment, segmentId])
-
-  // Xử lý đổi tuyến đường ở dropdown: cập nhật tuyến và reset tủ nếu tủ cũ không thuộc tuyến mới
+  // Đổi tuyến không đổi danh sách tủ nên giữ tủ đã chọn
   const handleSegmentChange = (newSegId: string) => {
     setSegmentId(newSegId)
-    const newAvailableCabinets = getAvailableCabinetsForSegment(newSegId)
-    const isStillValid = !!findByIdOrRef(newAvailableCabinets, (c) => c.cabinet_id, cabinetId)
-    if (!isStillValid) {
-      setCabinetId('')
-    }
   }
 
   // Tủ điện đang được chọn
@@ -532,19 +490,19 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
                 </span>
               </label>
               <CabinetSearchSelect
-                cabinets={availableCabinetsOnSegment}
+                cabinets={communeCabinets}
                 value={cabinetId}
                 onChange={(newCab) => {
                   setCabinetId(newCab)
                   setSelectedFeederId('')
                 }}
                 placeholder={
-                  availableCabinetsOnSegment.length === 0
-                    ? '(Tuyến này chưa có tủ điện khả dụng)'
+                  communeCabinets.length === 0
+                    ? '(Xã này chưa có tủ điện)'
                     : '-- Chọn tủ điện quản lý --'
                 }
-                disabled={availableCabinetsOnSegment.length === 0}
-                disabledPlaceholder="(Tuyến này chưa có tủ điện khả dụng)"
+                disabled={communeCabinets.length === 0}
+                disabledPlaceholder="(Xã này chưa có tủ điện)"
                 accentColor="indigo"
                 allowClear={true}
                 getId={(c) => c.cabinet_id || c.external_ref || ''}
