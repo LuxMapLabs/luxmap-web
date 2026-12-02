@@ -41,6 +41,9 @@ import {
   fetchAssetsRequest,
   fetchAssetsSuccess,
   fetchAssetsFailure,
+  fetchPoleCodesRequest,
+  fetchPoleCodesSuccess,
+  fetchPoleCodesFailure,
   refreshFeedersRequest,
   refreshFeedersSuccess,
   importAssetRequest,
@@ -182,6 +185,32 @@ function* handleFetchAssets() {
       'Không thể tải dữ liệu danh mục tài sản từ máy chủ Backend.'
     )
     yield put(fetchAssetsFailure(errorMsg))
+  }
+}
+
+/** Backend cắt page_size ở 200 nên phải đọc từng trang tới khi đủ `total` */
+const POLE_CODES_PAGE_SIZE = 200
+
+/** Bảng pole_id → external_ref của mọi cột; lỗi thì giữ bảng cũ, không báo (nơi hiển thị rơi về pole_id). */
+function* handleFetchPoleCodes() {
+  try {
+    const codes: Record<string, string> = {}
+    let page = 1
+    while (true) {
+      const res: PoleListItemPagedResult = yield call(assetAPI.getPoles, {
+        page,
+        page_size: POLE_CODES_PAGE_SIZE,
+      })
+      const items = res.items ?? []
+      items.forEach((p) => {
+        if (p.pole_id && p.external_ref) codes[p.pole_id] = p.external_ref
+      })
+      if (items.length < POLE_CODES_PAGE_SIZE || page * POLE_CODES_PAGE_SIZE >= (res.total ?? 0)) break
+      page += 1
+    }
+    yield put(fetchPoleCodesSuccess(codes))
+  } catch {
+    yield put(fetchPoleCodesFailure())
   }
 }
 
@@ -948,6 +977,7 @@ function* handleIssueIotNodeCredential(action: PayloadAction<IssueIotNodeCredent
 
 export default function* assetSaga() {
   yield takeLatest(fetchAssetsRequest.type, handleFetchAssets)
+  yield takeLatest(fetchPoleCodesRequest.type, handleFetchPoleCodes)
   yield takeLatest(refreshFeedersRequest.type, handleRefreshFeeders)
   yield takeLatest(importAssetRequest.type, handleImportAsset)
   yield takeLeading(exportWorkbookRequest.type, handleExportWorkbook)

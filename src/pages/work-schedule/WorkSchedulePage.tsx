@@ -41,6 +41,7 @@ import { AutoDispatchModal } from './components/AutoDispatchModal'
 import { RecurringSurveyModal } from './components/RecurringSurveyModal'
 import { NOTIFICATION_TARGET_PARAMS } from '../../utils/notifications/notificationRoute'
 import { extractSegmentId } from '../../utils/work-schedule/poleUtils'
+import { usePoleCode } from '../../hooks/assets/usePoleCode'
 import {
   formatSegmentDisplay,
   segmentLabelFromIds,
@@ -48,6 +49,10 @@ import {
 
 export const WorkSchedulePage: React.FC = () => {
   const dispatch = useDispatch()
+  // Hiệu ứng mở popup từ trang khác chạy một lần: dùng bản mới nhất của hàm đổi mã cột, không đưa vào dependency
+  const poleCode = usePoleCode()
+  const poleCodeRef = useRef(poleCode)
+  poleCodeRef.current = poleCode
   const {
     cases,
     currentMonth,
@@ -250,7 +255,7 @@ export const WorkSchedulePage: React.FC = () => {
         const actionLabel = targetPhase === 'repair' ? 'Sửa chữa' : 'Kiểm tra'
 
         const suggestedTitle = poleId
-          ? `${actionLabel} sự cố mất sáng - Cột ${poleId}`
+          ? `${actionLabel} sự cố mất sáng - Cột ${poleCodeRef.current(poleId)}`
           : isIotFault
           ? `${actionLabel} sự cố IoT - ${iotParts || fault?.origin_node_id}`
           : `${actionLabel} sự cố hiện trường ${segmentId ? `(${segmentId})` : ''}`
@@ -596,7 +601,7 @@ export const WorkSchedulePage: React.FC = () => {
   }
 
   // Xử lý Quản lý Yêu cầu làm lại (POST /api/v1/work-orders/{id}/return)
-  const handleReturnPhase = (_code: string, note: string) => {
+  const handleReturnPhase = (_code: string, note: string, dueDate?: string) => {
     const currentPhase = selectedCase?.phases[selectedCase.currentPhaseIndex]
     const workOrderId = currentPhase?.workOrderId
 
@@ -609,6 +614,7 @@ export const WorkSchedulePage: React.FC = () => {
       returnWorkOrderRequest({
         workOrderId,
         note,
+        dueDate,
       })
     )
   }

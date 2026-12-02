@@ -1,18 +1,17 @@
 /**
- * Lưới tuần cho lịch khảo sát định kỳ: mỗi tuyến bật tối đa MỘT thứ.
- *
- * Backend (`SurveyRecurringGenerateJob`) chỉ sinh một phiếu khảo sát cho một tuyến mỗi tuần, nên thứ
- * thứ hai của cùng tuyến không bao giờ ra phiếu. Module này giữ luật một-ô-mỗi-hàng và tính các lệnh
- * API cần gửi khi lưu, theo diff so với dữ liệu đã tải.
+ * Lưới tuần cho lịch khảo sát định kỳ: mỗi tuyến bật được NHIỀU thứ, mỗi ô là một lịch riêng
+ * (`/survey-schedules/recurring`, khóa tự nhiên tuyến + thứ). Module này giữ trạng thái lưới, tính các lệnh API
+ * cần gửi khi lưu theo diff so với dữ liệu đã tải, và tính trước ngày lịch sẽ sinh phiếu.
  *
  * PATCH /survey-schedules/recurring/{id} chỉ nhận `is_active`, `assigned_to`, `note` (đổi `day_of_week`
- * → 400 SERVER_OWNED_FIELD), nên chuyển ngày = POST ngày mới rồi DELETE lịch cũ.
+ * → 400 SERVER_OWNED_FIELD), nên bỏ một thứ = DELETE, thêm một thứ = POST.
  */
 import type {
   CreateSurveyRecurringRequest,
   PatchSurveyRecurringRequest,
   SurveyRecurringItem,
 } from '../../types/survey-schedules/recurring'
+import { getLocalTodayYmd } from './scheduleRules'
 
 export const WEEK_DAYS = [
   { value: 1, label: 'Thứ Hai', short: 'T2' },
@@ -27,49 +26,52 @@ export const WEEK_DAYS = [
 export const dayLabel = (day: number): string =>
   WEEK_DAYS.find((d) => d.value === day)?.label ?? `Thứ ${day}`
 
-/** Ô đang bật của một hàng. `assignedTo = null` → hệ thống tự chọn kỹ sư ít việc nhất. */
+/** Một ô đang bật (một thứ của một tuyến). `assignedTo = null` → hệ thống tự chọn kỹ sư ít việc nhất. */
 export interface GridCell {
-  day: number
   assignedTo: string | null
   note: string
   isActive: boolean
 }
 
-/** segment_id → ô đang bật (hoặc null). Kiểu dữ liệu này tự bảo đảm một ô mỗi hàng. */
-export type GridState = Record<string, GridCell | null>
+/** thứ (1 = Thứ Hai … 7 = Chủ Nhật) → ô đang bật */
+export type RowCells = Record<number, GridCell>
+
+/** segment_id → các ô đang bật của hàng */
+export type GridState = Record<string, RowCells>
 
 export interface RowBaseline {
-  /** Lịch hiển thị trên lưới. */
-  primary: SurveyRecurringItem | null
-  /** Lịch thừa của cùng tuyến (dữ liệu từ form chọn nhiều thứ cũ) — bị xoá khi lưu. */
-  extras: SurveyRecurringItem[]
+  /** Lịch đã lưu theo thứ. */
+  byDay: Record<number, SurveyRecurringItem>
+  /** Lịch trùng tuyến + thứ (dữ liệu cũ) — bị xoá khi lưu. */
+  duplicates: SurveyRecurringItem[]
 }
 
 export type Baseline = Record<string, RowBaseline>
 
-const byDay = (a: SurveyRecurringItem, b: SurveyRecurringItem) =>
-  (a.day_of_week ?? 0) - (b.day_of_week ?? 0)
+/** Các thứ đang bật của một hàng, theo thứ tự trong tuần */
+export const rowDays = (row: RowCells | undefined): number[] =>
+  Object.keys(row ?? {})
+    .map(Number)
+    .sort((a, b) => a - b)
 
-/** Gom lịch theo tuyến; lịch chính là lịch đang bật sớm nhất trong tuần, không có thì lịch sớm nhất. */
+/** Gom lịch theo tuyến và thứ; trùng thứ thì giữ lịch đang bật (không có thì lịch đầu tiên), còn lại là lịch trùng. */
 export function buildBaseline(items: SurveyRecurringItem[]): Baseline {
-  const groups = new Map<string, SurveyRecurringItem[]>()
+  const baseline: Baseline = {}
   for (const item of items) {
     if (!item.segment_id || !item.schedule_id) continue
-    const list = groups.get(item.segment_id) ?? []
-    list.push(item)
-    groups.set(item.segment_id, list)
-  }
-  const baseline: Baseline = {}
-  for (const [segmentId, list] of groups) {
-    const sorted = [...list].sort(byDay)
-    const primary = sorted.find((s) => s.is_active) ?? sorted[0]
-    baseline[segmentId] = { primary, extras: sorted.filter((s) => s !== primary) }
+    const row = (baseline[item.segment_id] ??= { byDay: {}, duplicates: [] })
+    const day = item.day_of_week ?? 1
+    const current = row.byDay[day]
+    if (!current) row.byDay[day] = item
+    else if (current.is_active === false && item.is_active !== false) {
+      row.duplicates.push(current)
+      row.byDay[day] = item
+    } else row.duplicates.push(item)
   }
   return baseline
 }
 
 const cellFromItem = (item: SurveyRecurringItem): GridCell => ({
-  day: item.day_of_week ?? 1,
   assignedTo: item.assigned_to || null,
   note: item.note ?? '',
   isActive: item.is_active !== false,
@@ -78,30 +80,37 @@ const cellFromItem = (item: SurveyRecurringItem): GridCell => ({
 export function gridFromBaseline(baseline: Baseline): GridState {
   const grid: GridState = {}
   for (const [segmentId, row] of Object.entries(baseline)) {
-    grid[segmentId] = row.primary ? cellFromItem(row.primary) : null
+    const cells: RowCells = {}
+    for (const [day, item] of Object.entries(row.byDay)) cells[Number(day)] = cellFromItem(item)
+    grid[segmentId] = cells
   }
   return grid
 }
 
 /**
- * Bấm ô (segment, day): ô đang bật → tắt; ô khác trong hàng đang bật → chuyển ngày (giữ kỹ sư, ghi chú,
- * trạng thái); hàng trống → bật ô mới.
+ * Bấm ô (segment, day): ô đang bật → tắt; ô trống → bật. Ô mới lấy kỹ sư và ghi chú của ô đầu tiên đang bật
+ * cùng hàng (thường cùng một người khảo sát cả tuyến), luôn ở trạng thái chạy.
  */
 export function toggleCell(grid: GridState, segmentId: string, day: number): GridState {
-  const current = grid[segmentId] ?? null
-  if (current?.day === day) return { ...grid, [segmentId]: null }
-  if (current) return { ...grid, [segmentId]: { ...current, day } }
-  return { ...grid, [segmentId]: { day, assignedTo: null, note: '', isActive: true } }
+  const row = { ...(grid[segmentId] ?? {}) }
+  if (row[day]) {
+    delete row[day]
+  } else {
+    const template = row[rowDays(row)[0]]
+    row[day] = { assignedTo: template?.assignedTo ?? null, note: template?.note ?? '', isActive: true }
+  }
+  return { ...grid, [segmentId]: row }
 }
 
 export function updateCell(
   grid: GridState,
   segmentId: string,
-  patch: Partial<Omit<GridCell, 'day'>>
+  day: number,
+  patch: Partial<GridCell>
 ): GridState {
-  const current = grid[segmentId]
+  const current = grid[segmentId]?.[day]
   if (!current) return grid
-  return { ...grid, [segmentId]: { ...current, ...patch } }
+  return { ...grid, [segmentId]: { ...grid[segmentId], [day]: { ...current, ...patch } } }
 }
 
 export type SaveOp =
@@ -112,8 +121,6 @@ export type SaveOp =
       body: CreateSurveyRecurringRequest
       /** Sau khi tạo thì PATCH is_active=false (POST luôn tạo lịch đang bật). */
       pauseAfterCreate: boolean
-      /** Chuyển ngày: lịch cũ bị xoá sau khi tạo lịch mới thành công. */
-      replacesScheduleId?: string
     }
   | { kind: 'patch'; segmentId: string; day: number; scheduleId: string; body: PatchSurveyRecurringRequest }
   | { kind: 'delete'; segmentId: string; day: number; scheduleId: string; reason: 'removed' | 'duplicate' }
@@ -135,57 +142,98 @@ export function planSave(
   const segmentIds = new Set([...Object.keys(baseline), ...Object.keys(grid)])
 
   for (const segmentId of segmentIds) {
-    const row = baseline[segmentId] ?? { primary: null, extras: [] }
-    const cell = grid[segmentId] ?? null
-    const primary = row.primary
+    const row = baseline[segmentId] ?? { byDay: {}, duplicates: [] }
+    const cells = grid[segmentId] ?? {}
+    const days = new Set([...rowDays(cells), ...Object.keys(row.byDay).map(Number)])
 
-    const createOp = (target: GridCell, replacesScheduleId?: string): SaveOp => ({
-      kind: 'create',
-      segmentId,
-      day: target.day,
-      body: {
-        commune_id: communeOf(segmentId),
-        segment_id: segmentId,
-        day_of_week: target.day,
-        ...(target.assignedTo ? { assigned_to: target.assignedTo } : {}),
-        ...(normNote(target.note) ? { note: normNote(target.note) } : {}),
-      },
-      pauseAfterCreate: !target.isActive,
-      ...(replacesScheduleId ? { replacesScheduleId } : {}),
-    })
-
-    const existing = primary ? [primary, ...row.extras] : row.extras
-    // Lịch đã có đúng thứ của ô (kể cả lịch thừa) thì sửa nó, không tạo mới — tạo trùng là 409.
-    const match = cell ? existing.find((s) => s.day_of_week === cell.day) : undefined
-    let replaced: SurveyRecurringItem | undefined
-
-    if (cell && match) {
-      const body: PatchSurveyRecurringRequest = {}
-      if (cell.isActive !== (match.is_active !== false)) body.is_active = cell.isActive
-      if ((cell.assignedTo || null) !== (match.assigned_to || null)) body.assigned_to = cell.assignedTo || null
-      if (normNote(cell.note) !== normNote(match.note)) body.note = normNote(cell.note)
-      if (Object.keys(body).length > 0) {
-        ops.push({ kind: 'patch', segmentId, day: cell.day, scheduleId: match.schedule_id!, body })
+    for (const day of [...days].sort((a, b) => a - b)) {
+      const cell = cells[day]
+      const saved = row.byDay[day]
+      if (cell && saved) {
+        const body: PatchSurveyRecurringRequest = {}
+        if (cell.isActive !== (saved.is_active !== false)) body.is_active = cell.isActive
+        if ((cell.assignedTo || null) !== (saved.assigned_to || null)) body.assigned_to = cell.assignedTo || null
+        if (normNote(cell.note) !== normNote(saved.note)) body.note = normNote(cell.note)
+        if (Object.keys(body).length > 0) {
+          ops.push({ kind: 'patch', segmentId, day, scheduleId: saved.schedule_id!, body })
+        }
+      } else if (cell) {
+        ops.push({
+          kind: 'create',
+          segmentId,
+          day,
+          body: {
+            commune_id: communeOf(segmentId),
+            segment_id: segmentId,
+            day_of_week: day,
+            ...(cell.assignedTo ? { assigned_to: cell.assignedTo } : {}),
+            ...(normNote(cell.note) ? { note: normNote(cell.note) } : {}),
+          },
+          pauseAfterCreate: !cell.isActive,
+        })
+      } else if (saved) {
+        ops.push({ kind: 'delete', segmentId, day, scheduleId: saved.schedule_id!, reason: 'removed' })
       }
-    } else if (cell) {
-      // Chuyển ngày: lịch cũ chỉ bị xoá khi lịch mới đã tạo được.
-      replaced = primary ?? undefined
-      ops.push(createOp(cell, replaced?.schedule_id ?? undefined))
     }
 
-    for (const item of existing) {
-      if (item === match || item === replaced) continue
+    for (const dup of row.duplicates) {
       ops.push({
         kind: 'delete',
         segmentId,
-        day: item.day_of_week ?? 0,
-        scheduleId: item.schedule_id!,
-        reason: item === primary ? 'removed' : 'duplicate',
+        day: dup.day_of_week ?? 0,
+        scheduleId: dup.schedule_id!,
+        reason: 'duplicate',
       })
     }
   }
   return ops
 }
+
+// --- Ngày sinh phiếu --------------------------------------------------------------------------
+// Sao theo backend `SurveyScheduleCalendar`: lịch bắt đầu từ thứ Hai tuần sau nếu lưu trước 17:00 thứ Năm,
+// không thì từ thứ Hai tuần sau nữa; lần đầu = thứ Hai đó + (thứ − 1). Bật lại lịch đang tạm dừng cũng tính lại
+// như vậy. Giờ lấy theo máy người dùng (giả định cùng múi giờ với địa bàn xã).
+
+const addDays = (d: Date, n: number): Date => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
+
+/** Thứ của một ngày theo quy ước lưới (1 = Thứ Hai … 7 = Chủ Nhật) */
+const isoDay = (d: Date): number => ((d.getDay() + 6) % 7) + 1
+
+const weekStart = (d: Date): Date => addDays(d, 1 - isoDay(d))
+
+/** Thứ Hai của tuần đầu tiên lịch được sinh phiếu, nếu lưu vào lúc `now` */
+export function startsOnWeek(now: Date): Date {
+  const monday = weekStart(now)
+  const cutoff = addDays(monday, 3)
+  cutoff.setHours(17, 0, 0, 0)
+  return addDays(monday, now < cutoff ? 7 : 14)
+}
+
+export interface RunPreview {
+  /** `first`: lịch mới / bật lại — lần đầu; `next`: lịch đang chạy — lần tới; `paused`: không sinh phiếu */
+  kind: 'first' | 'next' | 'paused'
+  /** YYYY-MM-DD, null khi tạm dừng */
+  date: string | null
+}
+
+/** Ngày ô sẽ sinh phiếu: lịch đang chạy thì lần tới, lịch mới hoặc bật lại thì lần đầu sau khi lưu. */
+export function runPreview(
+  cell: GridCell,
+  day: number,
+  saved: SurveyRecurringItem | undefined,
+  now: Date = new Date()
+): RunPreview {
+  if (!cell.isActive) return { kind: 'paused', date: null }
+  if (!saved || saved.is_active === false) {
+    return { kind: 'first', date: getLocalTodayYmd(addDays(startsOnWeek(now), day - 1)) }
+  }
+  const today = getLocalTodayYmd(now)
+  const first = saved.first_occurrence_date
+  if (first && first >= today) return { kind: 'first', date: first }
+  return { kind: 'next', date: getLocalTodayYmd(addDays(now, (day - isoDay(now) + 7) % 7)) }
+}
+
+// --- Lưu ------------------------------------------------------------------------------------
 
 export interface ScheduleError {
   code: string
@@ -231,14 +279,9 @@ export interface SaveResult {
   failedSegments: Set<string>
 }
 
-/** Gửi lần lượt từng lệnh; lỗi của một hàng không chặn các hàng khác. */
+/** Gửi lần lượt từng lệnh; lỗi của một ô không chặn các ô khác. */
 export async function executeSave(ops: SaveOp[], api: SaveApi): Promise<SaveResult> {
   const result: SaveResult = { succeeded: 0, errors: {}, failedSegments: new Set() }
-  const fail = (op: SaveOp, err: unknown) => {
-    result.errors[cellKey(op.segmentId, op.day)] = describeScheduleError(err)
-    result.failedSegments.add(op.segmentId)
-  }
-
   for (const op of ops) {
     try {
       if (op.kind === 'create') {
@@ -246,7 +289,6 @@ export async function executeSave(ops: SaveOp[], api: SaveApi): Promise<SaveResu
         if (op.pauseAfterCreate && created.schedule_id) {
           await api.patch(created.schedule_id, { is_active: false })
         }
-        if (op.replacesScheduleId) await api.remove(op.replacesScheduleId)
       } else if (op.kind === 'patch') {
         await api.patch(op.scheduleId, op.body)
       } else {
@@ -254,7 +296,8 @@ export async function executeSave(ops: SaveOp[], api: SaveApi): Promise<SaveResu
       }
       result.succeeded++
     } catch (err) {
-      fail(op, err)
+      result.errors[cellKey(op.segmentId, op.day)] = describeScheduleError(err)
+      result.failedSegments.add(op.segmentId)
     }
   }
   return result

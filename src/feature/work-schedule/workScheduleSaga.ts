@@ -1023,15 +1023,28 @@ function* handleReturnWorkOrder(
   action: PayloadAction<{
     workOrderId: string
     note: string
+    dueDate?: string
   }>
 ) {
-  const { workOrderId, note } = action.payload
+  const { workOrderId, note, dueDate } = action.payload
   try {
     yield call(workScheduleAPI.returnWorkOrder, workOrderId, { note })
     yield put(clearEditedGpsLocations(workOrderId))
     yield put(returnWorkOrderSuccess())
     yield put(closeCaseDetail())
-    toast.success('✓ Đã gửi yêu cầu làm lại cho Kỹ sư hiện trường trên máy chủ!')
+    if (dueDate) {
+      // Phiếu đã về "Đang thực hiện" nên mới đổi được hạn; lỗi ở bước này không làm mất yêu cầu làm lại đã gửi
+      try {
+        yield call(workScheduleAPI.patchWorkOrder, workOrderId, { due_date: dueDate })
+        toast.success(`✓ Đã gửi yêu cầu làm lại, Kỹ sư hoàn thành trước ${dueDate.split('-').reverse().join('/')} (giữ nguyên phiếu ${workOrderId}).`)
+      } catch (patchError: unknown) {
+        toast.warning(
+          `Đã gửi yêu cầu làm lại nhưng chưa đổi được hạn chót: ${extractApiErrorMessage(patchError, 'lỗi không xác định')}. Hãy dùng Sửa lịch để đổi hạn.`
+        )
+      }
+    } else {
+      toast.success('✓ Đã gửi yêu cầu làm lại cho Kỹ sư hiện trường trên máy chủ!')
+    }
     yield put(fetchWorkOrdersRequest(undefined))
     yield put(fetchDashboardDataRequest())
   } catch (error: any) {
@@ -1293,10 +1306,19 @@ function* handleCancelConflictWorkOrder(
  * Tải đề xuất phân lịch tự động, kỹ sư của xã và sự cố đang mở (để soạn ghi chú gợi ý).
  * Lỗi tải kỹ sư hoặc sự cố thì bỏ qua (ghi chú dạng tủ / tuyến); chỉ lỗi tải đề xuất mới báo.
  * takeLatest: đổi loại lịch nhanh thì kết quả của lượt cũ bị hủy.
+ * `withContext = false` (đổi loại lịch): chỉ tải lại đề xuất, giữ kỹ sư / sự cố đã tải lúc mở popup.
  */
 function* handleFetchAutoDispatchPreview(action: PayloadAction<AutoDispatchFetchRequest>) {
-  const { communeId, taskKinds } = action.payload
+  const { communeId, taskKinds, withContext } = action.payload
   try {
+    if (!withContext) {
+      const preview: AutoDispatchPreview = yield call(
+        [workScheduleAPI, workScheduleAPI.getAutoDispatchPreview],
+        { ...(communeId ? { commune_id: communeId } : {}), task_kinds: taskKinds }
+      )
+      yield put(fetchAutoDispatchPreviewSuccess({ preview }))
+      return
+    }
     const [preview, engineersRes, faults]: [
       AutoDispatchPreview,
       WorkOrderAssigneePagedResult | null,
@@ -1533,6 +1555,11 @@ function* handleDecidePolePhoto(
         ? `Đã xác nhận báo cáo cột ${updated.pole_id || ''}!`
         : `Đã từ chối báo cáo ảnh/video cột ${updated.pole_id || ''}.`
     )
+    if (payload.decision === 'confirm') {
+      // Xác nhận ảnh là lúc backend ghi trạng thái mới của cột: làm mới thẻ Tình trạng chiếu sáng và màu cột trên GIS
+      yield put(fetchDashboardDataRequest())
+      yield put(fetchMapLayersRequest())
+    }
   } catch (error: unknown) {
     yield put(decidePolePhotoFailure())
     const code = (error as { response?: { data?: { error?: { code?: string } } } })?.response?.data

@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react'
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import {
   Calendar as CalendarIcon,
   ChevronLeft,
@@ -16,6 +17,12 @@ import {
   WEEKDAYS_VN,
   MONTHS_VN,
 } from '../utils/dateUtils'
+import {
+  computePopupPosition,
+  POPUP_FALLBACK_HEIGHT,
+  POPUP_WIDTH,
+  type PopupPosition,
+} from '../utils/popupPosition'
 
 export interface DatePickerProps {
   value?: Date | null
@@ -30,6 +37,8 @@ export interface DatePickerProps {
   fullWidth?: boolean
   className?: string
   align?: 'left' | 'right'
+  /** false: ngày bắt buộc — ẩn nút xóa và "Đặt lại" */
+  clearable?: boolean
 }
 
 export const DatePicker: React.FC<DatePickerProps> = ({
@@ -45,6 +54,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   fullWidth = false,
   className = '',
   align = 'left',
+  clearable = true,
 }) => {
   const [internalValue, setInternalValue] = useState<Date | null>(null)
   const currentDate = controlledValue !== undefined ? controlledValue : internalValue
@@ -58,20 +68,75 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   const [isYearDropdownOpen, setIsYearDropdownOpen] = useState(false)
 
   const containerRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLDivElement>(null)
+  const popupRef = useRef<HTMLDivElement>(null)
+  const [position, setPosition] = useState<PopupPosition | null>(null)
+
+  const closePopup = useCallback(() => {
+    setIsOpen(false)
+    setIsMonthDropdownOpen(false)
+    setIsYearDropdownOpen(false)
+  }, [])
+
+  // Lịch nằm trong portal (ngoài mọi khung cuộn / cắt của popup cha) nên phải tính vị trí theo khung nhìn
+  const updatePosition = useCallback(() => {
+    const trigger = triggerRef.current
+    if (!trigger) return
+    const rect = trigger.getBoundingClientRect()
+    const height = popupRef.current?.offsetHeight || POPUP_FALLBACK_HEIGHT
+    const width = popupRef.current?.offsetWidth || POPUP_WIDTH
+    setPosition(
+      computePopupPosition(
+        rect,
+        { width, height },
+        { width: window.innerWidth, height: window.innerHeight },
+        align
+      )
+    )
+  }, [align])
+
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      setPosition(null)
+      return
+    }
+    updatePosition()
+    // đo lại sau khi lịch hiện (chiều cao thật), và khi tháng đổi số hàng
+  }, [isOpen, viewMonth, viewYear, updatePosition])
 
   useEffect(() => {
+    if (!isOpen) return
     const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false)
-        setIsMonthDropdownOpen(false)
-        setIsYearDropdownOpen(false)
-      }
+      const target = event.target as Node
+      if (containerRef.current?.contains(target) || popupRef.current?.contains(target)) return
+      closePopup()
     }
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside)
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closePopup()
     }
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [isOpen])
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKeyDown)
+    // cuộn danh sách chứa ô chọn hoặc đổi cỡ cửa sổ thì lịch đi theo ô
+    window.addEventListener('scroll', updatePosition, true)
+    window.addEventListener('resize', updatePosition)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('scroll', updatePosition, true)
+      window.removeEventListener('resize', updatePosition)
+    }
+  }, [isOpen, closePopup, updatePosition])
+
+  // Mở lịch: hiện đúng tháng của ngày đang chọn (hoặc tháng hợp lệ đầu tiên nếu chưa chọn)
+  const handleToggleOpen = () => {
+    if (!isOpen) {
+      const today = new Date()
+      const base = currentDate || (minDate && minDate > today ? minDate : today)
+      setViewYear(base.getFullYear())
+      setViewMonth(base.getMonth())
+    }
+    setIsOpen(!isOpen)
+  }
 
   const calendarDays = generateCalendarMonth(
     viewYear,
@@ -114,8 +179,14 @@ export const DatePicker: React.FC<DatePickerProps> = ({
     onChange?.(null)
   }
 
+  // Khoảng năm theo giới hạn ngày; không giới hạn thì lùi 50 năm, tiến 20 năm
   const currentYear = new Date().getFullYear()
-  const yearOptions = Array.from({ length: 71 }, (_, i) => currentYear - 50 + i)
+  const firstYear = Math.min(minDate ? minDate.getFullYear() : currentYear - 50, viewYear)
+  const lastYear = Math.max(maxDate ? maxDate.getFullYear() : currentYear + 20, viewYear)
+  const yearOptions = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => firstYear + i)
+  // Không lùi về tháng nằm hoàn toàn trước ngày nhỏ nhất
+  const canGoPrev = !minDate || viewYear > minDate.getFullYear() || (viewYear === minDate.getFullYear() && viewMonth > minDate.getMonth())
+  const canGoNext = !maxDate || viewYear < maxDate.getFullYear() || (viewYear === maxDate.getFullYear() && viewMonth < maxDate.getMonth())
 
   return (
     <div className={`relative select-none ${fullWidth ? 'w-full' : 'w-full max-w-60'}`} ref={containerRef}>
@@ -127,7 +198,8 @@ export const DatePicker: React.FC<DatePickerProps> = ({
 
       {/* Input Box Display */}
       <div
-        onClick={() => setIsOpen(!isOpen)}
+        ref={triggerRef}
+        onClick={handleToggleOpen}
         className={`w-full flex items-center justify-between px-3 py-2 bg-white border rounded-xl cursor-pointer transition-all duration-200 shadow-2xs hover:shadow-xs group ${
           isOpen
             ? 'border-primary ring-4 ring-primary/10 shadow-sm'
@@ -147,7 +219,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0 ml-2">
-          {currentDate && (
+          {currentDate && clearable && (
             <button
               type="button"
               onClick={handleClear}
@@ -169,16 +241,29 @@ export const DatePicker: React.FC<DatePickerProps> = ({
         <p className="text-[11px] text-slate-500 mt-1.5">{helperText}</p>
       ) : null}
 
-      {/* Single Calendar Dropdown */}
-      {isOpen && (
-        <div className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} mt-2 z-50 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl p-3 animate-scaleUp w-70 sm:w-72.5`}>
+      {/* Lịch: vẽ trong portal để không bị khung cuộn / cắt của popup cha che */}
+      {isOpen &&
+        createPortal(
+        <div
+          ref={popupRef}
+          role="dialog"
+          aria-label="Chọn ngày"
+          style={{
+            position: 'fixed',
+            top: position?.top ?? 0,
+            left: position?.left ?? 0,
+            visibility: position ? 'visible' : 'hidden',
+          }}
+          className="z-[100] bg-white rounded-2xl border border-slate-200 shadow-xl p-3 animate-scaleUp w-70 sm:w-72.5"
+        >
           <div className="space-y-3">
             {/* Header: Month / Year Navigation */}
             <div className="flex items-center justify-between px-1 relative">
               <button
                 type="button"
                 onClick={handlePrevMonth}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-primary hover:bg-slate-100 transition-colors active:scale-90 cursor-pointer"
+                disabled={!canGoPrev}
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-primary hover:bg-slate-100 transition-colors active:scale-90 cursor-pointer disabled:opacity-30 disabled:pointer-events-none"
                 title="Tháng trước"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -261,7 +346,8 @@ export const DatePicker: React.FC<DatePickerProps> = ({
               <button
                 type="button"
                 onClick={handleNextMonth}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-primary hover:bg-slate-100 transition-colors active:scale-90 cursor-pointer"
+                disabled={!canGoNext}
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-primary hover:bg-slate-100 transition-colors active:scale-90 cursor-pointer disabled:opacity-30 disabled:pointer-events-none"
                 title="Tháng sau"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -308,19 +394,21 @@ export const DatePicker: React.FC<DatePickerProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => handleClear()}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition flex items-center gap-1 active:scale-95 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Đặt lại</span>
-              </button>
+            <div className={`pt-3 border-t border-slate-100 flex items-center gap-2 ${clearable ? 'justify-between' : 'justify-end'}`}>
+              {clearable && (
+                <button
+                  type="button"
+                  onClick={() => handleClear()}
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition flex items-center gap-1 active:scale-95 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Đặt lại</span>
+                </button>
+              )}
 
               <button
                 type="button"
-                onClick={() => setIsOpen(false)}
+                onClick={closePopup}
                 className="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold shadow-xs transition flex items-center gap-1.5 active:scale-95 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
@@ -328,7 +416,8 @@ export const DatePicker: React.FC<DatePickerProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )

@@ -1,3 +1,4 @@
+import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React, { useState, useEffect, useMemo } from 'react'
 import {
   Wrench,
@@ -44,6 +45,7 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
   onChange,
 }) => {
   const dispatch = useDispatch()
+  const code = usePoleCode()
   const [searchTerm, setSearchTerm] = useState('')
   const entry = useSelector((state: RootState) => state.faults.lists[FAULT_LIST_KEY])
   const isLoading = entry?.isLoading ?? false
@@ -88,12 +90,14 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
     const q = searchTerm.toLowerCase().trim()
     return faults.filter((f) => {
       const idMatch = f.fault_id?.toLowerCase().includes(q)
-      const poleMatch = f.pole_id?.toLowerCase().includes(q)
+      const poleMatch =
+        f.pole_id?.toLowerCase().includes(q) ||
+        (f.pole_id ? code(f.pole_id).toLowerCase().includes(q) : false)
       const typeMatch = f.fault_type?.toLowerCase().includes(q)
       const noteMatch = f.note?.toLowerCase().includes(q)
       return idMatch || poleMatch || typeMatch || noteMatch
     })
-  }, [faults, searchTerm])
+  }, [faults, searchTerm, code])
 
   const handleToggleFault = (faultId: string) => {
     if (selectedFaultIds.includes(faultId)) {
@@ -243,7 +247,7 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-xs font-extrabold text-slate-900 truncate">
-                      {f.pole_id ? `Cột ${f.pole_id}` : fid}
+                      {f.pole_id ? `Cột ${code(f.pole_id)}` : fid}
                     </span>
                     <span
                       className={`text-[9px] font-black uppercase px-1.5 py-0.2 rounded-md border ${sevColor.bg} ${sevColor.text} ${sevColor.border}`}

@@ -13,6 +13,7 @@ import {
 } from './dashboardAPI'
 import type { SegmentListItem } from '../../types/assets/segments'
 import type { WarrantyList } from '../../types/statistics/warranty'
+import { fetchAllWarranty } from './warrantyPaging'
 import type { FaultItem } from '../../types/faults/faults'
 import type { FixtureStatusStatistics } from '../../types/statistics/fixture-status'
 import type { PoleListItem, PoleListItemPagedResult } from '../../types/assets/poles'
@@ -95,11 +96,9 @@ function* handleFetchDashboardData() {
       IotServerStatus[]
     ] = yield all([
       call(fetchSegmentsList),
-      call(fetchWarrantyStatistics, {
-        within_days: 30,
-        status: 'expired,expiring',
-        page_size: 100,
-      }),
+      call(fetchAllWarranty, (paging: { page: number; page_size: number }) =>
+        fetchWarrantyStatistics({ within_days: 30, status: 'expired,expiring', ...paging })
+      ),
       call(fetchFaultsList, {
         sort: '-detected_at',
         page_size: 100,

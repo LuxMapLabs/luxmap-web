@@ -1,3 +1,4 @@
+import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
@@ -52,6 +53,7 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
   segmentNameMap,
 }) => {
   const navigate = useNavigate()
+  const code = usePoleCode()
   const [dataSource, setDataSource] = useState<string | null>(null)
 
   // Giữ nguồn đang xem khi tải lại; nguồn đó biến mất thì quay về nguồn mặc định
@@ -230,7 +232,7 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
                 <tbody className="text-slate-700 tabular-nums">
                   {source.top_poles.map((p) => (
                     <tr key={p.pole_id} className="border-t border-[#eef2f6]">
-                      <td className="py-1.5 font-semibold text-slate-800">{p.pole_id}</td>
+                      <td className="py-1.5 font-semibold text-slate-800">{code(p.pole_id)}</td>
                       <td className="py-1.5 truncate max-w-[140px]">
                         {p.segment_id ? segmentNameMap[p.segment_id] || p.segment_id : 'Chưa phân tuyến'}
                       </td>

@@ -1,3 +1,4 @@
+import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React, { useState, useMemo } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { OpsCard } from '../../../components/ops/OpsCard'
@@ -149,6 +150,7 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
   dimCount,
   offlineCount,
 }) => {
+  const code = usePoleCode()
   // State lọc theo Tiến độ xử lý
   const [progressFilter, setProgressFilter] = useState<ProgressFilterType>('all')
 
@@ -306,7 +308,7 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
                   const iotMatch = rawNote.match(/Thiết bị\s+(NODE-[\w-]+)\s+ở tủ\s+(CAB-[\w-]+)/i)
 
                   const primaryCode =
-                    fault.pole_id ||
+                    (fault.pole_id ? code(fault.pole_id) : null) ||
                     fault.origin_node_id ||
                     (iotMatch ? iotMatch[1] : fault.fault_id || '-')
 

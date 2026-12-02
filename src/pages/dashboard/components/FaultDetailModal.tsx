@@ -1,3 +1,4 @@
+import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import { X, Calendar, MapPin, AlertCircle, CheckCircle2, CalendarPlus } from 'lucide-react'
 import type { FaultItem } from '../../../types/faults/faults'
 import { getFaultProgressInfo } from './FaultsTableCard'
@@ -16,6 +17,7 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
   segmentNameMap,
   onNavigateToCreateSchedule,
 }) => {
+  const code = usePoleCode()
   if (!fault) return null
 
   const faultTypeStr = String(fault.fault_type || '').toLowerCase()
@@ -90,7 +92,7 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
   const iotMatch = rawNote.match(/Thiết bị\s+(NODE-[\w-]+)\s+ở tủ\s+(CAB-[\w-]+)/i)
 
   const targetLabel =
-    fault.pole_id || fault.origin_node_id || (iotMatch ? iotMatch[1] : fault.fault_id || '-')
+    (fault.pole_id ? code(fault.pole_id) : null) || fault.origin_node_id || (iotMatch ? iotMatch[1] : fault.fault_id || '-')
 
   const segmentName =
     segmentNameMap[fault.segment_id || ''] ||

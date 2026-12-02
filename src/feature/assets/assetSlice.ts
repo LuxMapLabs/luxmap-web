@@ -31,6 +31,11 @@ export interface AssetState {
   isLoadingAssets: boolean
   loadAssetsError: string | null
 
+  /** pole_id → external_ref (mã cột hiển thị cho người dùng), tải đủ mọi trang để lịch và dashboard tra mã */
+  poleCodes?: Record<string, string>
+  poleCodesLoaded?: boolean
+  isLoadingPoleCodes?: boolean
+
   // Chi tiết tuyến đang mở ở form sửa (lấy đường nối gốc để biết đúng thứ tự cột)
   segmentDetail?: SegmentDetailState
 
@@ -61,6 +66,10 @@ const initialState: AssetState = {
   iotNodes: [],
   isLoadingAssets: false,
   loadAssetsError: null,
+
+  poleCodes: {},
+  poleCodesLoaded: false,
+  isLoadingPoleCodes: false,
 
   segmentDetail: { segmentId: null, geomWkt: null, isLoading: false, isSettled: false },
 
@@ -164,11 +173,29 @@ const assetSlice = createSlice({
     fetchAssetsSuccess: (state, action: PayloadAction<FetchAssetsSuccessPayload>) => {
       state.isLoadingAssets = false
       state.poles = action.payload.poles
+      // Cột đã có trong danh sách này thì cập nhật luôn bảng tra mã cột (sửa mã ở trang Tài sản không phải tải lại trang)
+      const codes = { ...(state.poleCodes ?? {}) }
+      action.payload.poles.forEach((p) => {
+        if (p.pole_id && p.external_ref) codes[p.pole_id] = p.external_ref
+      })
+      state.poleCodes = codes
       state.cabinets = action.payload.cabinets
       state.segments = action.payload.segments
       state.feeders = action.payload.feeders || []
       state.iotNodes = action.payload.iotNodes || []
       state.loadAssetsError = null
+    },
+    // Bảng tra mã cột: tải đủ mọi trang; lỗi thì giữ bảng cũ (nơi hiển thị rơi về pole_id)
+    fetchPoleCodesRequest: (state) => {
+      state.isLoadingPoleCodes = true
+    },
+    fetchPoleCodesSuccess: (state, action: PayloadAction<Record<string, string>>) => {
+      state.poleCodes = action.payload
+      state.poleCodesLoaded = true
+      state.isLoadingPoleCodes = false
+    },
+    fetchPoleCodesFailure: (state) => {
+      state.isLoadingPoleCodes = false
     },
     // Làm mới riêng danh sách mạch (power_state) cho GIS: không bật cờ loading, lỗi thì bỏ qua
     refreshFeedersRequest: () => {},
@@ -391,6 +418,9 @@ const assetSlice = createSlice({
 export const {
   fetchAssetsRequest,
   fetchAssetsSuccess,
+  fetchPoleCodesRequest,
+  fetchPoleCodesSuccess,
+  fetchPoleCodesFailure,
   refreshFeedersRequest,
   refreshFeedersSuccess,
   fetchAssetsFailure,

@@ -1,3 +1,4 @@
+import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React, { useState, useEffect } from 'react'
 import { X, Wrench, Search, Calendar, User, FileText, MapPin } from 'lucide-react'
 import type { TaskKind } from '../../../types/common/enums'
@@ -46,6 +47,7 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const code = usePoleCode()
   const [assigneeId, setAssigneeId] = useState((assignees || [])[0]?.user_id || '')
   const [date, setDate] = useState(getTodayStr())
   const [selectedPoleIds, setSelectedPoleIds] = useState<string[]>(defaultPoleIds)
@@ -212,7 +214,7 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-emerald-300 text-emerald-950 rounded-xl text-xs font-mono font-black shadow-2xs"
                     >
                       <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                      {pid}
+                      {code(pid)}
                     </span>
                   ))}
                 </div>
@@ -237,7 +239,7 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-blue-300 text-blue-950 rounded-xl text-xs font-mono font-black shadow-2xs"
                     >
                       <span className="w-2 h-2 rounded-full bg-blue-600" />
-                      {pid}
+                      {code(pid)}
                     </span>
                   ))}
                 </div>

@@ -57,6 +57,7 @@ import {
 import { EvidenceImage } from './EvidenceImage'
 import { PolePhotoImage } from './PolePhotoImage'
 import LuxVerdictBadge from './LuxVerdictBadge'
+import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { PoleVideoPlayer } from './PoleVideoPlayer'
 
@@ -105,6 +106,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
   onPreviewGis,
 }) => {
   const dispatch = useDispatch()
+  const code = usePoleCode()
   const [activeTab, setActiveTab] = useState<'video' | 'photos' | 'ai' | 'gps'>('video')
   const [selectedVideoIndex, setSelectedVideoIndex] = useState(0)
   const [zoomImage, setZoomImage] = useState<ZoomImageTarget | null>(null)
@@ -549,7 +551,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
         curLng < -180 ||
         curLng > 180
       ) {
-        errorVn = `Cột ${pid}: tọa độ không hợp lệ`
+        errorVn = `Cột ${code(pid)}: tọa độ không hợp lệ`
       } else {
         // 1. Đo khoảng cách tới đường tuyến đã được nối tuần tự theo thứ tự cột (tuyệt đối không ép tất cả cột mới vào đoạn đường ngắn cũ)
         const polylineForPole =
@@ -562,7 +564,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
           const snap = snapPointToPolyline([curLng, curLat], polylineForPole)
           distToRoadMeters = snap.distMeters
           if (distToRoadMeters > BACKEND_CORRIDOR_LIMIT_M) {
-            errorVn = `Cột ${pid} cách tuyến ${distToRoadMeters.toLocaleString('vi-VN', {
+            errorVn = `Cột ${code(pid)} cách tuyến ${distToRoadMeters.toLocaleString('vi-VN', {
               maximumFractionDigits: 1,
             })} m — vượt quá giới hạn ${BACKEND_CORRIDOR_LIMIT_M} m`
           }
@@ -585,7 +587,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
           nearestPoleDistMeters = minOtherDist
         }
         if (!errorVn && collidingPole) {
-          errorVn = `Cột ${pid} quá sát hoặc trùng vị trí với cột ${
+          errorVn = `Cột ${code(pid)} quá sát hoặc trùng vị trí với cột ${
             collidingPole.code || collidingPole.id
           } (${minOtherDist.toLocaleString('vi-VN', {
             maximumFractionDigits: 1,
@@ -608,6 +610,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
     draftPoleCoords,
     previewRouteInfo,
     previewMapPoles,
+    code,
   ])
 
   const activeSequentialPoleId = useMemo(() => {
@@ -933,7 +936,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
       ev.original_url ||
       ev.thumbnail_url ||
       workScheduleAPI.getEvidenceImageUrl(ev.evidence_id || '', 'original'),
-    title: `Ảnh ${idx + 1}${ev.pole_id ? ` (${ev.pole_id})` : ''}: ${
+    title: `Ảnh ${idx + 1}${ev.pole_id ? ` (${code(ev.pole_id)})` : ''}: ${
       ev.kind === 'before'
         ? 'Trước sửa chữa'
         : ev.kind === 'after'
@@ -1186,7 +1189,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                               <strong>
                                 Đã ghi nhận {lampOffPoles.length} cột Đèn tắt (
                                 <span className="font-mono">
-                                  {lampOffPoles.map((g) => g.pole_id || '-').join(', ')}
+                                  {lampOffPoles.map((g) => code(g.pole_id)).join(', ')}
                                 </span>
                                 ):
                               </strong>{' '}
@@ -1198,7 +1201,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                               <strong>
                                 Phát hiện {lampOffPoles.length} cột Đèn tắt (
                                 <span className="font-mono">
-                                  {lampOffPoles.map((g) => g.pole_id || '-').join(', ')}
+                                  {lampOffPoles.map((g) => code(g.pole_id)).join(', ')}
                                 </span>
                                 ):
                               </strong>{' '}
@@ -1313,7 +1316,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                                     #{idx + 1}
                                   </span>
                                 )}
-                                <span>{g.pole_id || '-'}</span>
+                                <span>{code(g.pole_id)}</span>
                                 {isSavedModified && (
                                   <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-sans text-[10px] font-bold">
                                     Đã chỉnh tạm
@@ -1340,7 +1343,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                                           matchedEvidence.evidence_id || '',
                                           'original'
                                         ),
-                                      title: `Cột ${g.pole_id || ''}`,
+                                      title: `Cột ${g.pole_id ? code(g.pole_id) : ''}`,
                                     })
                                   }
                                   title="Bấm để phóng to ảnh"
@@ -1356,7 +1359,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                                         'thumbnail'
                                       )
                                     }
-                                    alt={`Ảnh cột ${g.pole_id || ''}`}
+                                    alt={`Ảnh cột ${g.pole_id ? code(g.pole_id) : ''}`}
                                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                                   />
                                   <span className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center">
@@ -1449,7 +1452,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                                           orderedPoleIds: savedOrderedPoleIds,
                                         })
                                       )
-                                      toast.info(`Đã khôi phục tọa độ gốc của kỹ sư cho cột ${g.pole_id}.`)
+                                      toast.info(`Đã khôi phục tọa độ gốc của kỹ sư cho cột ${code(g.pole_id)}.`)
                                     }}
                                     className="px-2 py-1 rounded-md bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
                                     title="Khôi phục về tọa độ gốc của kỹ sư"
@@ -1497,7 +1500,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="px-2 py-0.5 rounded-md font-mono font-bold bg-slate-900 text-white">
-                          {selectedVideoPhoto.pole_id || 'Cột đèn'}
+                          {selectedVideoPhoto.pole_id ? code(selectedVideoPhoto.pole_id) : 'Cột đèn'}
                         </span>
                         <span className="text-slate-600 font-medium">
                           Thời lượng: <strong>{formatDurationMs(selectedVideoPhoto.video?.duration_ms)}</strong>
@@ -1674,7 +1677,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                             >
                               <div className="flex items-center justify-between gap-1">
                                 <span className="font-mono font-bold text-xs text-slate-900 truncate">
-                                  {vp.pole_id || `Clip #${idx + 1}`}
+                                  {vp.pole_id ? code(vp.pole_id) : `Clip #${idx + 1}`}
                                 </span>
                                 <span
                                   className={`px-1.5 py-0.5 rounded text-[9px] font-black ${
@@ -1754,7 +1757,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                               polePhotoId: photo.photo_id,
                               workOrderId: targetWorkOrderId,
                               src: photo.original_url || photo.thumbnail_url || undefined,
-                              title: `Cột ${photo.pole_id || ''}`,
+                              title: `Cột ${photo.pole_id ? code(photo.pole_id) : ''}`,
                             })
                           }
                           className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs hover:shadow-lg transition-all duration-200 hover:-translate-y-1 cursor-pointer group flex flex-col"
@@ -1764,7 +1767,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                               workOrderId={targetWorkOrderId}
                               photoId={photo.photo_id}
                               fallbackSrc={photo.original_url || photo.thumbnail_url || undefined}
-                              alt={`Cột ${photo.pole_id || ''}`}
+                              alt={`Cột ${photo.pole_id ? code(photo.pole_id) : ''}`}
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                             />
                             {/* Badge trạng thái phát hiện của đèn */}
@@ -1783,7 +1786,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                             {/* Mã cột, nhãn có video & số đo Lux thực địa */}
                             <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 flex-wrap">
                               <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-900/80 backdrop-blur-md text-white border border-blue-400/20">
-                                {photo.pole_id || `Cột #${idx + 1}`}
+                                {photo.pole_id ? code(photo.pole_id) : `Cột #${idx + 1}`}
                               </span>
                               {photo.video && (
                                 <span className="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-blue-600/90 backdrop-blur-md text-white border border-blue-400/30 flex items-center gap-1">
@@ -1816,7 +1819,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                             <div>
                               <div className="flex items-center justify-between">
                                 <span className="font-extrabold text-slate-900 text-sm">
-                                  Cột {photo.pole_id || 'Chưa định danh'}
+                                  Cột {photo.pole_id ? code(photo.pole_id) : 'Chưa định danh'}
                                 </span>
                                 {isConfirmed ? (
                                   <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
@@ -2121,7 +2124,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                                   isRejected ? 'text-slate-500 line-through' : 'text-blue-700'
                                 }`}
                               >
-                                {photo.pole_id || '-'}
+                                {code(photo.pole_id)}
                               </span>
                               <span
                                 className={`px-2 py-0.5 rounded text-[10px] font-bold ${
@@ -2252,7 +2255,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                               </span>
                               {f.pole_id && (
                                 <span className="px-2 py-0.5 rounded-md text-[10.5px] font-mono font-bold bg-blue-100 text-blue-800 border border-blue-200">
-                                  Cột: {f.pole_id}
+                                  Cột: {code(f.pole_id)}
                                 </span>
                               )}
                               <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-purple-50 text-purple-700 border border-purple-200/70">
@@ -2311,7 +2314,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                         <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                         <div className="flex flex-col gap-1 text-xs text-amber-950 flex-1">
                           <div className="font-extrabold text-sm flex items-center gap-2 flex-wrap">
-                            <span className="font-mono text-blue-700 font-bold">{p.pole_id}</span>
+                            <span className="font-mono text-blue-700 font-bold">{code(p.pole_id)}</span>
                             <StatusBadge type="fixture" status={p.fixture_status} size="sm" />
                             {p.open_fault_count && p.open_fault_count > 0 ? (
                               <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">
@@ -2375,7 +2378,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                               {validLuxPhotos.map((p, idx) => (
                                 <div key={p.photo_id || idx} className="flex items-center gap-1.5 flex-wrap">
                                   <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-mono text-[10.5px] font-bold">
-                                    {p.pole_id || `Cột #${idx + 1}`}: {(p.lux_value as number).toFixed(1)} lux
+                                    {p.pole_id ? code(p.pole_id) : `Cột #${idx + 1}`}: {(p.lux_value as number).toFixed(1)} lux
                                   </span>
                                   <LuxVerdictBadge photo={p} />
                                 </div>
@@ -2645,10 +2648,10 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                                 ? 'bg-indigo-700 text-white border-indigo-800 shadow-xs ring-2 ring-indigo-300'
                                 : 'bg-white text-slate-700 border-slate-300 hover:border-indigo-400'
                             }`}
-                            title={`Bấm để chọn tinh chỉnh cột ${pid} (Bước ${idx + 1})`}
+                            title={`Bấm để chọn tinh chỉnh cột ${code(pid)} (Bước ${idx + 1})`}
                           >
                             <span className="text-[10px] opacity-80">#{idx + 1}</span>
-                            <span>{pid}</span>
+                            <span>{code(pid)}</span>
                           </button>
                           {idx < effectiveOrderedPoleIds.length - 1 && (
                             <span className="text-indigo-400 font-bold">→</span>
@@ -2836,7 +2839,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                                     #{idx + 1}
                                   </span>
                                 )}
-                                <span>{pid || '-'}</span>
+                                <span>{code(pid)}</span>
                                 {isCurrentStep && canEditGps && (
                                   <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 border border-indigo-300 font-sans text-[10px] font-bold">
                                     Đang chọn kéo

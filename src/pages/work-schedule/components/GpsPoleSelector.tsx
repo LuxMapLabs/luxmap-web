@@ -1,3 +1,4 @@
+import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React, { useMemo, useState, useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import {
@@ -41,6 +42,7 @@ export const GpsPoleSelector: React.FC<GpsPoleSelectorProps> = ({
   onChange,
 }) => {
   const dispatch = useDispatch()
+  const code = usePoleCode()
   const { poles, isLoadingAssets, loadAssetsError } = useSelector((state: RootState) => state.assets)
   const { busyGpsPoleIds, isLoadingBusyGpsPoles: isLoadingBusyPoles } = useSelector(
     (state: RootState) => state.workSchedule
@@ -316,13 +318,8 @@ export const GpsPoleSelector: React.FC<GpsPoleSelectorProps> = ({
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-mono font-black text-xs text-slate-900">
-                            {poleId}
+                            {pole.external_ref || poleId}
                           </span>
-                          {pole.external_ref && (
-                            <span className="font-mono text-[10px] font-semibold text-slate-500">
-                              ({pole.external_ref})
-                            </span>
-                          )}
                           {!hasGps ? (
                             <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
                               Chưa có GPS
@@ -357,7 +354,7 @@ export const GpsPoleSelector: React.FC<GpsPoleSelectorProps> = ({
               key={pid}
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-violet-600 text-white font-mono text-[11px] font-bold"
             >
-              <span>{pid}</span>
+              <span>{code(pid)}</span>
               <button
                 type="button"
                 onClick={() => handleTogglePole(pid)}

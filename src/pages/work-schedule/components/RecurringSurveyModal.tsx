@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { X, RotateCcw, Loader2, User, ChevronDown, Pause, Play, AlertCircle } from 'lucide-react'
+import { X, RotateCcw, Loader2, User, ChevronDown, Pause, Play, AlertCircle, CalendarClock } from 'lucide-react'
 import { useDispatch, useSelector } from 'react-redux'
 import type { RootState } from '../../../redux/rootReducer'
 import {
@@ -15,11 +15,14 @@ import {
   dayLabel,
   gridFromBaseline,
   planSave,
+  rowDays,
+  runPreview,
   toggleCell,
   updateCell,
   type Baseline,
   type GridCell,
   type GridState,
+  type RunPreview,
   type ScheduleError,
 } from '../../../utils/work-schedule/recurringGrid'
 
@@ -44,12 +47,12 @@ const formatDate = (iso: string | null | undefined) => {
   return d && m && y ? `${d}/${m}/${y}` : iso
 }
 
-/** Lần chạy đầu tiên của ô: `first_occurrence_date` của lịch đã lưu đúng thứ đó, nếu lịch còn chạy. */
-function firstRunText(cell: GridCell, saved: SurveyRecurringItem | undefined): string {
-  if (!cell.isActive) return 'Đang tạm dừng — không sinh phiếu'
-  if (!saved) return 'Hệ thống tính khi lưu'
-  if (saved.is_active === false) return 'Tính lại khi lưu (bật lại lịch)'
-  return formatDate(saved.first_occurrence_date) || '—'
+/** "09/12" — ngày tháng ngắn cho ô lưới */
+const shortDate = (iso: string | null | undefined) => formatDate(iso).slice(0, 5)
+
+const runText = (run: RunPreview): string => {
+  if (run.kind === 'paused') return 'Đang tạm dừng — không sinh phiếu'
+  return `${run.kind === 'first' ? 'Lần chạy đầu tiên' : 'Lần chạy tới'}: ${formatDate(run.date)}`
 }
 
 export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
@@ -75,12 +78,15 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
   const [grid, setGrid] = useState<GridState>({})
   const [errors, setErrors] = useState<Record<string, ScheduleError>>({})
   const [expanded, setExpanded] = useState<string | null>(null)
+  // Mốc giờ để tính ngày sinh phiếu (lưu trước / sau 17:00 thứ Năm); lấy lại mỗi lần mở popup
+  const [now, setNow] = useState(() => new Date())
 
   // Mở popup / đổi xã: saga tải lịch, tuyến và kỹ sư; xong thì dựng lại lưới từ dữ liệu máy chủ
   useEffect(() => {
     if (!isOpen) return
     setErrors({})
     setExpanded(null)
+    setNow(new Date())
     dispatch(fetchRecurringModalRequest(scopedCommune))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, communeId, dispatch])
@@ -107,7 +113,7 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
     const known = new Set(list.map((r) => r.segmentId))
     for (const [segmentId, row] of Object.entries(baseline)) {
       if (known.has(segmentId)) continue
-      const item = row.primary ?? row.extras[0]
+      const item = Object.values(row.byDay)[0] ?? row.duplicates[0]
       list.push({
         segmentId,
         name: item?.segment_name || segmentId,
@@ -121,7 +127,7 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
   const savedItems = (segmentId: string): SurveyRecurringItem[] => {
     const row = baseline[segmentId]
     if (!row) return []
-    return row.primary ? [row.primary, ...row.extras] : row.extras
+    return [...Object.values(row.byDay), ...row.duplicates]
   }
 
   const communeOf = (segmentId: string): string | undefined =>
@@ -137,37 +143,41 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
   )
   const dirtySegments = useMemo(() => new Set(ops.map((o) => o.segmentId)), [ops])
   const summaryText = useMemo(() => {
-    const count = { added: 0, moved: 0, changed: 0, removed: 0 }
+    const count = { added: 0, changed: 0, removed: 0 }
     for (const op of ops) {
-      if (op.kind === 'create') count[op.replacesScheduleId ? 'moved' : 'added']++
+      if (op.kind === 'create') count.added++
       else if (op.kind === 'patch') count.changed++
       else count.removed++
     }
     const parts = [
       count.added && `${count.added} thêm`,
-      count.moved && `${count.moved} chuyển ngày`,
       count.changed && `${count.changed} sửa`,
       count.removed && `${count.removed} bỏ`,
     ].filter(Boolean)
     return parts.length > 0 ? `Chưa lưu: ${parts.join(' · ')}` : 'Không có thay đổi.'
   }, [ops])
 
-  const clearRowErrors = (segmentId: string) =>
-    setErrors((prev) =>
-      Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith(`${segmentId}:`)))
-    )
+  const clearCellError = (segmentId: string, day: number) =>
+    setErrors((prev) => {
+      const key = cellKey(segmentId, day)
+      if (!(key in prev)) return prev
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
 
   const handleCellClick = (segmentId: string, day: number) => {
-    const turningOn = grid[segmentId]?.day !== day
+    const row = grid[segmentId] ?? {}
+    const turningOn = !row[day]
     setGrid((prev) => toggleCell(prev, segmentId, day))
-    clearRowErrors(segmentId)
+    clearCellError(segmentId, day)
     if (turningOn) setExpanded(segmentId)
-    else if (expanded === segmentId) setExpanded(null)
+    else if (expanded === segmentId && rowDays(row).length === 1) setExpanded(null)
   }
 
-  const handleCellEdit = (segmentId: string, patch: Partial<Omit<GridCell, 'day'>>) => {
-    setGrid((prev) => updateCell(prev, segmentId, patch))
-    clearRowErrors(segmentId)
+  const handleCellEdit = (segmentId: string, day: number, patch: Partial<GridCell>) => {
+    setGrid((prev) => updateCell(prev, segmentId, day, patch))
+    clearCellError(segmentId, day)
   }
 
   // Lưu lưới: saga gửi lần lượt từng lệnh rồi tải lại lịch; kết quả áp lại vào lưới ở effect bên dưới
@@ -185,11 +195,12 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
     const nextGrid = gridFromBaseline(nextBaseline)
     // Hàng lỗi giữ lựa chọn của người dùng để sửa rồi lưu lại.
     saveResult.failedSegments.forEach((seg) => {
-      nextGrid[seg] = grid[seg] ?? null
+      nextGrid[seg] = grid[seg] ?? {}
     })
     setBaseline(nextBaseline)
     setGrid(nextGrid)
     setErrors(saveResult.errors)
+    setNow(new Date())
     if (saveResult.succeeded > 0) onSuccess()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saveResult])
@@ -201,8 +212,7 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
 
   if (!isOpen) return null
 
-  const savedFor = (segmentId: string, day: number) =>
-    savedItems(segmentId).find((s) => s.day_of_week === day)
+  const savedFor = (segmentId: string, day: number) => baseline[segmentId]?.byDay[day]
 
   const engineersFor = (segmentId: string) => engineersByCommune[communeOf(segmentId) ?? ''] ?? assignees
 
@@ -231,8 +241,19 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900">Lịch Khảo Sát Định Kỳ Tuần</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Mỗi tuyến khảo sát một đêm mỗi tuần. Bấm ô để bật / tắt; bấm ô khác cùng hàng để chuyển ngày.
+                Bấm ô để bật / tắt ngày khảo sát; mỗi tuyến chọn được nhiều ngày trong tuần.
               </p>
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-5 rounded bg-[#0B72D9]" aria-hidden />
+                  Đang chạy: tên kỹ sư, <strong className="font-semibold text-slate-700">từ dd/mm</strong> là ngày sinh phiếu
+                  đầu tiên (hoặc kế tiếp)
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-5 rounded border border-dashed border-[#0B72D9]/60 bg-sky-50" aria-hidden />
+                  Tạm dừng
+                </span>
+              </div>
             </div>
           </div>
           <button
@@ -275,10 +296,11 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
               </thead>
               <tbody>
                 {rows.map((row) => {
-                  const cell = grid[row.segmentId] ?? null
+                  const cells = grid[row.segmentId] ?? {}
+                  const days = rowDays(cells)
                   const rowErrors = Object.entries(errors).filter(([k]) => k.startsWith(`${row.segmentId}:`))
-                  const extras = baseline[row.segmentId]?.extras ?? []
-                  const isExpanded = expanded === row.segmentId && cell !== null
+                  const duplicates = baseline[row.segmentId]?.duplicates ?? []
+                  const isExpanded = expanded === row.segmentId && days.length > 0
                   const engineers = engineersFor(row.segmentId)
                   return (
                     <React.Fragment key={row.segmentId}>
@@ -286,7 +308,7 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
                         <td className="sticky left-0 z-[5] bg-white/95 backdrop-blur px-4 py-2 border-b border-slate-100 align-middle">
                           <button
                             type="button"
-                            disabled={!cell}
+                            disabled={days.length === 0}
                             onClick={() => setExpanded(isExpanded ? null : row.segmentId)}
                             className="w-full flex items-center gap-1.5 text-left disabled:cursor-default cursor-pointer"
                             aria-expanded={isExpanded}
@@ -301,17 +323,19 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
                               <span className="block text-[10.5px] text-slate-400 font-mono">
                                 {row.segmentId}
                                 {row.poleCount !== null ? ` · ${row.poleCount} cột` : ''}
+                                {days.length > 1 ? ` · ${days.length} ngày/tuần` : ''}
                               </span>
                             </span>
-                            {cell && (
+                            {days.length > 0 && (
                               <ChevronDown
                                 className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition ${isExpanded ? 'rotate-180' : ''}`}
                               />
                             )}
                           </button>
-                          {extras.length > 0 && (
+                          {duplicates.length > 0 && (
                             <p className="mt-1 text-[10.5px] text-amber-700">
-                              Lịch thừa {extras.map((e) => dayLabel(e.day_of_week ?? 0)).join(', ')} — sẽ xoá khi lưu
+                              Lịch trùng {duplicates.map((e) => dayLabel(e.day_of_week ?? 0)).join(', ')} — sẽ xoá khi
+                              lưu
                             </p>
                           )}
                           {rowErrors.map(([k, e]) => (
@@ -324,36 +348,34 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
                           ))}
                         </td>
                         {WEEK_DAYS.map((d) => {
-                          const on = cell?.day === d.value
+                          const cell = cells[d.value]
                           const error = errors[cellKey(row.segmentId, d.value)]
-                          const saved = on ? savedFor(row.segmentId, d.value) : undefined
-                          const firstRun =
-                            on && cell!.isActive && saved?.is_active !== false
-                              ? formatDate(saved?.first_occurrence_date)
-                              : ''
+                          const run = cell ? runPreview(cell, d.value, savedFor(row.segmentId, d.value), now) : null
                           return (
                             <td key={d.value} className="px-1 py-1.5 border-b border-slate-100 align-middle">
                               <button
                                 type="button"
-                                aria-pressed={on}
+                                aria-pressed={Boolean(cell)}
                                 aria-label={`${row.name} – ${d.label}`}
-                                title={error ? error.message : undefined}
+                                title={error ? error.message : run ? runText(run) : undefined}
                                 onClick={() => handleCellClick(row.segmentId, d.value)}
                                 className={`w-full h-12 rounded-xl px-1 flex flex-col items-center justify-center gap-0.5 transition cursor-pointer border ${
-                                  on
-                                    ? cell!.isActive
+                                  cell
+                                    ? cell.isActive
                                       ? 'bg-[#0B72D9] border-[#0B72D9] text-white shadow-[0_6px_16px_-6px_rgba(11,114,217,0.7)]'
                                       : 'bg-sky-50/80 border-dashed border-[#0B72D9]/50 text-[#0B72D9]'
                                     : 'bg-white/50 border-slate-200/70 hover:bg-sky-50 hover:border-sky-200'
                                 } ${error ? 'ring-2 ring-rose-500 ring-offset-1' : ''}`}
                               >
-                                {on ? (
+                                {cell ? (
                                   <>
                                     <span className="text-[11px] font-bold truncate max-w-full flex items-center gap-1">
-                                      {!cell!.isActive && <Pause className="w-3 h-3" />}
-                                      {cell!.isActive ? engineerName(row.segmentId, cell!.assignedTo) : 'Tạm dừng'}
+                                      {!cell.isActive && <Pause className="w-3 h-3" />}
+                                      {cell.isActive ? engineerName(row.segmentId, cell.assignedTo) : 'Tạm dừng'}
                                     </span>
-                                    {firstRun && <span className="text-[10px] opacity-80 font-mono">từ {firstRun}</span>}
+                                    {run?.date && (
+                                      <span className="text-[10px] opacity-85 tabular-nums">từ {shortDate(run.date)}</span>
+                                    )}
                                   </>
                                 ) : error ? (
                                   <AlertCircle className="w-4 h-4 text-rose-500" />
@@ -363,67 +385,93 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
                           )
                         })}
                       </tr>
-                      {isExpanded && cell && (
+                      {isExpanded && (
                         <tr>
                           <td colSpan={8} className="px-4 py-3 border-b border-slate-100 bg-sky-50/50">
-                            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto] items-end">
-                              <div className="flex flex-col gap-1">
-                                <label
-                                  htmlFor={`engineer-${row.segmentId}`}
-                                  className="text-[11px] font-bold text-slate-600 flex items-center gap-1"
-                                >
-                                  <User className="w-3.5 h-3.5" /> Kỹ sư phụ trách ({dayLabel(cell.day)})
-                                </label>
-                                {/* select gốc: popover của OpsSelect bị khung cuộn của lưới cắt mất */}
-                                <select
-                                  id={`engineer-${row.segmentId}`}
-                                  value={cell.assignedTo ?? ''}
-                                  onChange={(e) => handleCellEdit(row.segmentId, { assignedTo: e.target.value || null })}
-                                  className="w-full min-h-[38px] text-xs font-semibold text-slate-800 bg-white/80 border border-slate-200 rounded-xl px-3 outline-none focus:border-[#0B72D9] cursor-pointer"
-                                >
-                                  <option value="">Để trống — tự chọn kỹ sư ít việc nhất</option>
-                                  {cell.assignedTo && !engineers.some((e) => e.user_id === cell.assignedTo) && (
-                                    <option value={cell.assignedTo}>{engineerName(row.segmentId, cell.assignedTo)}</option>
-                                  )}
-                                  {engineers.map((eng) => (
-                                    <option key={eng.user_id} value={eng.user_id || ''}>
-                                      {eng.full_name || eng.user_id}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-                              <div className="flex flex-col gap-1">
-                                <label htmlFor={`note-${row.segmentId}`} className="text-[11px] font-bold text-slate-600">
-                                  Ghi chú
-                                </label>
-                                <input
-                                  id={`note-${row.segmentId}`}
-                                  value={cell.note}
-                                  maxLength={1000}
-                                  onChange={(e) => handleCellEdit(row.segmentId, { note: e.target.value })}
-                                  placeholder="Ghi chú cho phiếu khảo sát..."
-                                  className="w-full min-h-[38px] text-xs text-slate-800 bg-white/80 border border-slate-200 rounded-xl px-3 outline-none focus:border-[#0B72D9]"
-                                />
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => handleCellEdit(row.segmentId, { isActive: !cell.isActive })}
-                                className={`min-h-[38px] px-3 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer transition ${
-                                  cell.isActive
-                                    ? 'bg-white/80 border-slate-200 text-slate-700 hover:bg-white'
-                                    : 'bg-[#0B72D9] border-[#0B72D9] text-white'
-                                }`}
-                              >
-                                {cell.isActive ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                                {cell.isActive ? 'Tạm dừng' : 'Chạy lại'}
-                              </button>
+                            <div className="flex flex-col gap-3">
+                              {days.map((day) => {
+                                const cell = cells[day]
+                                const run = runPreview(cell, day, savedFor(row.segmentId, day), now)
+                                const idSuffix = `${row.segmentId}-${day}`
+                                return (
+                                  <div
+                                    key={day}
+                                    className="grid gap-3 items-end sm:grid-cols-[88px_minmax(0,1fr)_minmax(0,1.3fr)_auto]"
+                                  >
+                                    <div className="flex flex-col gap-1 self-center">
+                                      <span className="inline-flex w-fit items-center px-2.5 py-1 rounded-lg bg-[#0B72D9]/10 text-[#0B72D9] text-[11px] font-bold">
+                                        {dayLabel(day)}
+                                      </span>
+                                    </div>
+                                    <div className="flex flex-col gap-1">
+                                      <label
+                                        htmlFor={`engineer-${idSuffix}`}
+                                        className="text-[11px] font-bold text-slate-600 flex items-center gap-1"
+                                      >
+                                        <User className="w-3.5 h-3.5" /> Kỹ sư phụ trách
+                                      </label>
+                                      {/* select gốc: popover của OpsSelect bị khung cuộn của lưới cắt mất */}
+                                      <select
+                                        id={`engineer-${idSuffix}`}
+                                        value={cell.assignedTo ?? ''}
+                                        onChange={(e) =>
+                                          handleCellEdit(row.segmentId, day, { assignedTo: e.target.value || null })
+                                        }
+                                        className="w-full min-h-[38px] text-xs font-semibold text-slate-800 bg-white/80 border border-slate-200 rounded-xl px-3 outline-none focus:border-[#0B72D9] cursor-pointer"
+                                      >
+                                        <option value="">Để trống — tự chọn kỹ sư ít việc nhất</option>
+                                        {cell.assignedTo && !engineers.some((e) => e.user_id === cell.assignedTo) && (
+                                          <option value={cell.assignedTo}>
+                                            {engineerName(row.segmentId, cell.assignedTo)}
+                                          </option>
+                                        )}
+                                        {engineers.map((eng) => (
+                                          <option key={eng.user_id} value={eng.user_id || ''}>
+                                            {eng.full_name || eng.user_id}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                    <div className="flex flex-col gap-1">
+                                      <label
+                                        htmlFor={`note-${idSuffix}`}
+                                        className="text-[11px] font-bold text-slate-600"
+                                      >
+                                        Ghi chú
+                                      </label>
+                                      <input
+                                        id={`note-${idSuffix}`}
+                                        value={cell.note}
+                                        maxLength={1000}
+                                        onChange={(e) => handleCellEdit(row.segmentId, day, { note: e.target.value })}
+                                        placeholder="Ghi chú cho phiếu khảo sát..."
+                                        className="w-full min-h-[38px] text-xs text-slate-800 bg-white/80 border border-slate-200 rounded-xl px-3 outline-none focus:border-[#0B72D9]"
+                                      />
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCellEdit(row.segmentId, day, { isActive: !cell.isActive })}
+                                      className={`min-h-[38px] px-3 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer transition ${
+                                        cell.isActive
+                                          ? 'bg-white/80 border-slate-200 text-slate-700 hover:bg-white'
+                                          : 'bg-[#0B72D9] border-[#0B72D9] text-white'
+                                      }`}
+                                    >
+                                      {cell.isActive ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                                      {cell.isActive ? 'Tạm dừng' : 'Chạy lại'}
+                                    </button>
+                                    <p
+                                      className={`sm:col-span-4 -mt-1.5 text-[11px] flex items-center gap-1 ${
+                                        run.kind === 'paused' ? 'text-slate-400' : 'text-slate-600'
+                                      }`}
+                                    >
+                                      <CalendarClock className="w-3 h-3 shrink-0" />
+                                      {runText(run)}
+                                    </p>
+                                  </div>
+                                )
+                              })}
                             </div>
-                            <p className="mt-2 text-[11px] text-slate-500">
-                              Lần chạy đầu tiên:{' '}
-                              <strong className="text-[#0B72D9] font-mono">
-                                {firstRunText(cell, savedFor(row.segmentId, cell.day))}
-                              </strong>
-                            </p>
                           </td>
                         </tr>
                       )}

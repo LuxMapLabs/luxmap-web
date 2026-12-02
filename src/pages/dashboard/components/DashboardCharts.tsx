@@ -51,8 +51,8 @@ export const LightingStatusCard: React.FC<LightingStatusCardProps> = ({
       title="Tình trạng chiếu sáng"
       description={
         selectedSegment === 'all'
-          ? 'Kết quả đo rọi AI ban đêm, toàn mạng lưới và từng tuyến'
-          : `Kết quả đo rọi AI ban đêm trên ${segmentNameMap[selectedSegment] || selectedSegment}`
+          ? 'Lần ghi nhận gần nhất của từng cột (khảo sát đêm và nghiệm thu sửa chữa), toàn mạng lưới và từng tuyến'
+          : `Lần ghi nhận gần nhất của từng cột trên ${segmentNameMap[selectedSegment] || selectedSegment}`
       }
       actions={
         <span className="text-xs font-semibold text-slate-600 bg-[#f8fafc] px-3 py-1 rounded-lg border border-[#e2e8f0]">
