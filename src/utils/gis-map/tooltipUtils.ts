@@ -28,7 +28,7 @@ export function getPoleTooltipHtml({ pole }: PoleTooltipParams): string {
         <div>Lộ điện (Feeder): <strong class="text-slate-700 dark:text-slate-200 font-mono">${displayFeeder}</strong></div>
         ${p.lamp_watt ? `<div>Công suất tải: <strong class="text-slate-700 dark:text-slate-200 font-mono">${p.lamp_watt}W</strong></div>` : ''}
         ${p.atlas || p.atlas_note ? `<div class="text-slate-600 dark:text-slate-400 text-[10.5px]">📍 Vị trí: <strong class="text-slate-800 dark:text-slate-200">${p.atlas || p.atlas_note}</strong></div>` : ''}
-        <div>Mạch: <strong class="text-slate-700 dark:text-slate-200">${powerText}</strong></div>
+        <div>Trạng thái mạch: <strong class="text-slate-700 dark:text-slate-200">${powerText}</strong></div>
         ${lamp === 'off' ? `<div class="text-slate-500 dark:text-slate-400 text-[10px] pt-0.5">Mạch đang tắt nên đèn tắt; lần quan sát gần nhất đèn bình thường.</div>` : ''}
       </div>
     </div>
@@ -92,7 +92,8 @@ export function getFeederTooltipHtml({ featureProps: p }: FeederTooltipParams): 
     cabName = 'Chưa liên kết tủ'
   }
 
-  const feederDisplay = p.external_ref || p.feeder_name || p.feeder_id || 'FDR-001'
+  const feederCode = p.external_ref || p.feeder_id || '-'
+  const feederDisplay = p.feeder_name || feederCode
   const segName = p.segment_name || p.segment_id || 'Tuyến đường'
   const branch = p.branch != null ? `Nhánh ${p.branch}` : undefined
   const order = p.order != null ? `Cạnh thứ ${p.order}` : undefined
@@ -104,14 +105,15 @@ export function getFeederTooltipHtml({ featureProps: p }: FeederTooltipParams): 
       <div class="flex items-center justify-between pb-1.5 border-b border-slate-100 dark:border-slate-800 gap-2">
         <span class="font-bold text-xs text-slate-800 dark:text-slate-200 flex items-center gap-1.5 truncate">
           <span class="w-2 h-2 rounded-full ring-1 ring-slate-300 ${p.power_state === 'incident' ? 'animate-pulse' : ''} shrink-0" style="background:${dotColor}"></span>
-          Tuyến điện ${feederDisplay}
+          ${feederDisplay}
         </span>
         <span class="${badgeClasses} px-2 py-0.5 rounded-full font-bold text-[10px] shrink-0 border">
           ${statusText}
         </span>
       </div>
       <div class="pt-2 space-y-1.5 text-[11.5px]">
-        <div>Mạch: <strong class="text-slate-900 dark:text-white font-semibold">${lampText}</strong></div>
+        <div>Mã mạch: <strong class="text-slate-900 dark:text-white font-semibold">${feederCode}</strong></div>
+        <div>Trạng thái: <strong class="text-slate-900 dark:text-white font-semibold">${lampText}</strong></div>
         <div>Tủ cấp nguồn: <strong class="text-slate-900 dark:text-white font-semibold">${cabName}</strong></div>
         ${fromId && toPoleId ? `<div class="font-mono text-[11px] text-slate-600 dark:text-slate-300">Liên kết: <strong class="text-blue-600 dark:text-blue-400">${fromId}</strong> ➔ <strong class="text-emerald-600 dark:text-emerald-400">${toPoleId}</strong></div>` : ''}
         ${branch || order ? `<div class="text-[11px] text-slate-500 dark:text-slate-400">${[branch, order].filter(Boolean).join(' • ')}</div>` : ''}

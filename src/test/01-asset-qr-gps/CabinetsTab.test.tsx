@@ -571,10 +571,11 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       const addRowBtn = screen.getByRole('button', { name: /Thêm Tủ Điện/i })
       fireEvent.click(addRowBtn)
 
-      // Hàng tủ điện được tạo thành công với tên mặc định Tủ điện A
-      expect(screen.getByDisplayValue('Tủ điện A')).toBeInTheDocument()
-      expect(screen.getByPlaceholderText('Lat')).toHaveValue('10.970100')
-      expect(screen.getByPlaceholderText('Lng')).toHaveValue('106.489600')
+      // Hàng mới: tên và mã tham chiếu để trống cho người dùng tự nhập, không tự gợi ý
+      expect(screen.getByLabelText('Tên tủ điện hàng 1')).toHaveValue('')
+      expect(screen.getByLabelText('Mã tham chiếu hàng 1')).toHaveValue('')
+      expect(screen.getByLabelText('Vĩ độ hàng 1')).toHaveValue('10.970100')
+      expect(screen.getByLabelText('Kinh độ hàng 1')).toHaveValue('106.489600')
       // Không bị báo lỗi bắt buộc chọn tuyến đường
       expect(screen.queryByText(/Vui lòng chọn Tuyến đường áp dụng/i)).toBeNull()
     })

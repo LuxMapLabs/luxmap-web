@@ -72,6 +72,8 @@ import {
   type IotTone,
 } from '../../../constants/iot'
 import { useCabinetIotStatus } from '../../../hooks/iot/useCabinetIotStatus'
+import { FixtureLifetime } from '../../assets/components/fixtures/components/FixtureLifetime'
+import { getFixtureLifetime, isLifetimeAlert } from '../../../utils/assets/fixtureLifetime'
 
 const IOT_TONE_ORDER: Record<IotTone, number> = {
   bad: 0,
@@ -402,12 +404,24 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
             lamp_count: editingFixture.lamp_count ?? 1,
             install_date: editingFixture.install_date ?? null,
             warranty_expiry: editingFixture.warranty_expiry ?? null,
+            rated_lifetime_hours: editingFixture.rated_lifetime_hours,
             data_source: poleItem.data_source,
             note: editingFixture.note ?? null,
           },
           poleLabel: poleLabel || '',
         }
       : undefined
+  // Tuổi thọ chỉ hiện trên GIS khi sắp hết hoặc đã quá
+  const lifetimeFixture = poleFixtures[0]
+  const showLifetime =
+    !!lifetimeFixture &&
+    isLifetimeAlert(
+      getFixtureLifetime(
+        lifetimeFixture.rated_lifetime_hours,
+        lifetimeFixture.total_on_hours,
+        lifetimeFixture.remaining_lifetime_hours,
+      ).state,
+    )
   /** Chỉ gắn khi cột chưa có bộ đèn đang dùng; bộ cũ phải tháo trước (như trang Tài sản). */
   const canAddFixture = !!detailOfThisPole && !!poleItem && poleFixtures.length === 0
 
@@ -477,7 +491,8 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
         return {
           feeder_id: fId,
           external_ref: assetMatch?.external_ref || fId,
-          feeder_name: assetMatch?.feeder_name || `Mạch ${idx + 1} - Lộ ${idx + 1}`,
+          // Không bịa tên mạch: thiếu tên thì hiện mã mạch thật
+          feeder_name: assetMatch?.feeder_name || fId,
           relay_no: fState.relay_no,
           control_mode: fState.control_mode,
           // power_state của /map/cabinets là bật/tắt; sức khỏe chỉ có ở /assets/feeders
@@ -500,25 +515,20 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
     const matched = (assetFeeders || []).filter(
       (f) =>
         (f.cabinet?.cabinet_id && f.cabinet.cabinet_id === selectedCabinet.cabinet_id) ||
-        (selectedCabinet.feeder_ids && selectedCabinet.feeder_ids.includes(f.feeder_id)) ||
-        (selectedCabinet.external_ref && f.cabinet?.cabinet_name?.includes(selectedCabinet.external_ref))
+        (selectedCabinet.feeder_ids && selectedCabinet.feeder_ids.includes(f.feeder_id))
     )
     if (matched.length > 0) return matched
 
-    // 3. Fallback nếu tủ có danh sách feeder_ids hoặc mô phỏng mạch điện của tủ
-    const ids =
-      selectedCabinet.feeder_ids && selectedCabinet.feeder_ids.length > 0
-        ? selectedCabinet.feeder_ids
-        : [`FDR-${selectedCabinet.external_ref || selectedCabinet.cabinet_id || '01'}-1`, `FDR-${selectedCabinet.external_ref || selectedCabinet.cabinet_id || '01'}-2`]
-
-    return ids.map((fId: string, idx: number) => ({
+    // 3. Chỉ có mã mạch của tủ (feeder_ids): hiện mã thật, không bịa tên hay số cột.
+    //    Tủ chưa có mạch thì để trống, không tạo mạch giả.
+    return (selectedCabinet.feeder_ids || []).map((fId: string) => ({
       feeder_id: fId,
       external_ref: fId,
-      feeder_name: `Mạch ${idx + 1} - Lộ chiếu sáng ${idx + 1}`,
+      feeder_name: fId,
       commune_id: selectedCabinet.commune_id,
       commune_name: selectedCabinet.commune_name,
       has_geometry: false,
-      pole_count: Math.ceil(cabinetConnectedPoles.length / ids.length) || 0,
+      pole_count: cabinetConnectedPoles.filter((p) => p.properties.feeder_id === fId).length,
       cabinet: {
         cabinet_id: selectedCabinet.cabinet_id,
         cabinet_name: selectedCabinet.cabinet_name,
@@ -812,6 +822,19 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                           {formatDate(poleDetail?.fixture?.warranty_expiry || selectedPole.properties.warranty_expiry) || '—'}
                         </span>
                       </div>
+                      {showLifetime && lifetimeFixture && (
+                        <div className="flex justify-between items-start gap-3">
+                          <span className="shrink-0">Tuổi thọ:</span>
+                          <div className="w-40 text-right">
+                            <FixtureLifetime
+                              variant="compact"
+                              ratedHours={lifetimeFixture.rated_lifetime_hours}
+                              onHours={lifetimeFixture.total_on_hours}
+                              remainingHours={lifetimeFixture.remaining_lifetime_hours}
+                            />
+                          </div>
+                        </div>
+                      )}
                       {selectedPole.properties.near_sensitive_poi && (
                         <div className="flex justify-between items-center text-slate-600 dark:text-slate-400 font-medium">
                           <span>Vị trí nhạy cảm:</span>
@@ -1151,6 +1174,9 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
+                  {cabinetFeeders.length === 0 && (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Tủ này chưa có mạch điện.</p>
+                  )}
                   {cabinetFeeders.map((feeder: any, idx: number) => {
                     const fId = feeder.feeder_id || feeder.external_ref || `fdr-${idx}`
                     const nodeId = feederNodeId(fId, feeder)

@@ -22,7 +22,7 @@ import {
 
 export interface CabinetRowDraft {
   rowId: string
-  cabinet_id: string
+  external_ref: string
   cabinet_name: string
   lat: string
   lng: string

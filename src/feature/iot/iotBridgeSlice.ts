@@ -50,6 +50,7 @@ export interface IotBridgeState {
   nodeImportError: string | null
   nodeImportResult: IotNodeImportResult | null
   nodeTemplateDownloading: boolean
+  nodeExporting: boolean
   credential: IotGatewayCredential | null
   serverCredentialBusy: IotCredentialAction | null
   credentialError: string | null
@@ -85,6 +86,7 @@ const initialState: IotBridgeState = {
   nodeImportError: null,
   nodeImportResult: null,
   nodeTemplateDownloading: false,
+  nodeExporting: false,
   credential: null,
   serverCredentialBusy: null,
   credentialError: null,
@@ -290,6 +292,13 @@ const iotBridgeSlice = createSlice({
     downloadNodeTemplateDone: (state) => {
       state.nodeTemplateDownloading = false
     },
+    // payload: danh sách commune_id, rỗng = tất cả xã
+    exportNodesRequest: (state, _action: PayloadAction<string[]>) => {
+      state.nodeExporting = true
+    },
+    exportNodesDone: (state) => {
+      state.nodeExporting = false
+    },
 
     // ---- 5. Key MQTT theo server ----
     clearCredential: (state) => {
@@ -367,6 +376,8 @@ export const {
   resetNodeImport,
   downloadNodeTemplateRequest,
   downloadNodeTemplateDone,
+  exportNodesRequest,
+  exportNodesDone,
   clearCredential,
   issueServerCredentialRequest,
   viewServerCredentialRequest,

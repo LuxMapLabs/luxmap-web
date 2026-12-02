@@ -291,7 +291,7 @@ describe('PolesTab & Warranty Status Test Suite (BE-31 / 2026-10-12)', () => {
       expect(screen.getByText('Chưa quét')).toBeInTheDocument()
     })
 
-    it('PoleDetailModal hiển thị KPI Card "Bảo hành bộ đèn" với StatusBadge và ngày hết hạn', () => {
+    it('PoleDetailModal hiển thị KPI Card "Bảo hành & tuổi thọ" với StatusBadge và ngày hết hạn', () => {
       render(
         <PoleDetailModal
           isOpen={true}
@@ -302,7 +302,7 @@ describe('PolesTab & Warranty Status Test Suite (BE-31 / 2026-10-12)', () => {
         />
       )
 
-      expect(screen.getByText('Bảo hành bộ đèn')).toBeInTheDocument()
+      expect(screen.getByText('Bảo hành & tuổi thọ')).toBeInTheDocument()
       expect(screen.getByText('Còn hạn')).toBeInTheDocument()
       expect(screen.getByText(/Hạn: 2028-01-15/i)).toBeInTheDocument()
     })
@@ -318,7 +318,7 @@ describe('PolesTab & Warranty Status Test Suite (BE-31 / 2026-10-12)', () => {
         />
       )
 
-      expect(screen.getByText('Bảo hành bộ đèn')).toBeInTheDocument()
+      expect(screen.getByText('Bảo hành & tuổi thọ')).toBeInTheDocument()
       expect(screen.getByText('Chưa rõ')).toBeInTheDocument()
       expect(screen.getByText(/Hạn: —/i)).toBeInTheDocument()
     })

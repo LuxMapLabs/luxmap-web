@@ -60,6 +60,7 @@ export function useFeederLinesLayer({
     return {
       ...p,
       external_ref: fdr?.external_ref || p.external_ref,
+      feeder_name: fdr?.feeder_name || p.feeder_name,
       cabinet_external_ref: cab?.external_ref || p.cabinet_external_ref,
       segment_name: seg?.segment_name || p.segment_name,
       from_code: poleRef.get(p.from_id) || cab?.external_ref || p.from_code,

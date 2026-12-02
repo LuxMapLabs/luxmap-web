@@ -60,16 +60,28 @@ describe('Tooltip mạch: sức khỏe và bật/tắt tách riêng', () => {
 
   it('API chưa trả hai trường: ghi "-", không tự đoán, không dùng mã cột làm tên tủ', () => {
     const html = getFeederTooltipHtml({ featureProps: { feeder_id: 'FDR-009', from_id: 'POLE-0026', to_pole_id: 'POLE-0056' } })
-    expect(html).toContain('Mạch: <strong class="text-slate-900 dark:text-white font-semibold">-</strong>')
+    expect(html).toContain('Trạng thái: <strong class="text-slate-900 dark:text-white font-semibold">-</strong>')
     Object.values(FEEDER_HEALTH_UI).forEach((ui) => expect(html).not.toContain(`>${ui.label}<`))
     expect(html).toContain('Tủ cấp nguồn: <strong class="text-slate-900 dark:text-white font-semibold">Chưa liên kết tủ')
   })
 
-  it('hiện mã lộ, liên kết và nhánh/cạnh', () => {
+  it('tiêu đề là tên mạch, có mã mạch, trạng thái bật/tắt, liên kết và nhánh/cạnh', () => {
     const html = getFeederTooltipHtml({
-      featureProps: { feeder_id: 'FDR-003', external_ref: 'LỘ 3', from_id: 'CAB-003', to_pole_id: 'POL-025', branch: 2, order: 3 },
+      featureProps: {
+        feeder_id: 'FDR-003',
+        external_ref: 'LỘ 3',
+        feeder_name: 'Lộ 1 - Tủ A',
+        lamp_state: 'unknown',
+        from_id: 'CAB-003',
+        to_pole_id: 'POL-025',
+        branch: 2,
+        order: 3,
+      },
     })
-    expect(html).toContain('Tuyến điện LỘ 3')
+    expect(html).toMatch(/<\/span>\s*Lộ 1 - Tủ A\s*<\/span>/)
+    expect(html).toContain('Mã mạch: <strong class="text-slate-900 dark:text-white font-semibold">LỘ 3</strong>')
+    expect(html).toContain('Trạng thái: <strong class="text-slate-900 dark:text-white font-semibold">Chưa rõ</strong>')
+    expect(html).not.toContain('Tuyến điện')
     expect(html).toContain('CAB-003')
     expect(html).toContain('POL-025')
     expect(html).toContain('Nhánh 2 • Cạnh thứ 3')

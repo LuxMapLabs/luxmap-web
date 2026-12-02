@@ -714,6 +714,26 @@ describe('GIS Map Flow, Topology & Drawer Panel Test Suite (Task 1)', () => {
       expect(screen.getAllByRole('button', { name: /Auto/i }).length).toBeGreaterThanOrEqual(2)
     })
 
+    it('GisDrawerPanel: tủ chưa có mạch thì không tạo mạch giả, không có nút điều khiển', () => {
+      const emptyCabinet = {
+        cabinet_id: 'CAB-NX-3',
+        external_ref: 'CAB-NX-3',
+        cabinet_name: 'Tủ 3 - Nguyễn Xiển',
+        feeder_ids: [],
+      }
+      render(
+        <Provider store={store}>
+          <GisDrawerPanel {...defaultDrawerProps} selectedPole={null} selectedCabinet={emptyCabinet} effectivePoles={[]} />
+        </Provider>
+      )
+
+      expect(screen.getByText('Danh sách Mạch điện của Tủ (0 mạch)')).toBeInTheDocument()
+      expect(screen.getByText('Tủ này chưa có mạch điện.')).toBeInTheDocument()
+      expect(screen.queryByText(/Lộ chiếu sáng/)).toBeNull()
+      expect(screen.queryByText(/FDR-CAB-NX-3/)).toBeNull()
+      expect(screen.queryByRole('button', { name: /^Bật/ })).toBeNull()
+    })
+
     it('validateImportRow chặn ngay và trả về invalid khi thiếu bất kỳ ô dữ liệu nào trong cột bắt buộc', () => {
       // geom_wkt của cột không còn bắt buộc (cột chưa biết GPS), nên thử với commune_id rỗng
       const rowMissingWkt = {

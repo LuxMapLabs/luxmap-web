@@ -6,6 +6,7 @@ import {
   deleteNodeRequest,
   deleteServerRequest,
   detachNodeFeederRequest,
+  exportNodesRequest,
   fetchBridgeRequest,
   fetchNodeAssetsRequest,
   resetNodeDelete,
@@ -22,6 +23,7 @@ import { ServerCredentialPanel } from './components/ServerCredentialPanel'
 import { RegisterNodeModal } from './components/RegisterNodeModal'
 import { EditNodeModal } from './components/EditNodeModal'
 import { ImportNodesModal } from './components/ImportNodesModal'
+import { ExportNodesModal } from './components/ExportNodesModal'
 import { ConfirmModal, IotBridgeModal, secondaryButtonClass } from './components/IotBridgeModal'
 import { RowActions, type RowActionMenuItem } from '../assets/components/common/RowActions'
 import { IotNodeDetailModal } from '../assets/components/iot/components/IotNodeDetailModal'
@@ -72,12 +74,14 @@ export const IotBridgeAdminPage: React.FC = () => {
     nodeDeleteError,
     serverDelete,
     serverDeleteError,
+    nodeExporting,
   } = useSelector((state: RootState) => state.iotBridge)
 
   const [formServer, setFormServer] = useState<IotServerStatus | null | undefined>(undefined)
   const [selectedServerId, setSelectedServerId] = useState<string | null>(null)
   const [registering, setRegistering] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [editingNode, setEditingNode] = useState<IotNodeStatus | null>(null)
   const [detachingNode, setDetachingNode] = useState<{ nodeId: string; feederLabel: string } | null>(null)
   const [detailNodeId, setDetailNodeId] = useState<string | null>(null)
@@ -386,14 +390,13 @@ export const IotBridgeAdminPage: React.FC = () => {
             </h3>
             {canManage && (
               <div className="flex items-center gap-2">
-                {/* Giao diện trước: backend chưa có API xuất node, nên nút tạm khoá. Nối saga khi có API. */}
                 <button
                   type="button"
-                  disabled
-                  title="Chưa dùng được: chờ backend bổ sung API xuất danh sách node."
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold text-xs flex items-center gap-1.5 shadow-xs opacity-50 cursor-not-allowed"
+                  disabled={nodeExporting}
+                  onClick={() => setExporting(true)}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs hover:bg-slate-50 transition focus-visible:ring-2 ring-primary/40 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <Download className="w-4 h-4" /> Xuất Excel
+                  {nodeExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} Xuất Excel
                 </button>
                 <button
                   type="button"
@@ -594,6 +597,18 @@ export const IotBridgeAdminPage: React.FC = () => {
 
         {canManage && importing && (
           <ImportNodesModal onClose={() => setImporting(false)} />
+        )}
+
+        {canManage && exporting && (
+          <ExportNodesModal
+            communes={communes}
+            communeStatus={modalCommuneStatus}
+            onClose={() => setExporting(false)}
+            onExport={(communeIds) => {
+              dispatch(exportNodesRequest(communeIds))
+              setExporting(false)
+            }}
+          />
         )}
 
         {canManage && editingNode && (

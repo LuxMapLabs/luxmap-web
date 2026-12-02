@@ -230,6 +230,19 @@ export const iotAPI = {
   },
 
   /**
+   * GET /api/v1/iot/nodes/export — xuất node hiện có trong phạm vi xã của người gọi ra Excel (Nodes, Details, Guide).
+   * communeIds rỗng: lấy hết phạm vi; có thì gửi lặp commune_id=A&commune_id=B. Quá 5000 node trả 413.
+   */
+  exportNodes: async (communeIds: string[]): Promise<ArrayBuffer> => {
+    const res = await apiClient.get<ArrayBuffer>('/iot/nodes/export', {
+      params: communeIds.length > 0 ? { commune_id: communeIds } : undefined,
+      paramsSerializer: { indexes: null },
+      responseType: 'arraybuffer',
+    })
+    return res.data
+  },
+
+  /**
    * GET /templates/iot-template.xlsx — tải tệp mẫu Excel tĩnh của FE dưới dạng ArrayBuffer.
    */
   getNodeImportTemplate: async (): Promise<ArrayBuffer> => {

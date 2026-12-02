@@ -66,4 +66,10 @@ describe('pole tooltip', () => {
     expect(out).toContain('>Hỏng</span>')
     expect(out).not.toContain('>Đang bật</span>')
   })
+
+  it('ghi rõ dòng bật/tắt là trạng thái của mạch', () => {
+    expect(getPoleTooltipHtml({ pole: pole('normal', 'on') })).toContain(
+      'Trạng thái mạch: <strong class="text-slate-700 dark:text-slate-200">Đang bật</strong>'
+    )
+  })
 })

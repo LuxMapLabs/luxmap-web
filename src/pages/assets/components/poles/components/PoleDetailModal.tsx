@@ -10,6 +10,7 @@ import type { FeederListItem } from '../../../../../types/assets/feeders'
 import type { FixtureStatus } from '../../../../../types/common/enums'
 import { formatFriendlyCommuneName } from '../../../../../utils/assets/communeUtils'
 import { findByIdOrRef, cabinetOfPole } from '../../../../../utils/assets/findByIdOrRef'
+import { FixtureLifetime } from '../../fixtures/components/FixtureLifetime'
 
 interface PoleDetailModalProps {
   isOpen: boolean
@@ -131,7 +132,7 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
               </div>
             </div>
             <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-100 dark:border-slate-800">
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Bảo hành bộ đèn</div>
+              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Bảo hành & tuổi thọ</div>
               <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                 {pole.active_fixture ? (
                   <>
@@ -143,6 +144,14 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
                     <span className="text-[10px] font-mono text-slate-500">
                       Hạn: {pole.active_fixture.warranty_expiry || '—'}
                     </span>
+                    <div className="w-full text-[11px]">
+                      <FixtureLifetime
+                        variant="compact"
+                        ratedHours={pole.active_fixture.rated_lifetime_hours}
+                        onHours={pole.active_fixture.total_on_hours}
+                        remainingHours={pole.active_fixture.remaining_lifetime_hours}
+                      />
+                    </div>
                   </>
                 ) : (
                   <span className="text-xs font-mono text-slate-400">—</span>

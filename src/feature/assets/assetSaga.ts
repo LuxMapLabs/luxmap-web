@@ -241,27 +241,13 @@ function getLocalISODate(): string {
   return `${year}-${month}-${day}`
 }
 
-function* safeGetTemplate() {
+function* styleOrRaw(raw: ArrayBuffer, kind: 'template' | 'export') {
   try {
-    const tpl: ArrayBuffer = (yield call(assetAPI.getTemplateWorkbook)) as ArrayBuffer
-    return tpl
-  } catch (err: unknown) {
-    console.warn('Không lấy được tệp mẫu:', err)
-    return null
-  }
-}
-
-function* styleOrRaw(template: ArrayBuffer, exported?: ArrayBuffer) {
-  try {
-    const styled: ArrayBuffer = (yield call(
-      styleAssetWorkbook,
-      template,
-      exported,
-    )) as ArrayBuffer
+    const styled: ArrayBuffer = (yield call(styleAssetWorkbook, raw, kind)) as ArrayBuffer
     return styled
   } catch (err: unknown) {
     console.error('Không thể tân trang workbook, sử dụng dữ liệu thô:', err)
-    return exported ?? template
+    return raw
   }
 }
 
@@ -270,14 +256,8 @@ function* styleOrRaw(template: ArrayBuffer, exported?: ArrayBuffer) {
  */
 function* handleExportWorkbook() {
   try {
-    const [exported, template]: [ArrayBuffer, ArrayBuffer | null] = (yield all([
-      call(assetAPI.exportWorkbook),
-      call(safeGetTemplate),
-    ])) as [ArrayBuffer, ArrayBuffer | null]
-
-    const file: ArrayBuffer = template
-      ? yield* styleOrRaw(template, exported)
-      : exported
+    const exported: ArrayBuffer = (yield call(assetAPI.exportWorkbook)) as ArrayBuffer
+    const file: ArrayBuffer = yield* styleOrRaw(exported, 'export')
     const fileName = `Tai-san-${getLocalISODate()}.xlsx`
     yield call(saveWorkbookFile, file, fileName)
     yield put(exportWorkbookSuccess())
@@ -299,7 +279,7 @@ function* handleExportWorkbook() {
 function* handleDownloadTemplate() {
   try {
     const raw: ArrayBuffer = (yield call(assetAPI.getTemplateWorkbook)) as ArrayBuffer
-    const file: ArrayBuffer = yield* styleOrRaw(raw)
+    const file: ArrayBuffer = yield* styleOrRaw(raw, 'template')
     const fileName = 'Mau-nap-tai-san.xlsx'
     yield call(saveWorkbookFile, file, fileName)
     yield put(downloadTemplateSuccess())
@@ -530,22 +510,54 @@ export function* handleUpdatePole(action: PayloadAction<UpdatePolePayload>) {
   }
 }
 
+/**
+ * ID tủ vừa tạo. BE trả ID trong header Location nhưng CORS không cho trình duyệt đọc header này,
+ * nên tìm lại theo mã tham chiếu (duy nhất trong một xã). Không thấy thì trả null.
+ */
+function* resolveCreatedCabinetId(createdCabId: string | null, data: CreateCabinetRequest) {
+  if (createdCabId) return createdCabId
+  const ref = data.external_ref?.trim().toLowerCase()
+  if (!ref) return null
+  let seen = 0
+  for (let page = 1; ; page++) {
+    const res = (yield call(assetAPI.getCabinets, { page, page_size: POLE_PAGE_SIZE })) as CabinetListItemPagedResult
+    const items = res.items ?? []
+    const hit = items.find(
+      (c) =>
+        c.external_ref?.trim().toLowerCase() === ref &&
+        (!data.commune_id || !c.commune_id || c.commune_id === data.commune_id)
+    )
+    if (hit) return hit.cabinet_id ?? null
+    seen += items.length
+    const total = typeof res.total === 'number' ? res.total : seen
+    if (items.length === 0 || seen >= total) return null
+  }
+}
+
+/** Tự tạo Lộ xuất tuyến đầu tiên cho tủ mới; không xác định được tủ thì bỏ qua để không sinh mạch không gắn tủ. */
+function* createFirstFeeder(createdCabId: string | null, data: CreateCabinetRequest) {
+  try {
+    const cabinetId = (yield call(resolveCreatedCabinetId, createdCabId, data)) as string | null
+    if (!cabinetId) {
+      console.warn('Could not find the new cabinet, skipped its first feeder:', data.external_ref)
+      return
+    }
+    yield call(assetAPI.createFeeder, {
+      feeder_name: `Lộ 1 - ${data.cabinet_name || data.external_ref || 'Tủ điện'}`,
+      external_ref: data.external_ref ? `FDR-${data.external_ref}` : null,
+      cabinet_id: cabinetId,
+      commune_id: data.commune_id ?? null,
+    })
+  } catch (feederErr) {
+    console.warn('Could not auto-create feeder for cabinet:', feederErr)
+  }
+}
+
 function* handleCreateCabinet(action: PayloadAction<CreateCabinetRequest>) {
   try {
     const data = action.payload
     const createdCabId = (yield call(assetAPI.createCabinet, data)) as string | null
-
-    // Tự động khởi tạo Lộ xuất tuyến đầu tiên (Feeder) cho tủ điện mới
-    try {
-      yield call(assetAPI.createFeeder, {
-        feeder_name: `Lộ 1 - ${data.cabinet_name || data.external_ref || 'Tủ điện'}`,
-        external_ref: data.external_ref ? `FDR-${data.external_ref}` : null,
-        cabinet_id: createdCabId || null,
-        commune_id: data.commune_id || 'COM-001',
-      })
-    } catch (feederErr) {
-      console.warn('Could not auto-create feeder for cabinet:', feederErr)
-    }
+    yield call(createFirstFeeder, createdCabId, data)
 
     yield put(mutationSuccess())
     toast.success(
@@ -559,21 +571,12 @@ function* handleCreateCabinet(action: PayloadAction<CreateCabinetRequest>) {
   }
 }
 
-function* handleCreateCabinetsBulk(action: PayloadAction<CreateCabinetRequest[]>) {
+export function* handleCreateCabinetsBulk(action: PayloadAction<CreateCabinetRequest[]>) {
   try {
     const list = action.payload
     for (const item of list) {
       const createdCabId = (yield call(assetAPI.createCabinet, item)) as string | null
-      try {
-        yield call(assetAPI.createFeeder, {
-          feeder_name: `Lộ 1 - ${item.cabinet_name || item.external_ref || 'Tủ điện'}`,
-          external_ref: item.external_ref ? `FDR-${item.external_ref}` : null,
-          cabinet_id: createdCabId || null,
-          commune_id: item.commune_id || 'COM-001',
-        })
-      } catch (feederErr) {
-        console.warn('Could not auto-create feeder for cabinet in bulk:', feederErr)
-      }
+      yield call(createFirstFeeder, createdCabId, item)
     }
 
     yield put(mutationSuccess())
