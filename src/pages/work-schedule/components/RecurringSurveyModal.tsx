@@ -1,17 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { X, RotateCcw, Loader2, User, ChevronDown, Pause, Play, AlertCircle } from 'lucide-react'
-import { toast } from 'sonner'
-import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
-import { fetchSegmentsList } from '../../../feature/dashboard/dashboardAPI'
+import { useDispatch, useSelector } from 'react-redux'
+import type { RootState } from '../../../redux/rootReducer'
+import {
+  fetchRecurringModalRequest,
+  saveRecurringGridRequest,
+} from '../../../feature/work-schedule/workScheduleSlice'
 import type { SurveyRecurringItem } from '../../../types/survey-schedules/recurring'
-import type { SegmentListItem } from '../../../types/assets/segments'
 import type { WorkOrderAssignee } from '../../../types/workorders/orders'
 import {
   WEEK_DAYS,
   buildBaseline,
   cellKey,
   dayLabel,
-  executeSave,
   gridFromBaseline,
   planSave,
   toggleCell,
@@ -60,54 +61,38 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
 }) => {
   const scopedCommune = communeId && communeId !== '*' ? communeId : undefined
 
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [segments, setSegments] = useState<SegmentListItem[]>([])
+  const dispatch = useDispatch()
+  const {
+    schedules,
+    segments,
+    engineersByCommune,
+    isLoading: loading,
+    isSaving: saving,
+    loadId,
+    saveResult,
+  } = useSelector((state: RootState) => state.workSchedule.recurringModal)
   const [baseline, setBaseline] = useState<Baseline>({})
   const [grid, setGrid] = useState<GridState>({})
-  const [engineersByCommune, setEngineersByCommune] = useState<Record<string, WorkOrderAssignee[]>>({})
   const [errors, setErrors] = useState<Record<string, ScheduleError>>({})
   const [expanded, setExpanded] = useState<string | null>(null)
 
-  const loadData = async () => {
-    setLoading(true)
+  // Mở popup / đổi xã: saga tải lịch, tuyến và kỹ sư; xong thì dựng lại lưới từ dữ liệu máy chủ
+  useEffect(() => {
+    if (!isOpen) return
     setErrors({})
     setExpanded(null)
-    try {
-      const [schedules, segs] = await Promise.all([
-        workScheduleAPI.getRecurringSurveySchedules(scopedCommune),
-        fetchSegmentsList(scopedCommune),
-      ])
-      const items = schedules.items ?? []
-      const nextBaseline = buildBaseline(items)
-      setSegments(segs)
-      setBaseline(nextBaseline)
-      setGrid(gridFromBaseline(nextBaseline))
-
-      const communes = new Set<string>()
-      if (scopedCommune) communes.add(scopedCommune)
-      segs.forEach((s) => s.commune_id && communes.add(s.commune_id))
-      items.forEach((s) => s.commune_id && communes.add(s.commune_id))
-      const lists = await Promise.allSettled(
-        [...communes].map(async (c) => [c, (await workScheduleAPI.getAssignees(c)).items ?? []] as const)
-      )
-      const byCommune: Record<string, WorkOrderAssignee[]> = {}
-      lists.forEach((r) => {
-        if (r.status === 'fulfilled') byCommune[r.value[0]] = r.value[1]
-      })
-      setEngineersByCommune(byCommune)
-    } catch (err) {
-      console.error('[RecurringSurveyModal] Load failed:', err)
-      toast.error('Không thể tải lịch khảo sát định kỳ.')
-    } finally {
-      setLoading(false)
-    }
-  }
+    dispatch(fetchRecurringModalRequest(scopedCommune))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, communeId, dispatch])
 
   useEffect(() => {
-    if (isOpen) loadData()
+    if (loadId === 0) return
+    const nextBaseline = buildBaseline(schedules)
+    setBaseline(nextBaseline)
+    setGrid(gridFromBaseline(nextBaseline))
+    // schedules luôn được cập nhật cùng loadId
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, communeId])
+  }, [loadId])
 
   // Hàng = tuyến của xã; thêm tuyến chỉ có trong lịch (vd. tuyến liên xã) để không bị ẩn.
   const rows = useMemo<GridRow[]>(() => {
@@ -185,37 +170,29 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
     clearRowErrors(segmentId)
   }
 
-  const handleSave = async () => {
+  // Lưu lưới: saga gửi lần lượt từng lệnh rồi tải lại lịch; kết quả áp lại vào lưới ở effect bên dưới
+  const handleSave = () => {
     if (ops.length === 0) return
-    setSaving(true)
-    try {
-      const result = await executeSave(ops, {
-        create: (body) => workScheduleAPI.createRecurringSurveySchedule(body),
-        patch: (id, body) => workScheduleAPI.patchRecurringSurveySchedule(id, body),
-        remove: (id) => workScheduleAPI.deleteRecurringSurveySchedule(id),
-      })
-      const fresh = await workScheduleAPI.getRecurringSurveySchedules(scopedCommune)
-      const nextBaseline = buildBaseline(fresh.items ?? [])
-      const nextGrid = gridFromBaseline(nextBaseline)
-      // Hàng lỗi giữ lựa chọn của người dùng để sửa rồi lưu lại.
-      result.failedSegments.forEach((seg) => {
-        nextGrid[seg] = grid[seg] ?? null
-      })
-      setBaseline(nextBaseline)
-      setGrid(nextGrid)
-      setErrors(result.errors)
-
-      const failed = Object.keys(result.errors).length
-      if (failed === 0) toast.success('Đã lưu lịch khảo sát định kỳ.')
-      else toast.error(`${failed} ô chưa lưu được — xem các ô viền đỏ trên lưới.`)
-      if (result.succeeded > 0) onSuccess()
-    } catch (err) {
-      console.error('[RecurringSurveyModal] Save failed:', err)
-      toast.error('Không thể lưu lịch khảo sát định kỳ.')
-    } finally {
-      setSaving(false)
-    }
+    dispatch(saveRecurringGridRequest({ ops, communeId: scopedCommune }))
   }
+
+  // Áp kết quả lưu từ saga (chỉ phản ứng với kết quả mới, không phản ứng lại kết quả của lần mở trước)
+  const handledSaveIdRef = useRef(saveResult?.id ?? 0)
+  useEffect(() => {
+    if (!saveResult || saveResult.id === handledSaveIdRef.current) return
+    handledSaveIdRef.current = saveResult.id
+    const nextBaseline = buildBaseline(saveResult.schedules)
+    const nextGrid = gridFromBaseline(nextBaseline)
+    // Hàng lỗi giữ lựa chọn của người dùng để sửa rồi lưu lại.
+    saveResult.failedSegments.forEach((seg) => {
+      nextGrid[seg] = grid[seg] ?? null
+    })
+    setBaseline(nextBaseline)
+    setGrid(nextGrid)
+    setErrors(saveResult.errors)
+    if (saveResult.succeeded > 0) onSuccess()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saveResult])
 
   const handleReset = () => {
     setGrid(gridFromBaseline(baseline))

@@ -135,7 +135,7 @@ export const ApproveCancellationModal: React.FC<ApproveCancellationModalProps> =
                 Lý do giải trình từ Kỹ sư {currentAssigneeName}:
               </span>
               <p className="text-amber-900 leading-relaxed font-medium bg-white/80 p-2.5 rounded-xl border border-amber-200/80 whitespace-pre-line">
-                "{cancellationReason || 'Kỹ sư xin hủy lịch vì lý do phương tiện hoặc hiện trường bất khả kháng.'}"
+                {cancellationReason ? `"${cancellationReason}"` : 'Kỹ sư không ghi lý do'}
               </p>
             </div>
           </div>

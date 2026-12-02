@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import {
   X,
   Video,
@@ -24,6 +24,9 @@ import { useDispatch, useSelector } from 'react-redux'
 import type { RootState } from '../../../redux/rootReducer'
 import {
   saveEditedGpsLocations,
+  fetchFieldReportDataRequest,
+  decidePolePhotoRequest,
+  markPoleVideoViewed,
   type ScheduleCase,
   type SchedulePhase,
 } from '../../../feature/work-schedule/workScheduleSlice'
@@ -32,7 +35,7 @@ import {
   fetchSegmentDetailRequest,
 } from '../../../feature/assets/assetSlice'
 import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
-import { EvidenceItem, WorkOrderPole, PolePhotoItem, WorkOrderPoleLocation } from '../../../types/workorders/orders'
+import { WorkOrderPoleLocation } from '../../../types/workorders/orders'
 import type { SetPoleLocationRequest } from '../../../types/assets/poles'
 import { formatSegmentDisplay } from '../../../utils/work-schedule/workScheduleUtils'
 import { FAULT_TYPE_LABELS_VN } from '../../../utils/citizen-report/citizenReviewFormat'
@@ -54,6 +57,7 @@ import {
 import { EvidenceImage } from './EvidenceImage'
 import { PolePhotoImage } from './PolePhotoImage'
 import LuxVerdictBadge from './LuxVerdictBadge'
+import { StatusBadge } from '../../../components/StatusBadge'
 import { PoleVideoPlayer } from './PoleVideoPlayer'
 
 const BACKEND_CORRIDOR_LIMIT_M = 25
@@ -104,10 +108,13 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
   const [activeTab, setActiveTab] = useState<'video' | 'photos' | 'ai' | 'gps'>('video')
   const [selectedVideoIndex, setSelectedVideoIndex] = useState(0)
   const [zoomImage, setZoomImage] = useState<ZoomImageTarget | null>(null)
-  const [backendEvidence, setBackendEvidence] = useState<EvidenceItem[]>([])
-  const [poles, setPoles] = useState<WorkOrderPole[]>([])
-  const [polePhotos, setPolePhotos] = useState<PolePhotoItem[]>([])
-  const [decidingPhotoId, setDecidingPhotoId] = useState<string | null>(null)
+  const fieldReport = useSelector((state: RootState) => state.workSchedule.fieldReport)
+  const backendEvidence = fieldReport.evidence
+  const poles = fieldReport.poles
+  const polePhotos = fieldReport.polePhotos
+  const decidingPhotoId = fieldReport.decidingPhotoId
+  const isLoadingFieldReport = fieldReport.isLoading
+  const fieldReportError = fieldReport.error
 
   // State cho Popup Xem & Tinh chỉnh GIS (Dữ liệu tạm trước khi Duyệt báo cáo)
   const [isGisPreviewOpen, setIsGisPreviewOpen] = useState(false)
@@ -116,43 +123,24 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
   const [activeStepIndex, setActiveStepIndex] = useState<number>(0)
   const [isSequentialStepMode, setIsSequentialStepMode] = useState<boolean>(true)
 
-  const handleDecidePolePhoto = async (
+  const handleDecidePolePhoto = (
     photoId: string | null | undefined,
     decision: 'confirm' | 'reject'
   ) => {
     if (!targetWorkOrderId || !photoId || decidingPhotoId) return
-    setDecidingPhotoId(photoId)
-    try {
-      const updated = await workScheduleAPI.decidePolePhoto(targetWorkOrderId, photoId, {
-        decision,
-        note:
-          decision === 'confirm'
-            ? 'Quản lý xác nhận báo cáo khảo sát cột đèn.'
-            : 'Quản lý từ chối ảnh/video khảo sát không hợp lệ.',
+    dispatch(
+      decidePolePhotoRequest({
+        workOrderId: targetWorkOrderId,
+        photoId,
+        payload: {
+          decision,
+          note:
+            decision === 'confirm'
+              ? 'Quản lý xác nhận báo cáo khảo sát cột đèn.'
+              : 'Quản lý từ chối ảnh/video khảo sát không hợp lệ.',
+        },
       })
-      setPolePhotos((prev) =>
-        prev.map((item) => (item.photo_id === photoId ? updated : item))
-      )
-      toast.success(
-        decision === 'confirm'
-          ? `Đã xác nhận báo cáo cột ${updated.pole_id || ''}!`
-          : `Đã từ chối báo cáo ảnh/video cột ${updated.pole_id || ''}.`
-      )
-    } catch (err: unknown) {
-      const errObj = err as { response?: { data?: { error?: { code?: string } } } }
-      const code = errObj?.response?.data?.error?.code
-      if (code === 'POLE_VIDEO_NOT_VIEWED') {
-        toast.error('Vui lòng phát xem clip video của cột này trước khi bấm Xác nhận.')
-      } else if (code === 'POLE_PHOTO_INCONCLUSIVE') {
-        toast.error(
-          'Ảnh chưa được Kỹ sư chốt trạng thái (Sáng/Tắt). Vui lòng Yêu cầu làm lại hoặc bấm Từ chối nếu ảnh không dùng.'
-        )
-      } else {
-        toast.error('Không thể cập nhật quyết định cho báo cáo cột đèn này.')
-      }
-    } finally {
-      setDecidingPhotoId(null)
-    }
+    )
   }
 
   // Chi tiết lệnh công tác từ Redux store
@@ -851,53 +839,30 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
   // Tải ảnh bằng chứng nghiệm thu và danh sách cột từ Backend nếu có mã lệnh công tác
   useEffect(() => {
     if (isOpen && targetWorkOrderId) {
-      let cancelled = false
       setSelectedVideoIndex(0)
-      workScheduleAPI
-        .getAllWorkOrderEvidence(targetWorkOrderId)
-        .then((items) => {
-          if (!cancelled) {
-            setBackendEvidence(items)
-          }
+      dispatch(
+        fetchFieldReportDataRequest({
+          workOrderId: targetWorkOrderId,
+          isSurvey: phase?.phaseType === 'survey',
         })
-        .catch(() => {
-          if (!cancelled) setBackendEvidence([])
-        })
-
-      workScheduleAPI
-        .getWorkOrderPoles(targetWorkOrderId)
-        .then((res) => {
-          if (res.items && res.items.length > 0) {
-            setPoles(res.items)
-          } else {
-            setPoles([])
-          }
-        })
-        .catch(() => setPoles([]))
-
-      // Tải danh sách ảnh chụp từng cột đèn khảo sát thực tế từ Kỹ sư Mobile (chỉ áp dụng cho giai đoạn Khảo sát)
-      if (phase?.phaseType === 'survey') {
-        workScheduleAPI
-          .getWorkOrderPolePhotos(targetWorkOrderId)
-          .then((res) => {
-            if (cancelled) return
-            const items = res.items || []
-            setPolePhotos(items)
-            const hasClip = items.some((p) => Boolean(p.video && p.photo_id))
-            setActiveTab(hasClip ? 'video' : items.length > 0 ? 'photos' : 'video')
-          })
-          .catch(() => {
-            if (!cancelled) setPolePhotos([])
-          })
-      } else {
-        setPolePhotos([])
-      }
-
-      return () => {
-        cancelled = true
-      }
+      )
     }
-  }, [isOpen, targetWorkOrderId, phase?.phaseType])
+  }, [isOpen, targetWorkOrderId, phase?.phaseType, dispatch])
+
+  // Ca khảo sát: mỗi lần tải xong thì mở tab Video nếu có clip, không có clip mà có ảnh thì mở tab Ảnh.
+  // Chỉ phản ứng khi loadId đổi (lượt tải mới xong), để dữ liệu còn trong store từ lần mở trước
+  // không quyết định tab rồi bị tab mặc định ghi đè.
+  const fieldReportLoadId = fieldReport.loadId
+  const handledLoadIdRef = useRef(fieldReportLoadId)
+  useEffect(() => {
+    if (fieldReportLoadId === handledLoadIdRef.current) return
+    handledLoadIdRef.current = fieldReportLoadId
+    if (phase?.phaseType !== 'survey' || fieldReport.workOrderId !== targetWorkOrderId) return
+    const hasClip = polePhotos.some((p) => Boolean(p.video && p.photo_id))
+    setActiveTab(hasClip ? 'video' : polePhotos.length > 0 ? 'photos' : 'video')
+    // Các giá trị khác luôn được cập nhật cùng loadId
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fieldReportLoadId])
 
   // Mỗi lần mở một giai đoạn mới thì quay về tab ảnh bằng chứng
   useEffect(() => {
@@ -920,7 +885,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
   const effectiveReportNote =
     (isTargetDetail && workOrderDetail?.report_note) ||
     report?.summary ||
-    'Báo cáo kỹ thuật hiện trường'
+    '-'
   const effectiveSubmittedAt =
     (isTargetDetail && workOrderDetail?.completed_at)
       ? new Date(workOrderDetail.completed_at).toLocaleString('vi-VN')
@@ -1011,7 +976,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                   : iotCabinets.length > 0
                     ? `Tủ ${iotCabinets.join(', ')}`
                     : caseItem.title || '-'}{' '}
-                — Nộp bởi: <strong>{phase.assigneeName}</strong> lúc {effectiveSubmittedAt || 'Đang cập nhật'}
+                — Nộp bởi: <strong>{phase.assigneeName}</strong> lúc {effectiveSubmittedAt || '-'}
               </p>
             </div>
           </div>
@@ -1105,6 +1070,32 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
 
         {/* Modal Content Body */}
         <div className="p-6 overflow-y-auto flex-1 flex flex-col gap-6 custom-scrollbar bg-slate-50/50">
+          {isLoadingFieldReport && (
+            <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-800 font-semibold">
+              Đang tải dữ liệu báo cáo hiện trường...
+            </div>
+          )}
+          {!isLoadingFieldReport && fieldReportError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-3">
+              <span>{fieldReportError}</span>
+              {targetWorkOrderId && (
+                <button
+                  type="button"
+                  className="px-3 py-1 rounded-lg bg-white border border-rose-300 font-bold hover:bg-rose-100 shrink-0"
+                  onClick={() =>
+                    dispatch(
+                      fetchFieldReportDataRequest({
+                        workOrderId: targetWorkOrderId,
+                        isSurvey: phase.phaseType === 'survey',
+                      })
+                    )
+                  }
+                >
+                  Tải lại
+                </button>
+              )}
+            </div>
+          )}
           {/* TAB GPS (DÀNH RIÊNG CHO CẬP NHẬT VỊ TRÍ CỘT) */}
           {activeTab === 'gps' && (
             <div className="flex flex-col gap-4 animate-in fade-in duration-150">
@@ -1496,20 +1487,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                       photoId={selectedVideoPhoto.photo_id}
                       className="w-full h-full object-contain bg-black"
                       onVideoLoaded={(loadedPhotoId) => {
-                        setPolePhotos((prev) =>
-                          prev.map((item) =>
-                            item.photo_id === loadedPhotoId && item.video && !item.video.viewed_by
-                              ? {
-                                  ...item,
-                                  video: {
-                                    ...item.video,
-                                    viewed_by: 'current_manager',
-                                    viewed_at: new Date().toISOString(),
-                                  },
-                                }
-                              : item
-                          )
-                        )
+                        dispatch(markPoleVideoViewed(loadedPhotoId))
                       }}
                     />
                   </div>
@@ -2215,6 +2193,10 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                       )
                     })}
                   </div>
+                ) : phase.phaseType === 'survey' ? (
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
+                    Kỹ sư hiện trường chưa gửi kết quả khảo sát cột nào cho lệnh này.
+                  </div>
                 ) : detailFaults.length > 0 ? (
                   /* Nhánh 2: Phiếu Kiểm tra / Sửa chữa có danh sách sự cố từ Backend (cả cột đèn lẫn Tủ/Node IoT) */
                   <div className="flex flex-col gap-2">
@@ -2330,7 +2312,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                         <div className="flex flex-col gap-1 text-xs text-amber-950 flex-1">
                           <div className="font-extrabold text-sm flex items-center gap-2 flex-wrap">
                             <span className="font-mono text-blue-700 font-bold">{p.pole_id}</span>
-                            <span>Trạng thái: {p.fixture_status || 'Cần kiểm tra'}</span>
+                            <StatusBadge type="fixture" status={p.fixture_status} size="sm" />
                             {p.open_fault_count && p.open_fault_count > 0 ? (
                               <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">
                                 {p.open_fault_count} sự cố mở

@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { useDispatch, useSelector } from 'react-redux'
+import { shallowEqual, useDispatch, useSelector } from 'react-redux'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { RootState } from '../../redux/rootReducer'
+import { useWaitUntilIdle } from '../../hooks/work-schedule/useWaitUntilIdle'
 import type { TaskKind } from '../../types/common/enums'
 import type { FaultItem } from '../../types/faults/faults'
 import type { CreateWorkOrderRequest } from '../../types/workorders/orders'
@@ -24,11 +25,13 @@ import {
   clearWorkOrderDetail,
   rejectCancellationRequest,
   checkWorkOrderFreshnessRequest,
+  fetchRecurringSchedulesRequest,
+  fetchUnassignedFaultsCountRequest,
+  approveCancellationReassignRequest,
 } from '../../feature/work-schedule/workScheduleSlice'
 
 /** Chu kỳ tự làm mới trang Lịch làm việc khi tab đang mở */
 const WORK_SCHEDULE_AUTO_REFRESH_MS = 30_000
-import { workScheduleAPI } from '../../feature/work-schedule/workScheduleAPI'
 import { ScheduleFilterBar } from './components/ScheduleFilterBar'
 import { CalendarGrid } from './components/CalendarGrid'
 import { CaseDetailModal } from './components/CaseDetailModal'
@@ -36,15 +39,12 @@ import { CreateNextPhaseModal } from './components/CreateNextPhaseModal'
 import { CreateManualModal } from './components/CreateManualModal'
 import { AutoDispatchModal } from './components/AutoDispatchModal'
 import { RecurringSurveyModal } from './components/RecurringSurveyModal'
-import { fetchFaultsList } from '../../feature/dashboard/dashboardAPI'
-import { ALL_FAULT_DATA_SOURCES } from '../../constants/enums'
 import { NOTIFICATION_TARGET_PARAMS } from '../../utils/notifications/notificationRoute'
 import { extractSegmentId } from '../../utils/work-schedule/poleUtils'
 import {
   formatSegmentDisplay,
   segmentLabelFromIds,
 } from '../../utils/work-schedule/workScheduleUtils'
-import type { SurveyRecurringItem } from '../../types/survey-schedules/recurring'
 
 export const WorkSchedulePage: React.FC = () => {
   const dispatch = useDispatch()
@@ -61,7 +61,25 @@ export const WorkSchedulePage: React.FC = () => {
     isLoadingWorkOrders,
     isSubmitting,
     actionError,
-  } = useSelector((state: RootState) => state.workSchedule)
+  } = useSelector(
+    // Chỉ lấy đúng các trường trang dùng: dữ liệu riêng của các popup (báo cáo, xem trước, phân lịch...)
+    // cũng nằm trong slice này, lấy cả slice thì mỗi lần popup tải dữ liệu cả trang Lịch sẽ render lại.
+    (state: RootState) => ({
+      cases: state.workSchedule.cases,
+      currentMonth: state.workSchedule.currentMonth,
+      currentYear: state.workSchedule.currentYear,
+      filterPhase: state.workSchedule.filterPhase,
+      assignees: state.workSchedule.assignees,
+      selectedCaseCode: state.workSchedule.selectedCaseCode,
+      viewingPhaseIndex: state.workSchedule.viewingPhaseIndex,
+      workOrderDetail: state.workSchedule.workOrderDetail,
+      segmentNames: state.workSchedule.segmentNames,
+      isLoadingWorkOrders: state.workSchedule.isLoadingWorkOrders,
+      isSubmitting: state.workSchedule.isSubmitting,
+      actionError: state.workSchedule.actionError,
+    }),
+    shallowEqual
+  )
   const storePoles = useSelector((state: RootState) => state.assets.poles)
   const currentUser = useSelector((state: RootState) => state.auth.user)
   const activeCommuneId =
@@ -109,41 +127,25 @@ export const WorkSchedulePage: React.FC = () => {
   }, [isSubmitting, actionError])
   const [isAutoDispatchOpen, setIsAutoDispatchOpen] = useState(false)
   const [isRecurringSurveyOpen, setIsRecurringSurveyOpen] = useState(false)
-  const [unassignedFaultsCount, setUnassignedFaultsCount] = useState(0)
+  const unassignedFaultsCount = useSelector((state: RootState) => state.workSchedule.unassignedFaultsCount)
   const [manualDefaultDate, setManualDefaultDate] = useState(getTodayStr)
   const [isDateLockedFromCell, setIsDateLockedFromCell] = useState(false)
-  const [recurringSchedules, setRecurringSchedules] = useState<SurveyRecurringItem[]>([])
+  const recurringSchedules = useSelector((state: RootState) => state.workSchedule.recurringSchedules)
+  const isReassigning = useSelector((state: RootState) => state.workSchedule.isReassigning)
+  const waitUntilReassigned = useWaitUntilIdle(isReassigning)
 
-  // Tải danh sách cấu hình lịch khảo sát định kỳ tuần
-  const loadRecurringSchedules = async () => {
-    try {
-      const res = await workScheduleAPI.getRecurringSurveySchedules(activeCommuneId || undefined)
-      if (res && res.items) {
-        setRecurringSchedules(res.items.filter((s) => s.is_active))
-      }
-    } catch (err) {
-      console.warn('[WorkSchedule] Load recurring schedules failed:', err)
-    }
+  // Tải danh sách cấu hình lịch khảo sát định kỳ tuần (saga)
+  const loadRecurringSchedules = () => {
+    dispatch(fetchRecurringSchedulesRequest(activeCommuneId || undefined))
   }
 
   useEffect(() => {
     loadRecurringSchedules()
   }, [activeCommuneId])
 
-  // Tải số lượng sự cố chưa phân lịch để hiển thị huy hiệu trên nút Phân lịch tự động
-  const loadUnassignedFaults = async () => {
-    try {
-      const faults = await fetchFaultsList({
-        commune_id: activeCommuneId || undefined,
-        status: 'detected',
-        page_size: 100,
-        data_source: ALL_FAULT_DATA_SOURCES,
-      })
-      const unassigned = faults.filter((f) => !f.work_order_id && f.fault_status === 'detected')
-      setUnassignedFaultsCount(unassigned.length)
-    } catch (err) {
-      console.warn('[WorkSchedule] Load unassigned faults count failed:', err)
-    }
+  // Tải số lượng sự cố chưa phân lịch để hiển thị huy hiệu trên nút Phân lịch tự động (saga)
+  const loadUnassignedFaults = () => {
+    dispatch(fetchUnassignedFaultsCountRequest(activeCommuneId || undefined))
   }
 
   useEffect(() => {
@@ -646,7 +648,7 @@ export const WorkSchedulePage: React.FC = () => {
       dispatch(
         verifyWorkOrderRequest({
           workOrderId,
-          note: reason || 'Quản lý đã duyệt báo cáo và hoàn tất sự vụ.',
+          note: reason || undefined,
         })
       )
     } else {
@@ -735,7 +737,7 @@ export const WorkSchedulePage: React.FC = () => {
   }
 
   // Xử lý Quản lý duyệt xin hủy -> Phân công Kỹ sư mới & Dời ngày làm việc (nếu có)
-  const handleApproveCancellationReassign = async (params: {
+  const handleApproveCancellationReassign = (params: {
     newAssigneeId: string
     scheduledDate: string
     dueDate: string
@@ -748,24 +750,22 @@ export const WorkSchedulePage: React.FC = () => {
 
     if (!workOrderId) {
       toast.error('Không tìm thấy mã lệnh công tác để điều phối lại.')
-      return
+      return Promise.resolve()
     }
+    if (isReassigning) return Promise.resolve()
 
-    try {
-      await workScheduleAPI.approveCancellationReassign(workOrderId, {
+    // Saga gọi API, báo kết quả và tải lại danh sách lịch + chi tiết lệnh;
+    // popup giữ spinner đến khi saga xong để Quản lý không bấm duyệt lần nữa
+    dispatch(
+      approveCancellationReassignRequest({
+        workOrderId,
         newAssigneeId: params.newAssigneeId || undefined,
         scheduledDate: params.scheduledDate,
         dueDate: params.dueDate,
         note: params.note,
       })
-
-      toast.success('Đã duyệt yêu cầu xin hủy và cập nhật điều phối lịch thành công!')
-      // Tải lại danh sách lịch và chi tiết lệnh
-      dispatch(fetchWorkOrdersRequest(undefined))
-      dispatch(fetchWorkOrderDetailRequest(workOrderId))
-    } catch (err: any) {
-      toast.error('Không thể điều phối lại lịch công tác: ' + (err?.message || 'Lỗi hệ thống'))
-    }
+    )
+    return waitUntilReassigned()
   }
 
   // Xử lý Quản lý duyệt xin hủy -> Hủy bỏ hẳn lịch

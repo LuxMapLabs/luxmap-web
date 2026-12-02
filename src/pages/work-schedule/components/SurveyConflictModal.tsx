@@ -1,13 +1,9 @@
 import React from 'react'
 import { X, AlertTriangle, Trash2, Ban, ArrowRight } from 'lucide-react'
 
-export interface SurveyPoleConflict {
-  poleId: string
-  workOrderId: string
-  faultId: string
-  photoId?: string | null
-  canRejectPhoto: boolean
-}
+import type { SurveyPoleConflict } from '../../../utils/work-schedule/surveyPreview'
+
+export type { SurveyPoleConflict }
 
 interface SurveyConflictModalProps {
   isOpen: boolean

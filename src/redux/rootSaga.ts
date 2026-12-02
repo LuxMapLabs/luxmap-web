@@ -19,6 +19,7 @@ import superiorDashboardSaga from '../feature/dashboard/superiorDashboardSaga'
 import reportsSaga from '../feature/reports/reportsSaga'
 import iotBridgeSaga from '../feature/iot/iotBridgeSaga'
 import iotMonitorSaga from '../feature/iot/iotMonitorSaga'
+import faultSaga from '../feature/faults/faultSaga'
 
 export default function* rootSaga() {
     yield all([
@@ -42,5 +43,6 @@ export default function* rootSaga() {
         fork(reportsSaga),
         fork(iotBridgeSaga),
         fork(iotMonitorSaga),
+        fork(faultSaga),
     ])
 }

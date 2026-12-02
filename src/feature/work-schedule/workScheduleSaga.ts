@@ -1,18 +1,34 @@
-import { all, call, put, select, takeLatest } from 'redux-saga/effects'
+import { channel, type Channel, type Task } from 'redux-saga'
+import { all, call, cancel, fork, put, select, take, takeLatest, takeLeading } from 'redux-saga/effects'
 import type { PayloadAction } from '@reduxjs/toolkit'
 import { toast } from 'sonner'
 import { workScheduleAPI, type GetWorkOrdersFilter } from './workScheduleAPI'
 import type {
   WorkOrderItemPagedResult,
   WorkOrderAssigneePagedResult,
+  WorkOrderAssignee,
   WorkOrderDetail,
   CreateWorkOrderRequest,
   PatchWorkOrderRequest,
   FollowUpWorkOrderRequest,
+  EvidenceItem,
+  WorkOrderPolePagedResult,
+  PolePhotoItemPagedResult,
+  PolePhotoItem,
+  PolePhotoDecisionRequest,
+  EvidenceItemPagedResult,
+  AutoDispatchPreview,
 } from '../../types/workorders/orders'
+import { fetchFaultsList, fetchSegmentsList } from '../dashboard/dashboardAPI'
+import type { SurveyRecurringItemPagedResult } from '../../types/survey-schedules/recurring'
+
+import { executeSave, type SaveOp, type SaveResult } from '../../utils/work-schedule/recurringGrid'
+import { createInBatches } from '../../utils/work-schedule/autoDispatch'
+import type { FaultItem, FaultItemPagedResult } from '../../types/faults/faults'
+import { faultAPI } from '../faults/faultAPI'
+import { surveyFaultPoleIds, surveyConflictSegmentIds } from '../../utils/work-schedule/surveyPreview'
 import type { RootState } from '../../redux/rootReducer'
 import { fetchDashboardDataRequest } from '../dashboard/dashboardSlice'
-import { fetchSegmentsList } from '../dashboard/dashboardAPI'
 import type { SegmentListItem, SegmentDetail } from '../../types/assets/segments'
 import type { SetPoleLocationRequest, PoleListItem, PoleListItemPagedResult } from '../../types/assets/poles'
 import { fetchAssetsRequest } from '../assets/assetSlice'
@@ -71,8 +87,41 @@ import {
   closeCaseDetail,
   checkWorkOrderFreshnessRequest,
   setRemoteWorkOrderChange,
+  fetchFieldReportDataRequest,
+  fetchFieldReportDataSuccess,
+  fetchFieldReportDataFailure,
+  decidePolePhotoRequest,
+  decidePolePhotoSuccess,
+  decidePolePhotoFailure,
+  fetchCasePreviewRequest,
+  fetchCasePreviewSuccess,
+  fetchCasePreviewFailure,
+  rejectConflictPhotoRequest,
+  cancelConflictWorkOrderRequest,
+  resolveConflictFinished,
+  fetchAutoDispatchPreviewRequest,
+  fetchAutoDispatchPreviewSuccess,
+  fetchAutoDispatchPreviewFailure,
+  submitAutoDispatchBatchRequest,
+  approveSingleProposalRequest,
+  setAutoDispatchProgress,
+  autoDispatchFinished,
+  fetchUnassignedFaultsCountRequest,
+  fetchUnassignedFaultsCountSuccess,
+  fetchRecurringSchedulesRequest,
+  fetchRecurringSchedulesSuccess,
+  fetchRecurringModalRequest,
+  fetchRecurringModalSuccess,
+  fetchRecurringModalFailure,
+  saveRecurringGridRequest,
+  saveRecurringGridSuccess,
+  saveRecurringGridFailure,
+  approveCancellationReassignRequest,
+  approveCancellationReassignFinished,
+  type CasePreviewRequest,
+  type AutoDispatchFetchRequest,
 } from './workScheduleSlice'
-import { WO_STATUS_LABELS_VN } from '../../constants/enums'
+import { ALL_FAULT_DATA_SOURCES, WO_STATUS_LABELS_VN } from '../../constants/enums'
 
 interface ApiErrorDetailPole {
   pole_id?: string
@@ -1083,8 +1132,438 @@ export function* handleCheckWorkOrderFreshness(action: PayloadAction<string>) {
   }
 }
 
+/**
+ * Tải dữ liệu popup Báo cáo hiện trường: ảnh nghiệm thu, danh sách cột, và ảnh/clip khảo sát (chỉ ca khảo sát).
+ * takeLatest hủy lượt tải cũ khi Quản lý mở nhanh sang báo cáo khác.
+ */
+function* handleFetchFieldReportData(
+  action: PayloadAction<{ workOrderId: string; isSurvey: boolean }>
+) {
+  const { workOrderId, isSurvey } = action.payload
+  try {
+    const [evidence, polesRes, photosRes]: [
+      EvidenceItem[],
+      WorkOrderPolePagedResult,
+      PolePhotoItemPagedResult | null,
+    ] = yield all([
+      call([workScheduleAPI, workScheduleAPI.getAllWorkOrderEvidence], workOrderId),
+      call([workScheduleAPI, workScheduleAPI.getWorkOrderPoles], workOrderId),
+      isSurvey
+        ? call([workScheduleAPI, workScheduleAPI.getWorkOrderPolePhotos], workOrderId)
+        : null,
+    ])
+    yield put(
+      fetchFieldReportDataSuccess({
+        workOrderId,
+        evidence: evidence || [],
+        poles: polesRes?.items || [],
+        polePhotos: photosRes?.items || [],
+      })
+    )
+  } catch (error: unknown) {
+    const errorMsg = extractApiErrorMessage(error, 'Không thể tải dữ liệu báo cáo hiện trường từ máy chủ')
+    yield put(fetchFieldReportDataFailure({ workOrderId, error: errorMsg }))
+  }
+}
+
+/** Chạy một lời gọi, lỗi thì trả về null để các phần dữ liệu khác của popup vẫn hiện được */
+function* callOrNull<T>(fn: () => Promise<T>) {
+  try {
+    const result: T = yield call(fn)
+    return result
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Tải dữ liệu xem trước của popup Chi tiết sự vụ.
+ * Ca khảo sát: cột + ảnh/clip kỹ sư gửi + (nếu có cột sự cố) sự cố trên các tuyến để dò cột đang nằm trong phiếu khác.
+ * Ca khác: cột của tuyến + ảnh bằng chứng.
+ */
+function* handleFetchCasePreview(action: PayloadAction<CasePreviewRequest>) {
+  const { workOrderId, isSurvey, extraSegmentIds } = action.payload
+  try {
+    if (isSurvey) {
+      const [polesRes, photosRes]: [WorkOrderPolePagedResult, PolePhotoItemPagedResult] = yield all([
+        call([workScheduleAPI, workScheduleAPI.getWorkOrderPoles], workOrderId),
+        call([workScheduleAPI, workScheduleAPI.getWorkOrderPolePhotos], workOrderId),
+      ])
+      const poles = polesRes.items || []
+      const polePhotos = photosRes.items || []
+
+      let conflictFaults: FaultItem[] = []
+      if (surveyFaultPoleIds(poles, polePhotos).length > 0) {
+        const segIds = surveyConflictSegmentIds(poles, extraSegmentIds)
+        if (segIds.length > 0) {
+          const results: (FaultItemPagedResult | null)[] = yield all(
+            segIds.map((segId) =>
+              call(callOrNull<FaultItemPagedResult>, () =>
+                faultAPI.getFaults({ segment_id: segId, page_size: 200 })
+              )
+            )
+          )
+          // Một tuyến lỗi thì bỏ cả kết quả dò trùng, giống cách làm trước đây
+          conflictFaults = results.some((r) => r === null)
+            ? []
+            : results.flatMap((r) => r?.items || [])
+        }
+      }
+      yield put(fetchCasePreviewSuccess({ workOrderId, poles, polePhotos, evidence: [], conflictFaults }))
+    } else {
+      const [polesRes, evidenceRes]: [WorkOrderPolePagedResult | null, EvidenceItemPagedResult | null] =
+        yield all([
+          call(callOrNull<WorkOrderPolePagedResult>, () => workScheduleAPI.getWorkOrderPoles(workOrderId)),
+          call(callOrNull<EvidenceItemPagedResult>, () =>
+            workScheduleAPI.getWorkOrderEvidence(workOrderId)
+          ),
+        ])
+      yield put(
+        fetchCasePreviewSuccess({
+          workOrderId,
+          poles: polesRes?.items || [],
+          polePhotos: [],
+          evidence: evidenceRes?.items || [],
+          conflictFaults: [],
+        })
+      )
+    }
+  } catch (error: unknown) {
+    const errorMsg = extractApiErrorMessage(error, 'Không thể tải dữ liệu xem trước của lệnh công tác')
+    yield put(fetchCasePreviewFailure({ workOrderId, error: errorMsg }))
+  }
+}
+
+function* refreshCasePreview() {
+  const request: CasePreviewRequest | null = yield select(
+    (state: RootState) => state.workSchedule.casePreview.request
+  )
+  if (request) yield put(fetchCasePreviewRequest(request))
+}
+
+/** Loại cột khỏi báo cáo khảo sát (từ chối ảnh/video) vì cột đang nằm trong phiếu khác */
+function* handleRejectConflictPhoto(
+  action: PayloadAction<{
+    workOrderId: string
+    photoId: string
+    poleId: string
+    conflictWorkOrderId: string
+  }>
+) {
+  const { workOrderId, photoId, poleId, conflictWorkOrderId } = action.payload
+  try {
+    yield call([workScheduleAPI, workScheduleAPI.decidePolePhoto], workOrderId, photoId, {
+      decision: 'reject',
+      note: `Từ chối vì cột ${poleId} đang nằm trong phiếu công tác ${conflictWorkOrderId}.`,
+    })
+    toast.success(`Đã loại cột ${poleId} khỏi báo cáo khảo sát.`)
+    yield put(resolveConflictFinished())
+    yield call(refreshCasePreview)
+  } catch {
+    toast.error(`Không thể từ chối báo cáo của cột ${poleId}.`)
+    yield put(resolveConflictFinished())
+  }
+}
+
+/** Hủy phiếu công tác khác đang giữ cột để giải phóng cột cho ca Kiểm tra */
+function* handleCancelConflictWorkOrder(
+  action: PayloadAction<{ workOrderId: string; poleId: string; note: string }>
+) {
+  const { workOrderId, poleId, note } = action.payload
+  try {
+    yield call([workScheduleAPI, workScheduleAPI.cancelWorkOrder], workOrderId, { note })
+    toast.success(`Đã hủy phiếu ${workOrderId} và giải phóng cột ${poleId}!`)
+    yield put(resolveConflictFinished())
+    yield put(fetchWorkOrdersRequest(undefined))
+    yield put(fetchDashboardDataRequest())
+    yield call(refreshCasePreview)
+  } catch (error: unknown) {
+    const code = (error as { response?: { data?: { error?: { code?: string } } } })?.response?.data
+      ?.error?.code
+    if (code === 'INVALID_STATE_TRANSITION') {
+      toast.error(`Phiếu ${workOrderId} đã có báo cáo hoàn thành hoặc đã đóng, không thể hủy.`)
+    } else {
+      toast.error(`Không thể hủy phiếu ${workOrderId}.`)
+    }
+    yield put(resolveConflictFinished())
+  }
+}
+
+/**
+ * Tải đề xuất phân lịch tự động, kỹ sư của xã và sự cố đang mở (để soạn ghi chú gợi ý).
+ * Lỗi tải kỹ sư hoặc sự cố thì bỏ qua (ghi chú dạng tủ / tuyến); chỉ lỗi tải đề xuất mới báo.
+ * takeLatest: đổi loại lịch nhanh thì kết quả của lượt cũ bị hủy.
+ */
+function* handleFetchAutoDispatchPreview(action: PayloadAction<AutoDispatchFetchRequest>) {
+  const { communeId, taskKinds } = action.payload
+  try {
+    const [preview, engineersRes, faults]: [
+      AutoDispatchPreview,
+      WorkOrderAssigneePagedResult | null,
+      FaultItem[] | null,
+    ] = yield all([
+      call([workScheduleAPI, workScheduleAPI.getAutoDispatchPreview], {
+        ...(communeId ? { commune_id: communeId } : {}),
+        task_kinds: taskKinds,
+      }),
+      communeId
+        ? call(callOrNull<WorkOrderAssigneePagedResult>, () => workScheduleAPI.getAssignees(communeId))
+        : null,
+      call(callOrNull<FaultItem[]>, () =>
+        fetchFaultsList({
+          status: 'detected,confirmed,in_progress',
+          data_source: ALL_FAULT_DATA_SOURCES,
+          commune_id: communeId,
+          page_size: 200,
+        })
+      ),
+    ])
+    const faultsById: Record<string, FaultItem> = {}
+    ;(faults || []).forEach((f) => {
+      if (f.fault_id) faultsById[f.fault_id] = f
+    })
+    yield put(
+      fetchAutoDispatchPreviewSuccess({
+        preview,
+        faultsById,
+        engineers: engineersRes?.items || [],
+      })
+    )
+  } catch (error: unknown) {
+    console.error('[AutoDispatch] Fetch preview failed:', error)
+    toast.error(
+      extractApiErrorMessage(error, 'Không thể lấy đề xuất phân lịch tự động từ hệ thống.')
+    )
+    yield put(fetchAutoDispatchPreviewFailure())
+  }
+}
+
+/** Tạo hàng loạt theo lô 50, gửi lần lượt; lô lỗi thì dừng, không tự gửi lại (BE WO-AUTODISPATCH-3) */
+function* handleSubmitAutoDispatchBatch(action: PayloadAction<CreateWorkOrderRequest[]>) {
+  const items = action.payload
+  const progressChannel: Channel<{ done: number; total: number }> = yield call(channel)
+  const watcher: Task = yield fork(function* () {
+    while (true) {
+      const progress: { done: number; total: number } = yield take(progressChannel)
+      yield put(setAutoDispatchProgress(progress.total > 1 ? progress : null))
+    }
+  })
+  try {
+    const { created, error }: { created: number; error?: unknown } = yield call(
+      createInBatches,
+      items,
+      (batch: CreateWorkOrderRequest[]) => workScheduleAPI.createBatchWorkOrders(batch),
+      (done: number, total: number) => progressChannel.put({ done, total })
+    )
+
+    if (!error) {
+      toast.success(`Đã phê duyệt và khởi tạo thành công ${created} ca công tác!`)
+      yield put(autoDispatchFinished({ kind: 'batch', created, failed: false }))
+      return
+    }
+
+    console.error('[AutoDispatch] Submit batch failed:', error)
+    const reason = extractApiErrorMessage(error, 'Có lỗi xảy ra khi tạo hàng loạt ca công tác.')
+    if (created > 0) {
+      // Các lô trước đã tạo thật: báo rõ để Quản lý đối chiếu phần còn lại
+      toast.error(`Đã tạo ${created}/${items.length} ca. Phần còn lại chưa tạo: ${reason}`)
+    } else {
+      toast.error(reason)
+    }
+    yield put(autoDispatchFinished({ kind: 'batch', created, failed: true }))
+  } finally {
+    yield cancel(watcher)
+    progressChannel.close()
+  }
+}
+
+/** Duyệt và tạo ngay một ca riêng lẻ trong danh sách đề xuất */
+function* handleApproveSingleProposal(
+  action: PayloadAction<{ item: CreateWorkOrderRequest; successMessage: string }>
+) {
+  try {
+    yield call([workScheduleAPI, workScheduleAPI.createBatchWorkOrders], [action.payload.item])
+    toast.success(action.payload.successMessage)
+    yield put(autoDispatchFinished({ kind: 'single', created: 1, failed: false }))
+  } catch (error: unknown) {
+    console.error('[AutoDispatch] Approve single failed:', error)
+    toast.error(extractApiErrorMessage(error, 'Có lỗi xảy ra khi duyệt ca công tác này.'))
+    yield put(autoDispatchFinished({ kind: 'single', created: 0, failed: true }))
+  }
+}
+
+/** Đếm sự cố mới phát hiện chưa vào lệnh nào để hiện huy hiệu; lỗi thì bỏ qua (chỉ là phần phụ) */
+function* handleFetchUnassignedFaultsCount(action: PayloadAction<string | undefined>) {
+  try {
+    const faults: FaultItem[] = yield call(fetchFaultsList, {
+      commune_id: action.payload,
+      status: 'detected',
+      page_size: 100,
+      data_source: ALL_FAULT_DATA_SOURCES,
+    })
+    const unassigned = faults.filter((f) => !f.work_order_id && f.fault_status === 'detected')
+    yield put(fetchUnassignedFaultsCountSuccess(unassigned.length))
+  } catch (error: unknown) {
+    console.warn('[WorkSchedule] Load unassigned faults count failed:', error)
+  }
+}
+
+/** Tải các cấu hình lịch khảo sát định kỳ đang chạy để hiện trên trang Lịch; lỗi thì bỏ qua (chỉ là phần phụ) */
+function* handleFetchRecurringSchedules(action: PayloadAction<string | undefined>) {
+  try {
+    const res: SurveyRecurringItemPagedResult = yield call(
+      [workScheduleAPI, workScheduleAPI.getRecurringSurveySchedules],
+      action.payload
+    )
+    yield put(fetchRecurringSchedulesSuccess(res?.items || []))
+  } catch (error: unknown) {
+    console.warn('[WorkSchedule] Load recurring schedules failed:', error)
+  }
+}
+
+/** Tải lịch định kỳ, tuyến của xã và kỹ sư từng xã để dựng lưới tuần */
+function* handleFetchRecurringModal(action: PayloadAction<string | undefined>) {
+  const scopedCommune = action.payload
+  try {
+    const [schedules, segments]: [SurveyRecurringItemPagedResult, SegmentListItem[]] = yield all([
+      call([workScheduleAPI, workScheduleAPI.getRecurringSurveySchedules], scopedCommune),
+      call(fetchSegmentsList, scopedCommune),
+    ])
+    const items = schedules.items ?? []
+
+    const communes = new Set<string>()
+    if (scopedCommune) communes.add(scopedCommune)
+    segments.forEach((s) => s.commune_id && communes.add(s.commune_id))
+    items.forEach((s) => s.commune_id && communes.add(s.commune_id))
+    const lists: (readonly [string, WorkOrderAssignee[]] | null)[] = yield all(
+      [...communes].map((c) =>
+        call(callOrNull<readonly [string, WorkOrderAssignee[]]>, async () => {
+          const res = await workScheduleAPI.getAssignees(c)
+          return [c, res.items ?? []] as const
+        })
+      )
+    )
+    const engineersByCommune: Record<string, WorkOrderAssignee[]> = {}
+    lists.forEach((entry) => {
+      if (entry) engineersByCommune[entry[0]] = entry[1]
+    })
+    yield put(fetchRecurringModalSuccess({ schedules: items, segments, engineersByCommune }))
+  } catch (error: unknown) {
+    console.error('[RecurringSurvey] Load failed:', error)
+    toast.error('Không thể tải lịch khảo sát định kỳ.')
+    yield put(fetchRecurringModalFailure())
+  }
+}
+
+/**
+ * Lưu lưới lịch tuần: gửi lần lượt từng lệnh (lỗi một hàng không chặn hàng khác),
+ * rồi tải lại lịch từ máy chủ để lưới khớp dữ liệu thật.
+ */
+function* handleSaveRecurringGrid(action: PayloadAction<{ ops: SaveOp[]; communeId?: string }>) {
+  const { ops, communeId } = action.payload
+  try {
+    const result: SaveResult = yield call(executeSave, ops, {
+      create: (body) => workScheduleAPI.createRecurringSurveySchedule(body),
+      patch: (id, body) => workScheduleAPI.patchRecurringSurveySchedule(id, body),
+      remove: (id) => workScheduleAPI.deleteRecurringSurveySchedule(id),
+    })
+    const fresh: SurveyRecurringItemPagedResult = yield call(
+      [workScheduleAPI, workScheduleAPI.getRecurringSurveySchedules],
+      communeId
+    )
+    yield put(
+      saveRecurringGridSuccess({
+        succeeded: result.succeeded,
+        errors: result.errors,
+        failedSegments: Array.from(result.failedSegments),
+        schedules: fresh.items ?? [],
+      })
+    )
+    const failed = Object.keys(result.errors).length
+    if (failed === 0) toast.success('Đã lưu lịch khảo sát định kỳ.')
+    else toast.error(`${failed} ô chưa lưu được — xem các ô viền đỏ trên lưới.`)
+  } catch (error: unknown) {
+    console.error('[RecurringSurvey] Save failed:', error)
+    toast.error('Không thể lưu lịch khảo sát định kỳ.')
+    yield put(saveRecurringGridFailure())
+  }
+}
+
+/** Duyệt yêu cầu xin hủy của kỹ sư: giao kỹ sư mới và/hoặc dời ngày, rồi tải lại lịch và chi tiết lệnh */
+function* handleApproveCancellationReassign(
+  action: PayloadAction<{
+    workOrderId: string
+    newAssigneeId?: string
+    scheduledDate: string
+    dueDate: string
+    note?: string
+  }>
+) {
+  const { workOrderId, ...params } = action.payload
+  try {
+    yield call([workScheduleAPI, workScheduleAPI.approveCancellationReassign], workOrderId, params)
+    toast.success('Đã duyệt yêu cầu xin hủy và cập nhật điều phối lịch thành công!')
+    yield put(approveCancellationReassignFinished())
+    yield put(fetchWorkOrdersRequest(undefined))
+    yield put(fetchWorkOrderDetailRequest(workOrderId))
+  } catch (error: unknown) {
+    const message = (error as { message?: string })?.message
+    toast.error('Không thể điều phối lại lịch công tác: ' + (message || 'Lỗi hệ thống'))
+    yield put(approveCancellationReassignFinished())
+  }
+}
+
+/**
+ * Quản lý xác nhận / từ chối ảnh hoặc clip khảo sát của một cột đèn.
+ */
+function* handleDecidePolePhoto(
+  action: PayloadAction<{ workOrderId: string; photoId: string; payload: PolePhotoDecisionRequest }>
+) {
+  const { workOrderId, photoId, payload } = action.payload
+  try {
+    const updated: PolePhotoItem = yield call(
+      [workScheduleAPI, workScheduleAPI.decidePolePhoto],
+      workOrderId,
+      photoId,
+      payload
+    )
+    yield put(decidePolePhotoSuccess({ workOrderId, photo: updated }))
+    toast.success(
+      payload.decision === 'confirm'
+        ? `Đã xác nhận báo cáo cột ${updated.pole_id || ''}!`
+        : `Đã từ chối báo cáo ảnh/video cột ${updated.pole_id || ''}.`
+    )
+  } catch (error: unknown) {
+    yield put(decidePolePhotoFailure())
+    const code = (error as { response?: { data?: { error?: { code?: string } } } })?.response?.data
+      ?.error?.code
+    if (code === 'POLE_VIDEO_NOT_VIEWED') {
+      toast.error('Vui lòng phát xem clip video của cột này trước khi bấm Xác nhận.')
+    } else if (code === 'POLE_PHOTO_INCONCLUSIVE') {
+      toast.error(
+        'Ảnh chưa được Kỹ sư chốt trạng thái (Sáng/Tắt). Vui lòng Yêu cầu làm lại hoặc bấm Từ chối nếu ảnh không dùng.'
+      )
+    } else {
+      toast.error('Không thể cập nhật quyết định cho báo cáo cột đèn này.')
+    }
+  }
+}
+
 export default function* workScheduleSaga() {
   yield all([
+    takeLatest(fetchFieldReportDataRequest.type, handleFetchFieldReportData),
+    takeLeading(decidePolePhotoRequest.type, handleDecidePolePhoto),
+    takeLatest(fetchAutoDispatchPreviewRequest.type, handleFetchAutoDispatchPreview),
+    takeLeading(submitAutoDispatchBatchRequest.type, handleSubmitAutoDispatchBatch),
+    takeLeading(approveSingleProposalRequest.type, handleApproveSingleProposal),
+    takeLatest(fetchUnassignedFaultsCountRequest.type, handleFetchUnassignedFaultsCount),
+    takeLatest(fetchRecurringSchedulesRequest.type, handleFetchRecurringSchedules),
+    takeLatest(fetchRecurringModalRequest.type, handleFetchRecurringModal),
+    takeLeading(saveRecurringGridRequest.type, handleSaveRecurringGrid),
+    takeLeading(approveCancellationReassignRequest.type, handleApproveCancellationReassign),
+    takeLatest(fetchCasePreviewRequest.type, handleFetchCasePreview),
+    takeLeading(rejectConflictPhotoRequest.type, handleRejectConflictPhoto),
+    takeLeading(cancelConflictWorkOrderRequest.type, handleCancelConflictWorkOrder),
     takeLatest(checkWorkOrderFreshnessRequest.type, handleCheckWorkOrderFreshness),
     takeLatest(fetchWorkOrdersRequest.type, handleFetchWorkOrders),
     takeLatest(fetchWorkOrderDetailRequest.type, handleFetchWorkOrderDetail),
