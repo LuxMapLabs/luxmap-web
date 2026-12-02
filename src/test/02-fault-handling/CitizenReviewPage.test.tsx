@@ -425,4 +425,33 @@ describe('CitizenReviewPage Component Integration Tests (UI & Review Workflow)',
     // Nút Chấp thuận PHẢI BỊ ẨN (không được tạo thêm fault trùng lặp)
     expect(screen.queryByRole('button', { name: /Chấp thuận/i })).not.toBeInTheDocument()
   })
+  it('7. hiện gợi ý CV dưới từng ảnh, % chỉ khi backend trả độ tin cậy', () => {
+    const unlabeled = { ...mockReportDetailPending.submissions[0].photos[0], photo_id: 'photo-2', position: 2, ai_hint: null }
+    const detail = {
+      ...mockReportDetailPending,
+      submissions: [
+        {
+          ...mockReportDetailPending.submissions[0],
+          photos: [...mockReportDetailPending.submissions[0].photos, unlabeled],
+        },
+        mockReportDetailPending.submissions[1],
+      ],
+    }
+    const store = createTestStore({
+      citizenReportsOverride: { selectedReportId: 'rep-001', selectedDetail: detail },
+    })
+
+    render(
+      <Provider store={store}>
+        <MemoryRouter>
+          <CitizenReviewPage />
+        </MemoryRouter>
+      </Provider>
+    )
+
+    expect(screen.getByText('Nhãn CV chỉ là gợi ý, hãy xem ảnh trước khi quyết định.')).toBeInTheDocument()
+    expect(screen.getByText('CV thấy đèn tắt · 94%')).toBeInTheDocument()
+    expect(screen.getByText('CV chưa có kết quả')).toBeInTheDocument()
+    expect(screen.queryByText(/CV chưa có kết quả ·/)).not.toBeInTheDocument()
+  })
 })
