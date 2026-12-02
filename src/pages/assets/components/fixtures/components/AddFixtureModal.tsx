@@ -377,7 +377,11 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
                   onChange={(e) => updateConfig('lamp_watt', parseInt(e.target.value, 10))}
                   className={FIELD_CLASS}
                 >
-                  {DEFAULT_WATTS.map((w) => (
+                  {/* Bộ đèn đang sửa có công suất ngoài danh sách (vd. 80 W) thì vẫn giữ đúng giá trị đó */}
+                  {(DEFAULT_WATTS.includes(config.lamp_watt)
+                    ? DEFAULT_WATTS
+                    : [...DEFAULT_WATTS, config.lamp_watt].sort((a, b) => a - b)
+                  ).map((w) => (
                     <option key={w} value={w}>{w} W {w === 100 ? '(Chuẩn)' : ''}</option>
                   ))}
                 </select>

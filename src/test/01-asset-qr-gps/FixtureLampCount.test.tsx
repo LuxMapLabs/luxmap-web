@@ -306,6 +306,23 @@ describe('Fixture & Pole Lamp Count (Số lượng bóng đèn trên cột) Test
     expect((screen.getByLabelText('Hạn bảo hành') as HTMLInputElement).value).toBe('2025-01-15')
   })
 
+  it('7b. Sửa bộ đèn có công suất ngoài danh sách (80 W): giữ đúng 80 W, lưu không đổi thành mức khác', () => {
+    const onUpdateFixture = vi.fn()
+    renderWithStore(
+      <AddFixtureModal
+        isOpen={true}
+        onClose={vi.fn()}
+        poles={mockPoles}
+        editFixture={{ ...EDIT_TARGET, fixture: { ...EDIT_TARGET.fixture, lamp_watt: 80 } }}
+        onUpdateFixture={onUpdateFixture}
+      />
+    )
+
+    expect((screen.getByLabelText('Công suất (W)') as HTMLSelectElement).value).toBe('80')
+    fireEvent.click(screen.getByRole('button', { name: /Lưu thay đổi/ }))
+    expect(onUpdateFixture).toHaveBeenCalledWith('FIX-0001', expect.objectContaining({ lamp_watt: 80 }))
+  })
+
   it('8. Lưu sửa bộ đèn: gửi đúng mã bộ đèn và thông số đã sửa, không gửi cột / nguồn dữ liệu', () => {
     const store = makeStore()
     const onUpdateFixture = vi.fn((fixtureId: string, data) => store.dispatch(updateFixtureRequest({ fixtureId, data })))
