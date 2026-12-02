@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react'
-import { useSelector } from 'react-redux'
+import { useDispatch, useSelector } from 'react-redux'
 import {
   Search,
   CheckSquare,
@@ -12,9 +12,10 @@ import {
   Loader2,
 } from 'lucide-react'
 import { extractSegmentId, PoleItem } from '../../../utils/work-schedule/poleUtils'
-import { faultAPI } from '../../../feature/faults/faultAPI'
-import type { FaultItem } from '../../../types/faults/faults'
+import { clearFaultList, fetchFaultListRequest } from '../../../feature/faults/faultSlice'
 import type { RootState } from '../../../redux/rootReducer'
+
+const POLE_FAULT_LIST_KEY = 'manual-pole-selector'
 
 interface PoleSelectorProps {
   segmentStr: string
@@ -42,46 +43,31 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('')
   const [visibleCount, setVisibleCount] = useState<number>(4)
-  const [faults, setFaults] = useState<FaultItem[]>([])
-  const [isLoading, setIsLoading] = useState<boolean>(false)
+  const dispatch = useDispatch()
+  const entry = useSelector((state: RootState) => state.faults.lists[POLE_FAULT_LIST_KEY])
+  const isLoading = entry?.isLoading ?? false
+
+  // Chỉ lấy các sự cố mới phát hiện (detected) chưa nằm trong bất kỳ lệnh công tác nào (!f.work_order_id)
+  const faults = useMemo(
+    () => (entry?.faults || []).filter((f) => !f.work_order_id && f.fault_status === 'detected'),
+    [entry?.faults]
+  )
 
   const segmentId = useMemo(() => extractSegmentId(segmentStr), [segmentStr])
 
   // Tải danh sách sự cố trên tuyến từ Backend để lọc ra các cột đèn đang có fault
   useEffect(() => {
-    let isCancelled = false
-    const fetchSegmentFaults = async () => {
-      if (!segmentId) {
-        setFaults([])
-        return
-      }
-      setIsLoading(true)
-      try {
-        const res = await faultAPI.getFaults({
-          segment_id: segmentId,
-          status: 'detected',
-          page_size: 100,
-        })
-        if (!isCancelled) {
-          // Chỉ lấy các sự cố mới phát hiện (detected) chưa nằm trong bất kỳ lệnh công tác nào (!f.work_order_id)
-          const availableFaults = (res.items || []).filter(
-            (f) => !f.work_order_id && f.fault_status === 'detected'
-          )
-          setFaults(availableFaults)
-        }
-      } catch (err) {
-        console.warn('Không thể tải sự cố cho cột đèn:', err)
-        if (!isCancelled) setFaults([])
-      } finally {
-        if (!isCancelled) setIsLoading(false)
-      }
+    if (!segmentId) {
+      dispatch(clearFaultList(POLE_FAULT_LIST_KEY))
+      return
     }
-
-    fetchSegmentFaults()
-    return () => {
-      isCancelled = true
-    }
-  }, [segmentId])
+    dispatch(
+      fetchFaultListRequest({
+        key: POLE_FAULT_LIST_KEY,
+        filter: { segment_id: segmentId, status: 'detected', page_size: 100 },
+      })
+    )
+  }, [segmentId, dispatch])
 
   // Reset về hiển thị 4 bóng đèn khi đổi tuyến đường hoặc thay đổi từ khóa tìm kiếm
   useEffect(() => {

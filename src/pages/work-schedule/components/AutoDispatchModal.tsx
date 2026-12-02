@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import {
   X,
   Zap,
@@ -15,30 +15,27 @@ import {
   Info,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
+import { useDispatch, useSelector } from 'react-redux'
+import type { RootState } from '../../../redux/rootReducer'
+import {
+  fetchAutoDispatchPreviewRequest,
+  submitAutoDispatchBatchRequest,
+  approveSingleProposalRequest,
+} from '../../../feature/work-schedule/workScheduleSlice'
 import { ProposalFaultsModal } from './ProposalFaultsModal'
-import type {
-  AutoDispatchPreview,
-  DispatchProposal,
-  WorkOrderAssignee,
-} from '../../../types/workorders/orders'
+import type { DispatchProposal, WorkOrderAssignee } from '../../../types/workorders/orders'
 import { OpsSelect } from '../../../components/ops/OpsSelect'
-import type { FaultItem } from '../../../types/faults/faults'
-import { fetchFaultsList } from '../../../feature/dashboard/dashboardAPI'
-import { ALL_FAULT_DATA_SOURCES } from '../../../constants/enums'
 import { buildDispatchNote } from '../../../utils/work-schedule/dispatchNote'
 import {
   DEFAULT_DISPATCH_TASK_KINDS,
   DISPATCH_KIND_META,
   DISPATCH_TASK_KINDS,
-  createInBatches,
   dispatchKindLabel,
   dispatchSkipReasonLabel,
   skippedTargetId,
   toBatchItem,
   type DispatchTaskKind,
 } from '../../../utils/work-schedule/autoDispatch'
-import { extractApiErrorMessage } from '../../../feature/work-schedule/workScheduleSaga'
 
 interface AutoDispatchModalProps {
   isOpen: boolean
@@ -55,26 +52,28 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
   communeId,
   assignees = [],
 }) => {
-  const [loading, setLoading] = useState<boolean>(true)
-  const [submitting, setSubmitting] = useState<boolean>(false)
+  const dispatch = useDispatch()
+  const {
+    preview,
+    faultsById,
+    engineers: fetchedEngineers,
+    isLoading: loading,
+    isSubmitting: submitting,
+    batchProgress,
+    loadId,
+    result: autoDispatchResult,
+  } = useSelector((state: RootState) => state.workSchedule.autoDispatch)
   const [approvingIdx, setApprovingIdx] = useState<number | null>(null)
   const [viewingFaultsProposal, setViewingFaultsProposal] = useState<DispatchProposal | null>(null)
-  const [preview, setPreview] = useState<AutoDispatchPreview | null>(null)
   const [proposals, setProposals] = useState<DispatchProposal[]>([])
-  const [engineers, setEngineers] = useState<WorkOrderAssignee[]>(assignees)
+  // Kỹ sư của xã tải từ máy chủ; chưa có thì dùng danh sách truyền vào
+  const engineers = fetchedEngineers.length > 0 ? fetchedEngineers : assignees
   // Loại lịch cần phân (WO-AUTODISPATCH-3); mặc định chỉ Kiểm tra như backend
   const [selectedKinds, setSelectedKinds] = useState<DispatchTaskKind[]>(DEFAULT_DISPATCH_TASK_KINDS)
-  const [faultsById, setFaultsById] = useState<Record<string, FaultItem>>({})
   const [showSkipped, setShowSkipped] = useState(false)
-  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null)
   const [reloadTick, setReloadTick] = useState(0)
   const selectedKindsKey = selectedKinds.join(',')
 
-  useEffect(() => {
-    if (assignees && assignees.length > 0) {
-      setEngineers(assignees)
-    }
-  }, [assignees])
 
   // Đóng popup thì lần mở sau quay về mặc định
   useEffect(() => {
@@ -98,77 +97,59 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
     })
   }
 
-  // Tải dữ liệu đề xuất từ Backend khi mở Modal / đổi loại lịch
+  // Tải dữ liệu đề xuất từ Backend khi mở Modal / đổi loại lịch (saga takeLatest bỏ lượt cũ)
   useEffect(() => {
     if (!isOpen) return
-
-    let isMounted = true
-    const fetchData = async () => {
-      setLoading(true)
-      try {
-        const scopedCommune = communeId && communeId !== '*' ? communeId : undefined
-        const [previewResult, engineersResult, faultsResult] = await Promise.allSettled([
-          workScheduleAPI.getAutoDispatchPreview({
-            ...(scopedCommune ? { commune_id: scopedCommune } : {}),
-            task_kinds: selectedKinds,
-          }),
-          scopedCommune ? workScheduleAPI.getAssignees(scopedCommune) : Promise.resolve({ items: [] }),
-          // Để soạn ghi chú gợi ý theo loại lỗi và cảnh báo sự cố IoT đã tự phục hồi;
-          // lỗi tải thì vẫn có ghi chú dạng tủ / tuyến
-          fetchFaultsList({
-            status: 'detected,confirmed,in_progress',
-            data_source: ALL_FAULT_DATA_SOURCES,
-            commune_id: scopedCommune,
-            page_size: 200,
-          }),
-        ])
-
-        if (isMounted) {
-          if (previewResult.status === 'fulfilled') {
-            const nextFaultsById: Record<string, FaultItem> = {}
-            if (faultsResult.status === 'fulfilled') {
-              faultsResult.value.forEach((f) => {
-                if (f.fault_id) nextFaultsById[f.fault_id] = f
-              })
-            }
-            setFaultsById(nextFaultsById)
-            setPreview(previewResult.value)
-            setProposals(
-              (previewResult.value.proposals || []).map((p) => ({
-                ...p,
-                note: buildDispatchNote(p, nextFaultsById),
-              }))
-            )
-          } else {
-            console.error('[AutoDispatchModal] Fetch preview failed:', previewResult.reason)
-            toast.error(
-              extractApiErrorMessage(
-                previewResult.reason,
-                'Không thể lấy đề xuất phân lịch tự động từ hệ thống.'
-              )
-            )
-          }
-
-          if (engineersResult.status === 'fulfilled' && (engineersResult.value as any).items?.length > 0) {
-            setEngineers((engineersResult.value as any).items)
-          } else if (assignees.length > 0) {
-            setEngineers(assignees)
-          }
-        }
-      } catch (err: any) {
-        console.error('[AutoDispatchModal] Fetch preview unexpected error:', err)
-      } finally {
-        if (isMounted) setLoading(false)
-      }
-    }
-
-    fetchData()
-    return () => {
-      isMounted = false
-    }
+    dispatch(
+      fetchAutoDispatchPreviewRequest({
+        communeId: communeId && communeId !== '*' ? communeId : undefined,
+        taskKinds: selectedKinds,
+      })
+    )
     // selectedKindsKey thay cho selectedKinds: mảng mới cùng nội dung không được tải lại
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, communeId, selectedKindsKey, reloadTick])
+  }, [isOpen, communeId, selectedKindsKey, reloadTick, dispatch])
+
+  // Mỗi lần tải đề xuất xong thì dựng lại danh sách ca đang chỉnh sửa (kèm ghi chú gợi ý theo sự cố)
+  useEffect(() => {
+    if (loadId === 0 || !preview) return
+    setProposals(
+      (preview.proposals || []).map((p) => ({
+        ...p,
+        note: buildDispatchNote(p, faultsById),
+      }))
+    )
+    // preview / faultsById luôn được cập nhật cùng loadId
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadId])
+
+  // Xử lý kết quả tạo ca từ saga (chỉ phản ứng với kết quả mới, không phản ứng lại kết quả của lần mở trước)
+  const handledResultIdRef = useRef(autoDispatchResult?.id ?? 0)
+  useEffect(() => {
+    if (!autoDispatchResult || autoDispatchResult.id === handledResultIdRef.current) return
+    handledResultIdRef.current = autoDispatchResult.id
+
+    if (autoDispatchResult.kind === 'single') {
+      const idx = approvingIdx
+      setApprovingIdx(null)
+      if (autoDispatchResult.failed || idx === null) return
+      const remaining = proposals.filter((_, i) => i !== idx)
+      setProposals(remaining)
+      onSuccess()
+      if (remaining.length === 0) onClose()
+      return
+    }
+
+    if (!autoDispatchResult.failed) {
+      onSuccess()
+      onClose()
+    } else if (autoDispatchResult.created > 0) {
+      // Các lô trước đã tạo thật: tải lại đề xuất để Quản lý đối chiếu phần còn lại
+      onSuccess()
+      setReloadTick((t) => t + 1)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoDispatchResult])
 
   // Cập nhật thông tin từng ca trong danh sách đề xuất
   const handleUpdateProposal = (index: number, patch: Partial<DispatchProposal>) => {
@@ -191,66 +172,23 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
     return map
   }, [proposals])
 
-  // Xử lý gửi batch tạo hàng loạt phiếu
-  const handleSubmitBatch = async () => {
+  // Gửi batch tạo hàng loạt phiếu (saga chia lô 50 và gửi lần lượt)
+  const handleSubmitBatch = () => {
     if (proposals.length === 0) return
-    setSubmitting(true)
-
-    try {
-      const items = proposals.map(toBatchItem)
-      // Chia lô 50 và gửi lần lượt; lô lỗi thì dừng, không tự gửi lại (BE WO-AUTODISPATCH-3)
-      const { created, error } = await createInBatches(
-        items,
-        (batch) => workScheduleAPI.createBatchWorkOrders(batch),
-        (done, total) => setBatchProgress(total > 1 ? { done, total } : null)
-      )
-
-      if (!error) {
-        toast.success(`Đã phê duyệt và khởi tạo thành công ${created} ca công tác!`)
-        onSuccess()
-        onClose()
-        return
-      }
-
-      console.error('[AutoDispatchModal] Submit batch failed:', error)
-      const reason = extractApiErrorMessage(error, 'Có lỗi xảy ra khi tạo hàng loạt ca công tác.')
-      if (created > 0) {
-        // Các lô trước đã tạo thật: báo rõ, tải lại đề xuất để Quản lý đối chiếu phần còn lại
-        toast.error(`Đã tạo ${created}/${items.length} ca. Phần còn lại chưa tạo: ${reason}`)
-        onSuccess()
-        setReloadTick((t) => t + 1)
-      } else {
-        toast.error(reason)
-      }
-    } finally {
-      setSubmitting(false)
-      setBatchProgress(null)
-    }
+    dispatch(submitAutoDispatchBatchRequest(proposals.map(toBatchItem)))
   }
 
-  // Xử lý duyệt và tạo ngay 1 ca riêng lẻ
-  const handleApproveSingle = async (index: number) => {
+  // Duyệt và tạo ngay 1 ca riêng lẻ
+  const handleApproveSingle = (index: number) => {
     const p = proposals[index]
     if (!p) return
-
     setApprovingIdx(index)
-    try {
-      await workScheduleAPI.createBatchWorkOrders([toBatchItem(p)])
-      toast.success(`Đã duyệt và tạo thành công ca ${dispatchKindLabel(p.task_kind).toLowerCase()}: "${p.title}"!`)
-
-      const remaining = proposals.filter((_, i) => i !== index)
-      setProposals(remaining)
-      onSuccess()
-
-      if (remaining.length === 0) {
-        onClose()
-      }
-    } catch (err: unknown) {
-      console.error('[AutoDispatchModal] Approve single failed:', err)
-      toast.error(extractApiErrorMessage(err, 'Có lỗi xảy ra khi duyệt ca công tác này.'))
-    } finally {
-      setApprovingIdx(null)
-    }
+    dispatch(
+      approveSingleProposalRequest({
+        item: toBatchItem(p),
+        successMessage: `Đã duyệt và tạo thành công ca ${dispatchKindLabel(p.task_kind).toLowerCase()}: "${p.title}"!`,
+      })
+    )
   }
 
   // Xử lý hủy bỏ 1 ca đề xuất khỏi đợt phân lịch

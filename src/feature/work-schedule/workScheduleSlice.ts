@@ -1,6 +1,10 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
-import type { WorkOrderItem, WorkOrderDetail, WorkOrderAssignee, WorkOrderItemPagedResult, CreateWorkOrderRequest, PatchWorkOrderRequest, FollowUpWorkOrderRequest, WorkOrderAttachmentItem, WorkOrderPoleLocation } from '../../types/workorders/orders'
+import type { WorkOrderItem, WorkOrderDetail, WorkOrderAssignee, WorkOrderItemPagedResult, CreateWorkOrderRequest, PatchWorkOrderRequest, FollowUpWorkOrderRequest, WorkOrderAttachmentItem, WorkOrderPoleLocation, EvidenceItem, WorkOrderPole, PolePhotoItem, PolePhotoDecisionRequest, AutoDispatchPreview, AutoDispatchRequest } from '../../types/workorders/orders'
 import type { SetPoleLocationRequest } from '../../types/assets/poles'
+import type { FaultItem } from '../../types/faults/faults'
+import type { SurveyRecurringItem } from '../../types/survey-schedules/recurring'
+import type { SegmentListItem } from '../../types/assets/segments'
+import type { SaveOp, ScheduleError } from '../../utils/work-schedule/recurringGrid'
 import type { TaskKind } from '../../types/common/enums'
 import type { GetWorkOrdersFilter } from './workScheduleAPI'
 import {
@@ -123,6 +127,91 @@ export interface WorkScheduleState {
    * Chỉ báo cho Quản lý bấm Tải lại, không tự ghi đè dữ liệu đang xem để không xoá form đang nhập dở.
    */
   remoteWorkOrderChange: { workOrderId: string; woStatus?: WorkOrderDetail['wo_status'] } | null
+
+  // 4. Dữ liệu popup Báo cáo hiện trường (ảnh nghiệm thu, cột đèn, ảnh/clip khảo sát của một lệnh)
+  fieldReport: {
+    workOrderId: string | null
+    evidence: EvidenceItem[]
+    poles: WorkOrderPole[]
+    polePhotos: PolePhotoItem[]
+    isLoading: boolean
+    error: string | null
+    decidingPhotoId: string | null
+    /** Tăng mỗi lần tải xong, để popup chọn tab mặc định theo dữ liệu vừa tải (không theo dữ liệu cũ) */
+    loadId: number
+  }
+
+  // 5. Dữ liệu xem trước trong popup Chi tiết sự vụ (cột, ảnh khảo sát, ảnh nghiệm thu, sự cố để dò trùng phiếu)
+  casePreview: {
+    request: CasePreviewRequest | null
+    workOrderId: string | null
+    poles: WorkOrderPole[]
+    polePhotos: PolePhotoItem[]
+    evidence: EvidenceItem[]
+    /** Sự cố trên các tuyến liên quan, dùng để dò cột đang nằm trong phiếu khác */
+    conflictFaults: FaultItem[]
+    isLoading: boolean
+    error: string | null
+    isResolvingConflict: boolean
+  }
+
+  // 6. Popup Phân lịch tự động
+  autoDispatch: AutoDispatchState
+
+  // 7. Lịch khảo sát định kỳ: các cấu hình đang chạy hiện trên trang Lịch, và dữ liệu của popup lưới tuần
+  recurringSchedules: SurveyRecurringItem[]
+  recurringModal: RecurringModalState
+
+  /** Số sự cố mới phát hiện chưa vào lệnh nào, hiện trên nút Phân lịch tự động */
+  unassignedFaultsCount: number
+
+  /** Đang duyệt xin hủy kèm giao lại kỹ sư / dời ngày (popup giữ spinner đến khi xong) */
+  isReassigning: boolean
+}
+
+export interface RecurringModalState {
+  schedules: SurveyRecurringItem[]
+  segments: SegmentListItem[]
+  engineersByCommune: Record<string, WorkOrderAssignee[]>
+  isLoading: boolean
+  isSaving: boolean
+  /** Tăng mỗi lần tải xong, để popup dựng lại lưới từ dữ liệu máy chủ */
+  loadId: number
+  /** Kết quả lần lưu gần nhất (id tăng dần): lịch tải lại từ máy chủ + lỗi theo ô */
+  saveResult: {
+    id: number
+    succeeded: number
+    errors: Record<string, ScheduleError>
+    failedSegments: string[]
+    schedules: SurveyRecurringItem[]
+  } | null
+}
+
+export interface AutoDispatchState {
+  preview: AutoDispatchPreview | null
+  /** Sự cố đang mở của xã, để soạn ghi chú gợi ý và cảnh báo sự cố IoT đã tự phục hồi */
+  faultsById: Record<string, FaultItem>
+  /** Kỹ sư của xã tải từ máy chủ; rỗng thì popup dùng danh sách kỹ sư truyền vào */
+  engineers: WorkOrderAssignee[]
+  isLoading: boolean
+  isSubmitting: boolean
+  batchProgress: { done: number; total: number } | null
+  /** Tăng mỗi lần tải đề xuất thành công, để popup dựng lại danh sách ca đang chỉnh sửa */
+  loadId: number
+  /** Kết quả lần tạo ca gần nhất (id tăng dần) để popup biết lúc đóng / tải lại */
+  result: { id: number; kind: 'batch' | 'single'; created: number; failed: boolean } | null
+}
+
+export interface AutoDispatchFetchRequest {
+  communeId?: string
+  taskKinds: AutoDispatchRequest['task_kinds']
+}
+
+export interface CasePreviewRequest {
+  workOrderId: string
+  isSurvey: boolean
+  /** Mã tuyến lấy từ chi tiết lệnh, bổ sung vào tuyến của các cột khi dò trùng phiếu */
+  extraSegmentIds: string[]
 }
 
 const now = new Date()
@@ -160,6 +249,51 @@ const initialState: WorkScheduleState = {
   editedGpsByWorkOrder: {},
   orderedGpsPolesByWorkOrder: {},
   remoteWorkOrderChange: null,
+  fieldReport: {
+    workOrderId: null,
+    evidence: [],
+    poles: [],
+    polePhotos: [],
+    isLoading: false,
+    error: null,
+    decidingPhotoId: null,
+    loadId: 0,
+  },
+  casePreview: {
+    request: null,
+    workOrderId: null,
+    poles: [],
+    polePhotos: [],
+    evidence: [],
+    conflictFaults: [],
+    isLoading: false,
+    error: null,
+    isResolvingConflict: false,
+  },
+  autoDispatch: {
+    preview: null,
+    faultsById: {},
+    engineers: [],
+    // Popup mở lần đầu hiện "đang tải" ngay, trước khi kịp gửi yêu cầu
+    isLoading: true,
+    isSubmitting: false,
+    batchProgress: null,
+    loadId: 0,
+    result: null,
+  },
+  unassignedFaultsCount: 0,
+  isReassigning: false,
+  recurringSchedules: [],
+  recurringModal: {
+    schedules: [],
+    segments: [],
+    engineersByCommune: {},
+    // Popup mở lần đầu hiện "đang tải" ngay, trước khi kịp gửi yêu cầu
+    isLoading: true,
+    isSaving: false,
+    loadId: 0,
+    saveResult: null,
+  },
 }
 
 /**
@@ -615,6 +749,267 @@ export const workScheduleSlice = createSlice({
       delete state.editedGpsByWorkOrder[action.payload]
       delete state.orderedGpsPolesByWorkOrder[action.payload]
     },
+
+    // -------------------------------------------------------------
+    // 5. POPUP BÁO CÁO HIỆN TRƯỜNG CỦA KỸ SƯ
+    // -------------------------------------------------------------
+    fetchFieldReportDataRequest(
+      state,
+      action: PayloadAction<{ workOrderId: string; isSurvey: boolean }>
+    ) {
+      state.fieldReport = {
+        workOrderId: action.payload.workOrderId,
+        evidence: [],
+        poles: [],
+        polePhotos: [],
+        isLoading: true,
+        error: null,
+        decidingPhotoId: null,
+        loadId: state.fieldReport.loadId,
+      }
+    },
+    fetchFieldReportDataSuccess(
+      state,
+      action: PayloadAction<{
+        workOrderId: string
+        evidence: EvidenceItem[]
+        poles: WorkOrderPole[]
+        polePhotos: PolePhotoItem[]
+      }>
+    ) {
+      if (state.fieldReport.workOrderId !== action.payload.workOrderId) return
+      state.fieldReport.evidence = action.payload.evidence
+      state.fieldReport.poles = action.payload.poles
+      state.fieldReport.polePhotos = action.payload.polePhotos
+      state.fieldReport.isLoading = false
+      state.fieldReport.error = null
+      state.fieldReport.loadId += 1
+    },
+    fetchFieldReportDataFailure(state, action: PayloadAction<{ workOrderId: string; error: string }>) {
+      if (state.fieldReport.workOrderId !== action.payload.workOrderId) return
+      state.fieldReport.isLoading = false
+      state.fieldReport.error = action.payload.error
+    },
+    decidePolePhotoRequest(
+      state,
+      action: PayloadAction<{ workOrderId: string; photoId: string; payload: PolePhotoDecisionRequest }>
+    ) {
+      state.fieldReport.decidingPhotoId = action.payload.photoId
+    },
+    decidePolePhotoSuccess(state, action: PayloadAction<{ workOrderId: string; photo: PolePhotoItem }>) {
+      state.fieldReport.decidingPhotoId = null
+      if (state.fieldReport.workOrderId !== action.payload.workOrderId) return
+      const updated = action.payload.photo
+      state.fieldReport.polePhotos = state.fieldReport.polePhotos.map((item) =>
+        item.photo_id === updated.photo_id ? updated : item
+      )
+    },
+    decidePolePhotoFailure(state) {
+      state.fieldReport.decidingPhotoId = null
+    },
+    // -------------------------------------------------------------
+    // 6. XEM TRƯỚC TRONG POPUP CHI TIẾT SỰ VỤ
+    // -------------------------------------------------------------
+    fetchCasePreviewRequest(state, action: PayloadAction<CasePreviewRequest>) {
+      const sameOrder = state.casePreview.workOrderId === action.payload.workOrderId
+      state.casePreview = {
+        ...state.casePreview,
+        request: action.payload,
+        workOrderId: action.payload.workOrderId,
+        // Cùng lệnh (tải lại sau khi xử lý trùng phiếu): giữ dữ liệu cũ để danh sách không nhấp nháy
+        poles: sameOrder ? state.casePreview.poles : [],
+        polePhotos: sameOrder ? state.casePreview.polePhotos : [],
+        evidence: sameOrder ? state.casePreview.evidence : [],
+        conflictFaults: sameOrder ? state.casePreview.conflictFaults : [],
+        isLoading: true,
+        error: null,
+      }
+    },
+    fetchCasePreviewSuccess(
+      state,
+      action: PayloadAction<{
+        workOrderId: string
+        poles: WorkOrderPole[]
+        polePhotos: PolePhotoItem[]
+        evidence: EvidenceItem[]
+        conflictFaults: FaultItem[]
+      }>
+    ) {
+      if (state.casePreview.workOrderId !== action.payload.workOrderId) return
+      state.casePreview.poles = action.payload.poles
+      state.casePreview.polePhotos = action.payload.polePhotos
+      state.casePreview.evidence = action.payload.evidence
+      state.casePreview.conflictFaults = action.payload.conflictFaults
+      state.casePreview.isLoading = false
+      state.casePreview.error = null
+    },
+    fetchCasePreviewFailure(state, action: PayloadAction<{ workOrderId: string; error: string }>) {
+      if (state.casePreview.workOrderId !== action.payload.workOrderId) return
+      state.casePreview.poles = []
+      state.casePreview.polePhotos = []
+      state.casePreview.evidence = []
+      state.casePreview.conflictFaults = []
+      state.casePreview.isLoading = false
+      state.casePreview.error = action.payload.error
+    },
+    clearCasePreview(state) {
+      state.casePreview = initialState.casePreview
+    },
+    rejectConflictPhotoRequest(
+      state,
+      _action: PayloadAction<{
+        workOrderId: string
+        photoId: string
+        poleId: string
+        conflictWorkOrderId: string
+      }>
+    ) {
+      state.casePreview.isResolvingConflict = true
+    },
+    cancelConflictWorkOrderRequest(
+      state,
+      _action: PayloadAction<{ workOrderId: string; poleId: string; note: string }>
+    ) {
+      state.casePreview.isResolvingConflict = true
+    },
+    resolveConflictFinished(state) {
+      state.casePreview.isResolvingConflict = false
+    },
+
+    // -------------------------------------------------------------
+    // 7. POPUP PHÂN LỊCH TỰ ĐỘNG
+    // -------------------------------------------------------------
+    fetchAutoDispatchPreviewRequest(state, _action: PayloadAction<AutoDispatchFetchRequest>) {
+      state.autoDispatch.isLoading = true
+    },
+    fetchAutoDispatchPreviewSuccess(
+      state,
+      action: PayloadAction<{
+        preview: AutoDispatchPreview
+        faultsById: Record<string, FaultItem>
+        engineers: WorkOrderAssignee[]
+      }>
+    ) {
+      state.autoDispatch.preview = action.payload.preview
+      state.autoDispatch.faultsById = action.payload.faultsById
+      if (action.payload.engineers.length > 0) {
+        state.autoDispatch.engineers = action.payload.engineers
+      }
+      state.autoDispatch.isLoading = false
+      state.autoDispatch.loadId += 1
+    },
+    fetchAutoDispatchPreviewFailure(state) {
+      // Giữ nguyên đề xuất đang hiện để Quản lý không mất các chỉnh sửa
+      state.autoDispatch.isLoading = false
+    },
+    submitAutoDispatchBatchRequest(state, _action: PayloadAction<CreateWorkOrderRequest[]>) {
+      state.autoDispatch.isSubmitting = true
+      state.autoDispatch.batchProgress = null
+    },
+    approveSingleProposalRequest(
+      state,
+      _action: PayloadAction<{ item: CreateWorkOrderRequest; successMessage: string }>
+    ) {
+      state.autoDispatch.isSubmitting = true
+    },
+    setAutoDispatchProgress(state, action: PayloadAction<{ done: number; total: number } | null>) {
+      state.autoDispatch.batchProgress = action.payload
+    },
+    autoDispatchFinished(
+      state,
+      action: PayloadAction<{ kind: 'batch' | 'single'; created: number; failed: boolean }>
+    ) {
+      state.autoDispatch.isSubmitting = false
+      state.autoDispatch.batchProgress = null
+      state.autoDispatch.result = {
+        id: (state.autoDispatch.result?.id ?? 0) + 1,
+        ...action.payload,
+      }
+    },
+    // -------------------------------------------------------------
+    // 8. LỊCH KHẢO SÁT ĐỊNH KỲ
+    // -------------------------------------------------------------
+    fetchRecurringSchedulesRequest(state, _action: PayloadAction<string | undefined>) {
+      void state
+    },
+    fetchUnassignedFaultsCountRequest(state, _action: PayloadAction<string | undefined>) {
+      void state
+    },
+    fetchUnassignedFaultsCountSuccess(state, action: PayloadAction<number>) {
+      state.unassignedFaultsCount = action.payload
+    },
+    fetchRecurringSchedulesSuccess(state, action: PayloadAction<SurveyRecurringItem[]>) {
+      state.recurringSchedules = action.payload.filter((s) => s.is_active)
+    },
+    fetchRecurringModalRequest(state, _action: PayloadAction<string | undefined>) {
+      state.recurringModal.isLoading = true
+    },
+    fetchRecurringModalSuccess(
+      state,
+      action: PayloadAction<{
+        schedules: SurveyRecurringItem[]
+        segments: SegmentListItem[]
+        engineersByCommune: Record<string, WorkOrderAssignee[]>
+      }>
+    ) {
+      state.recurringModal.schedules = action.payload.schedules
+      state.recurringModal.segments = action.payload.segments
+      state.recurringModal.engineersByCommune = action.payload.engineersByCommune
+      state.recurringModal.isLoading = false
+      state.recurringModal.loadId += 1
+    },
+    fetchRecurringModalFailure(state) {
+      state.recurringModal.isLoading = false
+    },
+    saveRecurringGridRequest(
+      state,
+      _action: PayloadAction<{ ops: SaveOp[]; communeId?: string }>
+    ) {
+      state.recurringModal.isSaving = true
+    },
+    saveRecurringGridSuccess(
+      state,
+      action: PayloadAction<{
+        succeeded: number
+        errors: Record<string, ScheduleError>
+        failedSegments: string[]
+        schedules: SurveyRecurringItem[]
+      }>
+    ) {
+      state.recurringModal.isSaving = false
+      state.recurringModal.schedules = action.payload.schedules
+      state.recurringModal.saveResult = {
+        id: (state.recurringModal.saveResult?.id ?? 0) + 1,
+        ...action.payload,
+      }
+    },
+    saveRecurringGridFailure(state) {
+      state.recurringModal.isSaving = false
+    },
+    approveCancellationReassignRequest(
+      state,
+      _action: PayloadAction<{
+        workOrderId: string
+        newAssigneeId?: string
+        scheduledDate: string
+        dueDate: string
+        note?: string
+      }>
+    ) {
+      state.isReassigning = true
+    },
+    approveCancellationReassignFinished(state) {
+      state.isReassigning = false
+    },
+
+    /** Đánh dấu tạm clip đã được Quản lý xem (BE ghi nhận khi tải video) để mở nút Xác nhận ngay */
+    markPoleVideoViewed(state, action: PayloadAction<string>) {
+      const item = state.fieldReport.polePhotos.find((p) => p.photo_id === action.payload)
+      if (item?.video && !item.video.viewed_by) {
+        item.video.viewed_by = 'current_manager'
+        item.video.viewed_at = new Date().toISOString()
+      }
+    },
   },
 })
 
@@ -637,6 +1032,39 @@ export const {
   clearBusyGpsPoles,
   saveEditedGpsLocations,
   clearEditedGpsLocations,
+  fetchFieldReportDataRequest,
+  fetchFieldReportDataSuccess,
+  fetchFieldReportDataFailure,
+  decidePolePhotoRequest,
+  decidePolePhotoSuccess,
+  decidePolePhotoFailure,
+  markPoleVideoViewed,
+  fetchCasePreviewRequest,
+  fetchCasePreviewSuccess,
+  fetchCasePreviewFailure,
+  clearCasePreview,
+  rejectConflictPhotoRequest,
+  cancelConflictWorkOrderRequest,
+  resolveConflictFinished,
+  fetchAutoDispatchPreviewRequest,
+  fetchAutoDispatchPreviewSuccess,
+  fetchAutoDispatchPreviewFailure,
+  submitAutoDispatchBatchRequest,
+  approveSingleProposalRequest,
+  setAutoDispatchProgress,
+  autoDispatchFinished,
+  fetchUnassignedFaultsCountRequest,
+  fetchUnassignedFaultsCountSuccess,
+  fetchRecurringSchedulesRequest,
+  fetchRecurringSchedulesSuccess,
+  fetchRecurringModalRequest,
+  fetchRecurringModalSuccess,
+  fetchRecurringModalFailure,
+  saveRecurringGridRequest,
+  saveRecurringGridSuccess,
+  saveRecurringGridFailure,
+  approveCancellationReassignRequest,
+  approveCancellationReassignFinished,
   createWorkOrderRequest,
   createWorkOrderSuccess,
   createWorkOrderFailure,

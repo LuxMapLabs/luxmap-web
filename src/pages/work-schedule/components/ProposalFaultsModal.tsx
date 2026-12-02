@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useEffect } from 'react'
 import {
   X,
   MapPin,
@@ -10,7 +10,9 @@ import {
   ClipboardList,
   ShieldAlert,
 } from 'lucide-react'
-import { faultAPI } from '../../../feature/faults/faultAPI'
+import { useDispatch, useSelector } from 'react-redux'
+import type { RootState } from '../../../redux/rootReducer'
+import { clearFaultDetails, fetchFaultDetailsRequest } from '../../../feature/faults/faultSlice'
 import type { FaultItem } from '../../../types/faults/faults'
 import { iotAnomalyLabel } from '../../../constants/iot'
 
@@ -152,49 +154,22 @@ export const ProposalFaultsModal: React.FC<ProposalFaultsModalProps> = ({
   segmentName,
   faultIds,
 }) => {
-  const [loading, setLoading] = useState(true)
-  const [faults, setFaults] = useState<FaultItem[]>([])
-  const [failedIds, setFailedIds] = useState<string[]>([])
+  const dispatch = useDispatch()
+  const details = useSelector((state: RootState) => state.faults.details)
+  const hasFaults = faultIds.length > 0
+  const isCurrentRequest = hasFaults && details.requestKey === faultIds.join(',')
+  const loading = isOpen && hasFaults && (!isCurrentRequest || details.isLoading)
+  const faults: FaultItem[] = isCurrentRequest ? details.faults : []
+  const failedIds: string[] = isCurrentRequest ? details.failedIds : []
 
+  // Tải chi tiết từng sự cố theo ID (saga tải song song, mã lỗi vào failedIds)
   useEffect(() => {
-    if (!isOpen || faultIds.length === 0) {
-      setFaults([])
-      setFailedIds([])
-      setLoading(false)
+    if (!isOpen || !hasFaults) {
+      dispatch(clearFaultDetails())
       return
     }
-
-    let isMounted = true
-    setLoading(true)
-    setFailedIds([])
-
-    // Tải chi tiết từng sự cố theo ID
-    Promise.allSettled(faultIds.map((id) => faultAPI.getFaultDetail(id)))
-      .then((results) => {
-        if (!isMounted) return
-        const loaded: FaultItem[] = []
-        const failed: string[] = []
-        results.forEach((res, idx) => {
-          if (res.status === 'fulfilled' && res.value) {
-            loaded.push(res.value)
-          } else {
-            failed.push(faultIds[idx])
-          }
-        })
-        setFaults(loaded)
-        setFailedIds(failed)
-      })
-      .catch((err) => {
-        console.error('[ProposalFaultsModal] Failed to load faults:', err)
-      })
-      .finally(() => {
-        if (isMounted) setLoading(false)
-      })
-
-    return () => {
-      isMounted = false
-    }
-  }, [isOpen, faultIds])
+    dispatch(fetchFaultDetailsRequest(faultIds))
+  }, [isOpen, hasFaults, faultIds, dispatch])
 
   if (!isOpen) return null
 

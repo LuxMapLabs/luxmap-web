@@ -9,9 +9,11 @@ import {
   Loader2,
   RefreshCw,
 } from 'lucide-react'
-import { faultAPI } from '../../../feature/faults/faultAPI'
-import type { FaultItem } from '../../../types/faults/faults'
+import { useDispatch, useSelector } from 'react-redux'
+import type { RootState } from '../../../redux/rootReducer'
+import { clearFaultList, fetchFaultListRequest } from '../../../feature/faults/faultSlice'
 import { extractSegmentId } from '../../../utils/work-schedule/poleUtils'
+import { severityLabel } from '../../../utils/citizen-report/citizenReviewFormat'
 
 interface FaultSelectorProps {
   segmentStr: string
@@ -33,46 +35,44 @@ const SEVERITY_COLORS: Record<string, { bg: string; text: string; border: string
   medium: { bg: 'bg-amber-100', text: 'text-amber-800', border: 'border-amber-300' },
   low: { bg: 'bg-blue-100', text: 'text-blue-800', border: 'border-blue-300' },
 }
+const FAULT_LIST_KEY = 'manual-fault-selector'
+const SEVERITY_UNKNOWN_COLOR = { bg: 'bg-slate-100', text: 'text-slate-600', border: 'border-slate-300' }
 
 export const FaultSelector: React.FC<FaultSelectorProps> = ({
   segmentStr,
   selectedFaultIds,
   onChange,
 }) => {
+  const dispatch = useDispatch()
   const [searchTerm, setSearchTerm] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [faults, setFaults] = useState<FaultItem[]>([])
+  const entry = useSelector((state: RootState) => state.faults.lists[FAULT_LIST_KEY])
+  const isLoading = entry?.isLoading ?? false
+  const error = entry?.error ?? null
+
+  // Chỉ lấy các sự cố chưa nằm trong bất kỳ lệnh công tác nào (!f.work_order_id)
+  const faults = useMemo(
+    () =>
+      (entry?.faults || []).filter(
+        (f) => !f.work_order_id && (f.fault_status === 'confirmed' || f.fault_status === 'in_progress')
+      ),
+    [entry?.faults]
+  )
 
   const segmentId = useMemo(() => extractSegmentId(segmentStr), [segmentStr])
   const prevSegmentIdRef = React.useRef(segmentId)
 
   // Tải danh sách sự cố đã xác nhận thuộc tuyến từ Backend API
-  const fetchFaults = async () => {
+  const fetchFaults = () => {
     if (!segmentId) {
-      setFaults([])
+      dispatch(clearFaultList(FAULT_LIST_KEY))
       return
     }
-    setIsLoading(true)
-    setError(null)
-    try {
-      const res = await faultAPI.getFaults({
-        segment_id: segmentId,
-        status: 'confirmed,in_progress',
-        page_size: 50,
+    dispatch(
+      fetchFaultListRequest({
+        key: FAULT_LIST_KEY,
+        filter: { segment_id: segmentId, status: 'confirmed,in_progress', page_size: 50 },
       })
-      // Chỉ lấy các sự cố chưa nằm trong bất kỳ lệnh công tác nào (!f.work_order_id)
-      const availableFaults = (res.items || []).filter(
-        (f) => !f.work_order_id && (f.fault_status === 'confirmed' || f.fault_status === 'in_progress')
-      )
-      setFaults(availableFaults)
-    } catch (err: any) {
-      console.warn('Không thể tải sự cố theo tuyến:', err)
-      setError('Không thể tải danh sách sự cố từ máy chủ.')
-      setFaults([])
-    } finally {
-      setIsLoading(false)
-    }
+    )
   }
 
   useEffect(() => {
@@ -219,8 +219,8 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
           {filteredFaults.map((f) => {
             const fid = f.fault_id || ''
             const isSelected = selectedFaultIds.includes(fid)
-            const sevColor = SEVERITY_COLORS[f.severity || 'medium'] || SEVERITY_COLORS.medium
-            const typeLabel = FAULT_TYPE_LABELS[f.fault_type || ''] || f.fault_type || 'Sự cố đèn'
+            const sevColor = (f.severity && SEVERITY_COLORS[f.severity]) || SEVERITY_UNKNOWN_COLOR
+            const typeLabel = FAULT_TYPE_LABELS[f.fault_type || ''] || f.fault_type || '-'
 
             return (
               <div
@@ -248,7 +248,7 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
                     <span
                       className={`text-[9px] font-black uppercase px-1.5 py-0.2 rounded-md border ${sevColor.bg} ${sevColor.text} ${sevColor.border}`}
                     >
-                      {f.severity || 'medium'}
+                      {severityLabel(f.severity)}
                     </span>
                   </div>
 

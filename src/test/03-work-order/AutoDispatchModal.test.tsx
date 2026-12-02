@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { Provider } from 'react-redux'
+import { configureStore } from '@reduxjs/toolkit'
+import createSagaMiddleware from 'redux-saga'
 
 vi.mock('sonner', () => ({
   toast: { loading: vi.fn(() => 'id'), success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
@@ -20,6 +23,8 @@ vi.mock('../../feature/dashboard/dashboardAPI', () => ({
 import { toast } from 'sonner'
 import { workScheduleAPI } from '../../feature/work-schedule/workScheduleAPI'
 import { fetchFaultsList } from '../../feature/dashboard/dashboardAPI'
+import workScheduleReducer from '../../feature/work-schedule/workScheduleSlice'
+import workScheduleSaga from '../../feature/work-schedule/workScheduleSaga'
 import { AutoDispatchModal } from '../../pages/work-schedule/components/AutoDispatchModal'
 import type { AutoDispatchPreview, DispatchProposal } from '../../types/workorders/orders'
 import type { FaultItem } from '../../types/faults/faults'
@@ -49,8 +54,20 @@ const preview = (proposals: DispatchProposal[], patch: Partial<AutoDispatchPrevi
   ...patch,
 })
 
-const renderModal = () =>
-  render(<AutoDispatchModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} communeId="COM-001" />)
+// Popup đọc dữ liệu từ store và tải bằng saga nên test chạy với store + saga thật (API vẫn giả lập)
+const renderModal = () => {
+  const sagaMiddleware = createSagaMiddleware()
+  const store = configureStore({
+    reducer: { workSchedule: workScheduleReducer },
+    middleware: (getDefault) => getDefault({ serializableCheck: false }).concat(sagaMiddleware),
+  })
+  sagaMiddleware.run(workScheduleSaga)
+  render(
+    <Provider store={store}>
+      <AutoDispatchModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} communeId="COM-001" />
+    </Provider>
+  )
+}
 
 beforeEach(() => {
   vi.mocked(workScheduleAPI.getAutoDispatchPreview).mockReset()

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import {
   X,
   Check,
@@ -28,11 +28,16 @@ import type { RootState } from '../../../redux/rootReducer'
 import {
   fetchWorkOrdersRequest,
   fetchWorkOrderDetailRequest,
+  fetchCasePreviewRequest,
+  clearCasePreview,
+  rejectConflictPhotoRequest,
+  cancelConflictWorkOrderRequest,
   type ScheduleCase,
 } from '../../../feature/work-schedule/workScheduleSlice'
 import { WO_STATUS_LABELS_VN } from '../../../constants/enums'
-import { fetchDashboardDataRequest } from '../../../feature/dashboard/dashboardSlice'
-import type { WorkOrderAssignee, WorkOrderPoleLocation, EvidenceItem, PolePhotoItem } from '../../../types/workorders/orders'
+import type { WorkOrderAssignee, WorkOrderPoleLocation } from '../../../types/workorders/orders'
+import { surveyFaultPoleIds, buildSurveyConflicts } from '../../../utils/work-schedule/surveyPreview'
+import { useWaitUntilIdle } from '../../../hooks/work-schedule/useWaitUntilIdle'
 import { FAULT_TYPE_LABELS_VN } from '../../../utils/citizen-report/citizenReviewFormat'
 import { iotAnomalyLabel } from '../../../constants/iot'
 import { FieldReportDetailModal } from './FieldReportDetailModal'
@@ -51,7 +56,6 @@ import {
   segmentLabelWithRefs,
 } from '../../../utils/work-schedule/workScheduleUtils'
 import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
-import { faultAPI } from '../../../feature/faults/faultAPI'
 import { EvidenceImage } from './EvidenceImage'
 import LuxVerdictBadge from './LuxVerdictBadge'
 import { luxAwaitingVerdict, luxVerdict } from '../../../utils/work-schedule/luxVerdict'
@@ -158,15 +162,43 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const [isApproveCancellationOpen, setIsApproveCancellationOpen] = useState(false)
   const [isRejectCancellationOpen, setIsRejectCancellationOpen] = useState(false)
 
-  // Danh sách cột đèn ghi nhận sự cố thực tế của lệnh (đặc biệt cho bước Khảo sát chuyển sang Kiểm tra)
-  const [surveyPoles, setSurveyPoles] = useState<string[]>([])
-  const [surveyPolePhotos, setSurveyPolePhotos] = useState<PolePhotoItem[]>([])
-  const [surveyConflicts, setSurveyConflicts] = useState<SurveyPoleConflict[]>([])
+  // Dữ liệu xem trước (cột, ảnh khảo sát, ảnh nghiệm thu, sự cố để dò trùng phiếu) lấy từ store, tải bằng saga
+  const casePreview = useSelector((state: RootState) => state.workSchedule.casePreview)
+  const previewWorkOrderId = caseItem?.phases[viewingPhaseIndex]?.workOrderId
+  const isPreviewCurrent = Boolean(previewWorkOrderId) && casePreview.workOrderId === previewWorkOrderId
+  const previewPoles = useMemo(
+    () => (isPreviewCurrent ? casePreview.poles : []),
+    [isPreviewCurrent, casePreview.poles]
+  )
+  const surveyPolePhotos = useMemo(
+    () => (isPreviewCurrent ? casePreview.polePhotos : []),
+    [isPreviewCurrent, casePreview.polePhotos]
+  )
+  const previewEvidence = useMemo(
+    () => (isPreviewCurrent ? casePreview.evidence : []),
+    [isPreviewCurrent, casePreview.evidence]
+  )
+  const isResolvingConflict = casePreview.isResolvingConflict
+  const surveyPoles = useMemo(
+    () => surveyFaultPoleIds(previewPoles, surveyPolePhotos),
+    [previewPoles, surveyPolePhotos]
+  )
+  const surveyConflicts: SurveyPoleConflict[] = useMemo(
+    () =>
+      isPreviewCurrent && previewWorkOrderId && surveyPoles.length > 0
+        ? buildSurveyConflicts({
+            faults: casePreview.conflictFaults,
+            targetPoleIds: surveyPoles,
+            photos: surveyPolePhotos,
+            currentWorkOrderId: previewWorkOrderId,
+          })
+        : [],
+    [isPreviewCurrent, previewWorkOrderId, surveyPoles, surveyPolePhotos, casePreview.conflictFaults]
+  )
   const [isConflictModalOpen, setIsConflictModalOpen] = useState(false)
   const [conflictToCancel, setConflictToCancel] = useState<{ workOrderId: string; poleId: string } | null>(null)
-  const [isResolvingConflict, setIsResolvingConflict] = useState(false)
-  const [surveyRefreshTick, setSurveyRefreshTick] = useState(0)
-  const [previewEvidence, setPreviewEvidence] = useState<EvidenceItem[]>([])
+  // Hộp thoại hủy phiếu trùng giữ spinner cho đến khi saga xử lý xong
+  const waitUntilConflictResolved = useWaitUntilIdle(isResolvingConflict)
 
   useEffect(() => {
     setIsInspectionApprovedLocal(false)
@@ -179,158 +211,21 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
       setEditedMaterialsNote(matNote)
 
       if (currentP?.workOrderId) {
-        if (currentP.phaseType === 'survey') {
-          let cancelled = false
-          Promise.all([
-            workScheduleAPI.getWorkOrderPoles(currentP.workOrderId),
-            workScheduleAPI.getWorkOrderPolePhotos(currentP.workOrderId),
-          ])
-            .then(async ([polesRes, photosRes]) => {
-              if (cancelled) return
-              const photoItems = photosRes.items || []
-              setSurveyPolePhotos(photoItems)
-
-              // Lấy bản ghi báo cáo mới nhất chưa bị từ chối theo từng cột đèn từ kỹ sư hiện trường
-              const latestByPole = new Map<string, PolePhotoItem>()
-              for (const item of photoItems) {
-                if (item.pole_id && item.decision !== 'reject') {
-                  latestByPole.set(item.pole_id, item)
-                }
-              }
-
-              const photoFaultPoles: string[] = []
-              latestByPole.forEach((photo, poleId) => {
-                const effectiveState = photo.final_cv_state || photo.cv_state
-                if (effectiveState === 'off') {
-                  photoFaultPoles.push(poleId)
-                }
-              })
-
-              const abnormalFromPoles = (polesRes.items || [])
-                .filter(
-                  (p) =>
-                    (p.fixture_status && p.fixture_status !== 'normal' && p.fixture_status !== 'unknown') ||
-                    (p.open_fault_count && p.open_fault_count > 0)
-                )
-                .map((p) => p.pole_id)
-                .filter(Boolean) as string[]
-
-              // Nếu khảo sát bằng ảnh/video từng cột: chỉ lấy cột thuộc báo cáo đó để khớp 100% với FollowUp ở BE
-              const combinedFaultPoles =
-                photoItems.length > 0
-                  ? Array.from(new Set(photoFaultPoles))
-                  : Array.from(new Set(abnormalFromPoles))
-              setSurveyPoles(combinedFaultPoles)
-
-              // Kiểm tra các cột ghi nhận sự cố có đang nằm trong phiếu công tác khác chưa đóng không
-              if (combinedFaultPoles.length > 0) {
-                const segIds = Array.from(
-                  new Set(
-                    [
-                      ...(polesRes.items || []).map((p) => p.segment_id),
-                      workOrderDetail?.segment_id,
-                      ...(workOrderDetail?.segment_ids || []),
-                    ].filter(Boolean) as string[]
-                  )
-                )
-                if (segIds.length > 0) {
-                  try {
-                    const faultResults = await Promise.all(
-                      segIds.map((segId) => faultAPI.getFaults({ segment_id: segId, page_size: 200 }))
-                    )
-                    if (cancelled) return
-                    const targetSet = new Set(combinedFaultPoles)
-                    const undecidedPhotoByPole = new Map<string, string>()
-                    for (const ph of photoItems) {
-                      if (ph.pole_id && ph.photo_id && !ph.decision) {
-                        undecidedPhotoByPole.set(ph.pole_id, ph.photo_id)
-                      }
-                    }
-                    const conflictList: SurveyPoleConflict[] = []
-                    const seenPairs = new Set<string>()
-                    for (const res of faultResults) {
-                      for (const f of res.items || []) {
-                        if (
-                          f.pole_id &&
-                          targetSet.has(f.pole_id) &&
-                          f.work_order_id &&
-                          f.work_order_id !== currentP.workOrderId &&
-                          (f.fault_status === 'detected' ||
-                            f.fault_status === 'confirmed' ||
-                            f.fault_status === 'in_progress')
-                        ) {
-                          const pairKey = `${f.pole_id}__${f.work_order_id}`
-                          if (!seenPairs.has(pairKey)) {
-                            seenPairs.add(pairKey)
-                            const undecidedPhotoId = undecidedPhotoByPole.get(f.pole_id) || null
-                            conflictList.push({
-                              poleId: f.pole_id,
-                              workOrderId: f.work_order_id,
-                              faultId: f.fault_id || '',
-                              photoId: undecidedPhotoId,
-                              canRejectPhoto: Boolean(undecidedPhotoId),
-                            })
-                          }
-                        }
-                      }
-                    }
-                    setSurveyConflicts(conflictList)
-                  } catch {
-                    if (!cancelled) setSurveyConflicts([])
-                  }
-                } else {
-                  setSurveyConflicts([])
-                }
-              } else {
-                setSurveyConflicts([])
-              }
-            })
-            .catch(() => {
-              if (!cancelled) {
-                setSurveyPolePhotos([])
-                setSurveyPoles([])
-                setSurveyConflicts([])
-              }
-            })
-          setPreviewEvidence([])
-          return () => {
-            cancelled = true
-          }
-        } else {
-          setSurveyPolePhotos([])
-          setSurveyConflicts([])
-          workScheduleAPI
-            .getWorkOrderPoles(currentP.workOrderId)
-            .then((res) => {
-              if (res.items && res.items.length > 0) {
-                const abnormal = res.items
-                  .filter(
-                    (p) =>
-                      (p.fixture_status && p.fixture_status !== 'normal' && p.fixture_status !== 'unknown') ||
-                      (p.open_fault_count && p.open_fault_count > 0)
-                  )
-                  .map((p) => p.pole_id)
-                  .filter(Boolean) as string[]
-                setSurveyPoles(abnormal)
-              } else {
-                setSurveyPoles([])
-              }
-            })
-            .catch(() => setSurveyPoles([]))
-
-          workScheduleAPI
-            .getWorkOrderEvidence(currentP.workOrderId)
-            .then((res) => setPreviewEvidence(res.items || []))
-            .catch(() => setPreviewEvidence([]))
-        }
+        dispatch(
+          fetchCasePreviewRequest({
+            workOrderId: currentP.workOrderId,
+            isSurvey: currentP.phaseType === 'survey',
+            extraSegmentIds: [
+              workOrderDetail?.segment_id,
+              ...(workOrderDetail?.segment_ids || []),
+            ].filter(Boolean) as string[],
+          })
+        )
       } else {
-        setSurveyPoles([])
-        setSurveyPolePhotos([])
-        setSurveyConflicts([])
-        setPreviewEvidence([])
+        dispatch(clearCasePreview())
       }
     }
-  }, [caseItem, viewingPhaseIndex, isOpen, workOrderDetail, isFieldReportModalOpen, surveyRefreshTick])
+  }, [caseItem, viewingPhaseIndex, isOpen, workOrderDetail, isFieldReportModalOpen, dispatch])
 
   if (!isOpen || !caseItem) return null
 
@@ -353,7 +248,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const effectiveReportNote =
     (isCurrentPhaseDetail && workOrderDetail?.report_note) ||
     currentPhase?.report?.summary ||
-    'Báo cáo kỹ thuật hiện trường'
+    '-'
   const effectiveSubmittedAt =
     (isCurrentPhaseDetail && workOrderDetail?.completed_at)
       ? new Date(workOrderDetail.completed_at).toLocaleString('vi-VN')
@@ -447,49 +342,30 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
     []
   const freeSurveyPolesForNext = surveyPolesForNext.filter((pid) => !conflictPoleSet.has(pid))
 
-  const handleRejectConflictPhoto = async (conflict: SurveyPoleConflict) => {
+  const handleRejectConflictPhoto = (conflict: SurveyPoleConflict) => {
     const workOrderId = currentPhase?.workOrderId
     if (!workOrderId || !conflict.photoId || isResolvingConflict) return
-    setIsResolvingConflict(true)
-    try {
-      await workScheduleAPI.decidePolePhoto(workOrderId, conflict.photoId, {
-        decision: 'reject',
-        note: `Từ chối vì cột ${conflict.poleId} đang nằm trong phiếu công tác ${conflict.workOrderId}.`,
+    dispatch(
+      rejectConflictPhotoRequest({
+        workOrderId,
+        photoId: conflict.photoId,
+        poleId: conflict.poleId,
+        conflictWorkOrderId: conflict.workOrderId,
       })
-      toast.success(`Đã loại cột ${conflict.poleId} khỏi báo cáo khảo sát.`)
-      setSurveyRefreshTick((t) => t + 1)
-    } catch {
-      toast.error(`Không thể từ chối báo cáo của cột ${conflict.poleId}.`)
-    } finally {
-      setIsResolvingConflict(false)
-    }
+    )
   }
 
-  const handleConfirmCancelConflictOrder = async (reason: string) => {
-    if (!conflictToCancel) return
-    setIsResolvingConflict(true)
-    try {
-      await workScheduleAPI.cancelWorkOrder(conflictToCancel.workOrderId, { note: reason })
-      toast.success(
-        `Đã hủy phiếu ${conflictToCancel.workOrderId} và giải phóng cột ${conflictToCancel.poleId}!`
-      )
-      setConflictToCancel(null)
-      dispatch(fetchWorkOrdersRequest(undefined))
-      dispatch(fetchDashboardDataRequest())
-      setSurveyRefreshTick((t) => t + 1)
-    } catch (err: unknown) {
-      const errObj = err as { response?: { data?: { error?: { code?: string } } } }
-      const code = errObj?.response?.data?.error?.code
-      if (code === 'INVALID_STATE_TRANSITION') {
-        toast.error(
-          `Phiếu ${conflictToCancel.workOrderId} đã có báo cáo hoàn thành hoặc đã đóng, không thể hủy.`
-        )
-      } else {
-        toast.error(`Không thể hủy phiếu ${conflictToCancel.workOrderId}.`)
-      }
-    } finally {
-      setIsResolvingConflict(false)
-    }
+  // CancelScheduleModal chờ Promise này rồi mới đóng: Promise xong khi saga hủy phiếu xong (thành công hay lỗi)
+  const handleConfirmCancelConflictOrder = (reason: string): Promise<void> => {
+    if (!conflictToCancel || isResolvingConflict) return Promise.resolve()
+    dispatch(
+      cancelConflictWorkOrderRequest({
+        workOrderId: conflictToCancel.workOrderId,
+        poleId: conflictToCancel.poleId,
+        note: reason,
+      })
+    )
+    return waitUntilConflictResolved()
   }
 
   // Đóng modal chi tiết sự vụ
@@ -803,7 +679,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                     ? 'Sự vụ / Lịch đã hủy:'
                     : 'Sự vụ đã đóng (END):'}
                 </strong>{' '}
-                {caseItem.endReason || 'Đã hoàn tất vòng đời.'}
+                {caseItem.endReason || '-'}
               </div>
             </div>
           )}
@@ -1161,7 +1037,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
               {/* Ghi chú */}
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700">
                 <strong>Ghi chú:</strong>{' '}
-                {currentPhase.notes || 'Thực hiện nghiêm túc quy chuẩn an toàn lao động.'}
+                {currentPhase.notes || '-'}
               </div>
 
               {/* File PDF chứa mã QR đã gửi cho kỹ sư (riêng cho Cập nhật vị trí cột) */}
@@ -1635,11 +1511,13 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                               Khảo sát thực địa trên tuyến:
                             </span>
                             <span className="font-extrabold text-blue-800 font-mono">
-                              {surveyPoles.length > 0
-                                ? `${surveyPoles.length} cột ghi nhận sự cố`
-                                : surveyPolePhotos.length > 0
-                                ? 'Không phát hiện cột mất sáng'
-                                : 'Toàn tuyến'}
+                              {surveyPolePhotos.length > 0
+                                ? surveyPoles.length > 0
+                                  ? `${surveyPoles.length} cột ghi nhận sự cố`
+                                  : 'Không phát hiện cột mất sáng'
+                                : surveyPoles.length > 0
+                                ? `Kỹ sư chưa gửi kết quả khảo sát · ${surveyPoles.length} cột đang có sự cố trên tuyến (đề xuất)`
+                                : 'Kỹ sư chưa gửi kết quả khảo sát'}
                               {(() => {
                                 const dimCount = surveyPolePhotos.filter(
                                   (p) => p.decision === 'confirm' && luxVerdict(p)?.tone === 'dim'
@@ -2384,7 +2262,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                 onClick={() => {
                   onEndNormally(
                     caseItem.code,
-                    surveyVerifyNote.trim() || 'Quản lý đã nghiệm thu đạt báo cáo khảo sát.'
+                    surveyVerifyNote.trim()
                   )
                   setIsSurveyVerifyModalOpen(false)
                 }}

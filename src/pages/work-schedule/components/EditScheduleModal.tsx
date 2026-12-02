@@ -53,7 +53,7 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
   useEffect(() => {
     if (isOpen && currentPhase && caseItem) {
       const todayStr = getLocalTodayYmd()
-      setTitle(caseItem.title || 'Lệnh công tác')
+      setTitle(caseItem.title || '')
       const initialDate = currentPhase.date || todayStr
       setScheduledDate(initialDate)
       const currentDue = currentPhase.dueDate || initialDate

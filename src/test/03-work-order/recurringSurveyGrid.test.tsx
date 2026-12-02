@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { Provider } from 'react-redux'
+import { configureStore } from '@reduxjs/toolkit'
+import createSagaMiddleware from 'redux-saga'
 import {
   buildBaseline,
   executeSave,
@@ -218,7 +221,24 @@ vi.mock('../../feature/dashboard/dashboardAPI', () => ({
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
+import workScheduleReducer from '../../feature/work-schedule/workScheduleSlice'
+import workScheduleSaga from '../../feature/work-schedule/workScheduleSaga'
 import { RecurringSurveyModal } from '../../pages/work-schedule/components/RecurringSurveyModal'
+
+// Popup đọc dữ liệu từ store và tải/lưu bằng saga nên test chạy với store + saga thật (API vẫn giả lập)
+const renderModal = () => {
+  const sagaMiddleware = createSagaMiddleware()
+  const store = configureStore({
+    reducer: { workSchedule: workScheduleReducer },
+    middleware: (getDefault) => getDefault({ serializableCheck: false }).concat(sagaMiddleware),
+  })
+  sagaMiddleware.run(workScheduleSaga)
+  render(
+    <Provider store={store}>
+      <RecurringSurveyModal isOpen onClose={() => {}} onSuccess={() => {}} communeId="COM-001" />
+    </Provider>
+  )
+}
 
 describe('RecurringSurveyModal', () => {
   beforeEach(() => {
@@ -235,7 +255,7 @@ describe('RecurringSurveyModal', () => {
   it('keeps one lit cell per row and saves a move as POST then DELETE', async () => {
     api.createRecurringSurveySchedule.mockResolvedValue(item({ schedule_id: 'SRS-002', day_of_week: 3 }))
     api.deleteRecurringSurveySchedule.mockResolvedValue(undefined)
-    render(<RecurringSurveyModal isOpen onClose={() => {}} onSuccess={() => {}} communeId="COM-001" />)
+    renderModal()
 
     await screen.findByRole('button', { name: 'Tuyến 1 – Thứ Hai', pressed: true })
     expect(screen.queryByText(/chọn nhiều thứ/i)).toBeNull()
@@ -266,7 +286,7 @@ describe('RecurringSurveyModal', () => {
 
   it('shows a 409 on the exact cell and keeps the user choice for that row', async () => {
     api.createRecurringSurveySchedule.mockRejectedValue(apiError(409, 'SURVEY_SCHEDULE_EXISTS'))
-    render(<RecurringSurveyModal isOpen onClose={() => {}} onSuccess={() => {}} communeId="COM-001" />)
+    renderModal()
     await screen.findByRole('button', { name: 'Tuyến 1 – Thứ Hai', pressed: true })
 
     fireEvent.click(screen.getByRole('button', { name: 'Tuyến 2 – Thứ Năm' }))
