@@ -6,6 +6,7 @@ import iotBridgeReducer, {
   updateNodeRequest,
   detachNodeFeederRequest,
   importNodesRequest,
+  exportNodesRequest,
   issueServerCredentialRequest,
   viewServerCredentialRequest,
   revokeServerCredentialRequest,
@@ -15,6 +16,9 @@ import iotAPI from '../../feature/iot/iotAPI'
 import { communeAPI } from '../../feature/communes/communeAPI'
 import { assetAPI } from '../../feature/assets/assetAPI'
 import { makeSagaStore } from '../utils/sagaStore'
+import { toast } from 'sonner'
+import { saveWorkbookFile } from '../../utils/assets/workbookStyler'
+import { styleIotNodeWorkbook } from '../../utils/iot/nodeWorkbookStyler'
 
 vi.mock('../../feature/iot/iotAPI', () => ({
   default: {
@@ -29,8 +33,13 @@ vi.mock('../../feature/iot/iotAPI', () => ({
     updateNode: vi.fn(),
     detachNodeFeeder: vi.fn(),
     importNodes: vi.fn(),
+    exportNodes: vi.fn(),
   },
 }))
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
+vi.mock('../../utils/assets/workbookStyler', () => ({ saveWorkbookFile: vi.fn() }))
+vi.mock('../../utils/iot/nodeWorkbookStyler', () => ({ styleIotNodeWorkbook: vi.fn() }))
 
 vi.mock('../../feature/communes/communeAPI', () => ({
   communeAPI: {
@@ -48,6 +57,8 @@ vi.mock('../../feature/assets/assetAPI', () => ({
 const api = vi.mocked(iotAPI)
 const communes = vi.mocked(communeAPI)
 const assets = vi.mocked(assetAPI)
+const save = vi.mocked(saveWorkbookFile)
+const styleNodes = vi.mocked(styleIotNodeWorkbook)
 
 describe('iotBridgeSaga integration tests', () => {
   beforeEach(() => {
@@ -427,5 +438,46 @@ describe('iotBridgeSaga integration tests', () => {
       expect(state.nodeImportError).toBe('File không đúng định dạng .xlsx.')
       expect(state.nodeImportResult).toBeNull()
     })
+  })
+
+  it('exportNodesRequest: tân trang file BE trả về rồi lưu Node-IoT-<ngày>.xlsx', async () => {
+    const raw = new ArrayBuffer(4)
+    const styled = new ArrayBuffer(8)
+    api.exportNodes.mockResolvedValue(raw)
+    styleNodes.mockResolvedValue(styled)
+    const store = makeSagaStore({ reducers: { iotBridge: iotBridgeReducer }, sagas: [iotBridgeSaga] })
+
+    store.dispatch(exportNodesRequest(['COM-070', 'COM-071']))
+    expect(store.getState().iotBridge.nodeExporting).toBe(true)
+
+    await waitFor(() => expect(store.getState().iotBridge.nodeExporting).toBe(false))
+    expect(api.exportNodes).toHaveBeenCalledWith(['COM-070', 'COM-071'])
+    expect(styleNodes).toHaveBeenCalledWith(raw)
+    expect(save).toHaveBeenCalledWith(styled, expect.stringMatching(/^Node-IoT-\d{4}-\d{2}-\d{2}\.xlsx$/))
+    expect(toast.success).toHaveBeenCalled()
+  })
+
+  it('exportNodesRequest: tân trang lỗi thì vẫn lưu file gốc của BE', async () => {
+    const raw = new ArrayBuffer(4)
+    api.exportNodes.mockResolvedValue(raw)
+    styleNodes.mockRejectedValue(new Error('hỏng'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const store = makeSagaStore({ reducers: { iotBridge: iotBridgeReducer }, sagas: [iotBridgeSaga] })
+
+    store.dispatch(exportNodesRequest([]))
+
+    await waitFor(() => expect(store.getState().iotBridge.nodeExporting).toBe(false))
+    expect(save).toHaveBeenCalledWith(raw, expect.any(String))
+  })
+
+  it('exportNodesRequest: BE trả 413 thì báo quá 5000 node, không lưu file', async () => {
+    api.exportNodes.mockRejectedValue({ response: { status: 413 } })
+    const store = makeSagaStore({ reducers: { iotBridge: iotBridgeReducer }, sagas: [iotBridgeSaga] })
+
+    store.dispatch(exportNodesRequest([]))
+
+    await waitFor(() => expect(store.getState().iotBridge.nodeExporting).toBe(false))
+    expect(toast.error).toHaveBeenCalledWith('Có quá 5000 node để xuất trong một file.')
+    expect(save).not.toHaveBeenCalled()
   })
 })

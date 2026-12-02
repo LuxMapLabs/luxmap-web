@@ -58,6 +58,8 @@ import {
   importNodesFailure,
   downloadNodeTemplateRequest,
   downloadNodeTemplateDone,
+  exportNodesRequest,
+  exportNodesDone,
   issueServerCredentialRequest,
   viewServerCredentialRequest,
   revokeServerCredentialRequest,
@@ -243,6 +245,33 @@ function* handleDownloadNodeTemplate() {
   }
 }
 
+function* handleExportNodes(action: PayloadAction<string[]>) {
+  try {
+    const raw: ArrayBuffer = yield call(iotAPI.exportNodes, action.payload)
+    let file = raw
+    try {
+      file = yield call(styleIotNodeWorkbook, raw)
+    } catch (err: unknown) {
+      console.error('Không tân trang được file node IoT, lưu file gốc:', err)
+    }
+    // sv-SE cho ngày dạng YYYY-MM-DD theo giờ máy
+    const fileName = `Node-IoT-${new Date().toLocaleDateString('sv-SE')}.xlsx`
+    yield call(saveWorkbookFile, file, fileName)
+    toast.success(`Đã tải ${fileName}`)
+  } catch (err: unknown) {
+    const status = (err as { response?: { status?: number } })?.response?.status
+    if (status === 413) {
+      toast.error('Có quá 5000 node để xuất trong một file.')
+    } else if (status === 403) {
+      toast.error('Tài khoản không có quyền xuất node của xã này.')
+    } else {
+      toast.error('Không xuất được danh sách node IoT. Vui lòng thử lại.')
+    }
+  } finally {
+    yield put(exportNodesDone())
+  }
+}
+
 // ---- 5. Key MQTT theo server ----
 function* handleIssueServerCredential(action: PayloadAction<string>) {
   const serverId = action.payload
@@ -304,6 +333,7 @@ export function* iotBridgeSaga() {
     takeEvery(deleteServerRequest.type, handleDeleteServer),
     takeEvery(importNodesRequest.type, handleImportNodes),
     takeEvery(downloadNodeTemplateRequest.type, handleDownloadNodeTemplate),
+    takeLatest(exportNodesRequest.type, handleExportNodes),
     takeEvery(issueServerCredentialRequest.type, handleIssueServerCredential),
     takeEvery(viewServerCredentialRequest.type, handleViewServerCredential),
     takeEvery(revokeServerCredentialRequest.type, handleRevokeServerCredential),
