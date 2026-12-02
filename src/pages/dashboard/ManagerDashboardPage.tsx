@@ -20,6 +20,8 @@ import { FaultDetailModal } from './components/FaultDetailModal'
 import { IotDiagnosticsCard } from './components/IotDiagnosticsCard'
 import { CitizenScreeningCard } from './components/CitizenScreeningCard'
 
+export const CITIZEN_SCREENING_REFRESH_MS = 60_000
+
 export const ManagerDashboardPage: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>()
   const navigate = useNavigate()
@@ -144,9 +146,16 @@ export const ManagerDashboardPage: React.FC = () => {
     dispatch(fetchDashboardDataRequest())
   }, [dispatch])
 
-  // Khối báo cáo QR tải riêng, theo tuyến đang lọc (backend lọc theo tuyến của cột)
+  // Khối báo cáo QR tải riêng, làm mới mỗi 60 giây khi tab hiện, theo tuyến đang lọc
   useEffect(() => {
-    dispatch(fetchCitizenScreeningRequest(selectedSegment === 'all' ? null : selectedSegment))
+    const refresh = () => {
+      if (document.visibilityState === 'visible') {
+        dispatch(fetchCitizenScreeningRequest(selectedSegment === 'all' ? null : selectedSegment))
+      }
+    }
+    refresh()
+    const timer = window.setInterval(refresh, CITIZEN_SCREENING_REFRESH_MS)
+    return () => window.clearInterval(timer)
   }, [dispatch, selectedSegment])
 
   // Tự động làm mới trạng thái chẩn đoán IoT và danh sách sự cố mỗi 5 giây (khớp với chu kỳ 5s của IotDiagnosticJob trên Backend)

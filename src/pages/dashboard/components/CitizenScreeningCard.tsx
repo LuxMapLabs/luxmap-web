@@ -25,10 +25,10 @@ interface CitizenScreeningCardProps {
 
 // Thứ tự và màu của năm kết luận CV — dùng chung cho biểu đồ đêm, thanh cơ cấu và chú thích
 const VERDICTS: { key: keyof CitizenScreeningVerdictCounts; label: string; hint: string; color: string }[] = [
-  { key: 'cv_off', label: 'CV thấy đèn tắt', hint: 'Ảnh xác nhận đèn không sáng', color: '#ef4444' },
+  { key: 'cv_off', label: 'CV thấy đèn tắt', hint: 'CV thấy đèn tắt trên ảnh, chỉ là gợi ý', color: '#ef4444' },
   { key: 'cv_on', label: 'CV thấy đèn sáng', hint: 'Ảnh cho thấy đèn vẫn sáng', color: '#10b981' },
   { key: 'inconclusive', label: 'Không kết luận', hint: 'Ảnh ban ngày, không thấy bóng, hoặc ảnh mâu thuẫn', color: '#f59e0b' },
-  { key: 'not_analyzed', label: 'Chưa phân tích', hint: 'CV chạy khi Quản lý mở báo cáo lần đầu', color: '#94a3b8' },
+  { key: 'not_analyzed', label: 'Chưa phân tích', hint: 'CV chưa chạy xong hoặc không chạy được', color: '#94a3b8' },
   { key: 'no_photo', label: 'Không có ảnh', hint: 'Người dân không gửi ảnh', color: '#e2e8f0' },
 ]
 
@@ -132,7 +132,7 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
               tone="text-[#0B72D9]"
             />
             <Kpi
-              label="CV xác nhận đèn tắt"
+              label="CV thấy đèn tắt"
               value={source.by_verdict.cv_off}
               sub={`${source.by_verdict.cv_on} báo cáo CV thấy đèn sáng`}
               tone="text-red-600"
@@ -206,7 +206,7 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
               </ul>
               {source.by_verdict.not_analyzed > 0 && (
                 <p className="text-[11px] text-slate-500 mt-2">
-                  CV chạy khi Quản lý mở báo cáo lần đầu — báo cáo chưa ai mở nằm ở "Chưa phân tích".
+                  Báo cáo có ảnh nhưng CV chưa chạy xong hoặc không chạy được nằm ở "Chưa phân tích".
                 </p>
               )}
             </div>
