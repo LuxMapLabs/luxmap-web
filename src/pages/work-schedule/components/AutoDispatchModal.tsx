@@ -27,6 +27,18 @@ import type { FaultItem } from '../../../types/faults/faults'
 import { fetchFaultsList } from '../../../feature/dashboard/dashboardAPI'
 import { ALL_FAULT_DATA_SOURCES } from '../../../constants/enums'
 import { buildDispatchNote } from '../../../utils/work-schedule/dispatchNote'
+import {
+  DEFAULT_DISPATCH_TASK_KINDS,
+  DISPATCH_KIND_META,
+  DISPATCH_TASK_KINDS,
+  createInBatches,
+  dispatchKindLabel,
+  dispatchSkipReasonLabel,
+  skippedTargetId,
+  toBatchItem,
+  type DispatchTaskKind,
+} from '../../../utils/work-schedule/autoDispatch'
+import { extractApiErrorMessage } from '../../../feature/work-schedule/workScheduleSaga'
 
 interface AutoDispatchModalProps {
   isOpen: boolean
@@ -50,6 +62,13 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
   const [preview, setPreview] = useState<AutoDispatchPreview | null>(null)
   const [proposals, setProposals] = useState<DispatchProposal[]>([])
   const [engineers, setEngineers] = useState<WorkOrderAssignee[]>(assignees)
+  // Loại lịch cần phân (WO-AUTODISPATCH-3); mặc định chỉ Kiểm tra như backend
+  const [selectedKinds, setSelectedKinds] = useState<DispatchTaskKind[]>(DEFAULT_DISPATCH_TASK_KINDS)
+  const [faultsById, setFaultsById] = useState<Record<string, FaultItem>>({})
+  const [showSkipped, setShowSkipped] = useState(false)
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null)
+  const [reloadTick, setReloadTick] = useState(0)
+  const selectedKindsKey = selectedKinds.join(',')
 
   useEffect(() => {
     if (assignees && assignees.length > 0) {
@@ -57,7 +76,29 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
     }
   }, [assignees])
 
-  // Tải dữ liệu đề xuất từ Backend khi mở Modal
+  // Đóng popup thì lần mở sau quay về mặc định
+  useEffect(() => {
+    if (!isOpen) {
+      setSelectedKinds(DEFAULT_DISPATCH_TASK_KINDS)
+      setShowSkipped(false)
+    }
+  }, [isOpen])
+
+  const toggleKind = (kind: DispatchTaskKind) => {
+    setSelectedKinds((prev) => {
+      if (prev.includes(kind)) {
+        if (prev.length === 1) {
+          toast.info('Cần chọn ít nhất một loại lịch.')
+          return prev
+        }
+        return prev.filter((k) => k !== kind)
+      }
+      // Giữ thứ tự cố định để không tải lại thừa (backend không phụ thuộc thứ tự)
+      return DISPATCH_TASK_KINDS.filter((k) => k === kind || prev.includes(k))
+    })
+  }
+
+  // Tải dữ liệu đề xuất từ Backend khi mở Modal / đổi loại lịch
   useEffect(() => {
     if (!isOpen) return
 
@@ -67,11 +108,15 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
       try {
         const scopedCommune = communeId && communeId !== '*' ? communeId : undefined
         const [previewResult, engineersResult, faultsResult] = await Promise.allSettled([
-          workScheduleAPI.getAutoDispatchPreview(scopedCommune ? { commune_id: scopedCommune } : {}),
+          workScheduleAPI.getAutoDispatchPreview({
+            ...(scopedCommune ? { commune_id: scopedCommune } : {}),
+            task_kinds: selectedKinds,
+          }),
           scopedCommune ? workScheduleAPI.getAssignees(scopedCommune) : Promise.resolve({ items: [] }),
-          // Chỉ để soạn ghi chú gợi ý theo loại lỗi; lỗi tải thì giữ ghi chú dạng tủ / tuyến
+          // Để soạn ghi chú gợi ý theo loại lỗi và cảnh báo sự cố IoT đã tự phục hồi;
+          // lỗi tải thì vẫn có ghi chú dạng tủ / tuyến
           fetchFaultsList({
-            status: 'detected',
+            status: 'detected,confirmed,in_progress',
             data_source: ALL_FAULT_DATA_SOURCES,
             commune_id: scopedCommune,
             page_size: 200,
@@ -80,22 +125,28 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
 
         if (isMounted) {
           if (previewResult.status === 'fulfilled') {
-            const faultsById: Record<string, FaultItem> = {}
+            const nextFaultsById: Record<string, FaultItem> = {}
             if (faultsResult.status === 'fulfilled') {
               faultsResult.value.forEach((f) => {
-                if (f.fault_id) faultsById[f.fault_id] = f
+                if (f.fault_id) nextFaultsById[f.fault_id] = f
               })
             }
+            setFaultsById(nextFaultsById)
             setPreview(previewResult.value)
             setProposals(
               (previewResult.value.proposals || []).map((p) => ({
                 ...p,
-                note: buildDispatchNote(p, faultsById),
+                note: buildDispatchNote(p, nextFaultsById),
               }))
             )
           } else {
             console.error('[AutoDispatchModal] Fetch preview failed:', previewResult.reason)
-            toast.error('Không thể lấy đề xuất phân lịch tự động từ hệ thống.')
+            toast.error(
+              extractApiErrorMessage(
+                previewResult.reason,
+                'Không thể lấy đề xuất phân lịch tự động từ hệ thống.'
+              )
+            )
           }
 
           if (engineersResult.status === 'fulfilled' && (engineersResult.value as any).items?.length > 0) {
@@ -115,7 +166,9 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
     return () => {
       isMounted = false
     }
-  }, [isOpen, communeId])
+    // selectedKindsKey thay cho selectedKinds: mảng mới cùng nội dung không được tải lại
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, communeId, selectedKindsKey, reloadTick])
 
   // Cập nhật thông tin từng ca trong danh sách đề xuất
   const handleUpdateProposal = (index: number, patch: Partial<DispatchProposal>) => {
@@ -144,38 +197,34 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
     setSubmitting(true)
 
     try {
-      const items = proposals.map((p) => {
-        const hasFaults = p.fault_ids && p.fault_ids.length > 0
-        return {
-          task_kind: p.task_kind,
-          title: p.title,
-          scheduled_date: p.scheduled_date,
-          due_date: p.due_date || p.scheduled_date,
-          assigned_to: p.assigned_to || undefined,
-          fault_ids: hasFaults ? p.fault_ids : undefined,
-          segment_id: hasFaults ? undefined : (p.segment_id ?? undefined),
-          note: p.note,
-        }
-      })
-
-      const res = await workScheduleAPI.createBatchWorkOrders(items as any)
-      toast.success(
-        `Đã phê duyệt và khởi tạo thành công ${res.count || items.length} ca kiểm tra!`
+      const items = proposals.map(toBatchItem)
+      // Chia lô 50 và gửi lần lượt; lô lỗi thì dừng, không tự gửi lại (BE WO-AUTODISPATCH-3)
+      const { created, error } = await createInBatches(
+        items,
+        (batch) => workScheduleAPI.createBatchWorkOrders(batch),
+        (done, total) => setBatchProgress(total > 1 ? { done, total } : null)
       )
-      onSuccess()
-      onClose()
-    } catch (err: any) {
-      console.error('[AutoDispatchModal] Submit batch failed:', err)
-      const errData = err?.response?.data
-      const detailMsg =
-        errData?.detail ||
-        errData?.message ||
-        errData?.title ||
-        err?.message ||
-        'Có lỗi xảy ra khi tạo hàng loạt ca kiểm tra.'
-      toast.error(detailMsg)
+
+      if (!error) {
+        toast.success(`Đã phê duyệt và khởi tạo thành công ${created} ca công tác!`)
+        onSuccess()
+        onClose()
+        return
+      }
+
+      console.error('[AutoDispatchModal] Submit batch failed:', error)
+      const reason = extractApiErrorMessage(error, 'Có lỗi xảy ra khi tạo hàng loạt ca công tác.')
+      if (created > 0) {
+        // Các lô trước đã tạo thật: báo rõ, tải lại đề xuất để Quản lý đối chiếu phần còn lại
+        toast.error(`Đã tạo ${created}/${items.length} ca. Phần còn lại chưa tạo: ${reason}`)
+        onSuccess()
+        setReloadTick((t) => t + 1)
+      } else {
+        toast.error(reason)
+      }
     } finally {
       setSubmitting(false)
+      setBatchProgress(null)
     }
   }
 
@@ -186,20 +235,8 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
 
     setApprovingIdx(index)
     try {
-      const hasFaults = p.fault_ids && p.fault_ids.length > 0
-      const item = {
-        task_kind: p.task_kind,
-        title: p.title,
-        scheduled_date: p.scheduled_date,
-        due_date: p.due_date || p.scheduled_date,
-        assigned_to: p.assigned_to || undefined,
-        fault_ids: hasFaults ? p.fault_ids : undefined,
-        segment_id: hasFaults ? undefined : (p.segment_id ?? undefined),
-        note: p.note,
-      }
-
-      await workScheduleAPI.createBatchWorkOrders([item as any])
-      toast.success(`Đã duyệt và tạo thành công ca kiểm tra: "${p.title}"!`)
+      await workScheduleAPI.createBatchWorkOrders([toBatchItem(p)])
+      toast.success(`Đã duyệt và tạo thành công ca ${dispatchKindLabel(p.task_kind).toLowerCase()}: "${p.title}"!`)
 
       const remaining = proposals.filter((_, i) => i !== index)
       setProposals(remaining)
@@ -208,16 +245,9 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
       if (remaining.length === 0) {
         onClose()
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('[AutoDispatchModal] Approve single failed:', err)
-      const errData = err?.response?.data
-      const detailMsg =
-        errData?.detail ||
-        errData?.message ||
-        errData?.title ||
-        err?.message ||
-        'Có lỗi xảy ra khi duyệt ca kiểm tra này.'
-      toast.error(detailMsg)
+      toast.error(extractApiErrorMessage(err, 'Có lỗi xảy ra khi duyệt ca công tác này.'))
     } finally {
       setApprovingIdx(null)
     }
@@ -250,7 +280,7 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                  Phân Lịch Kiểm Tra Tự Động
+                  Phân Lịch Tự Động
                 </h2>
                 <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-teal-100 text-teal-800 border border-teal-200">
                   Smart Auto-Dispatch
@@ -267,6 +297,38 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
           </button>
         </div>
 
+        {/* CHỌN LOẠI LỊCH CẦN PHÂN */}
+        <div className="px-5 py-3 border-b border-slate-200/70 flex flex-wrap items-center gap-2.5 text-xs shrink-0">
+          <span className="font-bold text-slate-600">Loại lịch:</span>
+          {DISPATCH_TASK_KINDS.map((kind) => {
+            const checked = selectedKinds.includes(kind)
+            return (
+              <label
+                key={kind}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-semibold cursor-pointer select-none transition ${
+                  checked ? DISPATCH_KIND_META[kind].badgeClass : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={loading || submitting}
+                  onChange={() => toggleKind(kind)}
+                  className="rounded border-slate-300 cursor-pointer"
+                />
+                {DISPATCH_KIND_META[kind].label}
+              </label>
+            )
+          })}
+          {selectedKinds.includes('repair') && (
+            <span className="basis-full text-[11px] text-slate-500 flex items-start gap-1.5">
+              <Info className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-px" />
+              Ca sửa chữa tạo tự động là chuỗi lịch mới. Muốn nối với lịch kiểm tra trước đó, hãy dùng
+              &nbsp;<strong>Tạo lịch tiếp theo</strong>&nbsp;trên lịch kiểm tra.
+            </span>
+          )}
+        </div>
+
         {/* SUMMARY STATS BAR */}
         {!loading && preview && (
           <div className="px-5 py-3 bg-slate-50 border-b border-slate-200/70 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
@@ -277,8 +339,14 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
               </span>
               <span className="flex items-center gap-1.5 text-slate-700">
                 <Flame className="w-4 h-4 text-rose-500" />
-                Sự cố được giải quyết: <strong className="font-bold text-rose-600 font-mono text-[13px]">{preview.fault_count} lỗi</strong>
+                Sự cố được giải quyết: <strong className="font-bold text-rose-600 font-mono text-[13px]">{preview.fault_count ?? 0} lỗi</strong>
               </span>
+              {selectedKinds.includes('pole_gps_update') && (
+                <span className="flex items-center gap-1.5 text-slate-700">
+                  <MapPin className="w-4 h-4 text-violet-600" />
+                  Cột cần định vị: <strong className="font-bold text-violet-700 font-mono text-[13px]">{preview.pole_target_count ?? 0} cột</strong>
+                </span>
+              )}
               <span className="flex items-center gap-1.5 text-slate-700">
                 <Calendar className="w-4 h-4 text-blue-600" />
                 Ngày bắt đầu dự kiến: <strong className="font-bold text-blue-700 font-mono text-[13px]">{preview.start_date}</strong>
@@ -287,6 +355,31 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
             <div className="text-[11px] text-slate-400 font-medium">
               * Quản lý có thể tùy chỉnh ngày và người phụ trách trước khi phê duyệt
             </div>
+          </div>
+        )}
+
+        {/* KHÔNG PHÂN ĐƯỢC: cột / sự cố bị bỏ qua kèm lý do */}
+        {!loading && (preview?.skipped?.length || 0) > 0 && (
+          <div className="px-5 py-2.5 bg-amber-50/60 border-b border-amber-200/70 text-xs shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowSkipped((v) => !v)}
+              className="font-bold text-amber-800 flex items-center gap-1.5 cursor-pointer"
+            >
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+              Không phân được ({preview?.skipped?.length}) — {showSkipped ? 'Ẩn' : 'Xem chi tiết'}
+            </button>
+            {showSkipped && (
+              <ul className="mt-2 max-h-40 overflow-y-auto space-y-1 custom-scrollbar">
+                {(preview?.skipped || []).map((s, i) => (
+                  <li key={`${skippedTargetId(s)}-${i}`} className="flex flex-wrap items-center gap-2 text-amber-950">
+                    <span className="font-mono font-bold">{skippedTargetId(s)}</span>
+                    <span className="text-amber-700">({dispatchKindLabel(s.task_kind)})</span>
+                    <span>{dispatchSkipReasonLabel(s.reason)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
 
@@ -302,9 +395,9 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
               <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
                 <CheckCircle2 className="w-8 h-8" />
               </div>
-              <h3 className="text-sm font-bold text-slate-800">Không có sự cố nào cần phân lịch tự động!</h3>
+              <h3 className="text-sm font-bold text-slate-800">Không có việc nào cần phân lịch tự động!</h3>
               <p className="text-xs text-slate-500 max-w-md">
-                Tất cả các sự cố phát hiện trên địa bàn đã được giao việc hoặc không có sự cố nào ở trạng thái chờ.
+                Với loại lịch đã chọn, các sự cố / cột trên địa bàn đều đã được giao việc hoặc không có mục nào đang chờ.
               </p>
             </div>
           ) : (
@@ -313,6 +406,13 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
                 const key = `${item.assigned_to}_${item.scheduled_date}`
                 const dailyAssignedCount = engineerDailyCounts[key] || 0
                 const isOverQuota = dailyAssignedCount > 2
+                const isGpsProposal = item.task_kind === 'pole_gps_update'
+                const kindMeta = DISPATCH_KIND_META[(item.task_kind || 'inspection') as DispatchTaskKind]
+                // Sự cố IoT đã tự phục hồi vẫn được đề xuất sửa (BE): cảnh báo để Quản lý cân nhắc
+                const recoveredCount =
+                  item.task_kind === 'repair'
+                    ? (item.fault_ids || []).filter((id) => Boolean(faultsById[id]?.recovered_at)).length
+                    : 0
 
                 return (
                   <div
@@ -325,6 +425,11 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
                         <span className="w-6 h-6 rounded-lg bg-teal-50 text-teal-700 font-bold font-mono text-xs flex items-center justify-center shrink-0 border border-teal-200/60">
                           #{idx + 1}
                         </span>
+                        {kindMeta && (
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${kindMeta.badgeClass}`}>
+                            {kindMeta.label}
+                          </span>
+                        )}
                         <h4 className="text-sm font-bold text-slate-900">{item.title}</h4>
                         {item.segment_name || item.segment_id ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">
@@ -343,23 +448,39 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        {/* Mức nghiêm trọng cao nhất */}
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                            item.max_severity === 'critical'
-                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {recoveredCount > 0 && (
+                          <span
+                            className="px-2.5 py-0.5 rounded-full text-[11px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200"
+                            title="Thiết bị đã tự phục hồi nhưng sự cố vẫn mở — cân nhắc trước khi giao sửa"
+                          >
+                            {recoveredCount} sự cố đã tự phục hồi
+                          </span>
+                        )}
+                        {/* Mức nghiêm trọng cao nhất — ca GPS không có (max_severity = null) */}
+                        {item.max_severity && (
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                              item.max_severity === 'critical'
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                : item.max_severity === 'high'
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : 'bg-blue-50 text-blue-700 border-blue-200'
+                            }`}
+                          >
+                            {item.max_severity === 'critical'
+                              ? '🚨 Nghiêm trọng'
                               : item.max_severity === 'high'
-                              ? 'bg-amber-50 text-amber-700 border-amber-200'
-                              : 'bg-blue-50 text-blue-700 border-blue-200'
-                          }`}
-                        >
-                          {item.max_severity === 'critical'
-                            ? '🚨 Nghiêm trọng'
-                            : item.max_severity === 'high'
-                            ? '⚠️ Ưu tiên cao'
-                            : 'ℹ️ Tiêu chuẩn'}
-                        </span>
+                              ? '⚠️ Ưu tiên cao'
+                              : 'ℹ️ Tiêu chuẩn'}
+                          </span>
+                        )}
+                        {isGpsProposal ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-violet-50 text-violet-700 border border-violet-200">
+                            <MapPin className="w-3.5 h-3.5" />
+                            {(item.pole_ids?.length || item.pole_count || 0)} cột cần định vị
+                          </span>
+                        ) : (
                         <button
                           type="button"
                           onClick={() => setViewingFaultsProposal(item)}
@@ -376,6 +497,7 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
                           </span>
                           <Info className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-600 transition-colors" />
                         </button>
+                        )}
                       </div>
                     </div>
 
@@ -525,7 +647,7 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
           <div className="text-xs text-slate-500 font-medium">
             {proposals.length > 0 && (
               <span>
-                Tổng cộng: <strong className="text-slate-900 font-bold">{proposals.length} ca kiểm tra</strong>
+                Tổng cộng: <strong className="text-slate-900 font-bold">{proposals.length} ca công tác</strong>
               </span>
             )}
           </div>
@@ -548,7 +670,11 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
               {submitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Đang phê duyệt...</span>
+                  <span>
+                    {batchProgress
+                      ? `Đang tạo lô ${batchProgress.done}/${batchProgress.total}...`
+                      : 'Đang phê duyệt...'}
+                  </span>
                 </>
               ) : (
                 <>

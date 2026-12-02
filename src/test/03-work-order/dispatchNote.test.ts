@@ -57,6 +57,32 @@ describe('buildDispatchNote', () => {
     expect(buildDispatchNote(proposal, {})).toBe('Kiểm tra 4 cột trên tuyến SEG-001')
   })
 
+  it('ca sửa chữa: dùng chữ "Sửa chữa"', () => {
+    const proposal: DispatchProposal = {
+      task_kind: 'repair',
+      segment_id: 'SEG-001',
+      segment_name: 'Đường A',
+      pole_ids: ['P1'],
+      fault_ids: ['F1'],
+      note: 'Phân lịch tự động',
+    }
+    expect(buildDispatchNote(proposal, byId([fault('F1', { fault_type: 'lamp_out' })]))).toBe(
+      'Sửa chữa 1 cột trên tuyến Đường A: Đèn tắt hoàn toàn'
+    )
+  })
+
+  it('ca cập nhật vị trí: đếm cột cần định vị trên tuyến', () => {
+    const proposal: DispatchProposal = {
+      task_kind: 'pole_gps_update',
+      segment_id: 'SEG-002',
+      segment_name: 'Phước Thiện 2',
+      pole_ids: ['P1', 'P2', 'P3'],
+      fault_ids: [],
+      note: 'Phân lịch tự động',
+    }
+    expect(buildDispatchNote(proposal, {})).toBe('Cập nhật vị trí 3 cột trên tuyến Phước Thiện 2')
+  })
+
   it('giữ nguyên ghi chú backend nếu không còn là chuỗi mặc định', () => {
     const proposal: DispatchProposal = { task_kind: 'inspection', note: 'Ghi chú riêng', fault_ids: [] }
     expect(buildDispatchNote(proposal, {})).toBe('Ghi chú riêng')
