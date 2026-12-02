@@ -10,9 +10,10 @@
  * 6. Tuyệt đối không tạo sheet có tên 'IoT'.
  * 7. Sheet 'Không xuất' (nếu có trong tệp xuất) được giữ nguyên toàn bộ nội dung.
  * 8. Sheet 'Hướng dẫn': tệp mẫu xoá bỏ (thay bằng 'Cách điền'); tệp xuất chỉ định dạng lại, nội dung giữ nguyên.
+ * 9. Tệp xuất được tân trang ngay trên tệp BE trả về: cột BE mới thêm (FE chưa biết) vẫn giữ nguyên và được tô cùng kiểu.
  */
 
-import type { Borders, DataValidation, Worksheet } from 'exceljs';
+import type { Borders, Cell, DataValidation, Workbook, Worksheet } from 'exceljs';
 
 interface WorksheetInternal extends Worksheet {
   conditionalFormattings?: unknown[];
@@ -177,6 +178,13 @@ export const ASSET_SHEETS: Record<string, AssetColumnDef[]> = {
       example: 'Trước cổng trường tiểu học',
       rule: 'Bắt buộc với cột mới chưa có vị trí: mô tả chỗ đặt cột để kỹ sư tìm.',
     },
+    {
+      key: 'initial_status',
+      label: 'Trạng thái ban đầu',
+      required: false,
+      example: 'normal',
+      rule: 'Chỉ dùng khi nguồn dữ liệu là mô phỏng. Chỉ áp cho cột mới nạp, cột đã có thì bỏ qua. Để trống nếu không dùng.',
+    },
   ],
   'Bóng đèn': [
     {
@@ -252,6 +260,9 @@ export const CODE_MEANINGS: CodeMeaning[] = [
   { column: 'cabinet_source, feeder_source', code: 'inferred', meaning: 'Suy ra từ sơ đồ, chưa kiểm tra' },
   { column: 'near_sensitive_poi', code: 'true', meaning: 'Gần điểm nhạy cảm' },
   { column: 'near_sensitive_poi', code: 'false', meaning: 'Không gần điểm nhạy cảm' },
+  { column: 'initial_status', code: 'normal', meaning: 'Đèn sáng bình thường' },
+  { column: 'initial_status', code: 'dim', meaning: 'Đèn sáng mờ' },
+  { column: 'initial_status', code: 'out', meaning: 'Đèn tắt' },
   { column: 'fixture_type', code: 'led_road_lamp', meaning: 'Đèn LED chiếu sáng đường' },
   { column: 'power_source', code: 'grid', meaning: 'Điện lưới' },
 ];
@@ -281,6 +292,46 @@ function colNumberToLetter(col: number): string {
     temp = Math.floor((temp - 1) / 26);
   }
   return letter;
+}
+
+/**
+ * Vá tệp BE xuất (OpenXML SDK) trước khi ExcelJS ghi lại, để Excel không báo "Repaired" và bỏ mất dropdown:
+ * - Không có theme: ExcelJS đọc thành danh sách theme rỗng, khi ghi vẫn trỏ tới xl/theme/theme1.xml
+ *   nhưng không ghi tệp đó. Xoá danh sách rỗng để ExcelJS ghi theme mặc định.
+ * - Sheet không có sheetFormatPr: ExcelJS ghi <sheetFormatPr> thiếu defaultRowHeight (Excel bắt buộc),
+ *   Excel coi cả sheet là lỗi XML. Đặt 15 như tệp mẫu.
+ */
+export function prepareLoadedWorkbook(wb: Workbook): void {
+  const internal = wb as unknown as { _themes?: Record<string, string> };
+  if (!internal._themes || Object.keys(internal._themes).length === 0) {
+    internal._themes = undefined;
+  }
+  for (const ws of wb.worksheets) {
+    if (!ws.properties.defaultRowHeight) {
+      ws.properties.defaultRowHeight = 15;
+    }
+  }
+}
+
+/** Ô tiêu đề: bắt buộc = nền xanh đậm chữ trắng, tuỳ chọn = nền xanh nhạt chữ xanh. Dùng chung cho Excel tài sản và IoT. */
+export function styleHeaderCell(cell: Cell, required: boolean, note?: string): void {
+  cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: required ? NAVY : NAVY_SOFT } };
+  cell.font = { name: FONT_NAME, size: 11, bold: true, color: { argb: required ? WHITE : NAVY } };
+  cell.alignment = { vertical: 'middle', indent: 1 };
+  cell.border = BOX_BORDER;
+  if (note) cell.note = note;
+}
+
+/** Độ rộng cho cột FE chưa biết (BE mới thêm): theo nội dung, không hẹp hơn độ rộng BE đã đặt. */
+export function autoColumnWidth(ws: Worksheet, col: number): number {
+  let longest = String(ws.getCell(1, col).value ?? '').length;
+  const lastRow = Math.min(ws.rowCount, 200);
+  for (let r = 2; r <= lastRow; r++) {
+    const v = ws.getCell(r, col).value;
+    if (v === null || v === undefined) continue;
+    longest = Math.max(longest, v instanceof Date ? 10 : String(v).length);
+  }
+  return Math.max(Math.min(Math.max(longest + 4, 16), 44), ws.getColumn(col).width ?? 0);
 }
 
 function styleGuideSheet(ws: Worksheet): void {
@@ -409,6 +460,13 @@ function formatNearSensitivePoiColumn(ws: Worksheet): void {
   if (nearPoiCol !== null) {
     for (let r = 2; r <= 5001; r++) {
       const cell = ws.getCell(r, nearPoiCol);
+      // BE nhận chuỗi 'true'/'false': đổi ô boolean hoặc chữ hoa về chuỗi thường
+      if (typeof cell.value === 'boolean') {
+        cell.value = cell.value ? 'true' : 'false';
+      } else if (typeof cell.value === 'string') {
+        const lower = cell.value.trim().toLowerCase();
+        if (lower === 'true' || lower === 'false') cell.value = lower;
+      }
       cell.numFmt = '@';
       cell.alignment = {
         ...cell.alignment,
@@ -561,16 +619,22 @@ export async function normalizeSpreadsheetMlPrefix(
   });
 }
 
+/**
+ * Tân trang tệp mẫu (kind = 'template') hoặc tệp BE xuất (kind = 'export').
+ * Tệp xuất được tô ngay trên tệp BE trả về nên mọi cột BE có (kể cả cột mới) đều được giữ.
+ */
 export async function styleAssetWorkbook(
-  template: ArrayBuffer,
-  exported?: ArrayBuffer,
+  input: ArrayBuffer,
+  kind: 'template' | 'export' = 'template',
 ): Promise<ArrayBuffer> {
-  const cleanTemplate = await normalizeSpreadsheetMlPrefix(template);
+  const exported = kind === 'export';
+  const clean = await normalizeSpreadsheetMlPrefix(input);
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(cleanTemplate);
+  await wb.xlsx.load(clean);
+  prepareLoadedWorkbook(wb);
 
-  // 1. Tân trang các sheet tài sản có trong tệp mẫu
+  // 1. Tân trang các sheet tài sản
   for (const [sheetName, columns] of Object.entries(ASSET_SHEETS)) {
     const ws = wb.getWorksheet(sheetName);
     if (!ws) continue;
@@ -588,29 +652,17 @@ export async function styleAssetWorkbook(
     const row1 = ws.getRow(1);
     row1.eachCell((cell, colNumber) => {
       maxColNum = Math.max(maxColNum, colNumber);
-      const key = cell.value?.toString();
+      const key = cell.value?.toString().trim();
       if (!key) return;
       const meta = metaMap.get(key);
-      if (!meta) return;
+      if (!meta) {
+        // Cột BE mới thêm mà FE chưa biết: vẫn tô như cột tuỳ chọn, giữ tên kỹ thuật
+        styleHeaderCell(cell, false);
+        ws.getColumn(colNumber).width = autoColumnWidth(ws, colNumber);
+        return;
+      }
 
       const { label, required, example, rule } = meta;
-
-      cell.fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: required ? NAVY : NAVY_SOFT },
-      };
-      cell.font = {
-        name: FONT_NAME,
-        size: 11,
-        bold: true,
-        color: { argb: required ? WHITE : NAVY },
-      };
-      cell.alignment = {
-        vertical: 'middle',
-        indent: 1,
-      };
-      cell.border = BOX_BORDER;
 
       const lines = [`${label} (${required ? 'bắt buộc' : 'tuỳ chọn'})`];
       if (rule) {
@@ -619,7 +671,7 @@ export async function styleAssetWorkbook(
       if (example) {
         lines.push(`Ví dụ: ${example}`);
       }
-      cell.note = lines.join('\n');
+      styleHeaderCell(cell, required, lines.join('\n'));
 
       const colWidth = Math.min(Math.max(Math.max(key.length, example.length) + 4, 16), 44);
       ws.getColumn(colNumber).width = colWidth;
@@ -690,111 +742,55 @@ export async function styleAssetWorkbook(
   if (existingDanhMuc) {
     wb.removeWorksheet(existingDanhMuc.id);
   }
-  const existingHuongDan = wb.getWorksheet('Hướng dẫn');
-  if (existingHuongDan) {
-    wb.removeWorksheet(existingHuongDan.id);
+
+  // 3. Sheet 'Hướng dẫn' / 'Không xuất': tệp mẫu bỏ 'Hướng dẫn' (thay bằng 'Cách điền');
+  //    tệp xuất giữ nội dung, dựng lại sheet sạch rồi định dạng (bỏ kiểu ô của BE)
+  for (const specialName of ['Hướng dẫn', 'Không xuất'] as const) {
+    const oldWs = wb.getWorksheet(specialName);
+    if (!oldWs) continue;
+    if (!exported) {
+      if (specialName === 'Hướng dẫn') wb.removeWorksheet(oldWs.id);
+      continue;
+    }
+
+    const cells: { row: number; col: number; value: Cell['value'] }[] = [];
+    oldWs.eachRow({ includeEmpty: true }, (row, rowNumber) => {
+      row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+        cells.push({ row: rowNumber, col: colNumber, value: cell.value });
+      });
+    });
+    const oldColumnCount = oldWs.columnCount || 0;
+    wb.removeWorksheet(oldWs.id);
+
+    const specialWs = wb.addWorksheet(specialName);
+    if (specialName === 'Hướng dẫn') {
+      for (const { row, col, value } of cells) {
+        specialWs.getCell(row, col).value = value;
+      }
+      styleGuideSheet(specialWs);
+    } else {
+      specialWs.getColumn(1).width = 100;
+      const maxCols = Math.max(20, oldColumnCount);
+      for (let c = 2; c <= maxCols; c++) {
+        specialWs.getColumn(c).width = 20;
+      }
+      for (const { row, col, value } of cells) {
+        const targetCell = specialWs.getCell(row, col);
+        targetCell.value = value;
+        if (col === 1) {
+          targetCell.alignment = { wrapText: true, vertical: 'top' };
+        }
+      }
+    }
   }
 
-  // 3. Nếu có tệp xuất (exported): nạp chỉ để đọc và chép dữ liệu sang khung tệp mẫu
-  if (exported) {
-    const cleanExported = await normalizeSpreadsheetMlPrefix(exported);
-    const exportWb = new ExcelJS.Workbook();
-    await exportWb.xlsx.load(cleanExported);
-
-    // Chép dữ liệu các sheet tài sản
-    for (const exportWs of exportWb.worksheets) {
-      if (exportWs.name in ASSET_SHEETS) {
-        const targetWs = wb.getWorksheet(exportWs.name);
-        if (!targetWs) {
-          throw new Error(
-            `Sheet tài sản "${exportWs.name}" không có trong tệp mẫu`,
-          );
-        }
-
-        // Đọc dòng 1 của tệp mẫu -> map tên cột -> số cột
-        const targetKeyToCol = new Map<string, number>();
-        targetWs.getRow(1).eachCell((cell, colNumber) => {
-          if (cell.value != null) {
-            targetKeyToCol.set(String(cell.value).trim(), colNumber);
-          }
-        });
-
-        // Đọc dòng 1 của tệp xuất -> map số cột -> tên cột
-        const exportColToKey = new Map<number, string>();
-        exportWs.getRow(1).eachCell((cell, colNumber) => {
-          if (cell.value != null) {
-            const key = String(cell.value).trim();
-            exportColToKey.set(colNumber, key);
-          }
-        });
-
-        // Dọn dữ liệu cũ dòng >= 2 nếu có
-        for (let r = 2; r <= targetWs.rowCount; r++) {
-          targetWs.getRow(r).eachCell((cell) => {
-            cell.value = null;
-          });
-        }
-
-        // Chép giá trị mọi ô dòng >= 2 sang ô cùng dòng, cột theo TÊN trong sheet mẫu
-        exportWs.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-          if (rowNumber < 2) return;
-          row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
-            const key = exportColToKey.get(colNumber);
-            if (!key) return;
-            const targetCol = targetKeyToCol.get(key);
-            if (!targetCol) return;
-            let val = cell.value;
-            if (key === 'near_sensitive_poi') {
-              if (typeof val === 'boolean') {
-                val = val ? 'true' : 'false';
-              } else if (typeof val === 'string') {
-                const lower = val.trim().toLowerCase();
-                if (lower === 'true' || lower === 'false') {
-                  val = lower;
-                }
-              }
-            }
-            targetWs.getCell(rowNumber, targetCol).value = val;
-          });
-        });
-
-        if (exportWs.name === 'Cột điện') {
-          formatNearSensitivePoiColumn(targetWs);
-        }
-      }
-    }
-
-    // Chép sheet Hướng dẫn và Không xuất (nếu có trong tệp xuất)
-    for (const specialName of ['Hướng dẫn', 'Không xuất'] as const) {
-      const exportSpecialWs = exportWb.getWorksheet(specialName);
-      if (!exportSpecialWs) continue;
-
-      const specialWs = wb.addWorksheet(specialName);
-      if (specialName === 'Hướng dẫn') {
-        exportSpecialWs.eachRow({ includeEmpty: true }, (row, rowNumber) => {
-          row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
-            specialWs.getCell(rowNumber, colNumber).value = cell.value;
-          });
-        });
-        styleGuideSheet(specialWs);
-      } else {
-        specialWs.getColumn(1).width = 100;
-        const maxCols = Math.max(20, exportSpecialWs.columnCount || 0);
-        for (let c = 2; c <= maxCols; c++) {
-          specialWs.getColumn(c).width = 20;
-        }
-
-        exportSpecialWs.eachRow({ includeEmpty: true }, (row, rowNumber) => {
-          row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
-            const targetCell = specialWs.getCell(rowNumber, colNumber);
-            targetCell.value = cell.value;
-            if (colNumber === 1) {
-              targetCell.alignment = { wrapText: true, vertical: 'top' };
-            }
-          });
-        });
-      }
-    }
+  // Tên cột có thật trong 5 sheet tài sản của tệp, để 'Cách điền' và 'Danh mục' chỉ nói về cột có trong tệp
+  const presentKeys = new Set<string>();
+  for (const sheetName of Object.keys(ASSET_SHEETS)) {
+    wb.getWorksheet(sheetName)?.getRow(1).eachCell((cell) => {
+      const key = cell.value?.toString().trim();
+      if (key) presentKeys.add(key);
+    });
   }
 
   // 3. Tạo sheet 'Cách điền'
@@ -863,7 +859,10 @@ export async function styleAssetWorkbook(
   guideWs.getRow(guideRow).height = 22;
   const tableHeadRow = guideRow;
 
-  for (const [sheetName, columns] of Object.entries(ASSET_SHEETS)) {
+  for (const [sheetName, allColumns] of Object.entries(ASSET_SHEETS)) {
+    // Chỉ giải thích cột có trong tệp (vd initial_status có ở tệp xuất, chưa có ở tệp mẫu)
+    const columns = allColumns.filter((c) => presentKeys.has(c.key));
+    if (columns.length === 0) continue;
     const first = guideRow + 1;
     for (const col of columns) {
       guideRow += 1;
@@ -933,7 +932,10 @@ export async function styleAssetWorkbook(
     c.border = BOX_BORDER;
   });
 
-  CODE_MEANINGS.forEach((item, idx) => {
+  const codeMeanings = CODE_MEANINGS.filter((item) =>
+    item.column.split(',').some((key) => presentKeys.has(key.trim())),
+  );
+  codeMeanings.forEach((item, idx) => {
     const r = idx + 4;
     const vals = [item.column, item.code, item.meaning];
     vals.forEach((val, i) => {

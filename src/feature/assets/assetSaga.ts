@@ -241,27 +241,13 @@ function getLocalISODate(): string {
   return `${year}-${month}-${day}`
 }
 
-function* safeGetTemplate() {
+function* styleOrRaw(raw: ArrayBuffer, kind: 'template' | 'export') {
   try {
-    const tpl: ArrayBuffer = (yield call(assetAPI.getTemplateWorkbook)) as ArrayBuffer
-    return tpl
-  } catch (err: unknown) {
-    console.warn('Không lấy được tệp mẫu:', err)
-    return null
-  }
-}
-
-function* styleOrRaw(template: ArrayBuffer, exported?: ArrayBuffer) {
-  try {
-    const styled: ArrayBuffer = (yield call(
-      styleAssetWorkbook,
-      template,
-      exported,
-    )) as ArrayBuffer
+    const styled: ArrayBuffer = (yield call(styleAssetWorkbook, raw, kind)) as ArrayBuffer
     return styled
   } catch (err: unknown) {
     console.error('Không thể tân trang workbook, sử dụng dữ liệu thô:', err)
-    return exported ?? template
+    return raw
   }
 }
 
@@ -270,14 +256,8 @@ function* styleOrRaw(template: ArrayBuffer, exported?: ArrayBuffer) {
  */
 function* handleExportWorkbook() {
   try {
-    const [exported, template]: [ArrayBuffer, ArrayBuffer | null] = (yield all([
-      call(assetAPI.exportWorkbook),
-      call(safeGetTemplate),
-    ])) as [ArrayBuffer, ArrayBuffer | null]
-
-    const file: ArrayBuffer = template
-      ? yield* styleOrRaw(template, exported)
-      : exported
+    const exported: ArrayBuffer = (yield call(assetAPI.exportWorkbook)) as ArrayBuffer
+    const file: ArrayBuffer = yield* styleOrRaw(exported, 'export')
     const fileName = `Tai-san-${getLocalISODate()}.xlsx`
     yield call(saveWorkbookFile, file, fileName)
     yield put(exportWorkbookSuccess())
@@ -299,7 +279,7 @@ function* handleExportWorkbook() {
 function* handleDownloadTemplate() {
   try {
     const raw: ArrayBuffer = (yield call(assetAPI.getTemplateWorkbook)) as ArrayBuffer
-    const file: ArrayBuffer = yield* styleOrRaw(raw)
+    const file: ArrayBuffer = yield* styleOrRaw(raw, 'template')
     const fileName = 'Mau-nap-tai-san.xlsx'
     yield call(saveWorkbookFile, file, fileName)
     yield put(downloadTemplateSuccess())

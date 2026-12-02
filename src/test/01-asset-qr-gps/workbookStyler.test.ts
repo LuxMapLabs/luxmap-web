@@ -205,8 +205,9 @@ async function createMockExportBuffer(options?: {
   // 1. Sheet Tuyến đường
   const wsTuyen = wbMock.addWorksheet('Tuyến đường');
   if (options?.unknownColumn) {
-    wsTuyen.getRow(1).values = ['external_ref', 'cot_khong_hop_le'];
-    wsTuyen.getRow(2).values = ['TUYEN-01', 'Gia tri la'];
+    wsTuyen.getRow(1).values = ['external_ref', 'cot_moi_cua_be'];
+    wsTuyen.getRow(2).values = ['TUYEN-01', 'Gia tri moi'];
+    wsTuyen.getCell('B2').dataValidation = { type: 'list', allowBlank: true, formulae: ['"a,b"'] };
   } else if (options?.reorderColumns) {
     // Đảo thứ tự cột so với mẫu: mẫu là [external_ref, segment_name, road_class, length_m, geom_wkt]
     wsTuyen.getRow(1).values = [
@@ -283,6 +284,7 @@ async function createMockExportBuffer(options?: {
       'geom_wkt',
       'near_sensitive_poi',
       'note',
+      'initial_status',
     ];
     wsCot.getCell('A2').value = 'CTA-001';
     wsCot.getCell('B2').value = '007';
@@ -340,6 +342,8 @@ async function createMockExportBuffer(options?: {
     let text = await file.async('string');
 
     if (text.includes(`xmlns="${SPREADSHEETML_NS}"`)) {
+      // BE (OpenXML SDK) không ghi sheetFormatPr: bỏ đi cho giống tệp BE thật
+      text = text.replace(/<sheetFormatPr[^>]*\/>/, '');
       text = text.replace(
         `xmlns="${SPREADSHEETML_NS}"`,
         `xmlns:x="${SPREADSHEETML_NS}"`,
@@ -361,6 +365,12 @@ async function createMockExportBuffer(options?: {
       zip.file(filePath, text);
     }
   }
+
+  // BE (OpenXML SDK) không ghi theme: bỏ theme khỏi tệp giả cho giống tệp BE thật
+  zip.remove('xl/theme/theme1.xml');
+  const relsPath = 'xl/_rels/workbook.xml.rels';
+  const rels = (await zip.file(relsPath)?.async('string')) ?? '';
+  zip.file(relsPath, rels.replace(/<x:Relationship [^>]*relationships\/theme"[^>]*\/>|<Relationship [^>]*relationships\/theme"[^>]*\/>/, ''));
 
   return await zip.generateAsync({
     type: 'arraybuffer',
@@ -406,17 +416,16 @@ describe('styleAssetWorkbook', { timeout: 30000 }, () => {
     expect(noteText).toContain('Mã cột');
   }, 30000);
 
-  it('tân trang tệp xuất giả lập có tiền tố x: và đảo thứ tự cột đưa giá trị vào đúng cột theo tên', async () => {
-    const origAb = getOriginalTemplateBuffer();
-    const snapTemplateBefore = await snapshot(origAb);
+  it('tân trang tệp xuất giả lập có tiền tố x: ngay trên tệp, giữ thứ tự cột và giá trị của BE', async () => {
     const mockExportAb = await createMockExportBuffer({ reorderColumns: true });
+    const snapExportBefore = await snapshot(await normalizeSpreadsheetMlPrefix(mockExportAb));
 
     // 1. Khẳng định exceljs load trực tiếp tệp xuất giả lập bị lỗi tiền tố
     const wbDirect = new ExcelJS.Workbook();
     await expect(wbDirect.xlsx.load(mockExportAb)).rejects.toThrow();
 
-    // 2. styleAssetWorkbook(template, export) chạy thành công
-    const styledExportAb = await styleAssetWorkbook(origAb, mockExportAb);
+    // 2. styleAssetWorkbook(export, 'export') chạy thành công
+    const styledExportAb = await styleAssetWorkbook(mockExportAb, 'export');
     const snapExportAfter = await snapshot(styledExportAb);
 
     // Thứ tự sheet của tệp xuất: 'Cách điền', 'Hướng dẫn', 5 sheet tài sản, 'Danh mục', 'Không xuất'
@@ -430,30 +439,33 @@ describe('styleAssetWorkbook', { timeout: 30000 }, () => {
     expect(snapExportAfter.sheetNames[7]).toBe('Danh mục');
     expect(snapExportAfter.sheetNames[8]).toBe('Không xuất');
 
-    // Defined names giữ nguyên từ tệp mẫu
-    expect(snapExportAfter.definedNames).toEqual(snapTemplateBefore.definedNames);
+    // Tên cột, dữ liệu, data validation và defined names giữ nguyên như tệp BE xuất
+    expect(snapExportAfter.definedNames).toEqual(snapExportBefore.definedNames);
+    for (const name of Object.keys(ASSET_SHEETS)) {
+      expect(snapExportAfter.assetSheets[name].row1).toEqual(snapExportBefore.assetSheets[name].row1);
+      // Cột điện: ô near_sensitive_poi boolean được đổi sang chuỗi (test riêng bên dưới)
+      if (name === 'Cột điện') continue;
+      expect(snapExportAfter.assetSheets[name].dataCells).toEqual(snapExportBefore.assetSheets[name].dataCells);
+    }
 
-    // Kiểm tra trực tiếp các ô trong sheet Tuyến đường: giá trị vào đúng cột theo tên
+    // Kiểm tra trực tiếp các ô trong sheet Tuyến đường: cột giữ đúng vị trí BE đặt
     const wbExport = new ExcelJS.Workbook();
     await wbExport.xlsx.load(styledExportAb);
     const wsTuyen = wbExport.getWorksheet('Tuyến đường');
     expect(wsTuyen).toBeDefined();
 
-    // Trong mẫu: Cột A = external_ref, B = segment_name, C = road_class, D = length_m, E = geom_wkt
-    // Mặc dù trong tệp xuất cột bị đảo thứ tự: road_class ở col 1, external_ref ở col 5
-    // Kết quả sau tân trang phải vào đúng cột theo tên:
-    expect(wsTuyen?.getCell('A2').value).toBe('007');
-    expect(typeof wsTuyen?.getCell('A2').value).toBe('string');
-    expect(wsTuyen?.getCell('B2').value).toBe('Đường liên xã ĐX-01');
-    expect(wsTuyen?.getCell('C2').value).toBe('inter_commune');
-    expect(wsTuyen?.getCell('D2').value).toBe(1250);
-    expect(typeof wsTuyen?.getCell('D2').value).toBe('number');
-    expect(wsTuyen?.getCell('E2').value).toBe(
-      'LINESTRING(106.70 10.77, 106.71 10.78)',
-    );
+    // Tệp xuất: road_class ở cột A, external_ref ở cột E
+    expect(wsTuyen?.getCell('A1').value).toBe('road_class');
+    expect(wsTuyen?.getCell('A2').value).toBe('inter_commune');
+    expect(wsTuyen?.getCell('B2').value).toBe(1250);
+    expect(typeof wsTuyen?.getCell('B2').value).toBe('number');
+    expect(wsTuyen?.getCell('E2').value).toBe('007');
+    expect(typeof wsTuyen?.getCell('E2').value).toBe('string');
+    // Tiêu đề cột bắt buộc được tô nền xanh đậm, có ghi chú
+    expect((wsTuyen?.getCell('E1').fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FF1F3864');
 
     // Cột điện: ô '007' vẫn là chuỗi string
-    const cellCot007 = wbExport.getWorksheet('Cột điện')?.getCell('B2');
+    const cellCot007 = wbExport.getWorksheet('Cột điện')?.getCell('D2');
     expect(cellCot007?.value).toBe('007');
     expect(typeof cellCot007?.value).toBe('string');
 
@@ -466,13 +478,61 @@ describe('styleAssetWorkbook', { timeout: 30000 }, () => {
     expect(cellKhongXuat?.value).toBe(9999);
   }, 30000);
 
-  it('tệp xuất có cột lạ thì bỏ qua cột đó, vẫn chép các cột còn lại', async () => {
-    const origAb = getOriginalTemplateBuffer();
-    const invalidExportAb = await createMockExportBuffer({
+  it('tệp xuất BE không có theme, không có sheetFormatPr: tệp sau tân trang hợp lệ (Excel không báo Repaired)', async () => {
+    const exportAb = await createMockExportBuffer();
+    const before = await JSZip.loadAsync(exportAb);
+    expect(before.file('xl/theme/theme1.xml')).toBeNull();
+    const beforeSheet = (await before.file('xl/worksheets/sheet1.xml')?.async('text')) ?? '';
+    expect(beforeSheet).not.toContain('sheetFormatPr');
+
+    const styledAb = await styleAssetWorkbook(exportAb, 'export');
+    const zip = await JSZip.loadAsync(styledAb);
+    const rels = (await zip.file('xl/_rels/workbook.xml.rels')?.async('text')) ?? '';
+    const targets = Array.from(rels.matchAll(/Target="([^"]+)"/g)).map((m) => `xl/${m[1]}`);
+    expect(targets).toContain('xl/theme/theme1.xml');
+    for (const target of targets) {
+      expect(zip.file(target), target).not.toBeNull();
+    }
+
+    // Excel bắt buộc defaultRowHeight trong sheetFormatPr, thiếu là lỗi XML cả sheet
+    const sheetFiles = Object.keys(zip.files).filter((f) => /^xl\/worksheets\/sheet\d+\.xml$/.test(f));
+    expect(sheetFiles.length).toBeGreaterThan(0);
+    for (const f of sheetFiles) {
+      const xml = (await zip.file(f)?.async('text')) ?? '';
+      const formatPr = xml.match(/<sheetFormatPr[^>]*>/)?.[0] ?? '';
+      expect(formatPr, f).toContain('defaultRowHeight=');
+    }
+  }, 30000);
+
+  it('Cách điền và Danh mục giải thích initial_status khi tệp có cột đó, tệp mẫu chưa có thì không nhắc', async () => {
+    const sheetText = async (ab: ArrayBuffer, name: string) => {
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(ab);
+      const values: string[] = [];
+      wb.getWorksheet(name)?.eachRow((row) => row.eachCell((cell) => values.push(String(cell.value))));
+      return values;
+    };
+
+    const exportAb = await styleAssetWorkbook(await createMockExportBuffer(), 'export');
+    const exportGuide = await sheetText(exportAb, 'Cách điền');
+    expect(exportGuide).toContain('initial_status');
+    expect(exportGuide).toContain('Trạng thái ban đầu');
+    const exportCodes = await sheetText(exportAb, 'Danh mục');
+    expect(exportCodes).toEqual(expect.arrayContaining(['normal', 'dim', 'out', 'Đèn tắt']));
+    expect((await sheetText(exportAb, 'Cột điện'))).toContain('initial_status');
+
+    const templateAb = await styleAssetWorkbook(getOriginalTemplateBuffer(), 'template');
+    expect(await sheetText(templateAb, 'Cách điền')).not.toContain('initial_status');
+    expect(await sheetText(templateAb, 'Danh mục')).not.toContain('dim');
+    expect(await sheetText(templateAb, 'Danh mục')).toContain('inter_commune');
+  }, 30000);
+
+  it('tệp xuất có cột BE mới thêm thì giữ cột đó, tô tiêu đề như cột tuỳ chọn, giữ dropdown của BE', async () => {
+    const exportAb = await createMockExportBuffer({
       unknownColumn: true,
     });
 
-    const styledExportAb = await styleAssetWorkbook(origAb, invalidExportAb);
+    const styledExportAb = await styleAssetWorkbook(exportAb, 'export');
     const wbExport = new ExcelJS.Workbook();
     await wbExport.xlsx.load(styledExportAb);
 
@@ -480,19 +540,15 @@ describe('styleAssetWorkbook', { timeout: 30000 }, () => {
     expect(wsTuyen).toBeDefined();
     expect(wsTuyen?.getCell('A2').value).toBe('TUYEN-01');
 
-    const row1Values: unknown[] = [];
-    wsTuyen?.getRow(1).eachCell((cell) => {
-      row1Values.push(cell.value);
-    });
-    expect(row1Values).not.toContain('cot_khong_hop_le');
+    const newHeader = wsTuyen!.getCell('B1');
+    expect(newHeader.value).toBe('cot_moi_cua_be');
+    expect((newHeader.fill as ExcelJS.FillPattern).fgColor?.argb).toBe('FFE8EDF5');
+    expect(newHeader.font?.bold).toBe(true);
+    expect(newHeader.border?.top?.style).toBe('thin');
+    expect(wsTuyen!.getColumn(2).width).toBeGreaterThanOrEqual(16);
 
-    const allValues: unknown[] = [];
-    wsTuyen?.eachRow((row) => {
-      row.eachCell((cell) => {
-        allValues.push(cell.value);
-      });
-    });
-    expect(allValues).not.toContain('Gia tri la');
+    expect(wsTuyen!.getCell('B2').value).toBe('Gia tri moi');
+    expect(wsTuyen!.getCell('B2').dataValidation?.formulae).toEqual(['"a,b"']);
   }, 30000);
 
   it('giữ nguyên số lượng, vùng và công thức data validation, bổ sung prompt hướng dẫn', async () => {
@@ -626,10 +682,9 @@ describe('styleAssetWorkbook', { timeout: 30000 }, () => {
   });
 
   it('export giả có near_sensitive_poi = "true"/"false" (chuỗi) ở cột đổi vị trí → sau tân trang giá trị vẫn là chuỗi, numFmt === "@"', async () => {
-    const origAb = getOriginalTemplateBuffer();
     const mockExportAb = await createMockExportBuffer({ reorderColumns: true });
 
-    const styledAb = await styleAssetWorkbook(origAb, mockExportAb);
+    const styledAb = await styleAssetWorkbook(mockExportAb, 'export');
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(styledAb);
 

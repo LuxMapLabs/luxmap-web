@@ -35,6 +35,34 @@ describe('styleIotNodeWorkbook', () => {
     expect(String(JSON.stringify(optional.note))).toContain('tuỳ chọn')
   })
 
+  it('styles a column the backend adds later and every other table sheet', async () => {
+    const wb = new ExcelJS.Workbook()
+    const nodes = wb.addWorksheet('Nodes')
+    nodes.addRow(['server_id', 'cot_moi_cua_be'])
+    nodes.addRow(['iot-server-01', 'gia tri'])
+    const details = wb.addWorksheet('Details')
+    details.addRow(['node_id', 'source_status'])
+    details.addRow(['NODE-001', 'configured'])
+    const out = await wb.xlsx.writeBuffer()
+    const bytes = new Uint8Array(out as ArrayBuffer)
+
+    const styled = await styleIotNodeWorkbook(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
+    const back = new ExcelJS.Workbook()
+    await back.xlsx.load(styled)
+
+    const newCol = back.getWorksheet('Nodes')!.getCell('B1')
+    expect(newCol.value).toBe('cot_moi_cua_be')
+    expect(newCol.fill).toMatchObject({ fgColor: { argb: 'FFE8EDF5' } })
+    expect(newCol.font?.bold).toBe(true)
+    expect(back.getWorksheet('Nodes')!.getCell('B2').value).toBe('gia tri')
+
+    const sheet = back.getWorksheet('Details')!
+    expect(sheet.getCell('B1').fill).toMatchObject({ fgColor: { argb: 'FF1F3864' } })
+    expect(sheet.getCell('B2').value).toBe('configured')
+    expect(sheet.getCell('B2').border?.top?.style).toBe('thin')
+    expect(sheet.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 })
+  })
+
   it('keeps the guide sheet content', async () => {
     const styled = await styleIotNodeWorkbook(await buildWorkbook())
     const wb = new ExcelJS.Workbook()
