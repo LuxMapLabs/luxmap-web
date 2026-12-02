@@ -43,6 +43,13 @@ export function buildDispatchNote(
   const backendNote = proposal.note || ''
   if (backendNote && backendNote !== BACKEND_DEFAULT_DISPATCH_NOTE) return backendNote
 
+  // Ca cập nhật vị trí: không có sự cố, chỉ có danh sách cột cần định vị trên một tuyến
+  if (proposal.task_kind === 'pole_gps_update') {
+    const poleCount = proposal.pole_ids?.length || proposal.pole_count || 0
+    const road = proposal.segment_name || proposal.segment_id
+    return `Cập nhật vị trí ${poleCount} cột${road ? ` trên tuyến ${road}` : ''}`
+  }
+
   const faults = (proposal.fault_ids || [])
     .map((id) => faultsById[id])
     .filter((f): f is FaultItem => Boolean(f))

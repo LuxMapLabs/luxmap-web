@@ -5,6 +5,11 @@
 import type { DataSource, FixtureType, PowerSource, WarrantyStatus } from '../common/enums'
 
 export interface ActiveFixture {
+    rated_lifetime_hours?: number
+    total_on_hours?: number
+    remaining_lifetime_hours?: number
+    runtime_tracked_from?: string | null
+    runtime_updated_at?: string | null
     fixture_id: string | null
     fixture_type: FixtureType
     power_source: PowerSource
@@ -18,6 +23,7 @@ export interface ActiveFixture {
 }
 
 export interface CreateFixtureRequest {
+    rated_lifetime_hours?: number
     pole_id: string | null
     fixture_type: FixtureType
     power_source: PowerSource
@@ -35,6 +41,7 @@ export interface RetireFixtureRequest {
 }
 
 export interface UpdateFixtureRequest {
+    rated_lifetime_hours?: number
     fixture_type: FixtureType
     power_source: PowerSource
     lamp_watt: number
