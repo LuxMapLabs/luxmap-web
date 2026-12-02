@@ -156,7 +156,12 @@ export const ManagerDashboardPage: React.FC = () => {
     }
     refresh()
     const timer = window.setInterval(refresh, CITIZEN_SCREENING_REFRESH_MS)
-    return () => window.clearInterval(timer)
+    // Quay lại tab thì tải ngay, không chờ tới nhịp 60 giây kế tiếp
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [dispatch, selectedSegment])
 
   // Tự động làm mới trạng thái chẩn đoán IoT và danh sách sự cố mỗi 5 giây (khớp với chu kỳ 5s của IotDiagnosticJob trên Backend)
