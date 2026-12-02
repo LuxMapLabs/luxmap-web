@@ -36,8 +36,13 @@ export interface DashboardState {
   selectedFeederHistoryLoading: boolean
   iotLastUpdated: string | null
   lastUpdated: string | null
-  /** statistics/citizen-screening (ST-14): báo cáo QR và kết luận CV, 30 đêm gần nhất; null khi chưa tải được */
+  /**
+   * statistics/citizen-screening (ST-14): báo cáo QR và kết luận CV, 30 đêm gần nhất; null khi chưa tải được.
+   * Tải lại lỗi thì giữ số liệu cũ của cùng phạm vi; đổi phạm vi thì xoá ngay.
+   */
   citizenScreening: CitizenScreeningStatistics | null
+  /** Phạm vi (`all` hoặc segment_id) của `citizenScreening`; null khi chưa yêu cầu lần nào */
+  citizenScreeningScope: string | null
   citizenScreeningLoading: boolean
 }
 
@@ -67,6 +72,7 @@ const initialState: DashboardState = {
   iotLastUpdated: null,
   lastUpdated: null,
   citizenScreening: null,
+  citizenScreeningScope: null,
   citizenScreeningLoading: false,
 }
 
@@ -177,11 +183,17 @@ const dashboardSlice = createSlice({
       state.selectedFeederHistoryLoading = false
     },
     /** payload: segment_id đang lọc, `null` = toàn địa bàn */
-    fetchCitizenScreeningRequest: (state, _action: PayloadAction<string | null>) => {
+    fetchCitizenScreeningRequest: (state, action: PayloadAction<string | null>) => {
+      const scope = action.payload ?? 'all'
+      if (state.citizenScreeningScope !== scope) {
+        state.citizenScreening = null
+        state.citizenScreeningScope = scope
+      }
       state.citizenScreeningLoading = true
     },
+    /** payload `null` = tải lỗi: giữ số liệu cũ của cùng phạm vi (đổi phạm vi đã xoá ở lúc yêu cầu) */
     fetchCitizenScreeningSuccess: (state, action: PayloadAction<CitizenScreeningStatistics | null>) => {
-      state.citizenScreening = action.payload
+      if (action.payload) state.citizenScreening = action.payload
       state.citizenScreeningLoading = false
     },
     resetDashboardState: () => initialState,
