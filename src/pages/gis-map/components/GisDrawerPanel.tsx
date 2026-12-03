@@ -37,6 +37,7 @@ import {
   fetchAutoPrefillRequest,
   clearAutoPrefill,
   selectCommandSend,
+  selectPendingCommands,
   selectAutoPrefill,
 } from '../../../feature/iot/iotMonitorSlice'
 import { autoBody, commandBody, type IotAutoType } from '../../../utils/iot/iotCommand'
@@ -45,6 +46,8 @@ import type { FaultType, Severity, FaultStatus, FeederControlMode } from '../../
 import type { PoleMapOpenFault } from '../../../types/map/poles'
 import { FeederCommandDialog, type FeederCommandTarget } from './FeederCommandDialog'
 import { useFeederCommandModes } from '../../../hooks/iot/useFeederCommandModes'
+import { relayWaitClass } from '../../../utils/iot/relayWait'
+import { RelayPendingNote, RelaySpinner } from './RelayPending'
 import { FeederElectricalSummary } from './FeederElectricalSummary'
 import { segmentDisplayCode } from '../../../utils/gis-map/gisSearchUtils'
 import { formatDate } from '../../../utils/dateUtils'
@@ -252,6 +255,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
   const [commandTarget, setCommandTarget] = useState<FeederCommandTarget | null>(null)
   const commandSentRef = useRef(false)
   const commandSend = useSelector(selectCommandSend)
+  const pendingCommands = useSelector(selectPendingCommands)
   const sendingCommand = commandSend.status === 'sending'
   // Đổi giá trị để đọc lại chế độ mạch (lịch sử lệnh) ngay sau khi gửi lệnh
   const [modeRefresh, setModeRefresh] = useState(0)
@@ -1184,6 +1188,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                     const offline = isNodeOffline(nodeId)
                     const lastMode = modeOf(nodeId)
                     const currentMode = offline ? undefined : lastMode
+                    const pending = nodeId ? pendingCommands[nodeId]?.mode : undefined
                     const feederPoles = cabinetConnectedPoles.filter(
                       (p) => p.properties.feeder_id === fId || (idx === 0 && !p.properties.feeder_id)
                     )
@@ -1281,50 +1286,55 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleControlFeederMode(fId, 'on', { feederName: fName, feederCode: fCode, poleCount })}
-                                disabled={offline}
+                                disabled={offline || Boolean(pending)}
                                 aria-pressed={currentMode === 'on'}
-                                className={`max-md:min-h-11 max-md:px-3! px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                                className={`${relayWaitClass(pending, 'on')} max-md:min-h-11 max-md:px-3! px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                                   currentMode === 'on'
                                     ? 'bg-emerald-600 text-white shadow-xs'
                                     : 'text-slate-600 dark:text-slate-400 enabled:hover:text-emerald-600'
                                 }`}
                                 title="Bật nguồn cưỡng bức ngay lập tức"
                               >
+                                {pending === 'on' && <RelaySpinner />}
                                 Bật
                               </button>
 
                               <button
                                 type="button"
                                 onClick={() => handleControlFeederMode(fId, 'off', { feederName: fName, feederCode: fCode, poleCount })}
-                                disabled={offline}
+                                disabled={offline || Boolean(pending)}
                                 aria-pressed={currentMode === 'off'}
-                                className={`max-md:min-h-11 max-md:px-3! px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                                className={`${relayWaitClass(pending, 'off')} max-md:min-h-11 max-md:px-3! px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                                   currentMode === 'off'
                                     ? 'bg-rose-600 text-white shadow-xs'
                                     : 'text-slate-600 dark:text-slate-400 enabled:hover:text-rose-600'
                                 }`}
                                 title="Ngắt nguồn cưỡng bức (Tắt)"
                               >
+                                {pending === 'off' && <RelaySpinner />}
                                 Tắt
                               </button>
 
                               <button
                                 type="button"
                                 onClick={() => handleControlFeederMode(fId, 'auto', { feederName: fName, feederCode: fCode, poleCount })}
-                                disabled={offline}
+                                disabled={offline || Boolean(pending)}
                                 aria-pressed={currentMode === 'auto'}
-                                className={`max-md:min-h-11 max-md:px-3! px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                                className={`${relayWaitClass(pending, 'auto')} max-md:min-h-11 max-md:px-3! px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                                   currentMode === 'auto'
                                     ? 'bg-indigo-600 text-white shadow-xs'
                                     : 'text-slate-600 dark:text-slate-400 enabled:hover:text-indigo-600'
                                 }`}
                                 title="Chạy tự động theo lịch hẹn giờ"
                               >
+                                {pending === 'auto' && <RelaySpinner />}
                                 Auto
                               </button>
                             </div>
                           )}
                         </div>
+
+                        {canControlLighting && <RelayPendingNote nodeId={nodeId} className="mt-1 text-right" />}
 
                         {/* Vùng chi tiết chỉ render khi mở */}
                         {isExpanded && (
@@ -1442,6 +1452,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                     const selId = selectedFeeder.feeder_id || selectedFeeder.external_ref
                     const offline = isNodeOffline(selectedFeederNodeId)
                     const currentMode = offline ? undefined : modeOf(selectedFeederNodeId)
+                    const pending = selectedFeederNodeId ? pendingCommands[selectedFeederNodeId]?.mode : undefined
                     if (!canControlLighting) return null
                     return (
                       <div
@@ -1451,54 +1462,55 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => handleControlFeederMode(selId, 'on', selectedFeederInfo)}
-                          disabled={offline}
+                          disabled={offline || Boolean(pending)}
                           aria-pressed={currentMode === 'on'}
-                          className={`max-md:min-h-11 max-md:px-3! px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer disabled:cursor-not-allowed ${
+                          className={`${relayWaitClass(pending, 'on')} max-md:min-h-11 max-md:px-3! px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer disabled:cursor-not-allowed ${
                             currentMode === 'on'
                               ? 'bg-emerald-600 text-white shadow-xs'
                               : 'text-slate-600 dark:text-slate-400 enabled:hover:text-emerald-600'
                           }`}
                           title="Bật nguồn cưỡng bức ngay lập tức"
                         >
-                          <Sun className="w-3.5 h-3.5" />
+                          {pending === 'on' ? <RelaySpinner /> : <Sun className="w-3.5 h-3.5" />}
                           <span>Bật</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => handleControlFeederMode(selId, 'off', selectedFeederInfo)}
-                          disabled={offline}
+                          disabled={offline || Boolean(pending)}
                           aria-pressed={currentMode === 'off'}
-                          className={`max-md:min-h-11 max-md:px-3! px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer disabled:cursor-not-allowed ${
+                          className={`${relayWaitClass(pending, 'off')} max-md:min-h-11 max-md:px-3! px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer disabled:cursor-not-allowed ${
                             currentMode === 'off'
                               ? 'bg-rose-600 text-white shadow-xs'
                               : 'text-slate-600 dark:text-slate-400 enabled:hover:text-rose-600'
                           }`}
                           title="Ngắt nguồn cưỡng bức (Tắt)"
                         >
-                          <Moon className="w-3.5 h-3.5" />
+                          {pending === 'off' ? <RelaySpinner /> : <Moon className="w-3.5 h-3.5" />}
                           <span>Tắt</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => handleControlFeederMode(selId, 'auto', selectedFeederInfo)}
-                          disabled={offline}
+                          disabled={offline || Boolean(pending)}
                           aria-pressed={currentMode === 'auto'}
-                          className={`max-md:min-h-11 max-md:px-3! px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer disabled:cursor-not-allowed ${
+                          className={`${relayWaitClass(pending, 'auto')} max-md:min-h-11 max-md:px-3! px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer disabled:cursor-not-allowed ${
                             currentMode === 'auto'
                               ? 'bg-indigo-600 text-white shadow-xs'
                               : 'text-slate-600 dark:text-slate-400 enabled:hover:text-indigo-600'
                           }`}
                           title="Chạy tự động theo lịch hẹn giờ"
                         >
-                          <Clock className="w-3.5 h-3.5" />
+                          {pending === 'auto' ? <RelaySpinner /> : <Clock className="w-3.5 h-3.5" />}
                           <span>Auto</span>
                         </button>
                       </div>
                     )
                   })()}
                 </div>
+                {canControlLighting && <RelayPendingNote nodeId={selectedFeederNodeId} className="text-right" />}
               </div>
 
               {/* 2. Feeder Specifications Card */}
