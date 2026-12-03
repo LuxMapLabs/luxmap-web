@@ -1,3 +1,4 @@
+import { MOBILE_ASSET_TABLE, MOBILE_ASSET_WRAP } from '../../../../../utils/ui/mobileTable'
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React from 'react'
 import { RowActions } from '../../common/RowActions'
@@ -59,9 +60,9 @@ export const FeederTable: React.FC<FeederTableProps> = ({
   }
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+    <div className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm ${MOBILE_ASSET_WRAP}`}>
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse text-xs">
+        <table className={`w-full text-left border-collapse text-xs ${MOBILE_ASSET_TABLE}`}>
           <thead>
             <tr className="bg-slate-50/80 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold select-none uppercase tracking-wider text-[11px]">
               <th className="py-3 px-4">Mã mạch</th>
@@ -86,12 +87,12 @@ export const FeederTable: React.FC<FeederTableProps> = ({
                   }`}
                 >
                   {/* Mã Mạch */}
-                  <td className="py-3.5 px-4 font-mono font-bold text-slate-900 dark:text-slate-100">
+                  <td className="max-md:order-[-1] max-md:col-span-2 max-md:-mt-1.5 max-md:text-slate-500! max-md:font-medium! py-3.5 px-4 font-mono font-bold text-slate-900 dark:text-slate-100">
                     {feeder.external_ref || feeder.feeder_id || 'Chưa cấp mã'}
                   </td>
 
                   {/* Tên Mạch */}
-                  <td className="py-3.5 px-4">
+                  <td className="max-md:order-[-2] max-md:col-span-2 max-md:text-[15px]! py-3.5 px-4">
                     <div className="flex items-center gap-2">
                       <div className="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-200/50 dark:border-emerald-800/50">
                         <Cable className="w-3.5 h-3.5" />
@@ -103,7 +104,7 @@ export const FeederTable: React.FC<FeederTableProps> = ({
                   </td>
 
                   {/* Tủ Điện Cấp Nguồn */}
-                  <td className="py-3.5 px-4">
+                  <td data-label="Tủ điện cấp nguồn" className="py-3.5 px-4">
                     {feeder.cabinet?.cabinet_name || feeder.cabinet?.cabinet_id ? (
                       <div className="flex items-center gap-1.5">
                         <span className="font-semibold text-slate-800 dark:text-slate-200">
@@ -124,7 +125,7 @@ export const FeederTable: React.FC<FeederTableProps> = ({
 
                   {/* Địa bàn */}
                   {showCommune && (
-                    <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                    <td data-label="Địa bàn" className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
                       <div className="flex items-center gap-1">
                         <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
                         <span>{formatFriendlyCommuneName(feeder.commune_name, feeder.commune_id)}</span>
@@ -133,7 +134,7 @@ export const FeederTable: React.FC<FeederTableProps> = ({
                   )}
 
                   {/* Số Cột Đèn */}
-                  <td className="py-3.5 px-4 text-center">
+                  <td data-label="Số cột đèn" className="py-3.5 px-4 text-center">
                     <span
                       className={`inline-flex items-center justify-center font-bold px-2.5 py-0.5 rounded-full text-xs font-mono ${
                         feeder.pole_count > 0
@@ -146,13 +147,14 @@ export const FeederTable: React.FC<FeederTableProps> = ({
                   </td>
 
                   {/* Thao Tác */}
-                  <td className="py-3.5 px-4 text-right">
+                  <td className="max-md:col-span-2 max-md:static! max-md:w-full max-md:shadow-none max-md:[&>div]:justify-end py-3.5 px-4 text-right">
                     <div className="flex items-center justify-end gap-1">
                       {onViewHistory && (
                         <button
                           type="button"
                           onClick={() => onViewHistory(feeder)}
                           title="Xem lịch sử mạch"
+                          data-short="Lịch sử"
                           aria-label="Xem lịch sử mạch"
                           className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                         >

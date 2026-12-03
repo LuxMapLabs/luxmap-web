@@ -9,7 +9,8 @@ interface CollapsibleMapLegendProps {
 
 /** Chú thích góc trên-trái của bản đồ trong form, thu gọn được để không che bản đồ (cùng kiểu bản đồ tủ điện). */
 export const CollapsibleMapLegend: React.FC<CollapsibleMapLegendProps> = ({ title, icon, children }) => {
-  const [isOpen, setIsOpen] = useState(true)
+  // Điện thoại: bản đồ nhỏ nên chú thích đóng sẵn
+  const [isOpen, setIsOpen] = useState(() => !window.matchMedia('(max-width: 767px)').matches)
 
   if (!isOpen) {
     return (

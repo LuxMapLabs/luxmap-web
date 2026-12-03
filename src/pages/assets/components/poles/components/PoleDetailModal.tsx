@@ -99,7 +99,7 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
         </div>
 
         {/* Body Info Cards */}
-        <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+        <div className="p-6 space-y-4 max-h-[75dvh] md:max-h-[75vh] max-md:max-h-[65dvh] overflow-y-auto">
           {/* Quick Metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-100 dark:border-slate-800">

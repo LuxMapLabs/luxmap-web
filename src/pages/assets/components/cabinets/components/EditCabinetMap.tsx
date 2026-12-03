@@ -123,7 +123,7 @@ export const EditCabinetMap: React.FC<EditCabinetMapProps> = ({
   }, [mapSegments, availableSegments])
 
   const [showOtherCabinets, setShowOtherCabinets] = useState(false)
-  const [showLegend, setShowLegend] = useState(true)
+  const [showLegend, setShowLegend] = useState(() => !window.matchMedia('(max-width: 767px)').matches)
 
   const allRoutesGeoJsonRef = useRef(allRoutesGeoJson)
   allRoutesGeoJsonRef.current = allRoutesGeoJson

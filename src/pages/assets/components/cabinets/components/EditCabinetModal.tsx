@@ -154,7 +154,7 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
 
       {/* Main Content - 2 Columns (Form trái + Map phải) */}
       <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0">
-          <div className="flex-1 grid grid-cols-1 md:grid-cols-12 overflow-y-auto md:overflow-hidden">
+          <div className="flex-1 grid grid-cols-1 md:grid-cols-12 max-md:block overflow-y-auto md:overflow-hidden">
             
             {/* CỘT TRÁI (~40%): THÔNG SỐ TỦ ĐIỆN & TỌA ĐỘ */}
             <div className="md:col-span-5 p-6 space-y-4 text-xs text-slate-800 dark:text-slate-200 overflow-y-auto border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between">

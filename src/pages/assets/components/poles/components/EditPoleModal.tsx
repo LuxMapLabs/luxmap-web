@@ -437,7 +437,7 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
 
       {/* Body Form Layout 2 Cột */}
       <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
-        <div className="grid grid-cols-1 md:grid-cols-12 flex-1 min-h-0 overflow-y-auto md:overflow-hidden">
+        <div className="grid grid-cols-1 md:grid-cols-12 max-md:block flex-1 min-h-0 overflow-y-auto md:overflow-hidden">
           {/* CỘT TRÁI: FORM THÔNG SỐ (42% width trên md) */}
           <div className="md:col-span-5 p-4 sm:p-5 space-y-4 border-b md:border-b-0 md:border-r border-slate-100 dark:border-slate-800 overflow-y-auto text-xs">
             {/* Dòng 1: Mã cột & Tuyến đường */}

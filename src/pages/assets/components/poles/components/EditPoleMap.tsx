@@ -930,7 +930,7 @@ export const EditPoleMap: React.FC<EditPoleMapProps> = ({
   }, [currentCabinet])
 
   return (
-    <div className="md:col-span-7 flex flex-col h-80 md:h-auto min-h-[360px] relative bg-blue-50">
+    <div className="md:col-span-7 flex flex-col h-80 md:h-auto min-h-[360px] max-md:min-h-0 relative bg-blue-50">
       <div ref={mapContainerRef} className="w-full h-full" />
 
       {/* Map overlay legend */}

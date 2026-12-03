@@ -1,3 +1,5 @@
+import { useMediaQuery } from '../../../../../hooks/useMediaQuery'
+import { MOBILE_ASSET_TABLE, MOBILE_ASSET_WRAP } from '../../../../../utils/ui/mobileTable'
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React, { useEffect } from 'react'
 import { RowActions } from '../../common/RowActions'
@@ -53,6 +55,7 @@ export const PoleTable: React.FC<PoleTableProps> = ({
   onTogglePage,
 }) => {
   const showCommune = useShowCommune()
+  const isMobile = useMediaQuery('(max-width: 767px)')
   const selectablePoles = poles.filter((p) => Boolean(p.pole_id))
   const isPoleSelected = (p: PoleListItem) => Boolean(p.pole_id && selectedPoleIds?.has(p.pole_id))
   const selectedOnPage = selectablePoles.filter(isPoleSelected).length
@@ -73,9 +76,21 @@ export const PoleTable: React.FC<PoleTableProps> = ({
   }, [flashingPoleCode])
 
   return (
-    <div className="ops-rise bg-white dark:bg-slate-900 rounded-[20px] shadow-ops overflow-hidden">
+    <div className={`ops-rise bg-white dark:bg-slate-900 rounded-[20px] shadow-ops overflow-hidden ${MOBILE_ASSET_WRAP}`}>
+      {isMobile && selectablePoles.length > 0 && (
+        <label className="flex min-h-11 items-center gap-2 px-4 border-b border-slate-100 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300">
+          <input
+            type="checkbox"
+            checked={allOnPageSelected}
+            disabled={isLoading}
+            onChange={(e) => onTogglePage?.(e.target.checked)}
+            className="w-4 h-4 rounded border-slate-300 accent-primary cursor-pointer"
+          />
+          Chọn tất cả cột trong trang này
+        </label>
+      )}
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
+        <table className={`w-full text-left text-xs ${MOBILE_ASSET_TABLE}`}>
           <thead className="bg-[#f8fafc] dark:bg-slate-950/80 text-slate-500 dark:text-slate-200 font-semibold border-b border-slate-200 dark:border-slate-700">
             <tr>
               <th className="p-3.5 w-10">
@@ -152,7 +167,7 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                       isFlashing ? 'animate-row-flash' : ''
                     } ${isPoleSelected(pole) ? 'bg-blue-50/60 dark:bg-blue-950/20' : ''}`}
                   >
-                    <td className="p-3.5 w-10">
+                    <td className="p-3.5 w-10 max-md:-order-1 max-md:justify-self-end max-md:w-auto">
                       <input
                         type="checkbox"
                         aria-label={`Chọn cột ${pole.external_ref || pole.pole_id} để in tem QR`}
@@ -161,14 +176,14 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                         className="w-4 h-4 rounded border-slate-300 accent-primary cursor-pointer"
                       />
                     </td>
-                    <td className="p-3.5 font-bold font-mono text-slate-900 dark:text-white">
+                    <td className="p-3.5 font-bold font-mono text-slate-900 dark:text-white max-md:order-first">
                       {pole.external_ref}
                     </td>
-                    <td className="p-3.5 font-medium text-slate-700 dark:text-slate-200 max-w-45 truncate" title={segmentName}>
+                    <td data-label="Tuyến đường" className="p-3.5 font-medium text-slate-700 dark:text-slate-200 max-w-45 truncate" title={segmentName}>
                       {segmentName}
                     </td>
                     {/* Tủ điện quản lý */}
-                    <td className="p-3.5">
+                    <td data-label="Tủ điện quản lý" className="p-3.5">
                       <button
                         type="button"
                         onClick={() => {
@@ -187,13 +202,13 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                           <Zap className="w-3.5 h-3.5 text-indigo-500 fill-indigo-500 shrink-0" />
                           <span className="font-bold tracking-tight font-mono text-xs">{targetCab?.external_ref || 'Chưa gắn'}</span>
                         </div>
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono mt-0.5 pl-0.5 max-w-36 truncate">
+                        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono mt-0.5 pl-0.5 max-w-36 truncate max-md:max-w-full max-md:whitespace-normal max-md:break-all">
                           {feederLabel}
                         </span>
                       </button>
                     </td>
                     {/* Tọa độ GIS */}
-                    <td className="p-3.5">
+                    <td data-label="Tọa độ GIS" className="p-3.5">
                       {pole.location && (pole.location.lat || pole.location.lng) ? (
                         <div className="inline-flex items-center gap-1.5 text-[11px] font-mono text-slate-700 dark:text-slate-300">
                           <MapPin className="w-3.5 h-3.5 text-blue-500 shrink-0" />
@@ -205,25 +220,25 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                         </span>
                       )}
                     </td>
-                    <td className="p-3.5">
+                    <td data-label="Ghi chú" className="p-3.5">
                       {pole.note ? (
                         <div
-                          className="inline-flex items-center gap-1.5 max-w-44 text-slate-700 dark:text-slate-300"
+                          className="inline-flex items-center gap-1.5 max-w-44 max-md:max-w-full text-slate-700 dark:text-slate-300"
                           title={pole.note}
                         >
                           <Bookmark className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                          <span className="truncate font-medium">{pole.note}</span>
+                          <span className="truncate max-md:whitespace-normal font-medium">{pole.note}</span>
                         </div>
                       ) : (
                         <span className="text-slate-400 dark:text-slate-500 font-mono">—</span>
                       )}
                     </td>
                     {showCommune && (
-                      <td className="p-3.5 text-slate-700 dark:text-slate-300 font-medium">
+                      <td data-label="Địa bàn" className="p-3.5 text-slate-700 dark:text-slate-300 font-medium">
                         {formatFriendlyCommuneName(pole.commune_name, pole.commune_id)}
                       </td>
                     )}
-                    <td className="p-3.5">
+                    <td data-label="Mã bộ đèn" className="p-3.5">
                       {pole.active_fixture ? (
                         (() => {
                           const fixtureCode =
@@ -269,12 +284,12 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                         <span className="text-slate-400 dark:text-slate-500 font-mono">—</span>
                       )}
                     </td>
-                    <td className="p-3.5">
+                    <td data-label="Trạng thái" className="p-3.5">
                       <StatusBadge type="fixture" status={fixtureStatus} label={fixtureLabel} size="sm" />
                     </td>
                     {/* Thao tác: ghim bên phải để không bị cuộn khuất khi bảng rộng hơn khung; nền đặc vì ô sticky đè lên nội dung cuộn bên dưới (màu hover ở index.css) */}
                     <td
-                      className={`p-3.5 text-right whitespace-nowrap sticky right-0 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.15)] ${
+                      className={`max-md:col-span-2 max-md:static! max-md:w-full max-md:shadow-none max-md:[&>div]:justify-end p-3.5 text-right whitespace-nowrap sticky right-0 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.15)] ${
                         isPoleSelected(pole)
                           ? 'bg-blue-50 dark:bg-slate-900'
                           : 'bg-white dark:bg-slate-900'
