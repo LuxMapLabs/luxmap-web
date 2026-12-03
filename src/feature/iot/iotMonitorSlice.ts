@@ -42,8 +42,8 @@ export const COMMAND_MODE_POLL_MS = 5_000
 /** Lúc chờ node xác nhận lệnh vừa gửi: hỏi dày hơn để mở khoá nút sớm. */
 export const COMMAND_CONFIRM_POLL_MS = 2_000
 
-/** Hạn node thực hiện lệnh là 20 s (backend); chờ thêm 5 s cho xác nhận về tới. */
-export const COMMAND_CONFIRM_TIMEOUT_MS = 25_000
+/** Hạn chờ cả xác nhận của node lẫn trạng thái đèn (backend cho node 20 s để thực hiện). */
+export const COMMAND_CONFIRM_TIMEOUT_MS = 30_000
 
 /** Kích thước phân trang lịch sử lệnh. */
 export const HISTORY_PAGE_SIZE = 10
@@ -433,9 +433,14 @@ export const iotMonitorSlice = createSlice({
       }>
     ) => {
       const { key, modes } = action.payload
-      if (state.commandModes[key]) {
-        state.commandModes[key] = modes
-      }
+      const previous = state.commandModes[key]
+      if (!previous) return
+      // Node đang chờ lệnh: giữ chế độ cũ để nút và màu đèn đổi cùng lúc
+      const next = { ...modes }
+      Object.keys(state.pendingCommands).forEach((nodeId) => {
+        if (nodeId in previous) next[nodeId] = previous[nodeId]
+      })
+      state.commandModes[key] = next
     },
 
     // D. Feeder Electrical

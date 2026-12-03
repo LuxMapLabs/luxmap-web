@@ -218,6 +218,11 @@ function* handleFetchPoleCodes() {
 export function* handleRefreshFeeders() {
   try {
     const res: FeederListItemPagedResult = yield call(assetAPI.getFeeders, { page_size: 1000 })
+    // Đang chờ lệnh điều khiển: giữ màu đèn cũ, saga IoT sẽ cập nhật cùng lúc với nút
+    const waiting: boolean = yield select(
+      (s: RootState) => Object.keys(s.iotMonitor?.pendingCommands ?? {}).length > 0
+    )
+    if (waiting) return
     yield put(refreshFeedersSuccess(res.items ?? []))
   } catch {
     // giữ nguyên dữ liệu hiện có

@@ -28,16 +28,24 @@ describe('Làm mới riêng danh sách mạch (power_state)', () => {
       items: [feeder('FDR-1', 'off'), feeder('FDR-2', 'on')],
     } as never)
     const dispatched: Action[] = []
-    await runSaga({ dispatch: (a: Action) => dispatched.push(a) }, handleRefreshFeeders).toPromise()
+    await runSaga({ dispatch: (a: Action) => dispatched.push(a), getState: () => ({}) }, handleRefreshFeeders).toPromise()
     expect(dispatched).toHaveLength(1)
     expect(dispatched[0].type).toBe(refreshFeedersSuccess.type)
     expect((dispatched[0] as ReturnType<typeof refreshFeedersSuccess>).payload).toHaveLength(2)
   })
 
+  it('đang chờ lệnh điều khiển: không cập nhật để màu đèn đổi cùng lúc với nút', async () => {
+    vi.mocked(assetAPI.getFeeders).mockResolvedValue({ items: [feeder('FDR-1', 'on')] } as never)
+    const dispatched: Action[] = []
+    const getState = () => ({ iotMonitor: { pendingCommands: { 'NODE-1': { mode: 'on' } } } })
+    await runSaga({ dispatch: (a: Action) => dispatched.push(a), getState }, handleRefreshFeeders).toPromise()
+    expect(dispatched).toHaveLength(0)
+  })
+
   it('lỗi mạng: im lặng, không dispatch lỗi (giữ dữ liệu cũ)', async () => {
     vi.mocked(assetAPI.getFeeders).mockRejectedValue(new Error('network'))
     const dispatched: Action[] = []
-    await runSaga({ dispatch: (a: Action) => dispatched.push(a) }, handleRefreshFeeders).toPromise()
+    await runSaga({ dispatch: (a: Action) => dispatched.push(a), getState: () => ({}) }, handleRefreshFeeders).toPromise()
     expect(dispatched).toHaveLength(0)
   })
 
