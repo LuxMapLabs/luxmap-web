@@ -4,12 +4,14 @@ import type { NotificationItem } from '../../types/notifications/notifications'
 export const NOTIFICATION_TARGET_PARAMS = {
   citizenReport: 'report',
   workOrder: 'work_order',
+  fault: 'fault',
 } as const
 
 /**
  * Trả về đường dẫn đích của một thông báo.
  * - citizen_report / work_order: mở đúng trang và làm nổi bật đúng mục.
- * - fault / survey_sweep: hiện chưa có trang chi tiết riêng nên chuyển tới trang liên quan nhất.
+ * - fault: mở dashboard, cuộn tới đúng dòng trong "Tổng hợp sự cố vận hành" và làm nổi bật.
+ * - survey_sweep: hiện chưa có trang chi tiết riêng nên chuyển tới trang liên quan nhất.
  */
 export const getNotificationRoute = (n: NotificationItem): string | null => {
   const id = n.entity_id ? encodeURIComponent(n.entity_id) : ''
@@ -19,7 +21,7 @@ export const getNotificationRoute = (n: NotificationItem): string | null => {
     case 'work_order':
       return id ? `/work-schedule?${NOTIFICATION_TARGET_PARAMS.workOrder}=${id}` : '/work-schedule'
     case 'fault':
-      return '/gis-map'
+      return id ? `/dashboard?${NOTIFICATION_TARGET_PARAMS.fault}=${id}` : '/dashboard'
     case 'survey_sweep':
       return '/dashboard'
     default:

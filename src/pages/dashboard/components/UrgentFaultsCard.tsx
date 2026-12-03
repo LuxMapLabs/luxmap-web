@@ -15,8 +15,6 @@ interface UrgentFaultsCardProps {
   onFixUnlocatedPoles: (segmentId?: string, poleIds?: string[]) => void
 }
 
-const MAX_ITEMS = 4
-
 // Unassigned faults card allowing quick schedule creation
 function getUrgentFaultDisplay(
   fault: FaultItem,
@@ -138,17 +136,13 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
     })
   }, [unlocatedPoleCount, unlocatedPoles, segmentNameMap, polesCapped])
 
-  const visibleUnlocatedGroups = unlocatedGroups.slice(0, MAX_ITEMS)
   const totalCount = faults.length + unlocatedGroups.length
-  const maxFaultItems = Math.max(0, MAX_ITEMS - visibleUnlocatedGroups.length)
-  const visibleFaults = faults.slice(0, maxFaultItems)
-  const remainingUnlocated = unlocatedGroups.length - visibleUnlocatedGroups.length
-  const remainingFaults = faults.length - visibleFaults.length
 
   return (
     <OpsCard
       index={3}
-      className="h-full"
+      className="flex h-full flex-col xl:absolute xl:inset-0"
+      bodyClassName="flex min-h-0 flex-1 flex-col"
       title="Cần xử lý ngay"
       description="Sự cố chưa có lịch công tác"
       actions={
@@ -164,11 +158,12 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
           <p className="text-xs text-slate-400">Mọi sự cố đã được giao việc</p>
         </div>
       ) : (
-        <ul className="space-y-2.5">
-          {visibleUnlocatedGroups.map((group, idx) => (
+        // Cuộn trong thẻ: xl cao theo hàng, màn hẹp giới hạn max-h; -mx-1 px-1 chừa chỗ cho hiệu ứng rê chuột
+        <ul className="-mx-1 max-h-[28rem] min-h-0 flex-1 space-y-2.5 overflow-y-auto overflow-x-hidden px-1 pr-2 xl:max-h-none">
+          {unlocatedGroups.map((group, idx) => (
             <li
               key={`unlocated-poles-${group.key}`}
-              style={{ '--i': 4 + idx } as React.CSSProperties}
+              style={{ '--i': Math.min(4 + idx, 12) } as React.CSSProperties}
               className="ops-rise"
             >
               <button
@@ -196,7 +191,7 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
               </button>
             </li>
           ))}
-          {visibleFaults.map((fault, idx) => {
+          {faults.map((fault, idx) => {
             const { primaryText, secondaryText, typeLabel, typeBadgeClass } = getUrgentFaultDisplay(
               fault,
               segmentNameMap,
@@ -206,7 +201,8 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
             return (
               <li
                 key={fault.fault_id || idx}
-                style={{ '--i': idx + 4 + visibleUnlocatedGroups.length } as React.CSSProperties}
+                // Trần độ trễ hiện dần: danh sách không còn giới hạn 4 mục nên mục cuối không phải chờ vài giây
+                style={{ '--i': Math.min(idx + 4 + unlocatedGroups.length, 12) } as React.CSSProperties}
                 className="ops-rise"
               >
                 <button
@@ -250,11 +246,6 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
               </li>
             )
           })}
-          {(remainingFaults > 0 || remainingUnlocated > 0) && (
-            <li className="pt-1 text-center text-xs text-slate-400">
-              và {remainingFaults + remainingUnlocated} mục khác cần xử lý
-            </li>
-          )}
         </ul>
       )}
     </OpsCard>
