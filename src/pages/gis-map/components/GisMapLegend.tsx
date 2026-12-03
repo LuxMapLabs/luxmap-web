@@ -191,7 +191,7 @@ export const GisMapLegend: React.FC = () => {
   }
 
   return (
-    <div className="absolute bottom-4 left-4 z-30 bg-white/95 backdrop-blur-md shadow-lg border border-slate-200 rounded-2xl p-3 text-[11.5px] text-slate-600 space-y-2 pointer-events-auto min-w-52 select-none transition-all duration-200">
+    <div className="absolute bottom-4 left-4 z-30 max-md:max-h-[70%] max-md:overflow-y-auto bg-white/95 backdrop-blur-md shadow-lg border border-slate-200 rounded-2xl p-3 text-[11.5px] text-slate-600 space-y-2 pointer-events-auto min-w-52 select-none transition-all duration-200">
       <div className="font-bold text-slate-800 text-xs flex items-center justify-between border-b border-slate-200 pb-1.5">
         <div className="flex items-center gap-1.5">
           <Activity className="w-4 h-4 text-blue-600" />

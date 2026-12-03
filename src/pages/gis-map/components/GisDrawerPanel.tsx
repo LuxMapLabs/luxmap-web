@@ -628,7 +628,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
           onClose={() => setCommandTarget(null)}
         />
       )}
-      <aside className="w-97.5 bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col z-40 shrink-0 font-sans">
+      <aside className="w-97.5 bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col z-40 shrink-0 font-sans max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:w-full max-md:h-[70%] max-md:border-l-0 max-md:border-t max-md:rounded-t-2xl max-md:overflow-hidden">
         
         {/* Panel Header */}
         <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/80">
@@ -1217,7 +1217,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                             : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-700/60 shadow-2xs'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center justify-between gap-2 max-md:flex-col max-md:items-stretch">
                           {/* Vùng trái: button bấm để mở/đóng */}
                           <button
                             type="button"
@@ -1276,14 +1276,14 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                           {canControlLighting && (
                             <div
                               title={offline ? OFFLINE_CONTROL_TITLE : undefined}
-                              className={`inline-flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 ${offline ? 'opacity-50' : ''}`}
+                              className={`inline-flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 max-md:[&>button]:flex-1 max-md:[&>button]:justify-center ${offline ? 'opacity-50' : ''}`}
                             >
                               <button
                                 type="button"
                                 onClick={() => handleControlFeederMode(fId, 'on', { feederName: fName, feederCode: fCode, poleCount })}
                                 disabled={offline}
                                 aria-pressed={currentMode === 'on'}
-                                className={`px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                                className={`max-md:min-h-11 max-md:px-3! px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                                   currentMode === 'on'
                                     ? 'bg-emerald-600 text-white shadow-xs'
                                     : 'text-slate-600 dark:text-slate-400 enabled:hover:text-emerald-600'
@@ -1298,7 +1298,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                                 onClick={() => handleControlFeederMode(fId, 'off', { feederName: fName, feederCode: fCode, poleCount })}
                                 disabled={offline}
                                 aria-pressed={currentMode === 'off'}
-                                className={`px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                                className={`max-md:min-h-11 max-md:px-3! px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                                   currentMode === 'off'
                                     ? 'bg-rose-600 text-white shadow-xs'
                                     : 'text-slate-600 dark:text-slate-400 enabled:hover:text-rose-600'
@@ -1313,7 +1313,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                                 onClick={() => handleControlFeederMode(fId, 'auto', { feederName: fName, feederCode: fCode, poleCount })}
                                 disabled={offline}
                                 aria-pressed={currentMode === 'auto'}
-                                className={`px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                                className={`max-md:min-h-11 max-md:px-3! px-2 py-1 rounded-md text-[10px] font-bold transition-all cursor-pointer disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                                   currentMode === 'auto'
                                     ? 'bg-indigo-600 text-white shadow-xs'
                                     : 'text-slate-600 dark:text-slate-400 enabled:hover:text-indigo-600'
@@ -1446,14 +1446,14 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                     return (
                       <div
                         title={offline ? OFFLINE_CONTROL_TITLE : undefined}
-                        className={`inline-flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 ${offline ? 'opacity-50' : ''}`}
+                        className={`inline-flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 max-md:[&>button]:flex-1 max-md:[&>button]:justify-center ${offline ? 'opacity-50' : ''}`}
                       >
                         <button
                           type="button"
                           onClick={() => handleControlFeederMode(selId, 'on', selectedFeederInfo)}
                           disabled={offline}
                           aria-pressed={currentMode === 'on'}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer disabled:cursor-not-allowed ${
+                          className={`max-md:min-h-11 max-md:px-3! px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer disabled:cursor-not-allowed ${
                             currentMode === 'on'
                               ? 'bg-emerald-600 text-white shadow-xs'
                               : 'text-slate-600 dark:text-slate-400 enabled:hover:text-emerald-600'
@@ -1469,7 +1469,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                           onClick={() => handleControlFeederMode(selId, 'off', selectedFeederInfo)}
                           disabled={offline}
                           aria-pressed={currentMode === 'off'}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer disabled:cursor-not-allowed ${
+                          className={`max-md:min-h-11 max-md:px-3! px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer disabled:cursor-not-allowed ${
                             currentMode === 'off'
                               ? 'bg-rose-600 text-white shadow-xs'
                               : 'text-slate-600 dark:text-slate-400 enabled:hover:text-rose-600'
@@ -1485,7 +1485,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                           onClick={() => handleControlFeederMode(selId, 'auto', selectedFeederInfo)}
                           disabled={offline}
                           aria-pressed={currentMode === 'auto'}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer disabled:cursor-not-allowed ${
+                          className={`max-md:min-h-11 max-md:px-3! px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer disabled:cursor-not-allowed ${
                             currentMode === 'auto'
                               ? 'bg-indigo-600 text-white shadow-xs'
                               : 'text-slate-600 dark:text-slate-400 enabled:hover:text-indigo-600'
@@ -1718,11 +1718,11 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-2 flex items-center justify-center bg-black min-h-72 max-h-[70vh]">
+            <div className="p-2 flex items-center justify-center bg-black min-h-72 max-h-[70dvh] md:max-h-[70vh]">
               <img
                 src={assetOriginal.url || lightboxImage.url}
                 alt={lightboxImage.title}
-                className="max-h-[65vh] w-auto object-contain rounded"
+                className="max-h-[65dvh] md:max-h-[65vh] w-auto object-contain rounded"
               />
             </div>
           </div>
