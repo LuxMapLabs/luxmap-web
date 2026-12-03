@@ -1,6 +1,6 @@
 import { MOBILE_CARD_TABLE } from '../../../utils/ui/mobileTable'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { OpsCard } from '../../../components/ops/OpsCard'
 import { OpsSelect } from '../../../components/ops/OpsSelect'
@@ -33,6 +33,8 @@ interface FaultsTableCardProps {
   blackoutCount: number
   dimCount: number
   offlineCount: number
+  /** Sự cố cần cuộn tới và làm nổi bật (mở từ thông báo) */
+  highlightFaultId?: string | null
 }
 
 export function getFaultProgressInfo(fault: FaultItem): {
@@ -150,10 +152,24 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
   blackoutCount,
   dimCount,
   offlineCount,
+  highlightFaultId = null,
 }) => {
   const code = usePoleCode()
   // State lọc theo Tiến độ xử lý
   const [progressFilter, setProgressFilter] = useState<ProgressFilterType>('all')
+  const tableScrollRef = useRef<HTMLDivElement>(null)
+
+  // Mở từ thông báo: bỏ lọc tiến độ, chờ bảng vẽ lại rồi cuộn tới đúng dòng (cuộn cả trang lẫn khung bảng)
+  useEffect(() => {
+    if (!highlightFaultId) return
+    setProgressFilter('all')
+    const timer = window.setTimeout(() => {
+      tableScrollRef.current
+        ?.querySelector(`tr[data-fault-id="${CSS.escape(highlightFaultId)}"]`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 150)
+    return () => window.clearTimeout(timer)
+  }, [highlightFaultId])
 
   // Đếm số lượng theo tiến độ trên tập faults hiện tại
   const progressCounts = useMemo(() => {
@@ -260,7 +276,7 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
         />
       </div>
 
-      <div className="max-h-[360px] max-md:max-h-[60dvh] overflow-auto custom-scrollbar">
+      <div ref={tableScrollRef} className="max-h-[360px] max-md:max-h-[60dvh] overflow-auto custom-scrollbar">
         <table className={`w-full text-left text-xs border-collapse ${MOBILE_CARD_TABLE}`}>
           <thead className="sticky top-0 z-10 bg-slate-50">
             <tr className="border-b border-slate-100 text-slate-500 font-semibold text-[11px]">
@@ -324,14 +340,21 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
 
                   const progress = getFaultProgressInfo(fault)
                   const isUnassigned = progress.key === 'unassigned'
+                  const isHighlighted = Boolean(highlightFaultId) && fault.fault_id === highlightFaultId
 
                   return (
                     <tr
                       key={fault.fault_id || idx}
+                      data-fault-id={fault.fault_id || undefined}
                       onClick={() => onSelectFault(fault)}
-                      style={{ '--i': idx } as React.CSSProperties}
-                      className={`ops-rise group cursor-pointer border-b border-[#eef2f6] transition-colors duration-150 shadow-[inset_3px_0_0_transparent] hover:shadow-[inset_3px_0_0_var(--color-blue-600)] ${
-                        isUnassigned ? 'bg-amber-50/60 hover:bg-amber-50' : 'hover:bg-teal-50/40'
+                      // Trần độ trễ hiện dần: bảng dài không bắt dòng cuối (hoặc dòng được thông báo trỏ tới) chờ vài giây
+                      style={{ '--i': Math.min(idx, 12) } as React.CSSProperties}
+                      className={`ops-rise group cursor-pointer border-b border-[#eef2f6] transition-colors duration-150 ${
+                        isHighlighted
+                          ? 'bg-teal-100/80 shadow-[inset_4px_0_0_0_#0d9488] animate-pulse'
+                          : `shadow-[inset_3px_0_0_transparent] hover:shadow-[inset_3px_0_0_var(--color-blue-600)] ${
+                              isUnassigned ? 'bg-amber-50/60 hover:bg-amber-50' : 'hover:bg-teal-50/40'
+                            }`
                       }`}
                       title="Bấm vào hàng để xem chi tiết sự cố"
                     >

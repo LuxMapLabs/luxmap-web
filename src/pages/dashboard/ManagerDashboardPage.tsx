@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { toast } from 'sonner'
+import { NOTIFICATION_TARGET_PARAMS } from '../../utils/notifications/notificationRoute'
 import type { RootState, AppDispatch } from '../../redux/store'
 import {
   fetchDashboardDataRequest,
@@ -146,6 +148,45 @@ export const ManagerDashboardPage: React.FC = () => {
   useEffect(() => {
     dispatch(fetchDashboardDataRequest())
   }, [dispatch])
+
+  // Đến từ thông báo sự cố (?fault=<id>): tải lại, bỏ bộ lọc, rồi bảng "Tổng hợp sự cố vận hành" cuộn tới và làm nổi bật dòng đó
+  const [searchParams, setSearchParams] = useSearchParams()
+  const targetFaultId = searchParams.get(NOTIFICATION_TARGET_PARAMS.fault)
+  const [highlightedFaultId, setHighlightedFaultId] = useState<string | null>(null)
+  const sawLoadingRef = useRef(false)
+
+  // Tải lại để chắc chắn có sự cố vừa được thông báo
+  useEffect(() => {
+    if (!targetFaultId) return
+    sawLoadingRef.current = false
+    dispatch(fetchDashboardDataRequest())
+  }, [targetFaultId, dispatch])
+
+  useEffect(() => {
+    if (loading) sawLoadingRef.current = true
+  }, [loading])
+
+  useEffect(() => {
+    if (!targetFaultId || loading || !sawLoadingRef.current) return
+    const next = new URLSearchParams(searchParams)
+    next.delete(NOTIFICATION_TARGET_PARAMS.fault)
+    setSearchParams(next, { replace: true })
+
+    setSelectedSegment('all')
+    setFaultTab('all')
+    if (!faultsList.some((f) => f.fault_id === targetFaultId)) {
+      toast.info('Sự cố này không còn trong danh sách.')
+      faultsTableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      return
+    }
+    setHighlightedFaultId(targetFaultId)
+  }, [targetFaultId, loading, faultsList, searchParams, setSearchParams])
+
+  useEffect(() => {
+    if (!highlightedFaultId) return
+    const timer = window.setTimeout(() => setHighlightedFaultId(null), 6000)
+    return () => window.clearTimeout(timer)
+  }, [highlightedFaultId])
 
   // Khối báo cáo QR tải riêng, làm mới mỗi 60 giây khi tab hiện, theo tuyến đang lọc
   useEffect(() => {
@@ -498,15 +539,18 @@ export const ManagerDashboardPage: React.FC = () => {
               totalPoles={fixtureKpis.totalPoles}
             />
           </div>
-          <UrgentFaultsCard
-            faults={unassignedFaults}
-            segmentNameMap={segmentNameMap}
-            onCreateSchedule={handleNavigateToCreateSchedule}
-            unlocatedPoleCount={unlocatedPoleCount}
-            unlocatedPoles={filteredUnlocatedPoles}
-            polesCapped={polesCapped}
-            onFixUnlocatedPoles={handleNavigateToCreateGpsSchedule}
-          />
+          {/* xl: thẻ đặt absolute để chiều cao hàng chỉ theo "Tình trạng chiếu sáng"; danh sách dư thì cuộn trong thẻ */}
+          <div className="relative xl:min-h-[320px]">
+            <UrgentFaultsCard
+              faults={unassignedFaults}
+              segmentNameMap={segmentNameMap}
+              onCreateSchedule={handleNavigateToCreateSchedule}
+              unlocatedPoleCount={unlocatedPoleCount}
+              unlocatedPoles={filteredUnlocatedPoles}
+              polesCapped={polesCapped}
+              onFixUnlocatedPoles={handleNavigateToCreateGpsSchedule}
+            />
+          </div>
         </div>
 
         {/* 4. Bảng sự cố */}
@@ -517,6 +561,7 @@ export const ManagerDashboardPage: React.FC = () => {
             onTabChange={setFaultTab}
             segmentNameMap={segmentNameMap}
             onSelectFault={setSelectedFault}
+            highlightFaultId={highlightedFaultId}
             onNavigateToCreateSchedule={handleNavigateToCreateSchedule}
             totalCount={segmentFaults.length}
             blackoutCount={blackoutFaultsCount}

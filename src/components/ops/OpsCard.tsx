@@ -9,6 +9,8 @@ interface OpsCardProps {
   /** Bỏ padding nội dung để bảng chạm sát mép thẻ */
   flush?: boolean
   className?: string
+  /** Class thêm cho phần nội dung (vd. flex-1 min-h-0 để nội dung cuộn trong thẻ) */
+  bodyClassName?: string
   children?: React.ReactNode
 }
 
@@ -20,6 +22,7 @@ export const OpsCard: React.FC<OpsCardProps> = ({
   index = 0,
   flush = false,
   className = '',
+  bodyClassName = '',
   children,
 }) => (
   <section
@@ -35,6 +38,6 @@ export const OpsCard: React.FC<OpsCardProps> = ({
         {actions && <div className="flex items-center gap-2 shrink-0 max-md:w-full max-md:flex-wrap">{actions}</div>}
       </header>
     )}
-    <div className={flush ? '' : 'px-6 pb-6 pt-4 max-md:px-4'}>{children}</div>
+    <div className={`${flush ? '' : 'px-6 pb-6 pt-4 max-md:px-4'} ${bodyClassName}`}>{children}</div>
   </section>
 )
