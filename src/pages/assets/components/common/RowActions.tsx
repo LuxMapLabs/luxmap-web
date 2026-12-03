@@ -109,6 +109,7 @@ export const RowActions: React.FC<RowActionsProps> = ({
           type="button"
           onClick={onView}
           title={viewLabel}
+          data-short="Xem"
           aria-label={viewLabel}
           className={`${iconButtonClass} hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800`}
         >
@@ -120,6 +121,7 @@ export const RowActions: React.FC<RowActionsProps> = ({
           type="button"
           onClick={onEdit}
           title={editLabel}
+          data-short="Sửa"
           aria-label={editLabel}
           className={`${iconButtonClass} hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-slate-800`}
         >
@@ -131,6 +133,8 @@ export const RowActions: React.FC<RowActionsProps> = ({
           type="button"
           onClick={singleItem.onClick}
           title={singleItem.label}
+          data-short={singleItem.key === 'retire' ? 'Tháo dỡ' : singleItem.label.split(' ')[0]}
+          data-danger={singleItem.danger || undefined}
           aria-label={singleItem.label}
           className={`${iconButtonClass} [&>svg]:w-4 [&>svg]:h-4 ${
             singleItem.danger
@@ -148,6 +152,7 @@ export const RowActions: React.FC<RowActionsProps> = ({
             type="button"
             onClick={toggleMenu}
             title="Thêm thao tác"
+            data-short="Thêm"
             aria-label="Thêm thao tác"
             aria-haspopup="menu"
             aria-expanded={open}

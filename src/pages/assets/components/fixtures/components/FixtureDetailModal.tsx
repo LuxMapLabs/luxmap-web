@@ -100,7 +100,7 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
         </div>
 
         {/* Modal Content */}
-        <div className="p-6 space-y-4 text-xs text-slate-700 dark:text-slate-300 max-h-[75vh] overflow-y-auto">
+        <div className="p-6 space-y-4 text-xs text-slate-700 dark:text-slate-300 max-h-[75dvh] md:max-h-[75vh] max-md:max-h-[65dvh] overflow-y-auto">
           {/* Grid Thông số Kỹ thuật Nổi bật */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/60">

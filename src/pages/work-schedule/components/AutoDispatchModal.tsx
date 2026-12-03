@@ -281,7 +281,7 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
-      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200/90 w-full max-w-4xl min-h-[min(60vh,32rem)] max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95">
+      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200/90 w-full max-w-4xl min-h-[min(60dvh,32rem)] md:min-h-[min(60vh,32rem)] max-h-[92dvh] md:max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95">
         {/* HEADER */}
         <div className="px-5 py-4 sm:px-6 border-b border-slate-100 flex items-center justify-between gap-3 bg-linear-to-r from-teal-50/70 to-slate-50 shrink-0">
           <div className="flex items-center gap-3 min-w-0">

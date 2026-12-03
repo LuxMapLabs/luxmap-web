@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import {
   Plus,
@@ -14,6 +15,7 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  Map as MapIcon,
 } from 'lucide-react'
 import type { RootState } from '../../../redux/rootReducer'
 import type { Geometry } from '../../../types/common/base'
@@ -36,6 +38,7 @@ import { CommuneBoundaryMap } from './CommuneBoundaryMap'
 import { bboxToGeometry } from '../../../utils/communeBoundary'
 import { CommuneFormModal } from './CommuneFormModal'
 import { CommuneDetailModal } from './CommuneDetailModal'
+import { useMediaQuery } from '../../../hooks/useMediaQuery'
 
 export const CommunesTab: React.FC = () => {
   const dispatch = useDispatch()
@@ -53,6 +56,9 @@ export const CommunesTab: React.FC = () => {
 
   // Local state modals & Selected commune for live map preview
   const [selectedCommuneId, setSelectedCommuneId] = useState<string | null>(null)
+  // Màn hẹp (dưới lg) không có cột bản đồ: bản đồ mở dạng popup khi bấm vào địa bàn
+  const isCompact = useMediaQuery('(max-width: 1023px)')
+  const [isMapPopupOpen, setIsMapPopupOpen] = useState(false)
   const [isFormModalOpen, setIsFormModalOpen] = useState(false)
   const [editingCommune, setEditingCommune] = useState<CommuneItem | null>(null)
   const [viewingCommune, setViewingCommune] = useState<CommuneItem | null>(null)
@@ -196,6 +202,27 @@ export const CommunesTab: React.FC = () => {
 
   const totalPages = Math.ceil(total / pageSize) || 1
 
+  // Popup bản đồ giữ một mục lịch sử để nút Back của điện thoại đóng popup thay vì rời trang
+  useEffect(() => {
+    if (!isMapPopupOpen) return
+    const handlePopState = () => setIsMapPopupOpen(false)
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [isMapPopupOpen])
+
+  // Chuyển sang màn rộng thì cột bản đồ hiện lại, đóng popup
+  useEffect(() => {
+    if (!isCompact && isMapPopupOpen) window.history.back()
+  }, [isCompact, isMapPopupOpen])
+
+  const openMapPopup = (communeId: string) => {
+    setSelectedCommuneId(communeId)
+    window.history.pushState({ ...window.history.state, communeMapPopup: true }, '')
+    setIsMapPopupOpen(true)
+  }
+
+  const closeMapPopup = () => window.history.back()
+
   return (
     <div className="space-y-3.5">
       {/* 1. Workspace Toolbar: Search, Filter Pills & Add Button */}
@@ -208,7 +235,7 @@ export const CommunesTab: React.FC = () => {
             value={filters.search}
             onChange={(e) => handleFilterChange({ search: e.target.value })}
             placeholder="Tìm theo tên địa bàn, mã xã/thị trấn (VD: COM-001)..."
-            className="w-full pl-8 pr-7 py-1.5 bg-slate-50 border border-slate-200/80 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
+            className="w-full pl-8 pr-7 py-2 md:py-1.5 bg-slate-50 border border-slate-200/80 rounded-xl text-base md:text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
           />
           {filters.search && (
             <button
@@ -223,13 +250,13 @@ export const CommunesTab: React.FC = () => {
         </div>
 
         {/* Filter Pills & Add Button */}
-        <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2.5">
+        <div className="flex flex-col md:flex-row md:flex-wrap md:items-center justify-between lg:justify-end gap-2.5">
           {/* Quick Filter Pills */}
           <div className="flex items-center p-1 bg-slate-100/80 rounded-xl border border-slate-200/80 gap-1 text-xs">
             <button
               type="button"
               onClick={() => handleFilterChange({ hasBbox: 'all' })}
-              className={`px-3 py-1 rounded-lg font-semibold text-[11px] transition cursor-pointer ${
+              className={`flex-1 md:flex-none whitespace-nowrap px-2 md:px-3 py-2 md:py-1 rounded-lg font-semibold text-[11px] transition cursor-pointer max-lg:active:scale-95 ${
                 filters.hasBbox === 'all'
                   ? 'bg-white text-slate-900 shadow-2xs'
                   : 'text-slate-500 hover:text-slate-900'
@@ -240,7 +267,7 @@ export const CommunesTab: React.FC = () => {
             <button
               type="button"
               onClick={() => handleFilterChange({ hasBbox: 'has_bbox' })}
-              className={`px-3 py-1 rounded-lg font-semibold text-[11px] transition cursor-pointer ${
+              className={`flex-1 md:flex-none whitespace-nowrap px-2 md:px-3 py-2 md:py-1 rounded-lg font-semibold text-[11px] transition cursor-pointer max-lg:active:scale-95 ${
                 filters.hasBbox === 'has_bbox'
                   ? 'bg-white text-emerald-700 shadow-2xs'
                   : 'text-slate-500 hover:text-slate-900'
@@ -251,7 +278,7 @@ export const CommunesTab: React.FC = () => {
             <button
               type="button"
               onClick={() => handleFilterChange({ hasBbox: 'no_bbox' })}
-              className={`px-3 py-1 rounded-lg font-semibold text-[11px] transition cursor-pointer ${
+              className={`flex-1 md:flex-none whitespace-nowrap px-2 md:px-3 py-2 md:py-1 rounded-lg font-semibold text-[11px] transition cursor-pointer max-lg:active:scale-95 ${
                 filters.hasBbox === 'no_bbox'
                   ? 'bg-white text-amber-700 shadow-2xs'
                   : 'text-slate-500 hover:text-slate-900'
@@ -267,7 +294,7 @@ export const CommunesTab: React.FC = () => {
             onClick={() => {
               openCreateForm()
             }}
-            className="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary/90 active:scale-95 text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0"
+            className="justify-center md:justify-start px-3.5 py-2.5 md:py-1.5 rounded-xl bg-primary hover:bg-primary/90 active:scale-95 text-white font-semibold text-sm md:text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Thêm địa bàn</span>
@@ -278,7 +305,7 @@ export const CommunesTab: React.FC = () => {
       {/* 2. Interactive Spatial Split Console (DUY NHẤT 1 CHẾ ĐỘ ĐỘT PHÁ) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
         {/* CỘT TRÁI: DANH SÁCH ĐỊA BÀN TƯƠNG TÁC (40% BỀ NGANG) */}
-        <div className="lg:col-span-5 xl:col-span-4 glass-tile p-3 flex flex-col justify-between min-h-[580px] lg:h-[calc(100vh-280px)]">
+        <div className="lg:col-span-5 xl:col-span-4 glass-tile p-3 flex flex-col justify-between min-h-[580px] max-lg:min-h-0 lg:h-[calc(100vh-280px)]">
           {/* Header Danh mục */}
           <div className="pb-2.5 mb-1 border-b border-slate-100 flex items-center justify-between">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
@@ -322,8 +349,11 @@ export const CommunesTab: React.FC = () => {
                 return (
                   <div
                     key={item.commune_id}
-                    onClick={() => setSelectedCommuneId(item.commune_id || '')}
-                    className={`group p-3 rounded-xl border transition-all duration-150 cursor-pointer flex flex-col justify-between gap-2.5 ${
+                    onClick={() => {
+                      if (isCompact) openMapPopup(item.commune_id || '')
+                      else setSelectedCommuneId(item.commune_id || '')
+                    }}
+                    className={`group p-3 rounded-xl border transition-all duration-150 cursor-pointer flex flex-col justify-between gap-2.5 max-lg:active:scale-[0.99] ${
                       isSelected
                         ? 'border-blue-500 bg-blue-50/40 shadow-xs ring-1 ring-blue-500/25'
                         : 'border-slate-200/90 hover:border-slate-300 hover:bg-slate-50/70 bg-white'
@@ -364,7 +394,7 @@ export const CommunesTab: React.FC = () => {
                     </div>
 
                     {/* Tọa độ tóm tắt */}
-                    <div className="p-2 rounded-lg bg-slate-50/80 border border-slate-200/70 text-[10.5px] font-mono text-slate-600 space-y-1">
+                    <div className="p-2 rounded-lg bg-slate-50/80 border border-slate-200/70 text-[10.5px] font-mono text-slate-600 space-y-1 max-lg:hidden">
                       <div className="flex items-center justify-between">
                         <span className="text-slate-400 font-sans">Ranh giới:</span>
                         {hasBbox ? (
@@ -384,14 +414,27 @@ export const CommunesTab: React.FC = () => {
                     </div>
 
                     {/* Quick action buttons với hit-target chuẩn >= 36px */}
-                    <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-100">
+                    <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-100 max-lg:grid max-lg:grid-cols-2 max-lg:pt-2.5">
+                      {isCompact && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            openMapPopup(item.commune_id || '')
+                          }}
+                          className="col-span-2 justify-center px-3 py-2.5 rounded-lg bg-primary text-white border border-primary text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-2xs active:scale-95 active:bg-primary/90"
+                        >
+                          <MapIcon className="w-4 h-4" />
+                          <span>Bản đồ</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation()
                           setViewingCommune(item)
                         }}
-                        className="px-2.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 text-[11px] font-medium flex items-center gap-1.5 transition cursor-pointer shadow-2xs active:scale-95"
+                        className="px-2.5 py-1.5 max-lg:justify-center max-lg:px-1.5 max-lg:py-2.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 text-[11px] font-medium flex items-center gap-1.5 transition cursor-pointer shadow-2xs active:scale-95"
                         title="Xem chi tiết đầy đủ"
                       >
                         <Eye className="w-3.5 h-3.5 text-slate-500" />
@@ -403,7 +446,7 @@ export const CommunesTab: React.FC = () => {
                           e.stopPropagation()
                           openEditForm(item)
                         }}
-                        className="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[11px] font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-2xs active:scale-95"
+                        className="px-2.5 py-1.5 max-lg:justify-center max-lg:px-1.5 max-lg:py-2.5 max-lg:whitespace-nowrap rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[11px] font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-2xs active:scale-95"
                         title="Chỉnh sửa và vẽ lại ranh giới"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
@@ -433,7 +476,7 @@ export const CommunesTab: React.FC = () => {
                 type="button"
                 disabled={page <= 1 || isLoading}
                 onClick={() => handlePageChange(Math.max(1, page - 1))}
-                className="inline-flex items-center justify-center p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 disabled:opacity-35 disabled:cursor-not-allowed shadow-2xs transition cursor-pointer"
+                className="inline-flex items-center justify-center p-1.5 max-lg:w-10 max-lg:h-10 max-lg:active:bg-slate-100 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 disabled:opacity-35 disabled:cursor-not-allowed shadow-2xs transition cursor-pointer"
                 title="Trang trước"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -447,7 +490,7 @@ export const CommunesTab: React.FC = () => {
                 type="button"
                 disabled={page >= totalPages || isLoading}
                 onClick={() => handlePageChange(Math.min(totalPages, page + 1))}
-                className="inline-flex items-center justify-center p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 disabled:opacity-35 disabled:cursor-not-allowed shadow-2xs transition cursor-pointer"
+                className="inline-flex items-center justify-center p-1.5 max-lg:w-10 max-lg:h-10 max-lg:active:bg-slate-100 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 disabled:opacity-35 disabled:cursor-not-allowed shadow-2xs transition cursor-pointer"
                 title="Trang tiếp theo"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -457,6 +500,7 @@ export const CommunesTab: React.FC = () => {
         </div>
 
         {/* CỘT PHẢI: LIVE BBOX VIEWER MAP (60% BỀ NGANG) */}
+        {!isCompact && (
         <div className="lg:col-span-7 xl:col-span-8 glass-tile overflow-hidden flex flex-col min-h-[580px] lg:h-[calc(100vh-280px)] relative">
           {activeCommune ? (
             <>
@@ -550,7 +594,103 @@ export const CommunesTab: React.FC = () => {
             </div>
           )}
         </div>
+        )}
       </div>
+
+      {/* Popup bản đồ cho màn hẹp: thay cột bản đồ bên phải; gắn vào body như các modal khác để nằm trên header */}
+      {isCompact && isMapPopupOpen && activeCommune && createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Bản đồ ${activeCommune.name || activeCommune.commune_id}`}
+          onClick={closeMapPopup}
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-slate-900/50 overscroll-contain animate-fadeIn"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-2xl h-dvh sm:h-[85dvh] bg-white sm:rounded-[28px] shadow-2xl overflow-hidden flex flex-col animate-scaleUp"
+          >
+            <div className="px-4 pt-[max(12px,env(safe-area-inset-top))] pb-3 bg-slate-50/90 border-b border-slate-200/80 flex items-start gap-3 shrink-0">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-slate-200/70 text-slate-700">
+                    {activeCommune.commune_id}
+                  </span>
+                  {activeCommune.bbox ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-700 shrink-0" />
+                      <span>Đã có ranh giới</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-amber-100 text-amber-900 border border-amber-300">
+                      <AlertTriangle className="w-3 h-3 text-amber-700 shrink-0" />
+                      <span>Chưa có ranh giới</span>
+                    </span>
+                  )}
+                </div>
+                <h3 className="mt-1.5 text-base font-bold text-slate-900 tracking-tight truncate">
+                  {activeCommune.name || 'Chưa đặt tên'}
+                </h3>
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500">
+                  {activeCommune.center?.lat && (
+                    <span className="flex items-center gap-1 font-mono">
+                      <Globe className="w-3 h-3 text-slate-400" />
+                      {activeCommune.center.lat.toFixed(4)}, {activeCommune.center.lng?.toFixed(4)}
+                    </span>
+                  )}
+                  <span className="flex items-center gap-1">
+                    <Calendar className="w-3 h-3 text-slate-400" />
+                    Cập nhật: {formatDate(activeCommune.updated_at || activeCommune.created_at)}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeMapPopup}
+                aria-label="Đóng bản đồ"
+                className="w-11 h-11 shrink-0 rounded-xl border border-slate-200 bg-white text-slate-600 flex items-center justify-center transition cursor-pointer active:scale-95 active:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 relative bg-slate-900">
+              <CommuneBoundaryMap
+                key={activeCommune.commune_id || 'none'}
+                boundary={previewBoundary}
+                readOnly
+                height="100%"
+              />
+            </div>
+
+            <div className="p-3 pb-[max(12px,env(safe-area-inset-bottom))] grid grid-cols-2 gap-2 bg-white border-t border-slate-200/80 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  closeMapPopup()
+                  setViewingCommune(activeCommune)
+                }}
+                className="h-11 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold text-sm flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95 active:bg-slate-100"
+              >
+                <Eye className="w-4 h-4 text-slate-500" />
+                <span>Chi tiết</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  closeMapPopup()
+                  openEditForm(activeCommune)
+                }}
+                className="h-11 rounded-xl bg-primary text-white font-semibold text-sm flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer active:scale-95 active:bg-primary/90"
+              >
+                <Edit2 className="w-4 h-4" />
+                <span>Sửa ranh giới</span>
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {/* 3. Modals */}
       <CommuneFormModal

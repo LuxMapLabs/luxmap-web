@@ -84,6 +84,39 @@ const emptyFc = { type: 'FeatureCollection' as const, features: [] }
 
 // Nhãn nhỏ ĐẦU / CUỐI trên cột đầu và cột cuối của tuyến
 // Nhãn mã cột nhỏ gọn khi rê chuột, cùng kiểu với nhãn ĐẦU / CUỐI, không che các cột lân cận
+// Màn cảm ứng: ngón tay cần chấm to hơn chuột
+const isTouch = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
+
+// Ngón tay chạm khi đang xem xa (các chấm sát nhau) chỉ phóng tới cột, đủ gần mới chọn / bỏ
+const TOUCH_TOGGLE_ZOOM = 16.5
+
+// Nhấp đúp để xoá (chuột). Ngón tay chỉ xoá bằng nút hiện ra khi chạm: nhấn giữ rồi mới kéo mà xoá luôn thì mất điểm
+const onRemoveGesture = (el: HTMLElement, remove: () => void) => {
+  if (isTouch()) {
+    el.addEventListener('contextmenu', (ev) => ev.preventDefault())
+    return
+  }
+  el.addEventListener('dblclick', (ev) => {
+    ev.stopPropagation()
+    ev.preventDefault()
+    remove()
+  })
+}
+
+// Nút xoá hiện trên chấm uốn khi chạm (điện thoại không thấy được cử chỉ nhấn giữ)
+const createRemoveButton = (remove: () => void) => {
+  const el = document.createElement('button')
+  el.type = 'button'
+  el.textContent = 'Xoá điểm uốn'
+  el.style.cssText =
+    'z-index:5;min-height:40px;padding:0 14px;border-radius:12px;border:0;background:#e11d48;color:#fff;font-size:12px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,0.45)'
+  el.addEventListener('click', (ev) => {
+    ev.stopPropagation()
+    remove()
+  })
+  return el
+}
+
 const createCodeLabel = (code: string) => {
   const el = document.createElement('div')
   el.style.pointerEvents = 'none'
@@ -104,8 +137,8 @@ const createCodeLabel = (code: string) => {
 const createBendHandle = () => {
   const el = document.createElement('div')
   el.title = 'Điểm uốn: kéo để chỉnh đường'
-  el.style.width = '14px'
-  el.style.height = '14px'
+  el.style.width = isTouch() ? '24px' : '14px'
+  el.style.height = el.style.width
   el.style.borderRadius = '50%'
   el.style.background = '#ffffff'
   el.style.border = '3px solid #0284c7'
@@ -118,8 +151,8 @@ const createBendHandle = () => {
 const createVertexHandle = () => {
   const el = createBendHandle()
   el.title = 'Kéo để uốn · nhấp đúp để xoá chỗ uốn này'
-  el.style.width = '12px'
-  el.style.height = '12px'
+  el.style.width = isTouch() ? '22px' : '12px'
+  el.style.height = el.style.width
   el.dataset.handle = 'vertex'
   return el
 }
@@ -128,8 +161,8 @@ const createVertexHandle = () => {
 const createMidHandle = () => {
   const el = document.createElement('div')
   el.title = 'Kéo để thêm chỗ uốn'
-  el.style.width = '10px'
-  el.style.height = '10px'
+  el.style.width = isTouch() ? '20px' : '10px'
+  el.style.height = el.style.width
   el.style.borderRadius = '50%'
   el.style.background = 'rgba(255,255,255,0.55)'
   el.style.border = '2px solid #0284c7'
@@ -276,6 +309,27 @@ export const SegmentPolePickerMap: React.FC<SegmentPolePickerMapProps> = ({
         : []
   }
 
+  const removeBubbleRef = useRef<maplibregl.Marker | null>(null)
+  const closeRemoveBubble = () => {
+    removeBubbleRef.current?.remove()
+    removeBubbleRef.current = null
+  }
+  const showRemoveBubble = (at: maplibregl.LngLat, remove: () => void) => {
+    const map = mapRef.current
+    if (!map || !isTouch()) return
+    closeRemoveBubble()
+    removeBubbleRef.current = new maplibregl.Marker({
+      element: createRemoveButton(() => {
+        closeRemoveBubble()
+        remove()
+      }),
+      anchor: 'bottom',
+      offset: [0, -16],
+    })
+      .setLngLat(at)
+      .addTo(map)
+  }
+
   // Tay nắm điểm uốn: thêm, dời, xóa theo `selected`
   const syncBends = () => {
     const map = mapRef.current
@@ -298,12 +352,11 @@ export const SegmentPolePickerMap: React.FC<SegmentPolePickerMapProps> = ({
       const el = createBendHandle()
       el.title = 'Điểm uốn: kéo để chỉnh đường · nhấp đúp để xoá'
       // Click vào tay nắm không được tính là click bản đồ (tránh đặt thêm điểm uốn)
-      el.addEventListener('click', (ev) => ev.stopPropagation())
-      el.addEventListener('dblclick', (ev) => {
+      el.addEventListener('click', (ev) => {
         ev.stopPropagation()
-        ev.preventDefault()
-        onRemoveBendRef.current?.(bend.id)
+        showRemoveBubble(marker.getLngLat(), () => onRemoveBendRef.current?.(bend.id))
       })
+      onRemoveGesture(el, () => onRemoveBendRef.current?.(bend.id))
       const marker = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(bend.coord).addTo(map)
       // Đang kéo: vẽ đường xanh ngay theo con trỏ (không đợi state), thả ra mới cập nhật state
       marker.on('drag', () => {
@@ -332,11 +385,14 @@ export const SegmentPolePickerMap: React.FC<SegmentPolePickerMapProps> = ({
     const map = mapRef.current
     lineHandlesRef.current.forEach((m) => m.remove())
     lineHandlesRef.current = []
+    closeRemoveBubble()
     if (!map || !loadedRef.current || pickModeRef.current) return
     const { fixedLine: fixed, selected: chosen } = dataRef.current
     const editable = !!fixed && fixed.length >= 2 && !!onEditLineRef.current
     const draft = !fixed && !!onInsertBendRef.current && polesOf(chosen).length >= 2
     if (!editable && !draft) return
+    // Ngón tay: xem xa thì chấm uốn nháp phủ kín các cột, phóng to mới hiện
+    if (draft && isTouch() && map.getZoom() < TOUCH_TOGGLE_ZOOM) return
     const line = editable ? (fixed as [number, number][]) : chosen.map((p) => p.coord)
 
     const drawLine = (coords: [number, number][]) =>
@@ -354,11 +410,13 @@ export const SegmentPolePickerMap: React.FC<SegmentPolePickerMapProps> = ({
         if (selectedPoles.some((p) => calculateDistanceMeters(p.coord, coord) <= VERTEX_MATCH_METERS)) return
         const el = createVertexHandle()
         stop(el)
-        el.addEventListener('dblclick', (ev) => {
-          ev.stopPropagation()
-          ev.preventDefault()
+        const removeThis = () => {
           if (line.length > 2) onEditLineRef.current?.(removeVertex(line, index))
+        }
+        el.addEventListener('click', () => {
+          if (line.length > 2) showRemoveBubble(marker.getLngLat(), removeThis)
         })
+        onRemoveGesture(el, removeThis)
         const marker = new maplibregl.Marker({ element: el, draggable: true }).setLngLat(coord).addTo(map)
         marker.on('drag', () => {
           const at = marker.getLngLat()
@@ -467,9 +525,22 @@ export const SegmentPolePickerMap: React.FC<SegmentPolePickerMapProps> = ({
         type: 'circle',
         source: POLES_SRC,
         paint: {
-          'circle-radius': ['case', ['get', 'selected'], 8, 6],
+          // Ngón tay: xem xa thì chấm nhỏ để không chồng thành một dải dày
+          'circle-radius': isTouch()
+            ? [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                14,
+                ['case', ['get', 'selected'], 4, 4],
+                TOUCH_TOGGLE_ZOOM,
+                ['case', ['get', 'selected'], 11, 10],
+              ]
+            : ['case', ['get', 'selected'], 8, 6],
           'circle-color': ['case', ['get', 'selected'], '#10b981', '#fde047'],
-          'circle-stroke-width': 2,
+          'circle-stroke-width': isTouch()
+            ? ['interpolate', ['linear'], ['zoom'], 14, 1, TOUCH_TOGGLE_ZOOM, 2]
+            : 2,
           'circle-stroke-color': ['case', ['get', 'selected'], '#ffffff', '#0f172a'],
         },
       })
@@ -518,7 +589,12 @@ export const SegmentPolePickerMap: React.FC<SegmentPolePickerMapProps> = ({
         // Đang lấy hình: cú bấm là một điểm trên đường, không chọn cột
         if (pickModeRef.current) return
         const id = e.features?.[0]?.properties?.id
-        if (typeof id === 'string') onToggleRef.current(id)
+        if (typeof id !== 'string') return
+        if (isTouch() && map.getZoom() < TOUCH_TOGGLE_ZOOM) {
+          map.easeTo({ center: e.lngLat, zoom: MAP_MAX_ZOOM })
+          return
+        }
+        onToggleRef.current(id)
       })
       map.on('mousemove', 'pick-poles-circle', (e) => {
         map.getCanvas().style.cursor = pickModeRef.current ? 'crosshair' : 'pointer'
@@ -531,6 +607,7 @@ export const SegmentPolePickerMap: React.FC<SegmentPolePickerMapProps> = ({
       })
       // Chế độ điểm uốn: click chỗ trống (không trúng cột) để đặt điểm uốn
       map.on('click', (e) => {
+        closeRemoveBubble()
         if (pickModeRef.current) {
           onPickRoadPointRef.current?.(
             [e.lngLat.lng, e.lngLat.lat],
@@ -544,6 +621,16 @@ export const SegmentPolePickerMap: React.FC<SegmentPolePickerMapProps> = ({
         if (map.queryRenderedFeatures(e.point, { layers: ['pick-poles-circle'] }).length > 0) return
         onAddBendRef.current([e.lngLat.lng, e.lngLat.lat])
       })
+
+      if (isTouch()) {
+        let wasNear = map.getZoom() >= TOUCH_TOGGLE_ZOOM
+        map.on('zoomend', () => {
+          const near = map.getZoom() >= TOUCH_TOGGLE_ZOOM
+          if (near === wasNear) return
+          wasNear = near
+          syncLineHandles()
+        })
+      }
 
       loadedRef.current = true
       if (pickModeRef.current) showRoadHint(map)
@@ -643,6 +730,30 @@ export const SegmentPolePickerMap: React.FC<SegmentPolePickerMapProps> = ({
     if (pickMode) showRoadHint(map)
     else hideRoadHint(map)
   }, [pickMode])
+
+  // Điện thoại: vẽ xong thì bản đồ thu lại, đưa cả hình vừa vẽ vào khung
+  const wasPickingRef = useRef(pickMode)
+  useEffect(() => {
+    const finished = wasPickingRef.current && !pickMode
+    wasPickingRef.current = pickMode
+    const line = dataRef.current.fixedLine
+    if (!finished || !line || line.length < 2 || !window.matchMedia?.('(max-width: 767px)').matches) return
+    const timer = setTimeout(() => {
+      const map = mapRef.current
+      if (!map) return
+      map.resize()
+      const lngs = line.map((p) => p[0])
+      const lats = line.map((p) => p[1])
+      map.fitBounds(
+        [
+          [Math.min(...lngs), Math.min(...lats)],
+          [Math.max(...lngs), Math.max(...lats)],
+        ],
+        { padding: 40, maxZoom: 17, duration: 0 }
+      )
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [pickMode, fixedLine])
 
   useEffect(() => {
     pushHighlight()

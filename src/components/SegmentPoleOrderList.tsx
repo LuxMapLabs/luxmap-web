@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { CornerUpRight, GripVertical, ListOrdered, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, CornerUpRight, GripVertical, ListOrdered, X } from 'lucide-react'
+import { useMediaQuery } from '../hooks/useMediaQuery'
 import { isBend, type OrderedPole } from '../utils/gis-map/segmentPoleOrder'
 
 interface SegmentPoleOrderListProps {
@@ -20,7 +21,7 @@ interface SegmentPoleOrderListProps {
 }
 
 const iconButton =
-  'p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700 disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer transition'
+  'p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700 disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer transition max-md:p-2.5'
 
 export const SegmentPoleOrderList: React.FC<SegmentPoleOrderListProps> = ({
   route,
@@ -36,6 +37,8 @@ export const SegmentPoleOrderList: React.FC<SegmentPoleOrderListProps> = ({
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
   const listRef = useRef<HTMLUListElement>(null)
+  // Điện thoại không kéo thả được như chuột: đổi thứ tự bằng nút lên/xuống
+  const isMobile = useMediaQuery('(max-width: 767px)')
 
   // Cuộn dòng cần xem vào tầm nhìn (chỉ trong khung danh sách, không kéo cả trang)
   useEffect(() => {
@@ -43,8 +46,14 @@ export const SegmentPoleOrderList: React.FC<SegmentPoleOrderListProps> = ({
     const row = Array.from(listRef.current.querySelectorAll<HTMLElement>('[data-pole-id]')).find(
       (el) => el.dataset.poleId === revealId
     )
-    row?.scrollIntoView?.({ block: 'nearest' })
-  }, [revealId])
+    if (!row) return
+    // Điện thoại: bản đồ nằm trên danh sách, scrollIntoView sẽ kéo cả form đi mất bản đồ
+    if (isMobile) {
+      const list = listRef.current
+      const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top
+      list.scrollTop += top - (list.clientHeight - row.offsetHeight) / 2
+    } else row.scrollIntoView?.({ block: 'nearest' })
+  }, [revealId, isMobile])
 
   const poleIndexes = route.flatMap((p, i) => (isBend(p) ? [] : [i]))
   const firstPoleIndex = poleIndexes[0]
@@ -75,7 +84,7 @@ export const SegmentPoleOrderList: React.FC<SegmentPoleOrderListProps> = ({
           onClick={onAutoSort}
           disabled={poleIndexes.length < 3}
           title="Sắp lại các cột theo vị trí gần nhau"
-          className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-40 disabled:no-underline disabled:cursor-not-allowed cursor-pointer"
+          className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-40 disabled:no-underline disabled:cursor-not-allowed cursor-pointer max-md:min-h-11 max-md:text-xs"
         >
           Sắp xếp tự động
         </button>
@@ -101,7 +110,7 @@ export const SegmentPoleOrderList: React.FC<SegmentPoleOrderListProps> = ({
               <li
                 key={pole.id}
                 data-pole-id={pole.id}
-                draggable={!!onMove}
+                draggable={!!onMove && !isMobile}
                 onDragStart={(e) => {
                   setDragIndex(index)
                   onHover(null)
@@ -132,7 +141,7 @@ export const SegmentPoleOrderList: React.FC<SegmentPoleOrderListProps> = ({
                     : ''
                 }`}
               >
-                {onMove && (
+                {onMove && !isMobile && (
                   <span
                     className="cursor-grab text-slate-300 dark:text-slate-600 shrink-0"
                     title="Kéo để đổi vị trí"
@@ -168,6 +177,28 @@ export const SegmentPoleOrderList: React.FC<SegmentPoleOrderListProps> = ({
                     </span>
                   )}
                 </button>
+                {onMove && isMobile && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => moveAndClear(index, index - 1)}
+                      disabled={index === 0}
+                      aria-label={`Đưa ${bend ? 'điểm uốn' : codes[pole.id] || pole.id} lên`}
+                      className={iconButton}
+                    >
+                      <ChevronUp className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveAndClear(index, index + 1)}
+                      disabled={index === route.length - 1}
+                      aria-label={`Đưa ${bend ? 'điểm uốn' : codes[pole.id] || pole.id} xuống`}
+                      className={iconButton}
+                    >
+                      <ChevronDown className="w-4 h-4" />
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={() => {

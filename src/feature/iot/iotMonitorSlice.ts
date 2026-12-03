@@ -36,8 +36,14 @@ export const ELECTRICAL_POLL_MS = 10_000
 /** Trần số trang tải ngược khi xem theo khoảng thời gian (mỗi trang một request BE → server IoT). */
 export const ELECTRICAL_MAX_PAGES = 50
 
-/** Chu kỳ đọc lại lịch sử lệnh: lệnh vừa gửi còn pending, node ACK thì mới thành success. */
-export const COMMAND_MODE_POLL_MS = 10_000
+/** Chu kỳ đọc lại chế độ Bật / Tắt / Auto, bằng nhịp trạng thái mạch và bóng (`GIS_FEEDER_REFRESH_MS`). */
+export const COMMAND_MODE_POLL_MS = 5_000
+
+/** Lúc chờ node xác nhận lệnh vừa gửi: hỏi dày hơn để mở khoá nút sớm. */
+export const COMMAND_CONFIRM_POLL_MS = 2_000
+
+/** Hạn node thực hiện lệnh là 20 s (backend); chờ thêm 5 s cho xác nhận về tới. */
+export const COMMAND_CONFIRM_TIMEOUT_MS = 25_000
 
 /** Kích thước phân trang lịch sử lệnh. */
 export const HISTORY_PAGE_SIZE = 10
@@ -147,6 +153,10 @@ export interface IotMonitorState {
   commandSend: {
     status: 'idle' | 'sending' | 'succeeded' | 'failed'
   }
+  /** Lệnh đã gửi, đang chờ node xác nhận (theo node). */
+  pendingCommands: Record<string, { mode: IotCommandChoice }>
+  /** Node hết hạn chờ mà chưa xác nhận: lưu mã lệnh để nhận ra xác nhận đến muộn. */
+  unconfirmedNodes: Record<string, string>
   autoPrefill: AutoPrefillState | null
 }
 
@@ -170,6 +180,8 @@ const initialState: IotMonitorState = {
   commandSend: {
     status: 'idle',
   },
+  pendingCommands: {},
+  unconfirmedNodes: {},
   autoPrefill: null,
 }
 
@@ -671,6 +683,36 @@ export const iotMonitorSlice = createSlice({
     resetCommandSend: (state) => {
       state.commandSend.status = 'idle'
     },
+    commandPending: (
+      state,
+      action: PayloadAction<{ nodeId: string; mode: IotCommandChoice }>
+    ) => {
+      const { nodeId, mode } = action.payload
+      state.pendingCommands[nodeId] = { mode }
+      delete state.unconfirmedNodes[nodeId]
+    },
+    commandConfirmedLate: (state, action: PayloadAction<{ nodeId: string; commandId: string }>) => {
+      const { nodeId, commandId } = action.payload
+      if (state.unconfirmedNodes[nodeId] === commandId) delete state.unconfirmedNodes[nodeId]
+    },
+    commandSettled: (
+      state,
+      action: PayloadAction<{
+        nodeId: string
+        result: 'confirmed' | 'unconfirmed' | 'rejected'
+        commandId?: string
+      }>
+    ) => {
+      const { nodeId, result, commandId } = action.payload
+      const mode = state.pendingCommands[nodeId]?.mode
+      delete state.pendingCommands[nodeId]
+      if (result === 'unconfirmed' && commandId) state.unconfirmedNodes[nodeId] = commandId
+      if (result !== 'confirmed' || !mode) return
+      // Đổi màu nút ngay, không đợi lượt đọc chế độ kế tiếp
+      Object.values(state.commandModes).forEach((modes) => {
+        if (nodeId in modes) modes[nodeId] = mode
+      })
+    },
     fetchAutoPrefillRequest: (
       state,
       action: PayloadAction<{
@@ -842,6 +884,9 @@ export const {
   sendCommandSuccess,
   sendCommandFailure,
   resetCommandSend,
+  commandPending,
+  commandSettled,
+  commandConfirmedLate,
   fetchAutoPrefillRequest,
   fetchAutoPrefillSuccess,
   clearAutoPrefill,
@@ -928,6 +973,14 @@ export const selectCommandHistory = (
 
 export const selectCommandSend = (state: { iotMonitor: IotMonitorState }) => {
   return state.iotMonitor.commandSend
+}
+
+export const selectPendingCommands = (state: { iotMonitor: IotMonitorState }) => {
+  return state.iotMonitor.pendingCommands
+}
+
+export const selectUnconfirmedNodes = (state: { iotMonitor: IotMonitorState }) => {
+  return state.iotMonitor.unconfirmedNodes
 }
 
 export const selectAutoPrefill = (state: { iotMonitor: IotMonitorState }) => {

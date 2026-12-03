@@ -230,7 +230,7 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
       <div
         role="dialog"
         aria-label="Lịch khảo sát định kỳ tuần"
-        className="w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden rounded-3xl border border-white/70 bg-white/85 backdrop-blur-xl shadow-[0_24px_64px_-16px_rgba(11,114,217,0.35)] animate-in zoom-in-95"
+        className="w-full max-w-5xl max-h-[90dvh] md:max-h-[90vh] flex flex-col overflow-hidden rounded-3xl border border-white/70 bg-white/85 backdrop-blur-xl shadow-[0_24px_64px_-16px_rgba(11,114,217,0.35)] animate-in zoom-in-95"
       >
         {/* HEADER */}
         <div className="px-4 py-4 sm:px-6 border-b border-sky-100/80 flex items-start justify-between gap-3 bg-linear-to-r from-sky-50/80 to-white/40 shrink-0">

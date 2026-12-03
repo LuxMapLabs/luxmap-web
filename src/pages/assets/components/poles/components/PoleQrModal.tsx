@@ -206,7 +206,7 @@ export const PoleQrModal: React.FC<PoleQrModalProps> = ({
         </div>
 
         {/* Content Body */}
-        <div className="p-5 sm:p-6 space-y-4 text-xs text-slate-800 dark:text-slate-200 print:hidden max-h-[82vh] overflow-y-auto">
+        <div className="p-5 sm:p-6 space-y-4 text-xs text-slate-800 dark:text-slate-200 print:hidden max-h-[82dvh] md:max-h-[82vh] overflow-y-auto">
           {/* Khối mới: QR bên trái, trạng thái & thông tin bên phải */}
           <div className="flex items-center gap-4 text-left">
             {/* Trái: ô QR w-32 h-32 */}

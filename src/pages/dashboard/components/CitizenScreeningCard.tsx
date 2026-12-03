@@ -1,3 +1,4 @@
+import { MOBILE_CARD_TABLE } from '../../../utils/ui/mobileTable'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -39,9 +40,9 @@ const Kpi: React.FC<{ label: string; value: React.ReactNode; sub?: React.ReactNo
   tone = 'text-slate-900',
 }) => (
   <div className="rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 min-w-0">
-    <p className="text-[11px] font-semibold text-slate-500 truncate">{label}</p>
+    <p className="text-[11px] font-semibold text-slate-500 truncate max-md:whitespace-normal">{label}</p>
     <p className={`text-2xl font-extrabold tabular-nums leading-tight mt-1 ${tone}`}>{value}</p>
-    {sub && <p className="text-[11px] text-slate-500 mt-0.5 truncate">{sub}</p>}
+    {sub && <p className="text-[11px] text-slate-500 mt-0.5 truncate max-md:whitespace-normal">{sub}</p>}
   </div>
 )
 
@@ -218,7 +219,7 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
             {/* Cột bị báo nhiều nhất */}
             <div>
               <p className="text-xs font-bold text-slate-700 mb-2">Cột bị báo nhiều nhất</p>
-              <table className="w-full text-xs">
+              <table className={`w-full text-xs ${MOBILE_CARD_TABLE}`}>
                 <thead>
                   <tr className="text-slate-500 text-left">
                     <th className="py-1.5 font-semibold">Cột</th>
@@ -236,12 +237,12 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
                       <td className="py-1.5 truncate max-w-[140px]">
                         {p.segment_id ? segmentNameMap[p.segment_id] || p.segment_id : 'Chưa phân tuyến'}
                       </td>
-                      <td className="py-1.5 text-right font-semibold">{p.reports}</td>
-                      <td className="py-1.5 text-right">{p.submissions}</td>
-                      <td className={`py-1.5 text-right ${p.contradicted > 0 ? 'font-semibold text-amber-600' : ''}`}>
+                      <td data-label="Báo cáo" className="py-1.5 text-right font-semibold">{p.reports}</td>
+                      <td data-label="Lượt gửi" className="py-1.5 text-right">{p.submissions}</td>
+                      <td data-label="Lệch CV (báo tắt, CV thấy sáng)" className={`py-1.5 text-right ${p.contradicted > 0 ? 'font-semibold text-amber-600' : ''}`}>
                         {p.contradicted}
                       </td>
-                      <td className="py-1.5 text-right">{formatNightOf(p.last_night_of)}</td>
+                      <td data-label="Đêm gần nhất" className="py-1.5 text-right">{formatNightOf(p.last_night_of)}</td>
                     </tr>
                   ))}
                 </tbody>

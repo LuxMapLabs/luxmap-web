@@ -19,7 +19,12 @@ import { fetchCabinetTopologyRequest, fetchMapLayersRequest } from '../map/mapSl
 import { refreshFeedersRequest } from '../assets/assetSlice'
 import {
   CABINET_IOT_REFRESH_MS,
+  COMMAND_CONFIRM_POLL_MS,
+  COMMAND_CONFIRM_TIMEOUT_MS,
   COMMAND_MODE_POLL_MS,
+  commandPending,
+  commandSettled,
+  commandConfirmedLate,
   DIAGNOSTIC_HISTORY_PAGE_SIZE,
   ELECTRICAL_MAX_PAGES,
   ELECTRICAL_POLL_MS,
@@ -828,6 +833,10 @@ function* loadCommandModesOnce(key: string, ids: string[]) {
             iotAPI.getCommand,
             id
           )
+          if (status?.command_id) {
+            // Xác nhận đến sau khi hết hạn chờ: bỏ dòng "chưa xác nhận"
+            yield put(commandConfirmedLate({ nodeId: id, commandId: status.command_id }))
+          }
           return [id, currentChoice(status)] as const
         } catch {
           return [id, null] as const
@@ -1140,18 +1149,51 @@ export function* refreshAfterCommand() {
   }
 }
 
+/** Hỏi node đến khi lệnh xác nhận gần nhất đúng là lệnh vừa gửi. Lỗi một lượt thì hỏi tiếp. */
+function* untilConfirmed(nodeId: string, commandId: string) {
+  while (true) {
+    yield delay(COMMAND_CONFIRM_POLL_MS)
+    try {
+      const status: IotCommandStatus = yield call(iotAPI.getCommand, nodeId)
+      if (status?.command_id === commandId) return true
+    } catch {
+      // gateway chập chờn: đợi lượt sau
+    }
+  }
+}
+
+function* waitForNode(nodeId: string, commandId: string, modeLabel: string) {
+  const { confirmed }: { confirmed?: boolean } = yield race({
+    confirmed: call(untilConfirmed, nodeId, commandId),
+    timeout: delay(COMMAND_CONFIRM_TIMEOUT_MS),
+  })
+  if (confirmed) {
+    yield put(commandSettled({ nodeId, result: 'confirmed' }))
+    toast.success(`${nodeId} đã thực hiện lệnh ${modeLabel}.`)
+    yield fork(refreshAfterCommand)
+  } else {
+    yield put(commandSettled({ nodeId, result: 'unconfirmed', commandId }))
+    toast.warning(`${nodeId} chưa xác nhận lệnh ${modeLabel}. Kiểm tra lại trong lịch sử lệnh.`)
+  }
+}
+
 function* sendCommandWorker(action: ReturnType<typeof sendCommandRequest>) {
   const { feederId, nodeId, mode, body, cabinetId } = action.payload
+  const modeLabel = mode === 'on' ? 'Bật' : mode === 'off' ? 'Tắt' : 'AUTO'
+  yield put(commandPending({ nodeId, mode }))
   try {
-    yield call(iotAPI.sendCommand, nodeId, body)
-    const modeLabel = mode === 'on' ? 'Bật' : mode === 'off' ? 'Tắt' : 'AUTO'
+    const sent: IotCommandStatus = yield call(iotAPI.sendCommand, nodeId, body)
     toast.success(`Đã gửi lệnh ${modeLabel} tới ${nodeId}, chờ node xác nhận.`)
     if (cabinetId) {
       yield put(fetchCabinetTopologyRequest(cabinetId))
     }
     yield put(sendCommandSuccess())
     yield fork(refreshAfterCommand)
+    // Không có mã lệnh thì không đối chiếu được, mở khoá luôn
+    if (sent?.command_id) yield call(waitForNode, nodeId, sent.command_id, modeLabel)
+    else yield put(commandSettled({ nodeId, result: 'rejected' }))
   } catch (err) {
+    yield put(commandSettled({ nodeId, result: 'rejected' }))
     toast.error(
       apiErrorMessage(err, `Không gửi được lệnh tới IoT bridge (mạch ${feederId}).`)
     )

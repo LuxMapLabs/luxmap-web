@@ -27,6 +27,7 @@ import { ExportNodesModal } from './components/ExportNodesModal'
 import { ConfirmModal, IotBridgeModal, secondaryButtonClass } from './components/IotBridgeModal'
 import { RowActions, type RowActionMenuItem } from '../assets/components/common/RowActions'
 import { IotNodeDetailModal } from '../assets/components/iot/components/IotNodeDetailModal'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 
 const SERVER_SHORT_STATUS_LABELS: Record<string, string> = {
   online: 'Online',
@@ -166,6 +167,95 @@ export const IotBridgeAdminPage: React.FC = () => {
     if (statusFilter === 'all') return nodes
     return nodes.filter((n) => n.status === statusFilter)
   }, [nodes, statusFilter])
+
+  // Điện thoại hiện node dạng thẻ thay cho bảng 6 cột
+  const isMobile = useMediaQuery('(max-width: 767px)')
+
+  const nodeRows = filteredNodes.map((node) => {
+    const badge = iotStatusBadge(IOT_NODE_STATUS, node.status)
+    const isServerSelected = Boolean(selectedServerId && node.server_id === selectedServerId)
+    // Mạch của nguồn đo đang gán lấy từ `GET /iot/nodes` (`feeder_id`); null khi chưa gán hoặc đã gỡ.
+    const attachedFeeder = node.feeder_id ? feeders.find((f) => f.feeder_id === node.feeder_id) : undefined
+    const attachedFeederLabel =
+      attachedFeeder?.external_ref || attachedFeeder?.feeder_name || node.feeder_id || null
+    return {
+      key: node.node_id || '',
+      nodeId: node.node_id,
+      isServerSelected,
+      cabinet: node.cabinet_id || '-',
+      server: (
+        <>
+        {node.server_id ? (
+          <button
+            type="button"
+            onClick={() => setSelectedServerId(node.server_id!)}
+            className="text-primary underline decoration-dotted underline-offset-2 hover:decoration-solid font-mono cursor-pointer focus-visible:ring-2 ring-primary/40 focus:outline-none"
+          >
+            {node.server_id}
+          </button>
+        ) : (
+          '-'
+        )}
+        </>
+      ),
+      status: (
+        <span className={`px-2 py-0.5 rounded-full font-semibold ${IOT_TONE_CLASS[badge.tone]}`}>
+          {badge.label}
+        </span>
+      ),
+      receivedExact: node.last_received_at ? new Date(node.last_received_at).toLocaleString('vi-VN') : '',
+      received: (
+        <>
+        {node.last_received_at ? (
+          <span title={new Date(node.last_received_at).toLocaleString('vi-VN')}>
+            {formatRelativeTime(node.last_received_at)}
+          </span>
+        ) : (
+          '-'
+        )}
+        </>
+      ),
+      actions: (
+        <>
+        {node.node_id && (
+          <RowActions
+            viewLabel={`Xem chi tiết node ${node.node_id}`}
+            editLabel={`Sửa node ${node.node_id}`}
+            onView={() => setDetailNodeId(node.node_id!)}
+            onEdit={canManage ? () => setEditingNode(node) : undefined}
+            menuItems={
+              canManage
+                ? ([
+                    attachedFeederLabel
+                      ? {
+                          key: 'detach',
+                          label: 'Gỡ khỏi mạch',
+                          icon: <Unlink />,
+                          onClick: () => {
+                            dispatch(resetNodeDetach())
+                            setDetachingNode({ nodeId: node.node_id!, feederLabel: attachedFeederLabel })
+                          },
+                        }
+                      : null,
+                    {
+                      key: 'delete',
+                      label: 'Xoá node',
+                      icon: <Trash2 />,
+                      danger: true,
+                      onClick: () => {
+                        dispatch(resetNodeDelete())
+                        setDeletingNodeId(node.node_id!)
+                      },
+                    },
+                  ].filter(Boolean) as RowActionMenuItem[])
+                : []
+            }
+          />
+        )}
+        </>
+      ),
+    }
+  })
 
   return (
     <div className="admin-glass-root h-full w-full overflow-y-auto custom-scrollbar p-4 sm:p-6 md:p-8 text-slate-800">
@@ -381,7 +471,7 @@ export const IotBridgeAdminPage: React.FC = () => {
 
         {/* Khối Node IoT */}
         <div className="glass-tile p-4 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
               <Cpu className="w-4 h-4 text-purple-600" /> Node IoT{' '}
               <span className="text-[11px] px-1.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
@@ -389,26 +479,26 @@ export const IotBridgeAdminPage: React.FC = () => {
               </span>
             </h3>
             {canManage && (
-              <div className="flex items-center gap-2">
+              <div className="grid grid-cols-2 gap-2 w-full md:w-auto md:flex md:flex-wrap md:items-center">
                 <button
                   type="button"
                   disabled={nodeExporting}
                   onClick={() => setExporting(true)}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs hover:bg-slate-50 transition focus-visible:ring-2 ring-primary/40 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="justify-center md:justify-start px-3 py-2.5 md:py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold text-sm md:text-xs flex items-center gap-1.5 cursor-pointer shadow-xs hover:bg-slate-50 transition focus-visible:ring-2 ring-primary/40 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {nodeExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} Xuất Excel
                 </button>
                 <button
                   type="button"
                   onClick={() => setImporting(true)}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs hover:bg-slate-50 transition focus-visible:ring-2 ring-primary/40 focus:outline-none"
+                  className="justify-center md:justify-start px-3 py-2.5 md:py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold text-sm md:text-xs flex items-center gap-1.5 cursor-pointer shadow-xs hover:bg-slate-50 transition focus-visible:ring-2 ring-primary/40 focus:outline-none"
                 >
                   <FileSpreadsheet className="w-4 h-4" /> Nhập Excel
                 </button>
                 <button
                   type="button"
                   onClick={() => setRegistering(true)}
-                  className="px-3 py-1.5 rounded-xl bg-primary text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs hover:bg-primary/90 transition focus-visible:ring-2 ring-primary/40 focus:outline-none"
+                  className="col-span-2 justify-center md:justify-start px-3 py-2.5 md:py-1.5 rounded-xl bg-primary text-white font-bold text-sm md:text-xs flex items-center gap-1.5 cursor-pointer shadow-xs hover:bg-primary/90 transition focus-visible:ring-2 ring-primary/40 focus:outline-none"
                 >
                   <Plus className="w-4 h-4" /> Đăng ký node
                 </button>
@@ -468,6 +558,42 @@ export const IotBridgeAdminPage: React.FC = () => {
               <div className="h-8 bg-slate-100 rounded-lg animate-pulse" />
               <div className="h-8 bg-slate-100 rounded-lg animate-pulse" />
             </div>
+          ) : isMobile ? (
+            nodeRows.length === 0 ? (
+              <p className="py-4 text-center text-xs text-slate-500">
+                {nodes.length === 0 ? 'Chưa có node IoT nào.' : 'Không có node ở trạng thái này.'}
+              </p>
+            ) : (
+              <ul className="divide-y divide-slate-100 text-xs">
+                {nodeRows.map((row) => (
+                  <li
+                    key={row.key}
+                    className={`py-3 space-y-2 transition ${row.isServerSelected ? 'bg-blue-50/50 -mx-2 px-2 rounded-xl' : ''}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-bold text-slate-900">{row.nodeId}</span>
+                      {row.status}
+                    </div>
+                    <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+                      <div className="min-w-0">
+                        <dt className="text-slate-500">Tủ điện</dt>
+                        <dd className="font-mono text-slate-800 truncate">{row.cabinet}</dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-slate-500">Server</dt>
+                        <dd className="font-mono text-slate-800 truncate">{row.server}</dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-slate-500">Nhận gần nhất</dt>
+                        <dd className="text-slate-700">{row.received}</dd>
+                        {row.receivedExact && <dd className="text-[11px] text-slate-500">{row.receivedExact}</dd>}
+                      </div>
+                      <div className="flex items-end justify-end">{row.actions}</div>
+                    </dl>
+                  </li>
+                ))}
+              </ul>
+            )
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
@@ -497,84 +623,16 @@ export const IotBridgeAdminPage: React.FC = () => {
                       </td>
                     </tr>
                   ) : (
-                    filteredNodes.map((node) => {
-                      const badge = iotStatusBadge(IOT_NODE_STATUS, node.status)
-                      const isServerSelected = Boolean(selectedServerId && node.server_id === selectedServerId)
-                      // Mạch của nguồn đo đang gán lấy từ `GET /iot/nodes` (`feeder_id`); null khi chưa gán hoặc đã gỡ.
-                      const attachedFeeder = node.feeder_id ? feeders.find((f) => f.feeder_id === node.feeder_id) : undefined
-                      const attachedFeederLabel =
-                        attachedFeeder?.external_ref || attachedFeeder?.feeder_name || node.feeder_id || null
-                      return (
-                        <tr key={node.node_id || ''} className={`border-b border-slate-100 transition ${isServerSelected ? 'bg-blue-50/50' : ''}`}>
-                          <td className="py-2.5 pr-3 font-mono font-bold text-slate-900">{node.node_id}</td>
-                          <td className="py-2.5 pr-3 font-mono">{node.cabinet_id || '-'}</td>
-                          <td className="py-2.5 pr-3 font-mono">
-                            {node.server_id ? (
-                              <button
-                                type="button"
-                                onClick={() => setSelectedServerId(node.server_id!)}
-                                className="text-primary underline decoration-dotted underline-offset-2 hover:decoration-solid font-mono cursor-pointer focus-visible:ring-2 ring-primary/40 focus:outline-none"
-                              >
-                                {node.server_id}
-                              </button>
-                            ) : (
-                              '-'
-                            )}
-                          </td>
-                          <td className="py-2.5 pr-3">
-                            <span className={`px-2 py-0.5 rounded-full font-semibold ${IOT_TONE_CLASS[badge.tone]}`}>
-                              {badge.label}
-                            </span>
-                          </td>
-                          <td className="py-2.5 pr-3 text-slate-600">
-                            {node.last_received_at ? (
-                              <span title={new Date(node.last_received_at).toLocaleString('vi-VN')}>
-                                {formatRelativeTime(node.last_received_at)}
-                              </span>
-                            ) : (
-                              '-'
-                            )}
-                          </td>
-                          <td className="py-2.5 text-right">
-                            {node.node_id && (
-                              <RowActions
-                                viewLabel={`Xem chi tiết node ${node.node_id}`}
-                                editLabel={`Sửa node ${node.node_id}`}
-                                onView={() => setDetailNodeId(node.node_id!)}
-                                onEdit={canManage ? () => setEditingNode(node) : undefined}
-                                menuItems={
-                                  canManage
-                                    ? ([
-                                        attachedFeederLabel
-                                          ? {
-                                              key: 'detach',
-                                              label: 'Gỡ khỏi mạch',
-                                              icon: <Unlink />,
-                                              onClick: () => {
-                                                dispatch(resetNodeDetach())
-                                                setDetachingNode({ nodeId: node.node_id!, feederLabel: attachedFeederLabel })
-                                              },
-                                            }
-                                          : null,
-                                        {
-                                          key: 'delete',
-                                          label: 'Xoá node',
-                                          icon: <Trash2 />,
-                                          danger: true,
-                                          onClick: () => {
-                                            dispatch(resetNodeDelete())
-                                            setDeletingNodeId(node.node_id!)
-                                          },
-                                        },
-                                      ].filter(Boolean) as RowActionMenuItem[])
-                                    : []
-                                }
-                              />
-                            )}
-                          </td>
-                        </tr>
-                      )
-                    })
+                    nodeRows.map((row) => (
+                      <tr key={row.key} className={`border-b border-slate-100 transition ${row.isServerSelected ? 'bg-blue-50/50' : ''}`}>
+                        <td className="py-2.5 pr-3 font-mono font-bold text-slate-900">{row.nodeId}</td>
+                        <td className="py-2.5 pr-3 font-mono">{row.cabinet}</td>
+                        <td className="py-2.5 pr-3 font-mono">{row.server}</td>
+                        <td className="py-2.5 pr-3">{row.status}</td>
+                        <td className="py-2.5 pr-3 text-slate-600">{row.received}</td>
+                        <td className="py-2.5 text-right">{row.actions}</td>
+                      </tr>
+                    ))
                   )}
                 </tbody>
               </table>

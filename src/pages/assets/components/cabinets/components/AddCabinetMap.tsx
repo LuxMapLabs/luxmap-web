@@ -509,7 +509,7 @@ export const AddCabinetMap: React.FC<AddCabinetMapProps> = ({
     }
   }, [segmentCoords])
 
-  const [showLegend, setShowLegend] = useState(true)
+  const [showLegend, setShowLegend] = useState(() => !window.matchMedia('(max-width: 767px)').matches)
 
   return (
     <div className="relative w-full h-full min-h-[380px] md:min-h-[500px] bg-blue-50 overflow-hidden rounded-2xl md:rounded-r-3xl md:rounded-l-none border border-blue-200 shadow-inner">

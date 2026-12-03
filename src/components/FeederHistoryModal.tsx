@@ -84,7 +84,7 @@ export const FeederHistoryModal: React.FC<FeederHistoryModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={`Lịch sử mạch ${displayTitle}`}
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-5xl h-[min(46rem,90vh)] flex flex-col shadow-2xl overflow-hidden"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-5xl h-[min(46rem,90dvh)] md:h-[min(46rem,90vh)] flex flex-col shadow-2xl overflow-hidden"
       >
         <div className="flex items-center justify-between gap-3 p-4 px-6 border-b border-slate-100 dark:border-slate-800 shrink-0">
           <div className="min-w-0 space-y-1">

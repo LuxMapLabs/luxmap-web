@@ -253,7 +253,7 @@ export const CitizenReviewPage: React.FC = () => {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-5 px-1 pb-4">
+    <div className="space-y-4 sm:space-y-5 px-1 pb-4 h-full overflow-y-auto custom-scrollbar">
       {/* Bộ lọc tác nghiệp Toolbar dạng Dropdown trên 1 hàng */}
       <CitizenReviewFilters
         statusFilter={statusFilter}

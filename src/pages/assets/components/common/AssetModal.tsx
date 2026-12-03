@@ -33,7 +33,7 @@ export const AssetModalFrame: React.FC<AssetModalFrameProps> = ({ widthClass = '
   createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs animate-in fade-in select-none">
       <div
-        className={`relative w-full ${widthClass} max-h-[92vh] flex flex-col overflow-hidden bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 animate-in zoom-in-95`}
+        className={`relative w-full ${widthClass} max-h-[92dvh] md:max-h-[92vh] flex flex-col overflow-hidden bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 animate-in zoom-in-95`}
       >
         {children}
       </div>
@@ -58,7 +58,7 @@ export const AssetModalHeader: React.FC<AssetModalHeaderProps> = ({ icon, accent
         {icon}
       </div>
       <div className="min-w-0">
-        <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base truncate">{title}</h3>
+        <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base truncate max-md:whitespace-normal max-md:leading-snug max-md:[overflow-wrap:anywhere]">{title}</h3>
         {subtitle ? <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">{subtitle}</p> : null}
       </div>
     </div>

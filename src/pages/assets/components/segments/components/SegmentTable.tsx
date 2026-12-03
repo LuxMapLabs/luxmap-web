@@ -1,3 +1,4 @@
+import { MOBILE_ASSET_TABLE, MOBILE_ASSET_WRAP } from '../../../../../utils/ui/mobileTable'
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React from 'react'
 import { RowActions } from '../../common/RowActions'
@@ -28,9 +29,9 @@ export const SegmentTable: React.FC<SegmentTableProps> = ({
 }) => {
   const showCommune = useShowCommune()
   return (
-    <div className="ops-rise bg-white dark:bg-slate-900 rounded-[20px] shadow-ops overflow-hidden">
+    <div className={`ops-rise bg-white dark:bg-slate-900 rounded-[20px] shadow-ops overflow-hidden ${MOBILE_ASSET_WRAP}`}>
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
+        <table className={`w-full text-left text-xs ${MOBILE_ASSET_TABLE}`}>
           <thead className="bg-[#f8fafc] dark:bg-slate-950/80 text-slate-500 dark:text-slate-200 font-semibold border-b border-slate-200 dark:border-slate-700">
             <tr>
               <th className="p-3.5">Mã tuyến</th>
@@ -55,13 +56,13 @@ export const SegmentTable: React.FC<SegmentTableProps> = ({
             ) : (
               segments.map((seg) => (
                 <tr key={seg.external_ref || seg.segment_id || Math.random()} className="hover:bg-teal-50/40 dark:hover:bg-slate-800/80 hover:shadow-[inset_3px_0_0_var(--color-blue-600)] transition-all">
-                  <td className="p-3.5 font-bold font-mono text-slate-900 dark:text-white">
+                  <td className="max-md:order-[-1] max-md:col-span-2 max-md:-mt-1.5 max-md:text-slate-500! max-md:font-medium! p-3.5 font-bold font-mono text-slate-900 dark:text-white">
                     {seg.external_ref || seg.segment_id}
                   </td>
-                  <td className="p-3.5 font-bold text-slate-900 dark:text-white max-w-60 truncate">
+                  <td className="max-md:order-[-2] max-md:col-span-2 max-md:text-[15px]! p-3.5 font-bold text-slate-900 dark:text-white max-w-60 truncate">
                     {seg.segment_name}
                   </td>
-                  <td className="p-3.5">
+                  <td data-label="Cấp đường" className="p-3.5">
                     <span
                       className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${
                         seg.road_class === 'inter_commune'
@@ -78,7 +79,7 @@ export const SegmentTable: React.FC<SegmentTableProps> = ({
                         : 'Đường ngõ xóm'}
                     </span>
                   </td>
-                  <td className="p-3.5 font-mono font-semibold text-slate-800 dark:text-slate-200">
+                  <td data-label="Chiều dài (m)" className="p-3.5 font-mono font-semibold text-slate-800 dark:text-slate-200">
                     {seg.has_geometry && seg.length_m
                       ? `${seg.length_m.toLocaleString()} m (${(seg.length_m / 1000).toFixed(1)} km)`
                       : '-'}
@@ -99,21 +100,21 @@ export const SegmentTable: React.FC<SegmentTableProps> = ({
                       </div>
                     )}
                   </td>
-                  <td className="p-3.5 font-bold text-slate-800 dark:text-slate-200 font-mono">
+                  <td data-label="Số cột chiếu sáng" className="p-3.5 font-bold text-slate-800 dark:text-slate-200 font-mono">
                     {seg.pole_count} cột
                   </td>
                   {showCommune && (
-                    <td className="p-3.5 text-slate-600 dark:text-slate-300 font-medium">
+                    <td data-label="Địa bàn" className="p-3.5 text-slate-600 dark:text-slate-300 font-medium">
                       {formatFriendlyCommuneName(seg.commune_name, seg.commune_id)}
                     </td>
                   )}
-                  <td className="p-3.5">
+                  <td data-label="Nguồn dữ liệu" className="p-3.5">
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-sky-300 border border-blue-200/60 dark:border-blue-800/60 whitespace-nowrap">
                       <Database className="w-3 h-3 text-blue-500 shrink-0" />
                       <span>{getDataSourceDisplayName(seg.data_source)}</span>
                     </span>
                   </td>
-                  <td className="p-3.5 text-right whitespace-nowrap">
+                  <td className="max-md:col-span-2 max-md:static! max-md:w-full max-md:shadow-none max-md:[&>div]:justify-end p-3.5 text-right whitespace-nowrap">
                     <RowActions
                       viewLabel="Xem chi tiết tuyến đường"
                       editLabel="Chỉnh sửa tuyến đường"
