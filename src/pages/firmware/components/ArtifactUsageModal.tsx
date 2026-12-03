@@ -41,7 +41,7 @@ export const ArtifactUsageModal: React.FC<ArtifactUsageModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/30 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-white/80 backdrop-blur-2xl rounded-[28px] border border-white/80 shadow-2xl shadow-primary/30 w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="bg-white/80 backdrop-blur-2xl rounded-[28px] border border-white/80 shadow-2xl shadow-primary/30 w-full max-w-2xl overflow-hidden flex flex-col max-h-[90dvh] md:max-h-[90vh]">
         {/* Header */}
         <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-white/50">
           <div className="flex items-center gap-3">
@@ -119,7 +119,7 @@ export const ArtifactUsageModal: React.FC<ArtifactUsageModalProps> = ({
                   <div className="flex items-center gap-1.5 text-slate-500 min-w-0">
                     <Hash className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     <span className="shrink-0">Mã băm:</span>
-                    <span className="font-mono text-slate-700 truncate" title={version.artifact_hash || 'Không có'}>
+                    <span className="font-mono text-slate-700 truncate max-md:whitespace-normal max-md:break-all" title={version.artifact_hash || 'Không có'}>
                       {version.artifact_hash || 'Không có mã băm'}
                     </span>
                   </div>
