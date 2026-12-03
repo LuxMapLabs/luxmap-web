@@ -62,7 +62,7 @@ export const StorageDistributionCard: React.FC<StorageDistributionCardProps> = (
         <>
           <div className="mt-3 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="admin-display text-5xl font-semibold leading-none text-slate-900 dark:text-white">
+              <div className="admin-display text-4xl sm:text-5xl font-semibold leading-none whitespace-nowrap md:whitespace-normal text-slate-900 dark:text-white">
                 {Number(animatedUsed.toFixed(1))}{' '}
                 <span className="ml-1.5 text-xl font-medium text-slate-500 dark:text-slate-400">
                   {usedUnit}
