@@ -1,3 +1,4 @@
+import { MOBILE_CARD_TABLE } from '../../../utils/ui/mobileTable'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React, { useState, useMemo } from 'react'
 import { AlertCircle } from 'lucide-react'
@@ -259,8 +260,8 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
         />
       </div>
 
-      <div className="max-h-[360px] overflow-auto custom-scrollbar">
-        <table className="w-full text-left text-xs border-collapse">
+      <div className="max-h-[360px] max-md:max-h-[60dvh] overflow-auto custom-scrollbar">
+        <table className={`w-full text-left text-xs border-collapse ${MOBILE_CARD_TABLE}`}>
           <thead className="sticky top-0 z-10 bg-slate-50">
             <tr className="border-b border-slate-100 text-slate-500 font-semibold text-[11px]">
               <th className="py-2.5 px-6">Mã cột / tuyến</th>
@@ -382,7 +383,7 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
                           )}
                         </div>
                         <div
-                          className="text-[10px] text-slate-400 mt-0.5 truncate max-w-[200px]"
+                          className="text-[10px] text-slate-400 mt-0.5 truncate max-w-[200px] max-md:max-w-none max-md:whitespace-normal"
                           title={
                             fault.iot_anomaly_code
                               ? iotAnomalyLabel(fault.iot_anomaly_code)
@@ -412,7 +413,7 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
                             : 'Gần đây'}
                         </div>
                       </td>
-                      <td className="py-3 px-6">
+                      <td className="py-3 px-6 max-md:col-span-2">
                         {isUnassigned ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-300 whitespace-nowrap ops-ping">
                             <AlertCircle className="w-3 h-3 text-rose-600" />
@@ -441,7 +442,7 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
         </table>
       </div>
 
-      <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-6 py-3.5 text-xs text-slate-500">
+      <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-6 py-3.5 text-xs text-slate-500 max-md:flex-col max-md:items-start max-md:px-4">
         <span>
           Hiển thị <strong className="text-slate-800 tabular-nums">{displayedFaults.length}</strong> /{' '}
           <strong className="text-slate-800 tabular-nums">{faults.length}</strong> sự cố

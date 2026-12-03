@@ -39,7 +39,7 @@ export const CitizenReviewFilters: React.FC<CitizenReviewFiltersProps> = ({
             value={poleFilter || ''}
             onChange={(e) => onPoleChange(e.target.value.trim() ? e.target.value : null)}
             placeholder="Tìm theo mã cột đèn..."
-            className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-850 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition font-medium"
+            className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-850 text-xs max-md:text-base text-slate-900 dark:text-white placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition font-medium"
           />
         </div>
 

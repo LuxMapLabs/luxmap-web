@@ -242,7 +242,7 @@ export const CitizenReviewDetailModal: React.FC<CitizenReviewDetailModalProps> =
       >
         {/* Card Modal Căn Giữa (Single column layout) */}
         <div
-          className="relative w-full max-w-2xl sm:max-w-3xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col max-h-[92vh] overflow-hidden"
+          className="relative w-full max-w-2xl sm:max-w-3xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col max-h-[92dvh] md:max-h-[92vh] overflow-hidden"
           onClick={(e) => e.stopPropagation()}
         >
           {/* 1. Header Modal */}

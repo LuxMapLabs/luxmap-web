@@ -1,3 +1,4 @@
+import { MOBILE_CARD_TABLE } from '../../../utils/ui/mobileTable'
 import React, { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react'
 import { OpsCard } from '../../../components/ops/OpsCard'
@@ -93,7 +94,7 @@ export const WarrantyTableCard: React.FC<WarrantyTableCardProps> = ({
       </div>
 
       <div className="overflow-x-auto custom-scrollbar">
-        <table className="w-full text-left text-xs border-collapse">
+        <table className={`w-full text-left text-xs border-collapse ${MOBILE_CARD_TABLE}`}>
           <thead className="bg-slate-50">
             <tr className="border-b border-slate-100 text-slate-500 font-semibold text-[11px]">
               <th className="py-2.5 px-6">Mã cột / mã bóng</th>
@@ -184,7 +185,7 @@ export const WarrantyTableCard: React.FC<WarrantyTableCardProps> = ({
             onClick={() => setPage(view.page - 1)}
             disabled={view.page <= 1}
             aria-label="Trang trước"
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 cursor-pointer disabled:cursor-default disabled:opacity-40"
+            className="flex h-7 w-7 max-md:h-11 max-md:w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 cursor-pointer disabled:cursor-default disabled:opacity-40"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -196,7 +197,7 @@ export const WarrantyTableCard: React.FC<WarrantyTableCardProps> = ({
             onClick={() => setPage(view.page + 1)}
             disabled={view.page >= view.totalPages}
             aria-label="Trang sau"
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 cursor-pointer disabled:cursor-default disabled:opacity-40"
+            className="flex h-7 w-7 max-md:h-11 max-md:w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 cursor-pointer disabled:cursor-default disabled:opacity-40"
           >
             <ChevronRight className="h-4 w-4" />
           </button>

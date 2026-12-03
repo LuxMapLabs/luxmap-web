@@ -1,3 +1,4 @@
+import { MOBILE_CARD_TABLE } from '../../../utils/ui/mobileTable'
 import React from 'react'
 import {
   LightbulbOff,
@@ -177,7 +178,7 @@ export const CitizenReviewTable: React.FC<CitizenReviewTableProps> = ({
       {/* Container Bảng Dữ Liệu */}
       <div className="ops-rise bg-white dark:bg-slate-900 border border-[#e2e8f0] dark:border-slate-800 rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className={`w-full text-left text-xs ${MOBILE_CARD_TABLE}`}>
             <thead className="bg-[#f8fafc] dark:bg-slate-850/80 border-b border-[#e2e8f0] dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider text-[10.5px]">
               <tr>
                 <th className="py-3 px-3.5">Thời gian & Đêm</th>
@@ -286,7 +287,7 @@ export const CitizenReviewTable: React.FC<CitizenReviewTableProps> = ({
                     </td>
 
                     {/* Cột lượt gửi / ảnh */}
-                    <td className="py-3 px-3.5 text-center">
+                    <td data-label="Lượt gửi / Ảnh" className="py-3 px-3.5 text-center">
                       <div className="inline-flex items-center gap-2 font-medium">
                         <span
                           className="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300"
@@ -329,14 +330,14 @@ export const CitizenReviewTable: React.FC<CitizenReviewTableProps> = ({
                     </td>
 
                     {/* Cột thao tác */}
-                    <td className="py-3 px-3.5 text-right">
+                    <td className="py-3 px-3.5 text-right max-md:col-span-2">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation()
                           if (item.report_id) onSelectReport(item.report_id)
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-blue-600 text-xs font-semibold transition shadow-2xs cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-blue-600 text-xs font-semibold transition shadow-2xs cursor-pointer max-md:w-full max-md:justify-center max-md:py-2.5 max-md:active:scale-95"
                       >
                         <span>{item.status === 'pending' ? 'Thẩm định' : 'Xem chi tiết'}</span>
                         <ChevronRight className="w-3.5 h-3.5" />
