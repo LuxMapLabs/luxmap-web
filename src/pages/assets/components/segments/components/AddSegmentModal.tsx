@@ -1,3 +1,4 @@
+import { useMediaQuery } from '../../../../../hooks/useMediaQuery'
 import React, { useState, useMemo } from 'react'
 import { useSelector } from 'react-redux'
 import { Route, CheckCircle2, AlertTriangle } from 'lucide-react'
@@ -92,6 +93,7 @@ export const AddSegmentModal: React.FC<AddSegmentModalProps> = ({
       return next
     })
   const link = useSegmentPoleLink(lastAddedId)
+  const isMobile = useMediaQuery('(max-width: 767px)')
   const poleCodes = useMemo(
     () => Object.fromEntries(candidates.map((p) => [p.id, p.code || p.id])),
     [candidates]
@@ -172,6 +174,84 @@ export const AddSegmentModal: React.FC<AddSegmentModalProps> = ({
     onClose()
   }
 
+  // Điện thoại: đang lấy hình thì bản đồ phủ toàn màn hình, nút điều khiển nằm ngay dưới bản đồ
+  const drawingFullscreen = isMobile && roadPick.picking
+  const shapePanel = (
+  <SegmentShapePanel
+    kind={shapeKind}
+    lengthM={route ? route.lengthM : null}
+    picking={roadPick.picking}
+    pointCount={roadPick.points.length}
+    error={roadPick.error}
+    onStart={roadPick.start}
+    freehand={roadPick.freehand}
+    onFreehandChange={roadPick.setFreehand}
+    onUndo={roadPick.undo}
+    onFinish={roadPick.finish}
+    onCancel={roadPick.cancel}
+    suggestedCount={suggestedIds.length}
+    onAddSuggested={() => addMany(suggestedIds)}
+    warning={detourWarning}
+  />
+  )
+
+  // Điện thoại: bản đồ nằm ngay dưới "Hình tuyến", chỉ hiện khi dùng được (đang vẽ, đã có hình, hoặc còn cột để chọn).
+  // Ẩn bằng CSS chứ không gỡ, để mở vẽ không phải tải lại bản đồ.
+  const showMap = !isMobile || drawingFullscreen || roadLine !== null || candidates.length > 0
+  const mapColumn = (
+    <div
+      className={`md:col-span-7 p-4 bg-blue-50 flex flex-col justify-between min-h-[480px] max-md:min-h-0 max-md:p-0 max-md:bg-transparent relative ${
+        !showMap ? 'hidden!' : drawingFullscreen ? 'fixed! inset-0 z-[10000] m-0! bg-white!' : ''
+      }`}
+    >
+      <div className={`min-h-[480px] h-[480px] max-md:min-h-0 max-md:h-80 rounded-2xl overflow-hidden border border-blue-200 shadow-inner relative ${drawingFullscreen ? 'flex-1 h-auto! rounded-none!' : ''}`}>
+        <SegmentPolePickerMap
+          poles={candidates}
+          selected={selected}
+          fixedLine={roadLine ?? undefined}
+          onTogglePole={toggle}
+          onMoveBend={moveBend}
+          onInsertBend={
+            roadLine
+              ? undefined
+              : (to, edge) =>
+                  route && roadPick.setLine(insertVertex(parseLineStringWkt(route.geomWkt), edge + 1, to))
+          }
+          onRemoveBend={remove}
+          onEditLine={roadLine ? roadPick.setLine : undefined}
+          pickMode={roadPick.picking}
+          onPickRoadPoint={roadPick.pick}
+          pickedPoints={roadPick.points}
+          suggestedIds={suggestedSet}
+          highlightId={link.highlightId}
+          onHoverPole={link.hoverFromMap}
+          focusRequest={link.focusRequest}
+          communeId={managerCommuneId}
+          height={isMobile ? '100%' : '480px'}
+        />
+      </div>
+      {drawingFullscreen && (
+        <div className="shrink-0 max-h-[45dvh] overflow-y-auto bg-white p-3 text-xs text-slate-800">
+          {shapePanel}
+        </div>
+      )}
+      {roadLine && !drawingFullscreen && (
+        <p className="md:hidden mt-2 text-center text-[11px] text-slate-500">
+          Kéo chấm để uốn · chạm chấm trắng để xoá
+        </p>
+      )}
+      <p className="text-[10px] text-slate-400 mt-2 italic text-center shrink-0 max-md:hidden">
+        {roadPick.picking && roadPick.freehand
+          ? '💡 Vẽ tay: bấm từng điểm dọc con đường trên ảnh vệ tinh, không chọn cột. Bấm "Xong" khi tới điểm cuối.'
+          : roadPick.picking
+            ? '💡 Đang lấy hình: bấm trên con đường, không chọn cột. Bấm "Xong" khi tới điểm cuối.'
+            : roadLine
+              ? `💡 Uốn hình: kéo chấm trắng; kéo chấm mờ giữa hai chấm trắng để thêm chỗ uốn; ${isMobile ? 'chạm chấm trắng để hiện nút xoá' : 'nhấp đúp chấm trắng để xoá'}. ${isMobile ? 'Chạm cột để phóng tới, chạm lần nữa để thêm / bỏ' : 'Click cột để thêm / bỏ'}; viền cam là cột nằm sát đường.`
+              : `💡 Mẹo: ${isMobile ? 'Chạm cột đèn (chấm vàng) để phóng tới, chạm lần nữa để thêm vào tuyến hoặc bỏ' : 'Click cột đèn (chấm vàng) để thêm vào tuyến, click lại để bỏ'}; máy tự xếp thứ tự. Kéo chấm mờ giữa hai cột để uốn hình. Cột thuộc tuyến khác không hiển thị.`}
+      </p>
+    </div>
+  )
+
   return (
     <AssetModalFrame widthClass="max-w-5xl">
       <AssetModalHeader
@@ -186,7 +266,7 @@ export const AddSegmentModal: React.FC<AddSegmentModalProps> = ({
 
       <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0">
         <AssetModalError message={submitError} />
-        <div className="flex-1 grid grid-cols-1 md:grid-cols-12 overflow-y-auto md:overflow-hidden">
+        <div className="flex-1 grid grid-cols-1 md:grid-cols-12 max-md:block overflow-y-auto md:overflow-hidden">
           {/* CỘT TRÁI (40% width trên md) */}
           <div
             className={`md:col-span-5 p-5 space-y-4 text-xs text-slate-800 dark:text-slate-200 overflow-y-auto border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800`}
@@ -269,22 +349,9 @@ export const AddSegmentModal: React.FC<AddSegmentModalProps> = ({
               </span>
             </div>
 
-            <SegmentShapePanel
-              kind={shapeKind}
-              lengthM={route ? route.lengthM : null}
-              picking={roadPick.picking}
-              pointCount={roadPick.points.length}
-              error={roadPick.error}
-              onStart={roadPick.start}
-              freehand={roadPick.freehand}
-              onFreehandChange={roadPick.setFreehand}
-              onUndo={roadPick.undo}
-              onFinish={roadPick.finish}
-              onCancel={roadPick.cancel}
-              suggestedCount={suggestedIds.length}
-              onAddSuggested={() => addMany(suggestedIds)}
-              warning={detourWarning}
-            />
+            {!drawingFullscreen && shapePanel}
+
+            {isMobile && mapColumn}
 
             {polesOffRoad.length > 0 && (
               <div
@@ -320,44 +387,7 @@ export const AddSegmentModal: React.FC<AddSegmentModalProps> = ({
             )}
           </div>
 
-          {/* CỘT PHẢI: BẢN ĐỒ (60% width trên md) */}
-          <div className="md:col-span-7 p-4 bg-blue-50 flex flex-col justify-between min-h-[480px] relative">
-            <div className="min-h-[480px] h-[480px] rounded-2xl overflow-hidden border border-blue-200 shadow-inner relative">
-              <SegmentPolePickerMap
-                poles={candidates}
-                selected={selected}
-                fixedLine={roadLine ?? undefined}
-                onTogglePole={toggle}
-                onMoveBend={moveBend}
-                onInsertBend={
-                  roadLine
-                    ? undefined
-                    : (to, edge) =>
-                        route && roadPick.setLine(insertVertex(parseLineStringWkt(route.geomWkt), edge + 1, to))
-                }
-                onRemoveBend={remove}
-                onEditLine={roadLine ? roadPick.setLine : undefined}
-                pickMode={roadPick.picking}
-                onPickRoadPoint={roadPick.pick}
-                pickedPoints={roadPick.points}
-                suggestedIds={suggestedSet}
-                highlightId={link.highlightId}
-                onHoverPole={link.hoverFromMap}
-                focusRequest={link.focusRequest}
-                communeId={managerCommuneId}
-                height="480px"
-              />
-            </div>
-            <p className="text-[10px] text-slate-400 mt-2 italic text-center shrink-0">
-              {roadPick.picking && roadPick.freehand
-                ? '💡 Vẽ tay: bấm từng điểm dọc con đường trên ảnh vệ tinh, không chọn cột. Bấm "Xong" khi tới điểm cuối.'
-                : roadPick.picking
-                  ? '💡 Đang lấy hình: bấm trên con đường, không chọn cột. Bấm "Xong" khi tới điểm cuối.'
-                  : roadLine
-                    ? '💡 Uốn hình: kéo chấm trắng; kéo chấm mờ giữa hai chấm trắng để thêm chỗ uốn; nhấp đúp chấm trắng để xoá. Click cột để thêm / bỏ; viền cam là cột nằm sát đường.'
-                    : '💡 Mẹo: Click cột đèn (chấm vàng) để thêm vào tuyến, click lại để bỏ; máy tự xếp thứ tự. Kéo chấm mờ giữa hai cột để uốn hình. Cột thuộc tuyến khác không hiển thị.'}
-            </p>
-          </div>
+          {!isMobile && mapColumn}
         </div>
 
         <AssetModalFooter

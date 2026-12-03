@@ -7,6 +7,7 @@ import {
   AssetModalFooter,
   AssetModalError,
 } from '../../common/AssetModal'
+import { useMediaQuery } from '../../../../../hooks/useMediaQuery'
 import { SegmentPolePickerMap } from '../../../../../components/SegmentPolePickerMap'
 import { SegmentPoleOrderList } from '../../../../../components/SegmentPoleOrderList'
 import {
@@ -118,6 +119,7 @@ const EditSegmentModalContent: React.FC<EditSegmentModalContentProps> = ({
     (segment.road_class as RoadClass) || 'inter_commune'
   )
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const isMobile = useMediaQuery('(max-width: 767px)')
 
   const {
     selected,
@@ -310,6 +312,47 @@ const EditSegmentModalContent: React.FC<EditSegmentModalContentProps> = ({
     onClose()
   }
 
+  // Bản đồ: web ở cột phải; điện thoại nằm ngay dưới "Hình tuyến", trước danh sách cột
+  const mapColumn = (
+    <div className="md:col-span-7 p-4 bg-slate-950 flex flex-col justify-between min-h-[480px] max-md:min-h-0 relative">
+      <div className="min-h-[480px] h-[480px] max-md:min-h-0 max-md:h-80 rounded-2xl overflow-hidden border border-slate-700/80 shadow-inner relative">
+        <SegmentPolePickerMap
+          poles={candidates}
+          selected={selected}
+          fixedLine={roadLine ?? undefined}
+          onTogglePole={toggle}
+          onMoveBend={moveBend}
+          onInsertBend={
+            roadLine
+              ? undefined
+              : (to, edge) =>
+                  route && roadPick.setLine(insertVertex(parseLineStringWkt(route.geomWkt), edge + 1, to))
+          }
+          onRemoveBend={remove}
+          onEditLine={roadLine ? roadPick.setLine : undefined}
+          pickMode={roadPick.picking}
+          onPickRoadPoint={roadPick.pick}
+          pickedPoints={roadPick.points}
+          suggestedIds={suggestedSet}
+          highlightId={link.highlightId}
+          onHoverPole={link.hoverFromMap}
+          focusRequest={link.focusRequest}
+          communeId={activeCommuneId}
+          height={isMobile ? '100%' : '480px'}
+        />
+      </div>
+      <p className="text-[10px] text-slate-400 mt-2 italic text-center shrink-0">
+        {roadPick.picking && roadPick.freehand
+          ? '💡 Vẽ tay: bấm từng điểm dọc con đường trên ảnh vệ tinh, không chọn cột. Bấm "Xong" khi tới điểm cuối.'
+          : roadPick.picking
+            ? '💡 Đang lấy hình: bấm trên con đường, không chọn cột. Bấm "Xong" khi tới điểm cuối.'
+            : roadLine
+              ? `💡 Uốn hình: kéo chấm trắng; kéo chấm mờ giữa hai chấm trắng để thêm chỗ uốn; ${isMobile ? 'chạm chấm trắng để hiện nút xoá' : 'nhấp đúp chấm trắng để xoá'}. Chấm xanh là cột thuộc tuyến, viền cam là cột nằm sát đường.`
+              : `💡 Mẹo: Chấm xanh là cột thuộc tuyến, chấm vàng là cột chưa thuộc tuyến nào. ${isMobile ? 'Chạm cột để phóng tới, chạm lần nữa để thêm hoặc bỏ' : 'Click để thêm hoặc bỏ cột'}; máy tự xếp thứ tự và nối thành hình nháp. Kéo chấm mờ giữa hai cột để uốn hình.`}
+      </p>
+    </div>
+  )
+
   return (
     <>
       <AssetModalHeader
@@ -322,7 +365,7 @@ const EditSegmentModalContent: React.FC<EditSegmentModalContentProps> = ({
 
       <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0">
         <AssetModalError message={submitError} />
-        <div className="flex-1 grid grid-cols-1 md:grid-cols-12 overflow-y-auto md:overflow-hidden">
+        <div className="flex-1 grid grid-cols-1 md:grid-cols-12 max-md:block overflow-y-auto md:overflow-hidden">
           {/* CỘT TRÁI */}
           <div
             className={`md:col-span-5 p-5 space-y-4 text-xs text-slate-800 dark:text-slate-200 overflow-y-auto border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800`}
@@ -409,6 +452,8 @@ const EditSegmentModalContent: React.FC<EditSegmentModalContentProps> = ({
               allowDraw={false}
             />
 
+            {isMobile && mapColumn}
+
             {candidates.length > 0 && (
               <SegmentPoleOrderList
                 route={listRoute}
@@ -469,44 +514,7 @@ const EditSegmentModalContent: React.FC<EditSegmentModalContentProps> = ({
             )}
           </div>
 
-          {/* CỘT PHẢI: BẢN ĐỒ */}
-          <div className="md:col-span-7 p-4 bg-slate-950 flex flex-col justify-between min-h-[480px] relative">
-            <div className="min-h-[480px] h-[480px] rounded-2xl overflow-hidden border border-slate-700/80 shadow-inner relative">
-              <SegmentPolePickerMap
-                poles={candidates}
-                selected={selected}
-                fixedLine={roadLine ?? undefined}
-                onTogglePole={toggle}
-                onMoveBend={moveBend}
-                onInsertBend={
-                  roadLine
-                    ? undefined
-                    : (to, edge) =>
-                        route && roadPick.setLine(insertVertex(parseLineStringWkt(route.geomWkt), edge + 1, to))
-                }
-                onRemoveBend={remove}
-                onEditLine={roadLine ? roadPick.setLine : undefined}
-                pickMode={roadPick.picking}
-                onPickRoadPoint={roadPick.pick}
-                pickedPoints={roadPick.points}
-                suggestedIds={suggestedSet}
-                highlightId={link.highlightId}
-                onHoverPole={link.hoverFromMap}
-                focusRequest={link.focusRequest}
-                communeId={activeCommuneId}
-                height="480px"
-              />
-            </div>
-            <p className="text-[10px] text-slate-400 mt-2 italic text-center shrink-0">
-              {roadPick.picking && roadPick.freehand
-                ? '💡 Vẽ tay: bấm từng điểm dọc con đường trên ảnh vệ tinh, không chọn cột. Bấm "Xong" khi tới điểm cuối.'
-                : roadPick.picking
-                  ? '💡 Đang lấy hình: bấm trên con đường, không chọn cột. Bấm "Xong" khi tới điểm cuối.'
-                  : roadLine
-                    ? '💡 Uốn hình: kéo chấm trắng; kéo chấm mờ giữa hai chấm trắng để thêm chỗ uốn; nhấp đúp chấm trắng để xoá. Chấm xanh là cột thuộc tuyến, viền cam là cột nằm sát đường.'
-                    : '💡 Mẹo: Chấm xanh là cột thuộc tuyến, chấm vàng là cột chưa thuộc tuyến nào. Click để thêm hoặc bỏ cột; máy tự xếp thứ tự và nối thành hình nháp. Kéo chấm mờ giữa hai cột để uốn hình.'}
-            </p>
-          </div>
+          {!isMobile && mapColumn}
         </div>
 
         <AssetModalFooter

@@ -30,7 +30,7 @@ interface SegmentShapePanelProps {
 const meters = (m: number) => `${m.toLocaleString('vi-VN')} m`
 
 const button =
-  'px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
+  'px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed max-md:min-h-11 max-md:px-3 max-md:text-xs max-md:justify-center max-md:grow'
 
 /**
  * Lấy hình tuyến trong form tuyến. Quản lý không vẽ: bấm điểm đầu, điểm cuối trên con đường, máy bám theo đường.
@@ -102,16 +102,17 @@ export const SegmentShapePanel: React.FC<SegmentShapePanelProps> = ({
           {freehand
             ? 'Vẽ tay: bấm từng điểm dọc con đường trên ảnh vệ tinh, máy nối thẳng các điểm. Đường cong thì bấm dày hơn; xong rồi vẫn kéo chấm trắng để chỉnh được.'
             : pointCount === 0
-              ? 'Bấm điểm đầu ngay trên nét vàng (đường có trên bản đồ nền) ở bản đồ bên phải.'
+              ? 'Bấm điểm đầu ngay trên nét vàng (đường có trên bản đồ nền).'
               : 'Bấm tiếp dọc nét vàng tới điểm cuối; máy tự đi theo đường. Đi sai nhánh ở ngã ba thì bấm thêm một điểm trên nhánh đúng.'}
         </p>
+        <p className="md:hidden text-[11px] opacity-80">Chụm hai ngón để phóng to rồi bấm cho chính xác.</p>
         {error && (
           <p role="alert" className="flex gap-1.5 text-rose-700 dark:text-rose-300 font-semibold">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             {error}
           </p>
         )}
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5 max-md:sticky max-md:-bottom-3 max-md:-mx-1 max-md:px-1 max-md:py-2 max-md:bg-orange-50">
           <button
             type="button"
             onClick={onUndo}
@@ -157,14 +158,15 @@ export const SegmentShapePanel: React.FC<SegmentShapePanelProps> = ({
         )}
         {kind === 'draft' && (
           <p className="text-[10px] text-slate-500 dark:text-slate-400">
-            Kéo chấm mờ giữa hai cột để uốn hình: hình thôi chạy theo cột và thành hình kéo thả (cột
+            <span className="md:hidden">Phóng to rồi k</span>
+            <span className="max-md:hidden">K</span>éo chấm mờ giữa hai cột để uốn hình: hình thôi chạy theo cột và thành hình kéo thả (cột
             vẫn phải nằm trong 25 m quanh hình).
           </p>
         )}
         {kind === 'road' && (
           <p className="text-[10px] text-slate-500 dark:text-slate-400">
-            Kéo chấm trắng trên bản đồ để uốn, kéo chấm mờ để thêm chỗ uốn, nhấp đúp chấm trắng để
-            xoá chỗ uốn.
+            Kéo chấm trắng trên bản đồ để uốn, kéo chấm mờ để thêm chỗ uốn, nhấp đúp (điện thoại: chạm rồi
+            bấm Xoá) chấm trắng để xoá chỗ uốn.
           </p>
         )}
         {kind === 'road' && !allowDraw && (

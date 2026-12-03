@@ -94,7 +94,7 @@ export const SegmentDetailModal: React.FC<SegmentDetailModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="p-6 space-y-4 text-xs text-slate-800 dark:text-slate-200 max-h-[75vh] overflow-y-auto">
+        <div className="p-6 space-y-4 text-xs text-slate-800 dark:text-slate-200 max-h-[75dvh] md:max-h-[75vh] max-md:max-h-[65dvh] overflow-y-auto">
           {/* 3 Metrics */}
           <div className="grid grid-cols-3 gap-2.5 text-center">
             <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 rounded-2xl">
