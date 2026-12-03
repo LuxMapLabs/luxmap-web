@@ -404,7 +404,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 flex flex-col max-h-[92vh] overflow-hidden">
+      <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 flex flex-col max-h-[92dvh] md:max-h-[92vh] overflow-hidden">
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/70 shrink-0">
           <div className="flex items-center gap-2.5">
@@ -2178,7 +2178,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
       {isReturnModalOpen && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
           {/* Màn hình thấp thì cuộn trong popup; lịch chọn ngày nằm trong portal nên không bị cắt */}
-          <div className="bg-white w-full max-w-md max-h-[calc(100vh-2rem)] overflow-y-auto custom-scrollbar rounded-2xl shadow-2xl border border-slate-200 p-5 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150">
+          <div className="bg-white w-full max-w-md max-h-[calc(100dvh-2rem)] md:max-h-[calc(100vh-2rem)] overflow-y-auto custom-scrollbar rounded-2xl shadow-2xl border border-slate-200 p-5 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h4 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
                 <span className="p-1 rounded-lg bg-amber-100 text-amber-700">
