@@ -60,7 +60,7 @@ export function getCabinetTooltipHtml({ cabinet }: CabinetTooltipParams): string
         <div class="font-bold text-slate-900 dark:text-white">${p.cabinet_name}</div>
         <div class="text-slate-600 dark:text-slate-400 text-[10.5px]">📍 Atlas: <strong class="text-slate-800 dark:text-slate-200">${p.atlas || p.landmark_note || ''}</strong></div>
         <div class="text-indigo-600 dark:text-indigo-400 font-semibold pt-0.5">
-          Tuyến điện: ${p.feeder_external_ref || p.feeder_id || `FDR-${p.cabinet_id}`} • Quản lý: ${p.total_poles_managed || p.pole_count || 0} cột
+          Tuyến điện: ${p.feeder_external_ref || p.feeder_ids?.join(', ') || 'Chưa có'} • Quản lý: ${p.total_poles_managed ?? p.pole_count ?? 0} cột
         </div>
       </div>
     </div>

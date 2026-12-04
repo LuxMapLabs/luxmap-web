@@ -81,14 +81,31 @@ export function useElectricalCascade({
   }, [dispatch, assetPoles, dashboardSegments])
 
   // Tủ điện từ API bản đồ; landmark_note và atlas là hai tên của cùng một ghi chú vị trí
+  // API bản đồ không trả external_ref, mã lộ, số cột của tủ: lấy từ kho tài sản
   const cabinets = useMemo(
-    () =>
-      (rawCabinets || []).map((c: any) => {
+    () => {
+      const refById = new Map((assetCabinets || []).map((ac: any) => [ac.cabinet_id, ac.external_ref]))
+      return (rawCabinets || []).map((c: any) => {
         const p = (c.properties || {}) as any
         const landmark = p.landmark_note || p.atlas || ''
-        return { ...c, properties: { ...p, atlas: landmark, landmark_note: landmark } }
-      }),
-    [rawCabinets]
+        const externalRef = refById.get(p.cabinet_id) || p.external_ref
+        const feeders = (assetFeeders || []).filter((f: any) => f.cabinet?.cabinet_id === p.cabinet_id)
+        return {
+          ...c,
+          properties: {
+            ...p,
+            external_ref: externalRef,
+            atlas: landmark,
+            landmark_note: landmark,
+            feeder_external_ref: feeders.map((f: any) => f.external_ref || f.feeder_id).join(', ') || undefined,
+            total_poles_managed: feeders.length
+              ? feeders.reduce((sum: number, f: any) => sum + (f.pole_count || 0), 0)
+              : p.total_poles_managed,
+          },
+        }
+      })
+    },
+    [rawCabinets, assetCabinets, assetFeeders]
   )
 
   // Dữ liệu cột điện thực tế từ Backend API kết hợp thông tin kiểm kê từ Redux store
