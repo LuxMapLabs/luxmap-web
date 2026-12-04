@@ -111,6 +111,7 @@ describe('CitizenReviewPage Component Integration Tests (UI & Review Workflow)',
     decided_by: null,
     decided_at: null,
     decision_note: null,
+    photo_far_threshold_m: 50,
     pole: {
       pole_id: 'POLE-001',
       segment_id: 'seg-1',
@@ -134,6 +135,8 @@ describe('CitizenReviewPage Component Integration Tests (UI & Review Workflow)',
             position: 1,
             thumbnail_url: '/photos/photo-1/thumbnail',
             original_url: '/photos/photo-1/original',
+            distance_m: 12,
+            taken_at: '2026-10-14T11:55:00Z',
             ai_hint: {
               label: 'lamp_off',
               confidence: 0.94,
@@ -449,9 +452,64 @@ describe('CitizenReviewPage Component Integration Tests (UI & Review Workflow)',
       </Provider>
     )
 
-    expect(screen.getByText('Nhãn CV chỉ là gợi ý, hãy xem ảnh trước khi quyết định.')).toBeInTheDocument()
+    expect(screen.getByText('Nhãn CV, vị trí và giờ chụp (đọc từ ảnh) chỉ là gợi ý, hãy xem ảnh trước khi quyết định.')).toBeInTheDocument()
     expect(screen.getByText('CV thấy đèn tắt · 94%')).toBeInTheDocument()
     expect(screen.getByText('CV chưa có kết quả')).toBeInTheDocument()
     expect(screen.queryByText(/CV chưa có kết quả ·/)).not.toBeInTheDocument()
+  })
+
+  it('8. hiện khoảng cách chụp tới cột, cảnh báo ảnh xa hơn ngưỡng và "-" khi thiếu giờ chụp', () => {
+    const basePhoto = mockReportDetailPending.submissions[0].photos[0]
+    const farPhoto = { ...basePhoto, photo_id: 'photo-2', position: 2, distance_m: 120, taken_at: null }
+    const detail = {
+      ...mockReportDetailPending,
+      submissions: [
+        { ...mockReportDetailPending.submissions[0], photos: [basePhoto, farPhoto] },
+        mockReportDetailPending.submissions[1],
+      ],
+    }
+    const store = createTestStore({
+      citizenReportsOverride: { selectedReportId: 'rep-001', selectedDetail: detail },
+    })
+
+    render(
+      <Provider store={store}>
+        <MemoryRouter>
+          <CitizenReviewPage />
+        </MemoryRouter>
+      </Provider>
+    )
+
+    expect(screen.getByText('Cách cột 12 m')).toBeInTheDocument()
+    expect(screen.getByText('Cách cột 120 m')).toBeInTheDocument()
+    expect(screen.getByText(/Có ảnh chụp cách cột đèn quá 50 m/)).toBeInTheDocument()
+    expect(screen.getByText('Chụp lúc -')).toBeInTheDocument()
+  })
+
+  it('9. không cảnh báo khi mọi ảnh trong ngưỡng hoặc ảnh cũ chưa có vị trí chụp', () => {
+    const basePhoto = mockReportDetailPending.submissions[0].photos[0]
+    // Ảnh cũ trước CITIZEN-PHOTO-GPS: BE trả distance_m null
+    const legacyPhoto = { ...basePhoto, photo_id: 'photo-3', position: 2, distance_m: null as unknown as number }
+    const detail = {
+      ...mockReportDetailPending,
+      submissions: [
+        { ...mockReportDetailPending.submissions[0], photos: [basePhoto, legacyPhoto] },
+        mockReportDetailPending.submissions[1],
+      ],
+    }
+    const store = createTestStore({
+      citizenReportsOverride: { selectedReportId: 'rep-001', selectedDetail: detail },
+    })
+
+    render(
+      <Provider store={store}>
+        <MemoryRouter>
+          <CitizenReviewPage />
+        </MemoryRouter>
+      </Provider>
+    )
+
+    expect(screen.getByText('Chưa có vị trí chụp')).toBeInTheDocument()
+    expect(screen.queryByText(/Có ảnh chụp cách cột đèn quá/)).not.toBeInTheDocument()
   })
 })

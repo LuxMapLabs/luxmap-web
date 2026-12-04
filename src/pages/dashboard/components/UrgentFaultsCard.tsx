@@ -197,7 +197,7 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
               segmentNameMap,
               code
             )
-            const isConfirmed = fault.fault_status === 'confirmed'
+            const isConfirmed = fault.fault_status === 'confirmed' && !fault.needs_inspection
             return (
               <li
                 key={fault.fault_id || idx}

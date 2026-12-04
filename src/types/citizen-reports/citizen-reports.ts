@@ -23,6 +23,8 @@ export interface CitizenPhotoItem {
     position: number
     thumbnail_url: string | null
     original_url: string | null
+    distance_m: number
+    taken_at: string | null
     ai_hint: CitizenPhotoAiHint | null
 }
 
@@ -44,6 +46,7 @@ export interface CitizenReportDetail {
     decided_at: string | null
     decision_note: string | null
     pole: CitizenReportPole
+    photo_far_threshold_m: number
     open_faults: CitizenReportOpenFault[]
     submissions: CitizenSubmissionItem[]
     allowed_actions: string[]

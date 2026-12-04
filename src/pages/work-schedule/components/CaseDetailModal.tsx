@@ -60,6 +60,7 @@ import {
 } from '../../../utils/work-schedule/workScheduleUtils'
 import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
 import { EvidenceImage } from './EvidenceImage'
+import { ReportNoteText } from './ReportNoteText'
 import LuxVerdictBadge from './LuxVerdictBadge'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import { luxAwaitingVerdict, luxVerdict } from '../../../utils/work-schedule/luxVerdict'
@@ -104,11 +105,29 @@ interface CaseDetailModalProps {
   }) => void
 }
 
-const STEPPER_STEPS = [
-  { type: 'survey', label: '1. Khảo sát' },
-  { type: 'inspection', label: '2. Kiểm tra' },
-  { type: 'repair', label: '3. Sửa chữa' },
-  { type: 'superior', label: '4. Cấp trên' },
+/** Tên bước trên thanh vòng đời sự vụ; chỉ vẽ các bước đã có phiếu thật (khảo sát có thể đi thẳng sửa chữa, WSR-1) */
+const STEPPER_PHASE_LABELS: Record<string, string> = {
+  survey: 'Khảo sát',
+  inspection: 'Kiểm tra',
+  repair: 'Sửa chữa',
+}
+
+/** Màu vòng tròn theo trạng thái phiếu (wo_status) */
+const STEPPER_STATUS_STYLES: Record<string, { circle: string; label: string }> = {
+  open: { circle: 'bg-blue-600 text-white border-blue-600 ring-4 ring-blue-100', label: 'Chờ kỹ sư nhận việc' },
+  assigned: { circle: 'bg-blue-600 text-white border-blue-600 ring-4 ring-blue-100', label: 'Chờ kỹ sư nhận việc' },
+  in_progress: { circle: 'bg-orange-500 text-white border-orange-500 ring-4 ring-orange-100', label: 'Đang thực hiện' },
+  done: { circle: 'bg-violet-600 text-white border-violet-600 ring-4 ring-violet-100', label: 'Chờ nghiệm thu' },
+  verified: { circle: 'bg-emerald-600 text-white border-emerald-600', label: 'Đã nghiệm thu' },
+  cancelled: { circle: 'bg-rose-500 text-white border-rose-500', label: 'Đã hủy' },
+}
+
+const STEPPER_LEGEND = [
+  { dot: 'bg-blue-600', label: 'Chờ nhận việc' },
+  { dot: 'bg-orange-500', label: 'Đang thực hiện' },
+  { dot: 'bg-violet-600', label: 'Chờ nghiệm thu' },
+  { dot: 'bg-emerald-600', label: 'Đã nghiệm thu' },
+  { dot: 'bg-rose-500', label: 'Đã hủy' },
 ]
 
 export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
@@ -356,12 +375,14 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
     currentPhase?.phaseType === 'survey' &&
     (currentPhase.status === 'ended' || currentPhase.rawStatus === 'verified')
   const hasInspectionPhase = caseItem.phases.some((p) => p.phaseType === 'inspection')
-  const canSpawnInspectionFromSurvey = isSurveyEnded && !hasInspectionPhase && !caseItem.isTerminated
+  const hasRepairPhase = caseItem.phases.some((p) => p.phaseType === 'repair')
+  // Khảo sát đã nghiệm thu tạo tiếp được Kiểm tra hoặc Sửa chữa (WSR-1); đã tạo một trong hai thì ẩn nút
+  const canSpawnInspectionFromSurvey =
+    isSurveyEnded && !hasInspectionPhase && !hasRepairPhase && !caseItem.isTerminated
 
   const isInspectionEnded =
     currentPhase?.phaseType === 'inspection' &&
     (currentPhase.status === 'ended' || currentPhase.rawStatus === 'verified')
-  const hasRepairPhase = caseItem.phases.some((p) => p.phaseType === 'repair')
   const canSpawnRepairFromInspection = isInspectionEnded && !hasRepairPhase && !caseItem.isTerminated
 
   const conflictPoleSet = new Set(surveyConflicts.map((c) => c.poleId))
@@ -456,102 +477,125 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
             <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-3">
               Vòng đời sự vụ (Bấm để xem lại lịch sử các bước):
             </div>
-            <div className="flex items-center justify-between relative select-none">
-              {STEPPER_STEPS.map((step, idx) => {
-                const isSuperiorStep = step.type === 'superior'
-                // Tìm đúng phase trong sự vụ khớp với loại công tác của step (survey / inspection / repair)
-                // Tuyệt đối không fallback sang phases[idx] để tránh việc gán nhầm phase này vào phase khác
-                const phaseForStep = isSuperiorStep
-                  ? undefined
-                  : caseItem.phases.find((p) => p.phaseType === step.type)
-                const actualPhaseIndex = phaseForStep ? caseItem.phases.indexOf(phaseForStep) : -1
+            <div className="flex items-start justify-center relative select-none">
+              {(() => {
+                // Chỉ vẽ các bước đã có phiếu thật, theo thứ tự tạo; bước Cấp trên chỉ có khi sự vụ đã có phiếu sửa chữa
+                const phaseSteps = caseItem.phases
+                  .map((phase, phaseIndex) => ({ phase, phaseIndex }))
+                  .filter(({ phase }) => Boolean(STEPPER_PHASE_LABELS[phase.phaseType]))
+                const repairPhase = caseItem.phases.find(
+                  (p) => p.phaseType === 'repair' && p.rawStatus !== 'cancelled'
+                )
+                const isRepairEnded = Boolean(repairPhase && repairPhase.status === 'ended')
+                const hasSuperiorStep = caseItem.phases.some((p) => p.phaseType === 'repair')
+                const totalSteps = phaseSteps.length + (hasSuperiorStep ? 1 : 0)
 
-                // Bước 4 (Cấp trên) chỉ hoàn thành khi tiến trình Sửa chữa đã kết thúc và được nghiệm thu hợp lệ
-                const repairPhase = caseItem.phases.find((p) => p.phaseType === 'repair')
-                const isRepairEnded = Boolean(
-                  repairPhase &&
-                  repairPhase.status === 'ended' &&
-                  repairPhase.rawStatus !== 'cancelled'
+                const isPhaseFinished = (phase: (typeof caseItem.phases)[number]) =>
+                  phase.rawStatus !== 'cancelled' &&
+                  (phase.rawStatus === 'verified' || phase.status === 'ended')
+
+                const connector = (key: string, filled: boolean) => (
+                  <div
+                    key={key}
+                    className={`flex-1 max-w-48 h-0.5 mx-2 mt-4 rounded-full transition-colors ${
+                      filled ? 'bg-emerald-500' : 'bg-slate-200'
+                    }`}
+                  />
                 )
 
-                const isStepCancelled = phaseForStep?.rawStatus === 'cancelled'
-                const isStepEnded = isSuperiorStep
-                  ? isRepairEnded
-                  : phaseForStep?.status === 'ended' && !isStepCancelled
-                const isCompleted = isStepEnded
-                const isActive =
-                  !isSuperiorStep && Boolean(phaseForStep && !isStepEnded && !isStepCancelled)
-                const isViewing = actualPhaseIndex >= 0 && actualPhaseIndex === viewingPhaseIndex
-                const stepOverdue = isActive
-                  ? getPhaseOverdueInfo(phaseForStep, caseItem.isTerminated)
-                  : null
+                const nodes: React.ReactNode[] = []
+                phaseSteps.forEach(({ phase, phaseIndex }, stepIdx) => {
+                  const isCancelled = phase.rawStatus === 'cancelled'
+                  const isFinished = isPhaseFinished(phase)
+                  const statusKey = isCancelled ? 'cancelled' : isFinished ? 'verified' : phase.rawStatus || 'open'
+                  const statusStyle = STEPPER_STATUS_STYLES[statusKey] || STEPPER_STATUS_STYLES.open
+                  const overdue =
+                    !isCancelled && !isFinished ? getPhaseOverdueInfo(phase, caseItem.isTerminated) : null
+                  const isOverdue = Boolean(overdue?.isOverdue)
+                  const isViewing = phaseIndex === viewingPhaseIndex
 
-                let circleClass = 'bg-slate-200 text-slate-500 border-slate-300'
-                if (isStepCancelled) {
-                  circleClass = 'bg-rose-500 text-white border-rose-500 shadow-xs'
-                } else if (isCompleted) {
-                  circleClass = 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                } else if (isActive && stepOverdue?.isOverdue) {
-                  circleClass = 'bg-orange-600 text-white border-orange-600 ring-4 ring-orange-100 shadow-xs'
-                } else if (isActive) {
-                  circleClass = 'bg-blue-600 text-white border-blue-600 ring-4 ring-blue-100 shadow-xs'
-                }
-
-                // Nếu bước này không tồn tại trong sự vụ (chẳng hạn bắt đầu từ Sửa chữa thì Khảo sát và Kiểm tra không có):
-                // Hiển thị vòng tròn màu xám bình thường, mờ nhẹ, không sáng xanh, không click được (như bước 2 trong ảnh)
-                const isClickable = actualPhaseIndex >= 0
-
-                return (
-                  <React.Fragment key={step.type}>
+                  nodes.push(
                     <div
-                      onClick={() => {
-                        if (isClickable) {
-                          onSwitchViewingPhase(actualPhaseIndex)
-                        }
-                      }}
-                      className={`flex flex-col items-center gap-1.5 z-10 transition-transform ${isClickable
-                          ? 'cursor-pointer hover:scale-105'
-                          : 'cursor-not-allowed opacity-50'
-                        }`}
+                      key={`step-${phaseIndex}`}
+                      onClick={() => onSwitchViewingPhase(phaseIndex)}
+                      title={`${statusStyle.label}${isOverdue ? ' · Quá hạn' : ''}`}
+                      className="shrink-0 min-w-16 flex flex-col items-center gap-1.5 z-10 transition-transform cursor-pointer hover:scale-105"
                     >
                       <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black border-2 transition-all ${circleClass} ${isViewing
-                            ? 'scale-110 ring-4 ring-blue-500/25 ring-offset-2 ring-offset-white shadow-md'
-                            : ''
-                          }`}
+                        className={`relative w-8 h-8 rounded-full flex items-center justify-center text-xs font-black border-2 shadow-xs transition-all ${statusStyle.circle} ${
+                          isOverdue ? 'ring-red-300!' : ''
+                        } ${isViewing ? 'scale-110 ring-offset-2 ring-offset-white shadow-md' : ''} ${
+                          isViewing && (isFinished || isCancelled) ? 'ring-4 ring-blue-500/25' : ''
+                        }`}
                       >
-                        {isStepCancelled ? (
+                        {isCancelled ? (
                           <X className="w-4 h-4 stroke-[3]" />
-                        ) : isCompleted ? (
+                        ) : isFinished ? (
                           <Check className="w-4 h-4 stroke-[3]" />
                         ) : (
-                          idx + 1
+                          stepIdx + 1
+                        )}
+                        {isOverdue && (
+                          <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-red-600 border-2 border-white" />
                         )}
                       </div>
                       <span
-                        className={`text-[11px] font-bold ${isViewing
+                        className={`text-[11px] font-bold ${
+                          isViewing
                             ? 'text-blue-700 font-extrabold underline underline-offset-4 decoration-2 decoration-blue-600'
-                            : isClickable || (isSuperiorStep && isCompleted)
-                              ? 'text-slate-700'
-                              : 'text-slate-400 font-medium'
-                          }`}
+                            : 'text-slate-700'
+                        }`}
                       >
-                        {step.label}
+                        {stepIdx + 1}. {STEPPER_PHASE_LABELS[phase.phaseType]}
                       </span>
                     </div>
+                  )
 
-                    {/* Connector line giữa các node */}
-                    {idx < 3 && (
+                  // Nối sang bước sau; tô xanh khi bước này đã nghiệm thu
+                  if (stepIdx < totalSteps - 1) {
+                    nodes.push(connector(`line-${phaseIndex}`, isFinished))
+                  }
+                })
+
+                // Bước Cấp trên: hoàn thành khi phiếu sửa chữa đã nghiệm thu và gửi báo cáo
+                if (hasSuperiorStep) {
+                  nodes.push(
+                    <div
+                      key="step-superior"
+                      title={isRepairEnded ? 'Đã gửi báo cáo cấp trên' : 'Chờ phiếu sửa chữa được nghiệm thu'}
+                      className="shrink-0 min-w-16 flex flex-col items-center gap-1.5 z-10"
+                    >
                       <div
-                        className={`flex-1 h-0.5 mx-2 rounded-full transition-colors ${isCompleted && !isStepCancelled
-                            ? 'bg-emerald-500'
-                            : 'bg-slate-200'
-                          }`}
-                      />
-                    )}
-                  </React.Fragment>
-                )
-              })}
+                        className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black border-2 transition-all ${
+                          isRepairEnded
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                            : 'bg-slate-200 text-slate-500 border-slate-300'
+                        }`}
+                      >
+                        {isRepairEnded ? <Check className="w-4 h-4 stroke-[3]" /> : totalSteps}
+                      </div>
+                      <span className={`text-[11px] font-bold ${isRepairEnded ? 'text-slate-700' : 'text-slate-400 font-medium'}`}>
+                        {totalSteps}. Cấp trên
+                      </span>
+                    </div>
+                  )
+                }
+
+                return nodes
+              })()}
+            </div>
+            {/* Chú thích màu trạng thái bước */}
+            <div className="mt-3 pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 text-[10px] font-semibold text-slate-500">
+              {STEPPER_LEGEND.map((item) => (
+                <span key={item.label} className="inline-flex items-center gap-1.5">
+                  <span className={`w-2 h-2 rounded-full ${item.dot}`} />
+                  {item.label}
+                </span>
+              ))}
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-red-600 ring-2 ring-red-200" />
+                Quá hạn
+              </span>
             </div>
           </div>
           )}
@@ -1050,7 +1094,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-amber-300 text-amber-950 font-mono text-xs font-black rounded-xl shadow-2xs"
                         >
                           <span className="w-2 h-2 rounded-full bg-amber-500" />
-                          {pId}
+                          {code(pId)}
                         </span>
                       ))}
                       {displayPoles.length === 0 && (
@@ -1153,9 +1197,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                 {currentPhase.phaseType === 'pole_gps_update' ? (
                   hasPhaseReport ? (
                     <div className="flex flex-col gap-3">
-                      <p className="text-xs text-slate-800 leading-relaxed font-medium whitespace-pre-line">
-                        {effectiveReportNote}
-                      </p>
+                      <ReportNoteText note={effectiveReportNote} className="text-xs text-slate-800 leading-relaxed font-medium whitespace-pre-line" />
 
                       {/* Nút mở báo cáo chi tiết tọa độ GPS & ảnh hiện trường */}
                       <button
@@ -1395,9 +1437,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                   )
                 ) : hasPhaseReport ? (
                   <div className="flex flex-col gap-3">
-                    <p className="text-xs text-slate-800 leading-relaxed font-medium whitespace-pre-line">
-                      {effectiveReportNote}
-                    </p>
+                    <ReportNoteText note={effectiveReportNote} className="text-xs text-slate-800 leading-relaxed font-medium whitespace-pre-line" />
 
                     {/* NÚT BẤM DUY NHẤT: XEM BÁO CÁO HIỆN TRƯỜNG CHI TIẾT */}
                     <button
@@ -1985,6 +2025,34 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                         <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-200">
                           ✓ Đã nghiệm thu khảo sát
                         </span>
+                        {/* Khảo sát thấy đèn tắt / mờ thì sửa luôn (WSR-1). Không chặn theo trùng phiếu:
+                            server chỉ mang sang sự cố chưa nằm trong phiếu nào, không còn gì thì trả NOTHING_TO_FOLLOW_UP */}
+                        <button
+                          type="button"
+                          disabled={!hasAnyFaultPoles}
+                          onClick={() => {
+                            if (!hasAnyFaultPoles) return
+                            // Hiện đúng các cột khảo sát thấy tắt / mờ; chưa tải xong ảnh thì dùng danh sách cột của phiếu
+                            onOpenCreateNextPhaseModal(
+                              caseItem.code,
+                              'repair',
+                              currentPhase.workOrderId,
+                              surveyPoles.length > 0 ? surveyPoles : surveyPolesForNext
+                            )
+                          }}
+                          className={`flex items-center gap-1 px-4 py-2 text-xs font-bold rounded-xl shadow-xs transition ${
+                            hasAnyFaultPoles
+                              ? 'text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer active:scale-95'
+                              : 'text-slate-400 bg-slate-100 border border-slate-200 cursor-not-allowed opacity-70'
+                          }`}
+                          title={
+                            hasAnyFaultPoles
+                              ? 'Tạo lịch sửa chữa ngay cho các cột khảo sát thấy tắt / mờ (kế thừa mã sự vụ)'
+                              : 'Ca khảo sát này không ghi nhận cột đèn nào bị sự cố'
+                          }
+                        >
+                          <span>➕ Tạo lịch sửa chữa</span>
+                        </button>
                         {allFaultPolesBusy ? (
                           <button
                             type="button"
@@ -2012,14 +2080,14 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                 freeSurveyPolesForNext
                               )
                             }}
-                            className={`flex items-center gap-1 px-4 py-2 text-xs font-bold rounded-xl shadow-xs transition ${
+                            className={`flex items-center gap-1 px-4 py-2 text-xs font-bold rounded-xl transition ${
                               hasAnyFaultPoles
-                                ? 'text-white bg-blue-600 hover:bg-blue-700 cursor-pointer active:scale-95'
+                                ? 'text-blue-700 bg-white border border-blue-300 hover:bg-blue-50 cursor-pointer active:scale-95'
                                 : 'text-slate-400 bg-slate-100 border border-slate-200 cursor-not-allowed opacity-70'
                             }`}
                             title={
                               hasAnyFaultPoles
-                                ? 'Tạo lịch kiểm tra tiếp nối (kế thừa mã sự vụ)'
+                                ? 'Cần kiểm tra lại trước khi sửa: tạo lịch kiểm tra tiếp nối (kế thừa mã sự vụ)'
                                 : 'Ca khảo sát này không ghi nhận cột đèn nào bị sự cố cần kiểm tra'
                             }
                           >
@@ -2313,6 +2381,21 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
             <p className="text-xs text-slate-600 leading-relaxed">
               Xác nhận duyệt nghiệm thu báo cáo khảo sát và cập nhật trạng thái <strong className="text-emerald-700">Đã nghiệm thu</strong>.
             </p>
+
+            {/* Duyệt sẽ xác nhận hàng loạt mọi ảnh/video chưa quyết (confirmAllPendingPolePhotos) */}
+            {(() => {
+              const pendingPhotoCount = surveyPolePhotos.filter((p) => p.photo_id && !p.decision).length
+              if (pendingPhotoCount === 0) return null
+              return (
+                <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+                  <span>
+                    Còn <strong>{pendingPhotoCount} ảnh/video</strong> chưa quyết. Duyệt sẽ xác nhận tất cả và tạo sự cố{' '}
+                    <strong>Đã xác nhận</strong> cho các cột tắt/mờ. Cột nhận sai phải <strong>Từ chối</strong> trước khi duyệt.
+                  </span>
+                </div>
+              )
+            })()}
 
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-bold text-slate-700">

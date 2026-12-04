@@ -5,13 +5,60 @@ import {
   Camera,
   Loader2,
   ImageOff,
+  MapPin,
+  Clock,
+  AlertTriangle,
 } from 'lucide-react'
 import type { CitizenPhotoItem } from '../../../types/citizen-reports/citizen-reports'
+import { formatDateTimeVN } from '../../../utils/citizen-report/citizenReviewFormat'
 import { citizenReportsAPI } from '../../../feature/citizen-reports/citizenReportsAPI'
 
 export interface CitizenReviewPhotoGalleryProps {
   reportId: string
   photos: CitizenPhotoItem[]
+  /** Ngưỡng (mét) để coi ảnh là chụp xa cột, BE trả trong chi tiết phản ánh */
+  farThresholdM?: number
+}
+
+// Khoảng cách từ chỗ chụp (EXIF) tới cột; ảnh cũ / ảnh không có GPS thì BE trả null
+const photoDistance = (photo: CitizenPhotoItem): number | null =>
+  typeof photo.distance_m === 'number' && Number.isFinite(photo.distance_m) ? photo.distance_m : null
+
+const isPhotoFarFromPole = (photo: CitizenPhotoItem, farThresholdM?: number): boolean => {
+  const distance = photoDistance(photo)
+  return distance !== null && typeof farThresholdM === 'number' && distance > farThresholdM
+}
+
+const formatDistance = (meters: number): string =>
+  meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`
+
+// Vị trí và giờ chụp đọc từ EXIF ảnh — người dân có thể chọn ảnh cũ trong thư viện nên chỉ để tham khảo
+const PhotoCaptureInfo: React.FC<{ photo: CitizenPhotoItem; farThresholdM?: number; className?: string }> = ({
+  photo,
+  farThresholdM,
+  className = '',
+}) => {
+  const distance = photoDistance(photo)
+  const isFar = isPhotoFarFromPole(photo, farThresholdM)
+  return (
+    <div className={`text-[11px] leading-tight space-y-0.5 ${className}`}>
+      <span
+        className={`flex items-center gap-1 ${
+          isFar ? 'font-semibold text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'
+        }`}
+        title={isFar ? `Ảnh chụp cách cột quá ${farThresholdM} m` : undefined}
+      >
+        {isFar ? <AlertTriangle className="w-3 h-3 shrink-0" /> : <MapPin className="w-3 h-3 shrink-0" />}
+        <span className="truncate">
+          {distance === null ? 'Chưa có vị trí chụp' : `Cách cột ${formatDistance(distance)}`}
+        </span>
+      </span>
+      <span className="flex items-center gap-1 text-slate-500 dark:text-slate-400">
+        <Clock className="w-3 h-3 shrink-0" />
+        <span className="truncate">Chụp lúc {formatDateTimeVN(photo.taken_at)}</span>
+      </span>
+    </div>
+  )
 }
 
 // Gợi ý CV trên từng ảnh — chỉ để Quản lý tham khảo, quyết định vẫn là của người duyệt
@@ -129,6 +176,7 @@ const PhotoThumbnailItem: React.FC<PhotoThumbnailItemProps> = ({
 export const CitizenReviewPhotoGallery: React.FC<CitizenReviewPhotoGalleryProps> = ({
   reportId,
   photos,
+  farThresholdM,
 }) => {
   const [selectedPhoto, setSelectedPhoto] = useState<CitizenPhotoItem | null>(null)
   const [lightboxBlobUrl, setLightboxBlobUrl] = useState<string | null>(null)
@@ -196,8 +244,14 @@ export const CitizenReviewPhotoGallery: React.FC<CitizenReviewPhotoGalleryProps>
         </div>
       </div>
       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-        Nhãn CV chỉ là gợi ý, hãy xem ảnh trước khi quyết định.
+        Nhãn CV, vị trí và giờ chụp (đọc từ ảnh) chỉ là gợi ý, hãy xem ảnh trước khi quyết định.
       </p>
+      {photos.some((p) => isPhotoFarFromPole(p, farThresholdM)) && (
+        <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-900/60 text-amber-800 dark:text-amber-300 text-[11px] flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+          <span>Có ảnh chụp cách cột đèn quá {farThresholdM} m, có thể không phải ảnh của cột này.</span>
+        </div>
+      )}
 
       {/* Grid Thumbnail các ảnh (tải an toàn qua blob) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -210,6 +264,7 @@ export const CitizenReviewPhotoGallery: React.FC<CitizenReviewPhotoGalleryProps>
               onClick={() => setSelectedPhoto(photo)}
             />
             <AiHintLabel photo={photo} className="block truncate" />
+            <PhotoCaptureInfo photo={photo} farThresholdM={farThresholdM} />
           </div>
         ))}
       </div>
@@ -229,6 +284,11 @@ export const CitizenReviewPhotoGallery: React.FC<CitizenReviewPhotoGalleryProps>
               <div className="flex items-center gap-2">
                 <span>Ảnh hiện trường chi tiết</span>
                 <AiHintLabel photo={selectedPhoto} className="px-2 py-0.5 rounded-md bg-white" />
+                <PhotoCaptureInfo
+                  photo={selectedPhoto}
+                  farThresholdM={farThresholdM}
+                  className="hidden sm:block px-2 py-0.5 rounded-md bg-white"
+                />
               </div>
               <button
                 type="button"

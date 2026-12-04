@@ -90,7 +90,9 @@ export const ManagerDashboardPage: React.FC = () => {
       return
     }
 
-    const targetTaskKind = fault.fault_status === 'confirmed' ? 'repair' : 'inspection'
+    // Sự cố QR chưa qua kiểm tra (needs_inspection) phải kiểm tra trước, kể cả khi đang confirmed (WSR-2, WSR-7)
+    const targetTaskKind =
+      fault.fault_status === 'confirmed' && !fault.needs_inspection ? 'repair' : 'inspection'
     const targetFaultStatus = fault.fault_status === 'confirmed' ? 'confirmed' : 'detected'
     const isIotNodeFault = !fault.pole_id && !fault.segment_id && Boolean(fault.origin_node_id)
     const groupedIotFaults = isIotNodeFault

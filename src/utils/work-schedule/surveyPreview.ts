@@ -40,7 +40,9 @@ export function surveyFaultPoleIds(poles: WorkOrderPole[], photos: PolePhotoItem
   const offPoles: string[] = []
   latestByPole.forEach((photo, poleId) => {
     const effectiveState = photo.final_cv_state || photo.cv_state
-    if (effectiveState === 'off') offPoles.push(poleId)
+    // Đèn tắt (off) sinh lamp_out; đèn sáng nhưng lux xếp mờ sinh lamp_dim (backend ReviewedPolePhotoPublisher)
+    const isLuxDim = effectiveState === 'on' && photo.lux_classified_as === 'dim'
+    if (effectiveState === 'off' || isLuxDim) offPoles.push(poleId)
   })
   return Array.from(new Set(offPoles))
 }

@@ -360,7 +360,7 @@ export const ScheduleFilterBar: React.FC<ScheduleFilterBarProps> = ({
             type="button"
             onClick={onOpenAutoDispatchModal}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-linear-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-xs font-bold rounded-xl shadow-xs hover:shadow-md hover:-translate-y-0.5 transition cursor-pointer active:scale-95"
-            title="Tự động gom sự cố theo tuyến và đề xuất phân ca kiểm tra thông minh"
+            title="Tự động gom sự cố chờ phân lịch theo tuyến và đề xuất phân ca kiểm tra / sửa chữa"
           >
             <Zap className="w-3.5 h-3.5 fill-white/20" />
             <span>Phân lịch tự động</span>

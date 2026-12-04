@@ -16,6 +16,11 @@ import {
   deleteCitizenDraft,
 } from '../../utils/citizen-report/indexedDbDraft'
 import { convertToJpeg } from '../../utils/imageUtils'
+import {
+  readPhotoCapture,
+  EMPTY_PHOTO_CAPTURE,
+  type PhotoCaptureMeta,
+} from '../../utils/citizen-report/photoExif'
 import type { CitizenReportKind } from '../../types/common/enums'
 import {
   LightbulbOff,
@@ -108,6 +113,8 @@ export const CitizenReportPage: React.FC = () => {
   const [reporterName, setReporterName] = useState<string>('')
   const [reporterPhone, setReporterPhone] = useState<string>('')
   const [mediaFiles, setMediaFiles] = useState<File[]>([])
+  // Vị trí và giờ chụp của từng ảnh, cùng thứ tự với mediaFiles
+  const [mediaCaptures, setMediaCaptures] = useState<PhotoCaptureMeta[]>([])
   const [mediaPreviews, setMediaPreviews] = useState<
     Array<{ id: string; file: File; url: string }>
   >([])
@@ -143,6 +150,8 @@ export const CitizenReportPage: React.FC = () => {
       // Khôi phục danh sách tệp ảnh gốc từ IndexedDB
       if (Array.isArray(draft.mediaFiles) && draft.mediaFiles.length > 0) {
         setMediaFiles(draft.mediaFiles)
+        const savedCaptures = Array.isArray(draft.mediaCaptures) ? draft.mediaCaptures : []
+        setMediaCaptures(draft.mediaFiles.map((_, i) => savedCaptures[i] || EMPTY_PHOTO_CAPTURE))
         const previews = draft.mediaFiles.map((file) => ({
           id: `${file.name}-${file.lastModified}-${Math.random()}`,
           file,
@@ -181,6 +190,7 @@ export const CitizenReportPage: React.FC = () => {
           reporterName,
           reporterPhone,
           mediaFiles,
+          mediaCaptures,
           saved_at: Date.now(),
         })
       } else {
@@ -189,11 +199,12 @@ export const CitizenReportPage: React.FC = () => {
     }, 400)
 
     return () => clearTimeout(timeoutId)
-  }, [qrCode, selectedOptionId, description, reporterName, reporterPhone, mediaFiles])
+  }, [qrCode, selectedOptionId, description, reporterName, reporterPhone, mediaFiles, mediaCaptures])
 
   const handleClearAllMedia = () => {
     mediaPreviews.forEach((item) => URL.revokeObjectURL(item.url))
     setMediaFiles([])
+    setMediaCaptures([])
     setMediaPreviews([])
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
@@ -228,6 +239,7 @@ export const CitizenReportPage: React.FC = () => {
     }
 
     const newFiles: File[] = []
+    const newCaptures: PhotoCaptureMeta[] = []
     const newPreviews: Array<{ id: string; file: File; url: string }> = []
 
     for (const file of selected) {
@@ -240,6 +252,8 @@ export const CitizenReportPage: React.FC = () => {
       }
 
       try {
+        // Đọc vị trí/giờ chụp từ EXIF ảnh gốc trước khi convert, ảnh xuất qua canvas không còn EXIF
+        const capture = await readPhotoCapture(file)
         // Tự động convert sang chuẩn JPEG có magic bytes FF D8 FF
         const jpegFile = await convertToJpeg(file)
 
@@ -250,6 +264,7 @@ export const CitizenReportPage: React.FC = () => {
         }
 
         newFiles.push(jpegFile)
+        newCaptures.push(capture)
         newPreviews.push({
           id: `${jpegFile.name}-${jpegFile.lastModified}-${Math.random()}`,
           file: jpegFile,
@@ -263,6 +278,7 @@ export const CitizenReportPage: React.FC = () => {
     }
 
     setMediaFiles((prev) => [...prev, ...newFiles])
+    setMediaCaptures((prev) => [...prev, ...newCaptures])
     setMediaPreviews((prev) => [...prev, ...newPreviews])
     setFormError(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
@@ -274,6 +290,7 @@ export const CitizenReportPage: React.FC = () => {
       URL.revokeObjectURL(item.url)
     }
     setMediaFiles((prev) => prev.filter((_, i) => i !== index))
+    setMediaCaptures((prev) => prev.filter((_, i) => i !== index))
     setMediaPreviews((prev) => prev.filter((_, i) => i !== index))
     setFormError(null)
   }
@@ -351,6 +368,7 @@ export const CitizenReportPage: React.FC = () => {
               lat: pos.coords.latitude,
               lng: pos.coords.longitude,
               photos: mediaFiles,
+              photo_captures: mediaCaptures,
               client_op_id: clientOpId,
             })
           )
@@ -366,6 +384,7 @@ export const CitizenReportPage: React.FC = () => {
               lat: null,
               lng: null,
               photos: mediaFiles,
+              photo_captures: mediaCaptures,
               client_op_id: clientOpId,
             })
           )
@@ -382,6 +401,7 @@ export const CitizenReportPage: React.FC = () => {
           lat: null,
           lng: null,
           photos: mediaFiles,
+          photo_captures: mediaCaptures,
           client_op_id: clientOpId,
         })
       )

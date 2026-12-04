@@ -131,7 +131,7 @@ describe('AutoDispatchModal — 3 loại lịch', () => {
       preview([proposal(1, { task_kind: 'repair', fault_ids: ['FAULT-7'] })])
     )
     vi.mocked(fetchFaultsList).mockResolvedValue([
-      { fault_id: 'FAULT-7', recovered_at: '2099-01-01T00:00:00Z', location: {}, allowed_actions: [] } as FaultItem,
+      { fault_id: 'FAULT-7', recovered_at: '2099-01-01T00:00:00Z', location: {}, allowed_actions: [], needs_inspection: false } as FaultItem,
     ])
     renderModal()
     expect(await screen.findByText('1 sự cố đã tự phục hồi')).toBeTruthy()

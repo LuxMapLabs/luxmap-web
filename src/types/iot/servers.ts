@@ -2,6 +2,14 @@
  * Auto-generated Types for: iot/servers
  * Sinh tự động từ endpoint Backend
  */
+export interface IotDeviceRoute {
+    server_id?: string | null
+    device_id?: string | null
+    gateway_id?: string | null
+    active_node_ids?: string[]
+    can_remove?: boolean
+}
+
 export interface IotGatewayCredential {
     client_id?: string | null
     username?: string | null

@@ -205,13 +205,14 @@ export const SuperiorDashboardPage: React.FC = () => {
       (f) => f.fault_status === 'in_progress' || f.fault_status === 'resolved'
     )
 
-    const waitingRepairFaults = openFaults.filter(
-      (f) => f.fault_status === 'confirmed' || (f.fault_status === 'detected' && Boolean(f.work_order_id))
-    )
+    // Chia theo việc đã có phiếu hay chưa, không theo detected / confirmed: sự cố khảo sát sinh ra đã confirmed
+    // mà vẫn cần giao phiếu (WSR-4), sự cố QR confirmed có thể còn chờ kiểm tra (WSR-2)
+    const isAwaitingWork = (f: (typeof openFaults)[number]) =>
+      f.fault_status === 'detected' || f.fault_status === 'confirmed'
 
-    const unassignedFaults = openFaults.filter(
-      (f) => f.fault_status === 'detected' && !f.work_order_id
-    )
+    const waitingRepairFaults = openFaults.filter((f) => isAwaitingWork(f) && Boolean(f.work_order_id))
+
+    const unassignedFaults = openFaults.filter((f) => isAwaitingWork(f) && !f.work_order_id)
 
     // 4. Dữ liệu từ Warranty
     const filteredWItems =

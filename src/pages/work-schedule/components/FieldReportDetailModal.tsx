@@ -55,6 +55,7 @@ import {
   type OrderedPole,
 } from '../../../utils/gis-map/segmentPoleOrder'
 import { EvidenceImage } from './EvidenceImage'
+import { ReportNoteText } from './ReportNoteText'
 import { PolePhotoImage } from './PolePhotoImage'
 import LuxVerdictBadge from './LuxVerdictBadge'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
@@ -1107,9 +1108,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                   <div className="text-xs font-extrabold text-violet-950 mb-1">
                     Ghi chú báo cáo từ kỹ sư:
                   </div>
-                  <p className="text-xs text-slate-700 font-medium leading-relaxed whitespace-pre-line">
-                    {effectiveReportNote}
-                  </p>
+                  <ReportNoteText note={effectiveReportNote} className="text-xs text-slate-700 font-medium leading-relaxed whitespace-pre-line" />
                   {(Object.keys(savedEditedGps).length > 0 || savedOrderedPoleIds.length >= 2) && (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       {Object.keys(savedEditedGps).length > 0 && (
@@ -1728,9 +1727,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                   <Video className="w-4 h-4 text-blue-600" />
                   Ghi Nhận Báo Cáo Khảo Sát Thực Địa
                 </h4>
-                <p className="text-xs text-slate-700 leading-relaxed font-medium whitespace-pre-line">
-                  {effectiveReportNote}
-                </p>
+                <ReportNoteText note={effectiveReportNote} className="text-xs text-slate-700 leading-relaxed font-medium whitespace-pre-line" />
               </div>
             </div>
           )}
@@ -2349,9 +2346,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                   <FileText className="w-3.5 h-3.5 text-blue-600" />
                   Nội dung báo cáo hiện trường từ Kỹ sư ({phase.assigneeName})
                 </span>
-                <p className="text-xs text-slate-800 leading-relaxed font-medium bg-slate-50 p-3 rounded-xl border border-slate-200 whitespace-pre-line">
-                  {effectiveReportNote}
-                </p>
+                <ReportNoteText note={effectiveReportNote} className="text-xs text-slate-800 leading-relaxed font-medium bg-slate-50 p-3 rounded-xl border border-slate-200 whitespace-pre-line" />
               </div>
 
               {/* Thẻ tổng hợp theo đúng nghiệp vụ từng giai đoạn (Khảo sát vs Kiểm tra vs Sửa chữa) */}

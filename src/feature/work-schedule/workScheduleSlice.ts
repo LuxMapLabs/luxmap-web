@@ -100,6 +100,8 @@ export interface WorkScheduleState {
   busyGpsPolesError: string | null
   isSubmitting: boolean
   actionError: string | null
+  /** Sự cố QR chưa kiểm tra khiến tạo phiếu sửa bị 409 INSPECTION_REQUIRED (WSR-2); trang Lịch gợi ý tạo phiếu kiểm tra */
+  inspectionRequiredFaultIds: string[]
 
   // Tương thích ngược cho các selector chung
   isLoading: boolean
@@ -240,6 +242,7 @@ const initialState: WorkScheduleState = {
   busyGpsPolesError: null,
   isSubmitting: false,
   actionError: null,
+  inspectionRequiredFaultIds: [],
 
   isLoading: false,
   error: null,
@@ -946,6 +949,9 @@ export const workScheduleSlice = createSlice({
     fetchUnassignedFaultsCountRequest(state, _action: PayloadAction<string | undefined>) {
       void state
     },
+    setInspectionRequiredFaultIds(state, action: PayloadAction<string[]>) {
+      state.inspectionRequiredFaultIds = action.payload
+    },
     fetchUnassignedFaultsCountSuccess(state, action: PayloadAction<number>) {
       state.unassignedFaultsCount = action.payload
     },
@@ -1066,6 +1072,7 @@ export const {
   autoDispatchFinished,
   fetchUnassignedFaultsCountRequest,
   fetchUnassignedFaultsCountSuccess,
+  setInspectionRequiredFaultIds,
   fetchRecurringSchedulesRequest,
   fetchRecurringSchedulesSuccess,
   fetchRecurringModalRequest,

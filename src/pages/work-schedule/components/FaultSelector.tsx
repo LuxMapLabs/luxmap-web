@@ -51,11 +51,15 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
   const isLoading = entry?.isLoading ?? false
   const error = entry?.error ?? null
 
-  // Chỉ lấy các sự cố chưa nằm trong bất kỳ lệnh công tác nào (!f.work_order_id)
+  // Chỉ lấy các sự cố chưa nằm trong bất kỳ lệnh công tác nào (!f.work_order_id).
+  // Bỏ sự cố QR chưa qua kiểm tra (needs_inspection): tạo phiếu sửa sẽ bị 409 INSPECTION_REQUIRED (WSR-2)
   const faults = useMemo(
     () =>
       (entry?.faults || []).filter(
-        (f) => !f.work_order_id && (f.fault_status === 'confirmed' || f.fault_status === 'in_progress')
+        (f) =>
+          !f.work_order_id &&
+          !f.needs_inspection &&
+          (f.fault_status === 'confirmed' || f.fault_status === 'in_progress')
       ),
     [entry?.faults]
   )

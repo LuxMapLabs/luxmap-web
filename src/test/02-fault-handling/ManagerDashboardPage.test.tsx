@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { renderWithSagaStore } from '../utils/sagaStore'
 import dashboardReducer from '../../feature/dashboard/dashboardSlice'
 import dashboardSaga from '../../feature/dashboard/dashboardSaga'
+import faultReducer from '../../feature/faults/faultSlice'
 import * as dashboardAPI from '../../feature/dashboard/dashboardAPI'
 import iotAPI from '../../feature/iot/iotAPI'
 import {
@@ -86,7 +87,7 @@ const renderDashboard = () => renderWithSagaStore(
       <Route path="/citizen-reports" element={<h1>Hàng chờ duyệt</h1>} />
     </Routes>
   </MemoryRouter>,
-  { reducers: { dashboard: dashboardReducer }, sagas: [dashboardSaga] }
+  { reducers: { dashboard: dashboardReducer, faults: faultReducer }, sagas: [dashboardSaga] }
 )
 
 const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))

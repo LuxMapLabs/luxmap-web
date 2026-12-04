@@ -38,6 +38,9 @@ import { CitizenReviewPhotoGallery } from './CitizenReviewPhotoGallery'
 import { CitizenReviewAcceptModal } from './CitizenReviewAcceptModal'
 import { CitizenReviewMergeModal } from './CitizenReviewMergeModal'
 import { CitizenReviewRejectModal } from './CitizenReviewRejectModal'
+import { FixtureDetailModal } from '../../assets/components/fixtures/components/FixtureDetailModal'
+import type { ManagedFixture } from '../../../hooks/assets/useAssetData'
+import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 
 /**
  * Render Huy hiệu loại hiện trạng mà người dân phản ánh
@@ -157,6 +160,8 @@ export const CitizenReviewDetailModal: React.FC<CitizenReviewDetailModalProps> =
   const [isAcceptModalOpen, setIsAcceptModalOpen] = useState(false)
   const [isMergeModalOpen, setIsMergeModalOpen] = useState(false)
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false)
+  const [isFixtureModalOpen, setIsFixtureModalOpen] = useState(false)
+  const code = usePoleCode()
   const currentUser = useSelector((state: RootState) => state.auth.user)
 
   // Tra cứu external_ref từ danh sách poles
@@ -165,27 +170,39 @@ export const CitizenReviewDetailModal: React.FC<CitizenReviewDetailModalProps> =
     return poles.find((p) => p.pole_id === detail.pole_id) || null
   }, [poles, detail?.pole_id])
 
-  const externalRef = matchedPole?.external_ref || null
+  // Bộ đèn đang lắp trên cột, lấy từ danh sách cột đã tải sẵn
+  const activeFixture = matchedPole?.active_fixture
+  const managedFixture: ManagedFixture | null = useMemo(() => {
+    if (!activeFixture || !detail?.pole_id) return null
+    return {
+      ...activeFixture,
+      pole_id: detail.pole_id,
+      pole_external_ref: code(detail.pole_id),
+      removed_date: null,
+    }
+  }, [activeFixture, detail?.pole_id, code])
 
   // Backend chỉ trả mã người duyệt; hiển thị tên khi đó là người dùng hiện tại
   const decidedByName =
     detail?.decided_by && currentUser?.user_id === detail.decided_by
       ? currentUser.full_name || currentUser.username || detail.decided_by
       : detail?.decided_by || '-'
-  const displayCode = externalRef || detail?.pole_id || 'Chi tiết phản ánh'
+  const displayCode = detail?.pole_id ? code(detail.pole_id) : 'Chi tiết phản ánh'
 
   // Lắng nghe phím Escape để đóng modal (khi không mở sub-modal nào)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen) {
-        if (!isAcceptModalOpen && !isMergeModalOpen && !isRejectModalOpen) {
+        if (isFixtureModalOpen) {
+          setIsFixtureModalOpen(false)
+        } else if (!isAcceptModalOpen && !isMergeModalOpen && !isRejectModalOpen) {
           onClose()
         }
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, onClose, isAcceptModalOpen, isMergeModalOpen, isRejectModalOpen])
+  }, [isOpen, onClose, isAcceptModalOpen, isMergeModalOpen, isRejectModalOpen, isFixtureModalOpen])
 
   // Kiểm tra ngầm trạng thái của Fault trên cột điện:
   // Nếu cột đã có fault và fault chưa xử lý xong (khác 'verified' và 'rejected'),
@@ -317,7 +334,7 @@ export const CitizenReviewDetailModal: React.FC<CitizenReviewDetailModalProps> =
                       </strong>
                     </div>
                     <div>
-                      <span className="text-slate-400 block mb-0.5">Trạng thái bóng gần nhất:</span>
+                      <span className="text-slate-400 block mb-0.5">Trạng thái hiện tại:</span>
                       <div>
                         {renderFixtureStatus(detail.pole?.fixture_status)}
                         {detail.pole?.last_seen_at && (
@@ -328,13 +345,32 @@ export const CitizenReviewDetailModal: React.FC<CitizenReviewDetailModalProps> =
                       </div>
                     </div>
                     {detail.pole?.location && (
-                      <div className="col-span-2">
+                      <div>
                         <span className="text-slate-400 block">Tọa độ WGS-84:</span>
                         <span className="font-mono text-slate-600 dark:text-slate-400">
                           {detail.pole.location.lat}, {detail.pole.location.lng}
                         </span>
                       </div>
                     )}
+                    <div>
+                      <span className="text-slate-400 block mb-0.5">Bóng đèn đang dùng:</span>
+                      {managedFixture ? (
+                        <button
+                          type="button"
+                          onClick={() => setIsFixtureModalOpen(true)}
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-900/60 text-teal-700 dark:text-teal-300 font-mono font-bold text-[11px] transition cursor-pointer"
+                          title="Xem chi tiết bóng đèn"
+                        >
+                          <Lightbulb className="w-3.5 h-3.5" />
+                          <span>{managedFixture.fixture_id || 'Xem chi tiết'}</span>
+                          <span className="font-sans font-medium opacity-80">
+                            · {managedFixture.lamp_count} × {managedFixture.lamp_watt}W
+                          </span>
+                        </button>
+                      ) : (
+                        <strong className="text-slate-700 dark:text-slate-300 font-semibold">-</strong>
+                      )}
+                    </div>
 
                     {/* Hiện trạng phản ánh tổng hợp từ các lượt gửi */}
                     {detail.kinds && detail.kinds.length > 0 && (
@@ -365,6 +401,7 @@ export const CitizenReviewDetailModal: React.FC<CitizenReviewDetailModalProps> =
                   <CitizenReviewPhotoGallery
                     reportId={detail.report_id || ''}
                     photos={allPhotos}
+                    farThresholdM={detail.photo_far_threshold_m}
                   />
                 </div>
 
@@ -545,6 +582,13 @@ export const CitizenReviewDetailModal: React.FC<CitizenReviewDetailModalProps> =
               setIsMergeModalOpen(false)
               onClose()
             }}
+          />
+
+          <FixtureDetailModal
+            isOpen={isFixtureModalOpen}
+            fixture={managedFixture}
+            poles={poles}
+            onClose={() => setIsFixtureModalOpen(false)}
           />
 
           <CitizenReviewRejectModal

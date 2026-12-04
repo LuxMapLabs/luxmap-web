@@ -47,6 +47,7 @@ export interface FaultItem {
     reported_by?: string | null
     review_note?: string | null
     allowed_actions: string[]
+    needs_inspection: boolean
     origin_node_id?: string | null
     feeder_id?: string | null
     cabinet_id?: string | null
@@ -112,6 +113,7 @@ export interface ReportedFault {
     reported_by?: string | null
     review_note?: string | null
     allowed_actions: string[]
+    needs_inspection: boolean
     origin_node_id?: string | null
     feeder_id?: string | null
     cabinet_id?: string | null
