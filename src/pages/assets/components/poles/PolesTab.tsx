@@ -11,6 +11,7 @@ import type { PoleListItem } from '../../../../types/assets/poles'
 import type { CabinetListItem } from '../../../../types/assets/cabinets'
 import type { SegmentListItem } from '../../../../types/assets/segments'
 import type { FeederListItem } from '../../../../types/assets/feeders'
+import type { CreateFixtureRequest, UpdateFixtureRequest } from '../../../../types/assets/fixtures'
 import { PoleTable } from './components/PoleTable'
 import { AddPoleModal } from './components/AddPoleModal'
 import { EditPoleModal } from './components/EditPoleModal'
@@ -19,6 +20,7 @@ import { PoleQrModal } from './components/PoleQrModal'
 import { BulkPoleQrPrintModal } from './components/BulkPoleQrPrintModal'
 import { CabinetDetailModal } from '../cabinets/components/CabinetDetailModal'
 import { FixtureDetailModal } from '../fixtures/components/FixtureDetailModal'
+import { AddFixtureModal } from '../fixtures/components/AddFixtureModal'
 import type { ManagedFixture } from '../../../../hooks/assets/useAssetData'
 import { ConfirmDeleteAssetModal } from '../common/ConfirmDeleteAssetModal'
 import { TablePagination } from '../common/TablePagination'
@@ -38,6 +40,8 @@ export interface PolesTabProps {
   onDeletePole?: (poleId: string) => void
   onViewCabinetDetail?: (cabinet: CabinetListItem) => void
   onSelectCabinet?: (cabinetCode: string) => void
+  onAddFixture?: (data: CreateFixtureRequest) => void
+  onUpdateFixture?: (fixtureId: string, data: UpdateFixtureRequest) => void
 }
 
 export const PolesTab: React.FC<PolesTabProps> = ({
@@ -54,6 +58,8 @@ export const PolesTab: React.FC<PolesTabProps> = ({
   onDeletePole,
   onViewCabinetDetail,
   onSelectCabinet,
+  onAddFixture,
+  onUpdateFixture,
 }) => {
   const dispatch = useDispatch()
   const mapPoles = useSelector((state: RootState) => state.map.poles)
@@ -112,6 +118,21 @@ export const PolesTab: React.FC<PolesTabProps> = ({
       removed_date: null,
     }
   }, [fixturePole])
+
+  // Gắn / sửa bộ đèn ngay từ tab Cột điện (tab Bộ đèn đang ẩn)
+  const [attachPole, setAttachPole] = useState<PoleListItem | null>(null)
+  const [editFixturePole, setEditFixturePole] = useState<PoleListItem | null>(null)
+  // Chỉ sửa được bộ đèn có mã thật trên cột (không lấy mã dựng tạm FIX-...)
+  const hasRealFixtureId = Boolean(fixturePole?.active_fixture?.fixture_id)
+
+  const editTarget = useMemo(() => {
+    const active = editFixturePole?.active_fixture
+    if (!active?.fixture_id) return undefined
+    return {
+      fixture: { ...active, fixture_id: active.fixture_id },
+      poleLabel: editFixturePole?.external_ref || editFixturePole?.pole_id || '',
+    }
+  }, [editFixturePole])
 
   // Filtered Poles
   const filteredPoles = useMemo(() => {
@@ -429,6 +450,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
         onDelete={(pole) => setDeletePoleItem(pole)}
         onViewCabinetDetail={handleCabinetClick}
         onViewFixture={(pole) => setFixturePole(pole)}
+        onAttachFixture={onAddFixture ? (pole) => setAttachPole(pole) : undefined}
         onSelectCabinet={onSelectCabinet}
         selectedPoleIds={selectedPoleIds}
         onToggleSelect={handleToggleSelect}
@@ -519,6 +541,34 @@ export const PolesTab: React.FC<PolesTabProps> = ({
         poles={poles}
         segments={segments}
         onClose={() => setFixturePole(null)}
+        onEdit={
+          onUpdateFixture && hasRealFixtureId
+            ? () => {
+                setEditFixturePole(fixturePole)
+                setFixturePole(null)
+              }
+            : undefined
+        }
+      />
+
+      {/* Gắn bộ đèn cho một cột chưa có bộ đèn */}
+      {attachPole && (
+        <AddFixtureModal
+          isOpen
+          onClose={() => setAttachPole(null)}
+          poles={[attachPole]}
+          fixedPole={attachPole}
+          onAddFixture={onAddFixture}
+        />
+      )}
+
+      {/* Sửa bộ đèn đang dùng */}
+      <AddFixtureModal
+        isOpen={Boolean(editTarget)}
+        onClose={() => setEditFixturePole(null)}
+        poles={poles}
+        editFixture={editTarget}
+        onUpdateFixture={onUpdateFixture}
       />
 
       <ConfirmDeleteAssetModal

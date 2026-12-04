@@ -1,7 +1,7 @@
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React from 'react'
 import { createPortal } from 'react-dom'
-import { X, Lightbulb, Zap, Calendar, ShieldCheck, ShieldAlert, Boxes, MapPin, AlertCircle } from 'lucide-react'
+import { X, Lightbulb, Zap, Calendar, ShieldCheck, ShieldAlert, Boxes, MapPin, AlertCircle, Pencil } from 'lucide-react'
 import type { ManagedFixture } from '../../../../../hooks/assets/useAssetData'
 import type { PoleListItem } from '../../../../../types/assets/poles'
 import type { SegmentListItem } from '../../../../../types/assets/segments'
@@ -15,6 +15,8 @@ export interface FixtureDetailModalProps {
   poles?: PoleListItem[]
   segments?: SegmentListItem[]
   onClose: () => void
+  /** Có thì hiện nút Sửa bộ đèn ở chân popup (bộ đang dùng) */
+  onEdit?: () => void
 }
 
 export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
@@ -23,6 +25,7 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
   poles = [],
   segments = [],
   onClose,
+  onEdit,
 }) => {
   const showCommune = useShowCommune()
   if (!isOpen || !fixture) return null
@@ -253,7 +256,17 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 flex items-center justify-end">
+        <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 flex items-center justify-end gap-2">
+          {!isRetired && onEdit && (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-teal-200 text-teal-700 font-semibold rounded-xl text-xs hover:bg-teal-50 transition cursor-pointer"
+            >
+              <Pencil className="w-4 h-4" />
+              Sửa bộ đèn
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}

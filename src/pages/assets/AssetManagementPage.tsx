@@ -30,6 +30,9 @@ export type AssetCategory =
   | 'iot_nodes'
   | 'poles_and_fixtures'
 
+// Tạm ẩn tab Bộ đèn: xem / gắn / sửa bộ đèn làm ngay ở tab Cột điện. Đổi thành true để bật lại
+const SHOW_FIXTURES_TAB = false
+
 export const AssetManagementPage: React.FC = () => {
   const dispatch = useDispatch()
   const [activeCategory, setActiveCategory] = useState<AssetCategory>('segments')
@@ -158,15 +161,19 @@ export const AssetManagementPage: React.FC = () => {
                 active: activeCategory === 'poles' || activeCategory === 'poles_and_fixtures',
                 onSelect: () => selectCategory('poles', { fixture: true, cabinet: true }),
               },
-              {
-                key: 'fixtures',
-                label: 'Bộ đèn',
-                icon: Lightbulb,
-                count: fixtures.length,
-                isLoading: isLoadingAssets,
-                active: activeCategory === 'fixtures',
-                onSelect: () => selectCategory('fixtures', { pole: true, fixture: true, cabinet: true }),
-              },
+              ...(SHOW_FIXTURES_TAB
+                ? [
+                    {
+                      key: 'fixtures',
+                      label: 'Bộ đèn',
+                      icon: Lightbulb,
+                      count: fixtures.length,
+                      isLoading: isLoadingAssets,
+                      active: activeCategory === 'fixtures',
+                      onSelect: () => selectCategory('fixtures', { pole: true, fixture: true, cabinet: true }),
+                    },
+                  ]
+                : []),
             ],
           ]}
         />
@@ -235,11 +242,13 @@ export const AssetManagementPage: React.FC = () => {
               setActiveCategory('cabinets')
             }}
             onSelectCabinet={handleSelectCabinet}
+            onAddFixture={handleAddFixture}
+            onUpdateFixture={handleUpdateFixture}
           />
         )}
 
         {/* Tab 6 Content: Bộ đèn */}
-        {activeCategory === 'fixtures' && (
+        {SHOW_FIXTURES_TAB && activeCategory === 'fixtures' && (
           <FixturesTab
             fixtures={fixtures}
             poles={poles}

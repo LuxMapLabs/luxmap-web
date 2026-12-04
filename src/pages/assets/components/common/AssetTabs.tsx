@@ -17,11 +17,18 @@ interface AssetTabsProps {
 }
 
 // Thanh tab của trang Tài sản: tab đang chọn là viên teal đặc.
-// Điện thoại xếp lưới 3 cột để thấy đủ 6 tab, không phải vuốt ngang
+// Điện thoại xếp lưới 3 tab mỗi hàng để thấy đủ các tab, không phải vuốt ngang;
+// hàng cuối thiếu tab thì các tab còn lại giãn ra cho kín hàng
 export const AssetTabs: React.FC<AssetTabsProps> = ({ groups }) => {
   const activeRef = useRef<HTMLButtonElement | null>(null)
+  const allTabs = groups.flat()
+  const lastRowCount = allTabs.length % 3
+  const mobileSpan = (tab: AssetTabItem) => {
+    if (lastRowCount === 0 || allTabs.indexOf(tab) < allTabs.length - lastRowCount) return 'max-md:col-span-2'
+    return lastRowCount === 2 ? 'max-md:col-span-3' : 'max-md:col-span-6'
+  }
 
-  const activeKey = groups.flat().find((t) => t.active)?.key
+  const activeKey = allTabs.find((t) => t.active)?.key
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' })
   }, [activeKey])
@@ -29,7 +36,7 @@ export const AssetTabs: React.FC<AssetTabsProps> = ({ groups }) => {
   return (
     <div
       role="tablist"
-      className="ops-rise max-md:grid max-md:grid-cols-3 flex items-center gap-1 overflow-x-auto rounded-[20px] bg-white p-1.5 shadow-ops select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="ops-rise max-md:grid max-md:grid-cols-6 flex items-center gap-1 overflow-x-auto rounded-[20px] bg-white p-1.5 shadow-ops select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {groups.map((group, gi) => (
         <Fragment key={gi}>
@@ -44,7 +51,7 @@ export const AssetTabs: React.FC<AssetTabsProps> = ({ groups }) => {
                 aria-selected={tab.active}
                 type="button"
                 onClick={tab.onSelect}
-                className={`group max-md:flex-wrap max-md:content-center max-md:gap-x-1.5 max-md:gap-y-1 max-md:px-1 max-md:min-h-16 flex flex-1 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-2xl px-3.5 py-2 text-xs font-bold transition-all duration-200 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 active:scale-[0.97] ${
+                className={`group ${mobileSpan(tab)} max-md:flex-wrap max-md:content-center max-md:gap-x-1.5 max-md:gap-y-1 max-md:px-1 max-md:min-h-16 flex flex-1 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-2xl px-3.5 py-2 text-xs font-bold transition-all duration-200 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 active:scale-[0.97] ${
                   tab.active
                     ? 'bg-linear-to-br from-teal-500 to-teal-700 text-white shadow-[0_10px_20px_-10px_rgba(47,85,144,0.75)]'
                     : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 hover:-translate-y-px'
