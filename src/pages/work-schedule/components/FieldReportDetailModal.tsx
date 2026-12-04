@@ -957,7 +957,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200 flex flex-col max-h-[94vh] overflow-hidden">
+      <div className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200 flex flex-col max-h-[94dvh] md:max-h-[94vh] overflow-hidden">
         {/* Header Modal */}
         <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/90 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
@@ -2557,7 +2557,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
           onClick={() => setIsGisPreviewOpen(false)}
         >
           <div
-            className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200 flex flex-col max-h-[92vh] overflow-hidden animate-in zoom-in-95 duration-150"
+            className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200 flex flex-col max-h-[92dvh] md:max-h-[92vh] overflow-hidden animate-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header Popup GIS */}
@@ -3011,7 +3011,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
           onClick={() => setZoomImage(null)}
           className="fixed inset-0 z-70 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md cursor-zoom-out animate-in fade-in duration-150"
         >
-          <div className="relative max-w-5xl max-h-[90vh]" onClick={(e) => e.stopPropagation()}>
+          <div className="relative max-w-5xl max-h-[90dvh] md:max-h-[90vh]" onClick={(e) => e.stopPropagation()}>
             {zoomImage.polePhotoId && zoomImage.workOrderId ? (
               <PolePhotoImage
                 workOrderId={zoomImage.workOrderId}
@@ -3019,7 +3019,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                 fallbackSrc={zoomImage.src}
                 preferOriginal={true}
                 alt={zoomImage.title || 'Zoomed Pole'}
-                className="max-w-full max-h-[85vh] rounded-2xl shadow-2xl object-contain border border-white/20"
+                className="max-w-full max-h-[85dvh] md:max-h-[85vh] rounded-2xl shadow-2xl object-contain border border-white/20"
               />
             ) : (
               <EvidenceImage
@@ -3027,7 +3027,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                 fallbackSrc={zoomImage.src}
                 preferOriginal={true}
                 alt={zoomImage.title || 'Zoomed Evidence'}
-                className="max-w-full max-h-[85vh] rounded-2xl shadow-2xl object-contain border border-white/20"
+                className="max-w-full max-h-[85dvh] md:max-h-[85vh] rounded-2xl shadow-2xl object-contain border border-white/20"
               />
             )}
             <button

@@ -48,7 +48,7 @@ export const Modal: React.FC<ModalProps> = ({
       />
 
       {/* Dialog Window */}
-      <div className={`relative bg-white rounded-2xl shadow-2xl border border-slate-200 w-full ${widthStyles[maxWidth]} z-10 overflow-hidden flex flex-col max-h-[90vh] animate-scaleUp`}>
+      <div className={`relative bg-white rounded-2xl shadow-2xl border border-slate-200 w-full ${widthStyles[maxWidth]} z-10 overflow-hidden flex flex-col max-h-[90dvh] md:max-h-[90vh] animate-scaleUp`}>
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-slate-50/50">
           <h3 className="text-sm font-bold text-slate-900">{title || 'Thông báo'}</h3>

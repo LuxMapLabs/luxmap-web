@@ -97,6 +97,12 @@ import { useCommuneBoundary } from '../../hooks/gis-map/useCommuneBoundary'
 import { useGisMarkers } from '../../hooks/gis-map/useGisMarkers'
 import type { SearchResultItem } from '../../utils/gis-map/gisSearchUtils'
 
+// Điện thoại: bảng chi tiết che phần dưới bản đồ, nên đưa điểm vừa chọn lên phần còn nhìn thấy
+const sheetOffset = (map: maplibregl.Map): { offset?: [number, number] } =>
+  window.matchMedia('(max-width: 767px)').matches
+    ? { offset: [0, -Math.round(map.getContainer().clientHeight * 0.26)] }
+    : {}
+
 export const GisMapPage: React.FC = () => {
   const isHoveringMarkerRef = useRef<boolean>(false)
   const activeHoverSourceRef = useRef<'pole' | 'cabinet' | 'feeder' | null>(null)
@@ -283,6 +289,7 @@ export const GisMapPage: React.FC = () => {
 
       if (mapRef.current) {
         mapRef.current.flyTo({
+          ...sheetOffset(mapRef.current),
           center: f.geometry.coordinates,
           zoom: 17.5,
           speed: 1.2,
@@ -304,6 +311,7 @@ export const GisMapPage: React.FC = () => {
       }
       if (mapRef.current) {
         mapRef.current.flyTo({
+          ...sheetOffset(mapRef.current),
           center: coords,
           zoom: 17.2,
           speed: 1.2,
@@ -424,6 +432,7 @@ export const GisMapPage: React.FC = () => {
         }
         if (mapRef.current && item.coordinates) {
           mapRef.current.flyTo({
+            ...sheetOffset(mapRef.current),
             center: item.coordinates,
             zoom: 17.5,
             speed: 1.2,
@@ -475,7 +484,7 @@ export const GisMapPage: React.FC = () => {
   return (
     <div className="flex-1 flex h-full w-full overflow-hidden bg-slate-50 dark:bg-slate-950 relative select-none">
       {/* Map Area */}
-      <div className="flex-1 flex flex-col relative overflow-hidden h-full">
+      <div className={`flex-1 flex flex-col relative overflow-hidden h-full ${isPanelOpen ? 'max-md:[&_.maplibregl-control-container]:hidden' : ''}`}>
         {/* Map Canvas Container */}
         <div ref={mapContainerRef} className="absolute inset-0 w-full h-full" />
 

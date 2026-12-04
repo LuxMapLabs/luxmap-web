@@ -156,7 +156,7 @@ export const FirmwareManagementPage: React.FC = () => {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Tìm theo phiên bản (1.0.0), mã băm SHA-256..."
-                className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl border border-slate-200/80 bg-slate-50 focus:bg-white text-slate-800 placeholder:text-slate-400 outline-none focus:border-secondary focus:ring-1 focus:ring-secondary/30 transition shadow-2xs"
+                className="w-full pl-8 pr-7 py-2 md:py-1.5 text-base md:text-xs rounded-xl border border-slate-200/80 bg-slate-50 focus:bg-white text-slate-800 placeholder:text-slate-400 outline-none focus:border-secondary focus:ring-1 focus:ring-secondary/30 transition shadow-2xs"
               />
               {searchQuery && (
                 <button
@@ -171,12 +171,12 @@ export const FirmwareManagementPage: React.FC = () => {
             </div>
 
             {/* 2. Component Filter */}
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold shadow-2xs shrink-0">
+            <div className="w-full md:w-auto flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold shadow-2xs shrink-0">
               <Filter className="w-3.5 h-3.5 text-slate-400" />
               <select
                 value={componentFilter}
                 onChange={(e) => handleFilterChange(e.target.value)}
-                className="bg-transparent font-bold text-slate-800 outline-none cursor-pointer pr-1"
+                className="w-full md:w-auto bg-transparent text-base md:text-xs font-bold text-slate-800 outline-none cursor-pointer pr-1"
               >
                 <option value="">Tất cả thành phần</option>
                 {availableComponents.map((comp) => (
@@ -189,11 +189,11 @@ export const FirmwareManagementPage: React.FC = () => {
           </div>
 
           {/* Right: Action Button */}
-          <div className="flex items-center gap-2.5 self-end md:self-auto shrink-0">
+          <div className="flex items-center gap-2.5 self-stretch md:self-auto shrink-0">
             <button
               type="button"
               onClick={handleOpenRegister}
-              className="px-4 py-2 rounded-2xl bg-primary hover:bg-primary text-white font-bold text-xs transition flex items-center gap-1.5 cursor-pointer shadow-xs hover:shadow-md hover:-translate-y-0.5 active:translate-y-0"
+              className="w-full md:w-auto justify-center md:justify-start px-4 py-2.5 md:py-2 rounded-2xl bg-primary hover:bg-primary text-white font-bold text-sm md:text-xs transition flex items-center gap-1.5 cursor-pointer shadow-xs hover:shadow-md hover:-translate-y-0.5 active:translate-y-0"
             >
               <Plus className="w-4 h-4" />
               <span>Đăng ký Firmware</span>

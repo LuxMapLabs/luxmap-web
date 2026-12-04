@@ -59,6 +59,7 @@ export const RbacOverviewCard: React.FC<RbacOverviewCardProps> = ({ users }) => 
                   <span className={`h-2 w-2 rounded-full ${r.dot}`} aria-hidden="true" />
                   {r.name}
                   <strong className="font-semibold text-slate-900 dark:text-white">{r.count}</strong>
+                  <span className="md:hidden text-slate-500">({r.percent}%)</span>
                 </li>
               ))}
             </ul>

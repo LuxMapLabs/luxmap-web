@@ -401,7 +401,7 @@ export const ImportAssetModal: React.FC<ImportAssetModalProps> = ({
       />
 
       {/* Main Modal Window */}
-      <div className="relative w-[calc(100%-32px)] max-w-2xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 z-10 overflow-hidden flex flex-col max-h-[85vh]">
+      <div className="relative w-[calc(100%-32px)] max-w-2xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 z-10 overflow-hidden flex flex-col max-h-[85dvh] md:max-h-[85vh]">
         {/* Duy nhất một input[type=file] cho cả modal */}
         <input
           ref={fileInputRef}

@@ -26,6 +26,7 @@ vi.mock('../../pages/assets/components/poles/components/EditPoleMap', () => ({
   EditPoleMap: () => <div data-testid="edit-pole-map" />,
 }))
 
+import assetAPI from '../../feature/assets/assetAPI'
 import iotAPI from '../../feature/iot/iotAPI'
 import rootReducer from '../../redux/rootReducer'
 import { loginSuccess } from '../../feature/auth/authSlice'
@@ -389,6 +390,11 @@ describe('Khung mạch điện: Bật / Tắt / AUTO gửi POST /iot/nodes/{node
     fireEvent.click(within(confirm).getByRole('button', { name: 'Xác nhận Bật' }))
     await waitFor(() => expect(iotAPI.sendCommand).toHaveBeenCalledWith('NODE-004', { mode: 'MANUAL', command: 'ON' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Xác nhận bật mạch FDR-010' })).not.toBeInTheDocument())
+    vi.spyOn(assetAPI, 'getFeeders').mockResolvedValue({ items: [] } as never)
+    // Node chưa xác nhận thì cả cụm nút bị khoá, không gửi chồng lệnh
+    vi.mocked(iotAPI.getCommand).mockResolvedValue({ node_id: 'NODE-004', command_id: 'c1', mode: 'MANUAL', command: 'ON' })
+    expect(screen.getByRole('button', { name: 'Auto' })).toBeDisabled()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Auto' })).toBeEnabled(), { timeout: 4000 })
     // AUTO luôn kèm lịch: bấm Auto mở form, điền lịch của lệnh AUTO success mới nhất trong lịch sử lệnh
     // (lệnh AUTO pending mới hơn chưa chạy nên không lấy), chưa gửi gì
     vi.mocked(iotAPI.getCommandHistory).mockResolvedValue({

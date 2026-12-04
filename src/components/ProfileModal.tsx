@@ -545,7 +545,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, use
         role="dialog"
         aria-modal="true"
         aria-label="Hồ sơ cá nhân"
-        className={`relative shadow-2xl border w-full max-w-2xl z-10 overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200 ${
+        className={`relative shadow-2xl border w-full max-w-2xl z-10 overflow-hidden flex flex-col max-h-[90dvh] md:max-h-[90vh] animate-in zoom-in-95 duration-200 ${
           isAdmin
             ? 'bg-white/85 dark:bg-slate-900/95 backdrop-blur-2xl rounded-[28px] border-white/80 dark:border-slate-800 shadow-primary/30'
             : 'bg-white dark:bg-slate-900 rounded-2xl border-slate-200 dark:border-slate-800'

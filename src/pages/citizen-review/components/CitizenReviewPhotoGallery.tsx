@@ -221,7 +221,7 @@ export const CitizenReviewPhotoGallery: React.FC<CitizenReviewPhotoGalleryProps>
           onClick={() => setSelectedPhoto(null)}
         >
           <div
-            className="relative max-w-4xl max-h-[90vh] bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl flex flex-col"
+            className="relative max-w-4xl max-h-[90dvh] md:max-h-[90vh] bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header lightbox */}
@@ -256,7 +256,7 @@ export const CitizenReviewPhotoGallery: React.FC<CitizenReviewPhotoGalleryProps>
                 <img
                   src={lightboxBlobUrl}
                   alt="Ảnh hiện trường gốc"
-                  className="max-w-full max-h-[75vh] object-contain rounded-lg"
+                  className="max-w-full max-h-[75dvh] md:max-h-[75vh] object-contain rounded-lg"
                 />
               )}
             </div>

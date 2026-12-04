@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { Check, Eraser, MapPin, PenLine, Search, X } from 'lucide-react'
+import { Check, Eraser, MapPin, PenLine, Search, Trash2, X } from 'lucide-react'
+import { useMediaQuery } from '../../../hooks/useMediaQuery'
 import type { Geometry } from '../../../types/common/base'
 import {
   GOOGLE_HYBRID_STYLE,
@@ -37,6 +38,9 @@ const SIMPLIFY_TOLERANCE = 0.00004
 const BOUNDARY_COLOR = '#ef4444'
 const CROSSED_NOTICE = 'Ranh giới đang tự cắt chéo nhau. Hãy kéo lại các đỉnh cho hết chéo.'
 const EMPTY_FC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
+const TOUCH_QUERY = '(pointer: coarse)'
+const TOUCH_HIT = 22 // nửa vùng chạm 44px quanh mỗi đỉnh
+const TOUCH_MOVE = 6 // ngón tay nhích dưới mức này vẫn tính là chạm
 
 interface VertexRef {
   p: number
@@ -75,6 +79,11 @@ export const CommuneBoundaryMap: React.FC<CommuneBoundaryMapProps> = ({
   const [isDrawing, setIsDrawing] = useState(false)
   const [draftCount, setDraftCount] = useState(0)
   const [notice, setNotice] = useState('')
+
+  const isTouch = useMediaQuery(TOUCH_QUERY)
+  const lastTouchRef = useRef(0)
+  const selectedRef = useRef<VertexRef | null>(null)
+  const [hasSelected, setHasSelected] = useState(false)
 
   const [searchQuery, setSearchQuery] = useState('')
   const [results, setResults] = useState<CommuneSuggestion[]>([])
@@ -156,6 +165,12 @@ export const CommuneBoundaryMap: React.FC<CommuneBoundaryMapProps> = ({
     set('cb-vertices', vertices)
     set('cb-mids', mids)
     set('cb-draft', draftFeatures)
+    const sel = selectedRef.current
+    const selPoint = sel && polys[sel.p]?.[sel.r]?.[sel.i]
+    set(
+      'cb-selected',
+      selPoint ? [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: selPoint } }] : []
+    )
     setVertexCount(countVertices(polys))
   }, [])
 
@@ -172,6 +187,15 @@ export const CommuneBoundaryMap: React.FC<CommuneBoundaryMapProps> = ({
     )
   }, [])
 
+  const select = useCallback(
+    (vertex: VertexRef | null) => {
+      selectedRef.current = vertex
+      setHasSelected(Boolean(vertex))
+      renderLayers()
+    },
+    [renderLayers]
+  )
+
   // Báo ra ngoài ranh giới hiện tại (chỉ gọi khi người dùng chốt thao tác, không gọi khi đang kéo)
   const commit = useCallback(() => {
     const geometry = polygonsToGeometry(polysRef.current)
@@ -184,6 +208,8 @@ export const CommuneBoundaryMap: React.FC<CommuneBoundaryMapProps> = ({
       polysRef.current = polys
       draftRef.current = []
       setDraftCount(0)
+      selectedRef.current = null
+      setHasSelected(false)
       renderLayers()
       if (fit) {
         fitToBoundary(firstFitRef.current)
@@ -219,8 +245,10 @@ export const CommuneBoundaryMap: React.FC<CommuneBoundaryMapProps> = ({
     if (!readOnlyRef.current) map.doubleClickZoom.disable()
     map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'bottom-right')
 
+    const coarse = window.matchMedia(TOUCH_QUERY).matches
+
     map.on('load', () => {
-      for (const id of ['cb-area', 'cb-mask', 'cb-vertices', 'cb-mids', 'cb-draft']) {
+      for (const id of ['cb-area', 'cb-mask', 'cb-vertices', 'cb-mids', 'cb-draft', 'cb-selected']) {
         map.addSource(id, { type: 'geojson', data: EMPTY_FC })
       }
       // Chế độ xem: tối vùng ngoài ranh giới, không tô vùng bên trong
@@ -247,7 +275,7 @@ export const CommuneBoundaryMap: React.FC<CommuneBoundaryMapProps> = ({
         type: 'circle',
         source: 'cb-mids',
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 15, 4.5],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, coarse ? 5 : 3, 15, coarse ? 7 : 4.5],
           'circle-color': BOUNDARY_COLOR,
           'circle-opacity': 0.4,
           'circle-stroke-color': '#ffffff',
@@ -259,10 +287,21 @@ export const CommuneBoundaryMap: React.FC<CommuneBoundaryMapProps> = ({
         type: 'circle',
         source: 'cb-vertices',
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 4.5, 15, 8],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, coarse ? 8 : 4.5, 15, coarse ? 11 : 8],
           'circle-color': '#ffffff',
           'circle-stroke-color': BOUNDARY_COLOR,
           'circle-stroke-width': 2,
+        },
+      })
+      map.addLayer({
+        id: 'cb-selected',
+        type: 'circle',
+        source: 'cb-selected',
+        paint: {
+          'circle-radius': coarse ? 12 : 9,
+          'circle-color': BOUNDARY_COLOR,
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 3,
         },
       })
       map.addLayer({
@@ -299,8 +338,11 @@ export const CommuneBoundaryMap: React.FC<CommuneBoundaryMapProps> = ({
       commit()
     }
 
+    // Trình duyệt di động giả lập thêm sự kiện chuột sau khi chạm: bỏ qua
+    const fromTouch = () => Date.now() - lastTouchRef.current < 800
+
     map.on('mousedown', 'cb-vertices', (e) => {
-      if (readOnlyRef.current || isDrawingRef.current || e.originalEvent.button !== 0) return
+      if (fromTouch() || readOnlyRef.current || isDrawingRef.current || e.originalEvent.button !== 0) return
       const props = e.features?.[0]?.properties
       if (!props) return
       e.preventDefault()
@@ -311,7 +353,7 @@ export const CommuneBoundaryMap: React.FC<CommuneBoundaryMapProps> = ({
 
     // Bấm chấm nhạt giữa cạnh: chèn đỉnh mới ngay tại đó rồi kéo luôn
     map.on('mousedown', 'cb-mids', (e) => {
-      if (readOnlyRef.current || isDrawingRef.current || e.originalEvent.button !== 0) return
+      if (fromTouch() || readOnlyRef.current || isDrawingRef.current || e.originalEvent.button !== 0) return
       const feature = e.features?.[0]
       if (!feature || feature.geometry.type !== 'Point') return
       const { p, r, i } = feature.properties as VertexRef
@@ -352,10 +394,15 @@ export const CommuneBoundaryMap: React.FC<CommuneBoundaryMapProps> = ({
     }
     map.on('contextmenu', (e) => {
       if (readOnlyRef.current || isDrawingRef.current) return
+      // Nhấn giữ trên điện thoại cũng phát contextmenu: không xóa đỉnh
+      if (fromTouch()) {
+        e.originalEvent.preventDefault()
+        return
+      }
       if (removeVertexAt(e.point)) e.originalEvent.preventDefault()
     })
     map.on('dblclick', (e) => {
-      if (readOnlyRef.current || isDrawingRef.current) return
+      if (fromTouch() || readOnlyRef.current || isDrawingRef.current) return
       // Bấm đúp vào đỉnh thì không để bản đồ zoom
       removeVertexAt(e.point)
     })
@@ -367,6 +414,92 @@ export const CommuneBoundaryMap: React.FC<CommuneBoundaryMapProps> = ({
       setDraftCount(draftRef.current.length)
       renderLayers()
     })
+
+    // Cảm ứng: chạm gần chấm rồi kéo để dời đỉnh, chạm không kéo để chọn đỉnh
+    let touch: {
+      ref: VertexRef
+      isMid: boolean
+      start: maplibregl.Point
+      origin: maplibregl.Point
+      moved: boolean
+    } | null = null
+
+    const nearest = (point: maplibregl.Point, layer: string) => {
+      const box: [maplibregl.PointLike, maplibregl.PointLike] = [
+        [point.x - TOUCH_HIT, point.y - TOUCH_HIT],
+        [point.x + TOUCH_HIT, point.y + TOUCH_HIT],
+      ]
+      let best: { ref: VertexRef; origin: maplibregl.Point; distance: number } | null = null
+      for (const feature of map.queryRenderedFeatures(box, { layers: [layer] })) {
+        const ref = {
+          p: Number(feature.properties.p),
+          r: Number(feature.properties.r),
+          i: Number(feature.properties.i),
+        }
+        const ring = polysRef.current[ref.p]?.[ref.r]
+        if (!ring) continue
+        const a = ring[ref.i]
+        const b = layer === 'cb-mids' ? ring[(ref.i + 1) % ring.length] : a
+        const origin = map.project([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])
+        const distance = origin.dist(point)
+        if (!best || distance < best.distance) best = { ref, origin, distance }
+      }
+      return best
+    }
+
+    const endTouch = () => {
+      lastTouchRef.current = Date.now()
+      if (!touch) return
+      const { ref, isMid, moved } = touch
+      touch = null
+      map.dragPan.enable()
+      if (moved) commit()
+      else if (!isMid) select(ref)
+    }
+
+    map.on('touchstart', (e) => {
+      lastTouchRef.current = Date.now()
+      if (readOnlyRef.current || isDrawingRef.current) return
+      // Hai ngón là thao tác phóng to/thu nhỏ
+      if (e.points.length > 1) {
+        endTouch()
+        return
+      }
+      const vertex = nearest(e.point, 'cb-vertices')
+      const hit = vertex ?? nearest(e.point, 'cb-mids')
+      if (!hit) {
+        if (selectedRef.current) select(null)
+        return
+      }
+      e.preventDefault()
+      map.dragPan.disable()
+      touch = { ref: hit.ref, isMid: !vertex, start: e.point, origin: hit.origin, moved: false }
+    })
+
+    map.on('touchmove', (e) => {
+      lastTouchRef.current = Date.now()
+      if (!touch) return
+      e.preventDefault()
+      if (!touch.moved) {
+        if (e.point.dist(touch.start) < TOUCH_MOVE) return
+        touch.moved = true
+        // Kéo chấm giữa cạnh: chèn đỉnh mới rồi kéo tiếp đỉnh đó
+        if (touch.isMid) {
+          const { p, r, i } = touch.ref
+          const at = map.unproject(touch.origin)
+          polysRef.current[p][r].splice(i + 1, 0, [at.lng, at.lat])
+          touch.ref = { p, r, i: i + 1 }
+        }
+        select(null)
+      }
+      // Giữ nguyên khoảng lệch giữa ngón tay và đỉnh để đỉnh không nhảy
+      const next = map.unproject(touch.origin.add(e.point.sub(touch.start)))
+      const { p, r, i } = touch.ref
+      polysRef.current[p][r][i] = [Number(next.lng.toFixed(6)), Number(next.lat.toFixed(6))]
+      renderLayers()
+    })
+    map.on('touchend', endTouch)
+    map.on('touchcancel', endTouch)
 
     for (const layer of ['cb-vertices', 'cb-mids']) {
       map.on('mouseenter', layer, () => {
@@ -387,7 +520,7 @@ export const CommuneBoundaryMap: React.FC<CommuneBoundaryMapProps> = ({
       map.remove()
       mapRef.current = null
     }
-  }, [commit, renderLayers])
+  }, [commit, renderLayers, select])
 
   // Ranh giới đến từ bên ngoài (mở form sửa, tải xong từ API, bấm "Đặt lại"): nạp lên bản đồ
   useEffect(() => {
@@ -455,6 +588,20 @@ export const CommuneBoundaryMap: React.FC<CommuneBoundaryMapProps> = ({
     renderLayers()
   }
 
+  const handleDeleteSelected = () => {
+    const sel = selectedRef.current
+    const ring = sel && polysRef.current[sel.p]?.[sel.r]
+    if (!sel || !ring) return
+    if (ring.length <= 3) {
+      setNotice('Mỗi vòng ranh giới cần tối thiểu 3 đỉnh.')
+      return
+    }
+    ring.splice(sel.i, 1)
+    setNotice('')
+    select(null)
+    commit()
+  }
+
   const handleClear = () => {
     setNotice('')
     setPolygons([], false)
@@ -482,7 +629,7 @@ export const CommuneBoundaryMap: React.FC<CommuneBoundaryMapProps> = ({
                   if (searchQuery.trim().length >= 2) setIsSearchOpen(true)
                 }}
                 placeholder="Tìm xã, phường, thị trấn..."
-                className="w-full bg-transparent text-[11px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none font-medium"
+                className="w-full bg-transparent text-[11px] max-md:text-base text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none font-medium"
               />
               {searchQuery && (
                 <button
@@ -596,6 +743,35 @@ export const CommuneBoundaryMap: React.FC<CommuneBoundaryMapProps> = ({
           </div>
         )}
       </div>
+      )}
+
+      {!readOnly && isTouch && !isDrawing && hasBoundary && (
+        <div className="absolute bottom-3 left-3 right-14 z-30 pointer-events-none">
+          {hasSelected ? (
+            <div className="flex items-center gap-2 pointer-events-auto">
+              <button
+                type="button"
+                onClick={handleDeleteSelected}
+                className="h-11 px-4 rounded-xl bg-rose-600 text-white text-xs font-bold shadow-lg flex items-center gap-1.5 active:scale-95 transition"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Xóa đỉnh</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => select(null)}
+                aria-label="Bỏ chọn đỉnh"
+                className="w-11 h-11 rounded-xl bg-white/95 border border-slate-200 text-slate-700 shadow-md flex items-center justify-center active:scale-95 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <p className="px-3 py-1.5 rounded-xl bg-white/95 border border-slate-200 text-slate-700 text-[11px] font-medium shadow-md">
+              Kéo chấm để chỉnh ranh giới. Chạm một chấm trắng để xóa.
+            </p>
+          )}
+        </div>
       )}
 
       <div ref={containerRef} style={{ height: '100%', minHeight: '380px' }} className="w-full h-full flex-1" />

@@ -1,3 +1,4 @@
+import { MOBILE_ASSET_TABLE, MOBILE_ASSET_WRAP } from '../../../../../utils/ui/mobileTable'
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React from 'react'
 import { Cpu, Zap, Clock, Cable, Eye, AlertTriangle } from 'lucide-react'
@@ -53,9 +54,9 @@ export const IotNodeTable: React.FC<IotNodeTableProps> = ({
   }
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+    <div className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm ${MOBILE_ASSET_WRAP}`}>
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse text-xs">
+        <table className={`w-full text-left border-collapse text-xs ${MOBILE_ASSET_TABLE}`}>
           <thead>
             <tr className="bg-slate-50/80 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-bold select-none uppercase tracking-wider text-[11px]">
               <th className="py-3 px-4">Mã thiết bị</th>
@@ -83,7 +84,7 @@ export const IotNodeTable: React.FC<IotNodeTableProps> = ({
 
                 return (
                   <tr key={nodeId} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                    <td className="py-3.5 px-4 font-mono font-bold text-slate-900 dark:text-slate-100">
+                    <td className="max-md:col-span-2 max-md:text-[15px]! py-3.5 px-4 font-mono font-bold text-slate-900 dark:text-slate-100">
                       <div className="flex items-center gap-2">
                         <div className="w-6 h-6 rounded-lg bg-purple-50 dark:bg-purple-950 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 border border-purple-200/50 dark:border-purple-800/50">
                           <Cpu className="w-3.5 h-3.5" />
@@ -94,7 +95,7 @@ export const IotNodeTable: React.FC<IotNodeTableProps> = ({
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4">
+                    <td data-label="Tủ điện cấp nguồn" className="py-3.5 px-4">
                       {node.cabinet_id ? (
                         <div className="flex items-center gap-1.5">
                           <div className="w-5 h-5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
@@ -113,12 +114,12 @@ export const IotNodeTable: React.FC<IotNodeTableProps> = ({
                     </td>
 
                     {showCommune && (
-                      <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                      <td data-label="Địa bàn" className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
                         {formatFriendlyCommuneName(cabinet?.commune_name, node.commune_id)}
                       </td>
                     )}
 
-                    <td className="py-3.5 px-4">
+                    <td data-label="Mạch (rơ-le #1)" className="py-3.5 px-4">
                       {feederId ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold border bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800">
                           <Cable className="w-2.5 h-2.5" />
@@ -129,11 +130,11 @@ export const IotNodeTable: React.FC<IotNodeTableProps> = ({
                       )}
                     </td>
 
-                    <td className="py-3.5 px-4 font-mono text-slate-700 dark:text-slate-200">
+                    <td data-label="Server IoT" className="py-3.5 px-4 font-mono text-slate-700 dark:text-slate-200">
                       {node.server_id || <span className="font-sans text-slate-400 italic">—</span>}
                     </td>
 
-                    <td className="py-3.5 px-4">
+                    <td data-label="Trạng thái bridge" className="py-3.5 px-4">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${IOT_TONE_CLASS[badge.tone]}`}>
                           {badge.label}
@@ -150,7 +151,7 @@ export const IotNodeTable: React.FC<IotNodeTableProps> = ({
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                    <td data-label="Nhận gần nhất" className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
                       {receivedAt ? (
                         <div className="flex items-center gap-1.5">
                           <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -161,11 +162,11 @@ export const IotNodeTable: React.FC<IotNodeTableProps> = ({
                       )}
                     </td>
 
-                    <td className="py-3.5 px-4 text-right">
+                    <td className="max-md:col-span-2 max-md:static! max-md:w-full max-md:shadow-none max-md:[&>div]:justify-end py-3.5 px-4 text-right">
                       <button
                         type="button"
                         onClick={() => onShowDetail(node)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer whitespace-nowrap"
+                        className="max-md:w-full max-md:min-h-11 max-md:justify-center inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer whitespace-nowrap"
                       >
                         <Eye className="w-3.5 h-3.5" /> Chi tiết
                       </button>

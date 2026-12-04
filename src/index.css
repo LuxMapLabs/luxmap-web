@@ -497,10 +497,12 @@ button:focus-visible {
   transition: transform 0.45s var(--glass-spring), box-shadow 0.35s ease, background-color 0.3s ease;
 }
 
-.glass-lift:hover {
-  transform: translateY(-5px);
-  background: #ffffff;
-  box-shadow: 0 2px 4px rgba(15, 27, 45, 0.05), 0 18px 34px -14px rgba(59, 63, 107, 0.28);
+@media (hover: hover) {
+  .glass-lift:hover {
+    transform: translateY(-5px);
+    background: #ffffff;
+    box-shadow: 0 2px 4px rgba(15, 27, 45, 0.05), 0 18px 34px -14px rgba(59, 63, 107, 0.28);
+  }
 }
 
 .glass-chip {
@@ -546,9 +548,11 @@ button:focus-visible {
   transition: background-color 0.15s ease, transform 0.3s var(--glass-spring);
 }
 
-.glass-btn:hover {
-  background: #ffffff;
-  transform: translateY(-2px);
+@media (hover: hover) {
+  .glass-btn:hover {
+    background: #ffffff;
+    transform: translateY(-2px);
+  }
 }
 
 .glass-btn:active {
@@ -571,8 +575,10 @@ button:focus-visible {
   color: #ffffff;
 }
 
-.glass-btn-solid:hover {
-  background: #27467c;
+@media (hover: hover) {
+  .glass-btn-solid:hover {
+    background: #27467c;
+  }
 }
 
 .glass-badge {

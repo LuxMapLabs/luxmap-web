@@ -177,7 +177,7 @@ export const ProposalFaultsModal: React.FC<ProposalFaultsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
-      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200/90 w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden animate-in zoom-in-95">
+      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200/90 w-full max-w-2xl max-h-[88dvh] md:max-h-[88vh] flex flex-col overflow-hidden animate-in zoom-in-95">
         {/* HEADER */}
         <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-linear-to-r from-teal-50/80 to-slate-50 shrink-0">
           <div className="flex items-center gap-3">

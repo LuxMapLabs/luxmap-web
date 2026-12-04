@@ -1,3 +1,4 @@
+import { MOBILE_ASSET_TABLE, MOBILE_ASSET_WRAP } from '../../../../../utils/ui/mobileTable'
 import React from 'react'
 import { RowActions } from '../../common/RowActions'
 import { Archive, CheckCircle2, AlertCircle, Boxes, Lightbulb, PackageMinus } from 'lucide-react'
@@ -73,8 +74,8 @@ export const FixtureTable: React.FC<FixtureTableProps> = ({
   return (
     // @container: ẩn dần cột ít quan trọng theo bề rộng khung bảng (đổi cả khi thu gọn sidebar), xem đủ trong modal chi tiết.
     // Ngưỡng đo với mã cột dài (KS-20260928-222537): đủ cột ~1274px, bỏ Ngày tháo dỡ ~1173px, bỏ thêm Loại đèn ~1027px.
-    <div className="@container w-full overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs">
-      <table className="w-full text-left text-xs border-collapse">
+    <div className={`@container w-full overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-2xs ${MOBILE_ASSET_WRAP}`}>
+      <table className={`w-full text-left text-xs border-collapse ${MOBILE_ASSET_TABLE}`}>
         <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200 sticky top-0 z-10 select-none">
           <tr>
             <th className="py-3 px-3.5">Mã bộ đèn</th>
@@ -120,12 +121,12 @@ export const FixtureTable: React.FC<FixtureTableProps> = ({
                   } ${isFlashing ? 'animate-row-flash' : ''}`}
                 >
                   {/* Mã bóng */}
-                  <td className="py-2.5 px-3.5 font-mono font-semibold text-slate-900">
+                  <td className="max-md:col-span-2 max-md:text-[15px]! py-2.5 px-3.5 font-mono font-semibold text-slate-900">
                     {fixtureId || <span className="text-slate-400 font-normal italic">Chưa đặt</span>}
                   </td>
 
                   {/* Cột điện gắn bóng */}
-                  <td className="py-2.5 px-3.5">
+                  <td data-label="Cột lắp đặt" className="py-2.5 px-3.5">
                     {fixture.pole_external_ref ? (
                       <button
                         type="button"
@@ -146,7 +147,7 @@ export const FixtureTable: React.FC<FixtureTableProps> = ({
                   </td>
 
                   {/* Tuyến đường (Lookup từ cột) */}
-                  <td className="py-2.5 px-3.5">
+                  <td data-label="Tuyến đường" className="py-2.5 px-3.5">
                     <span className="text-slate-800 font-medium truncate block max-w-[160px]">
                       {pole?.segment_id ? (
                         <span>{segmentLabel(pole.segment_id)}</span>
@@ -157,7 +158,7 @@ export const FixtureTable: React.FC<FixtureTableProps> = ({
                   </td>
 
                   {/* Số lượng bóng */}
-                  <td className="py-2.5 px-3.5 text-center">
+                  <td data-label="Số bóng / bộ" className="py-2.5 px-3.5 text-center">
                     {(() => {
                       const count = fixture.lamp_count || 1
                       return (
@@ -177,7 +178,7 @@ export const FixtureTable: React.FC<FixtureTableProps> = ({
                   </td>
 
                   {/* Công suất */}
-                  <td className="py-2.5 px-3.5 text-center">
+                  <td data-label="Công suất" className="py-2.5 px-3.5 text-center">
                     <span
                       className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${getWattBadge(
                         fixture.lamp_watt
@@ -193,7 +194,7 @@ export const FixtureTable: React.FC<FixtureTableProps> = ({
                   </td>
 
                   {/* Loại bóng & Nguồn */}
-                  <td className="py-2.5 px-3.5 hidden @min-[1180px]:table-cell">
+                  <td data-label="Loại đèn / nguồn" className="py-2.5 px-3.5 hidden @min-[1180px]:table-cell">
                     <div className="font-medium text-slate-800">
                       {fixture.fixture_type === 'led_road_lamp' ? 'Đèn LED đường phố' : fixture.fixture_type}
                     </div>
@@ -203,22 +204,22 @@ export const FixtureTable: React.FC<FixtureTableProps> = ({
                   </td>
 
                   {/* Ngày lắp đặt */}
-                  <td className="py-2.5 px-3.5 font-mono text-[11px] text-slate-600 hidden @min-[1030px]:table-cell">
+                  <td data-label="Ngày lắp đặt" className="py-2.5 px-3.5 font-mono text-[11px] text-slate-600 hidden @min-[1030px]:table-cell">
                     {fixture.install_date || '—'}
                   </td>
 
                   {/* Hạn bảo hành */}
-                  <td className="py-2.5 px-3.5 font-mono text-[11px] text-slate-600 hidden @min-[1030px]:table-cell">
+                  <td data-label="Hạn bảo hành" className="py-2.5 px-3.5 font-mono text-[11px] text-slate-600 hidden @min-[1030px]:table-cell">
                     {fixture.warranty_expiry || '—'}
                   </td>
 
                   {/* Ngày tháo dỡ */}
-                  <td className="py-2.5 px-3.5 font-mono text-[11px] text-slate-600 hidden @min-[1280px]:table-cell">
+                  <td data-label="Ngày tháo dỡ" className="py-2.5 px-3.5 font-mono text-[11px] text-slate-600 hidden @min-[1280px]:table-cell">
                     {fixture.removed_date || '—'}
                   </td>
 
                   {/* Trạng thái (null = Đang hoạt động, có ngày = Đã tháo dỡ) */}
-                  <td className="py-2.5 px-3.5 text-center">
+                  <td data-label="Trạng thái" className="py-2.5 px-3.5 text-center">
                     {!isRetired ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                         <CheckCircle2 className="w-3 h-3 text-emerald-600" />
@@ -234,7 +235,7 @@ export const FixtureTable: React.FC<FixtureTableProps> = ({
 
                   {/* Thao tác: ghim bên phải để không bị cuộn khuất khi bảng rộng hơn khung; nền đặc vì ô sticky đè lên nội dung cuộn bên dưới (màu hover ở index.css) */}
                   <td
-                    className={`py-2.5 px-3.5 text-center sticky right-0 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.15)] ${
+                    className={`max-md:col-span-2 max-md:static! max-md:w-full max-md:shadow-none max-md:[&>div]:justify-end py-2.5 px-3.5 text-center sticky right-0 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.15)] ${
                       isRetired ? 'bg-slate-50' : 'bg-white'
                     }`}
                   >

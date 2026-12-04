@@ -19,6 +19,7 @@ import {
   type ResolvableUser,
   type CurrentUserRef,
 } from '../../../utils/userUtils'
+import { useMediaQuery } from '../../../hooks/useMediaQuery'
 
 interface ArtifactVersionTableProps {
   items: ArtifactVersionItem[]
@@ -197,6 +198,8 @@ export const ArtifactVersionTable: React.FC<ArtifactVersionTableProps> = ({
   onOpenRegister,
 }) => {
   const [copiedRowId, setCopiedRowId] = useState<number | string | null>(null)
+  // Điện thoại hiện danh sách thẻ thay cho bảng 8 cột
+  const isMobile = useMediaQuery('(max-width: 767px)')
   const [copiedJson, setCopiedJson] = useState(false)
   const [metadataTab, setMetadataTab] = useState<'table' | 'json'>('table')
   const [viewMetadata, setViewMetadata] = useState<{
@@ -218,199 +221,249 @@ export const ArtifactVersionTable: React.FC<ArtifactVersionTableProps> = ({
     setTimeout(() => setCopiedJson(false), 3000)
   }
 
+  const emptyState = (
+    <div className="flex flex-col items-center justify-center max-w-md mx-auto space-y-3">
+      <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-secondary/10 to-slate-100 border border-secondary/20 text-primary flex items-center justify-center shadow-xs">
+        <PackageSearch className="w-7 h-7" />
+      </div>
+      <div>
+        <h4 className="text-sm font-bold text-slate-800">Chưa có phiên bản nào được ghi nhận</h4>
+        <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+          Chưa có dữ liệu phiên bản nào trong hệ thống hoặc phù hợp với bộ lọc hiện tại.
+        </p>
+      </div>
+      {onOpenRegister && (
+        <button
+          type="button"
+          onClick={onOpenRegister}
+          className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary text-white font-bold text-xs transition cursor-pointer shadow-xs hover:shadow-sm"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Đăng ký Firmware</span>
+        </button>
+      )}
+    </div>
+  )
+
+  const rows = items.map((item, index) => {
+    const rowId = item.version_id ?? index
+    const hasHash = Boolean(item.artifact_hash)
+    const hasMetadata =
+      item.metadata && typeof item.metadata === 'object' && Object.keys(item.metadata).length > 0
+
+    return {
+      key: item.version_id,
+      id: item.version_id,
+      component: (
+        <span
+          className={`font-mono text-xs font-bold px-2.5 py-1 rounded-lg border shadow-2xs inline-flex items-center gap-1.5 ${
+            item.component === 'node_firmware'
+              ? 'bg-secondary/10 text-primary border-secondary/30'
+              : item.component === 'lux_module_firmware'
+                ? 'bg-amber-50/90 text-amber-800 border-amber-200'
+                : 'bg-slate-100 text-slate-800 border-slate-200'
+          }`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              item.component === 'node_firmware'
+                ? 'bg-primary'
+                : item.component === 'lux_module_firmware'
+                  ? 'bg-amber-500'
+                  : 'bg-slate-400'
+            }`}
+          />
+          {item.component || 'N/A'}
+        </span>
+      ),
+      version: item.version || '0.0.0',
+      hash: (
+        <>
+          {hasHash ? (
+            <div className="flex items-center gap-1.5">
+              <code
+                className="font-mono text-[11px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200"
+                title={item.artifact_hash!}
+              >
+                {item.artifact_hash!.slice(0, 8)}...{item.artifact_hash!.slice(-8)}
+              </code>
+              <button
+                type="button"
+                onClick={() => handleCopy(rowId, item.artifact_hash!)}
+                className={`p-1 max-md:p-2.5 rounded-md transition cursor-pointer ${copiedRowId === rowId ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50' : 'text-slate-400 hover:text-primary hover:bg-secondary/10'}`}
+                title={
+                  copiedRowId === rowId ? 'Đã sao chép mã SHA-256!' : 'Sao chép toàn bộ mã SHA-256'
+                }
+              >
+                {copiedRowId === rowId ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+          ) : (
+            <span className="text-[11px] text-slate-400 italic">Chưa băm SHA-256</span>
+          )}
+        </>
+      ),
+      metadata: (
+        <>
+          {hasMetadata ? (
+            <button
+              type="button"
+              onClick={() => {
+                setMetadataTab('table')
+                setViewMetadata({
+                  id: item.version_id!,
+                  component: item.component,
+                  version: item.version,
+                  data: item.metadata,
+                })
+              }}
+              className="inline-flex items-center gap-1 px-2 py-0.5 max-md:px-3 max-md:py-2 max-md:text-[11px] max-md:active:bg-slate-200 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 font-mono text-[10px] font-semibold transition cursor-pointer"
+              title="Bấm để xem chi tiết Metadata"
+            >
+              <Code className="w-3 h-3 text-slate-500" />
+              <span>JSON ({Object.keys(item.metadata).length})</span>
+            </button>
+          ) : (
+            <span className="text-slate-300">-</span>
+          )}
+        </>
+      ),
+      createdBy: (
+        <div className="flex items-center gap-1.5 font-medium">
+          <User className="w-3.5 h-3.5 text-slate-400" />
+          <span>
+            {resolveUserDisplayName(item.created_by, users, currentUser, 'Hệ thống (Server)')}
+          </span>
+        </div>
+      ),
+      createdAt: formatDateTime(item.created_at),
+      audit: (
+        <button
+          type="button"
+          onClick={() => onViewUsage(item.version_id!)}
+          className="px-3 py-1.5 rounded-xl bg-secondary/10 hover:bg-secondary/20 text-primary font-bold text-xs transition cursor-pointer inline-flex items-center gap-1 shadow-2xs hover:shadow-xs"
+          title="Kiểm toán số lượng kết quả nghiệp vụ do phiên bản này sinh ra"
+        >
+          <SearchCheck className="w-3.5 h-3.5" />
+          <span>Kiểm toán</span>
+        </button>
+      ),
+    }
+  })
+
   return (
     <div className="glass-tile overflow-hidden">
-      <div className="overflow-x-auto custom-scrollbar">
-        <table className="w-full text-left text-xs border-collapse">
-          <thead>
-            <tr className="bg-white/50 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              <th className="py-3.5 px-4 w-12 text-center">ID</th>
-              <th className="py-3.5 px-4">Thành phần</th>
-              <th className="py-3.5 px-4">Phiên bản</th>
-              <th className="py-3.5 px-4">Mã băm SHA-256</th>
-              <th className="py-3.5 px-4 text-center">Metadata</th>
-              <th className="py-3.5 px-4">Người tạo</th>
-              <th className="py-3.5 px-4">Ngày ghi nhận</th>
-              <th className="py-3.5 px-4 text-right">Kiểm toán</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 font-sans">
-            {isLoading && items.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="py-12 text-center text-slate-400">
-                  Đang tải danh sách sổ đăng ký phiên bản...
-                </td>
+      {isMobile ? (
+        isLoading && items.length === 0 ? (
+          <p className="py-12 px-4 text-center text-xs text-slate-400">
+            Đang tải danh sách sổ đăng ký phiên bản...
+          </p>
+        ) : rows.length === 0 ? (
+          <div className="py-12 px-4">{emptyState}</div>
+        ) : (
+          // Điện thoại: mỗi phiên bản là một thẻ, không phải kéo ngang bảng
+          <ul className="divide-y divide-slate-100 text-xs">
+            {rows.map((row) => (
+              <li key={row.key} className="p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  {row.component}
+                  <span className="font-mono text-[11px] font-semibold text-slate-400">
+                    #{row.id}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-mono text-sm font-bold text-slate-900 break-all">
+                    {row.version}
+                  </span>
+                  <span className="shrink-0 font-mono text-[11px] text-slate-500">
+                    {row.createdAt}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {row.hash}
+                  {row.metadata}
+                </div>
+                <div className="flex items-center justify-between gap-3 text-slate-700">
+                  <div className="min-w-0 truncate">{row.createdBy}</div>
+                  <div className="shrink-0">{row.audit}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : (
+        <div className="overflow-x-auto custom-scrollbar">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="bg-white/50 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <th className="py-3.5 px-4 w-12 text-center">ID</th>
+                <th className="py-3.5 px-4">Thành phần</th>
+                <th className="py-3.5 px-4">Phiên bản</th>
+                <th className="py-3.5 px-4">Mã băm SHA-256</th>
+                <th className="py-3.5 px-4 text-center">Metadata</th>
+                <th className="py-3.5 px-4">Người tạo</th>
+                <th className="py-3.5 px-4">Ngày ghi nhận</th>
+                <th className="py-3.5 px-4 text-right">Kiểm toán</th>
               </tr>
-            ) : items.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="py-16 text-center">
-                  <div className="flex flex-col items-center justify-center max-w-md mx-auto space-y-3">
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-secondary/10 to-slate-100 border border-secondary/20 text-primary flex items-center justify-center shadow-xs">
-                      <PackageSearch className="w-7 h-7" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-800">
-                        Chưa có phiên bản nào được ghi nhận
-                      </h4>
-                      <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                        Chưa có dữ liệu phiên bản nào trong hệ thống hoặc phù hợp với bộ lọc hiện tại.
-                      </p>
-                    </div>
-                    {onOpenRegister && (
-                      <button
-                        type="button"
-                        onClick={onOpenRegister}
-                        className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary text-white font-bold text-xs transition cursor-pointer shadow-xs hover:shadow-sm"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Đăng ký Firmware</span>
-                      </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ) : (
-              items.map((item, index) => {
-                const rowId = item.version_id ?? index
-                const hasHash = Boolean(item.artifact_hash)
-                const hasMetadata =
-                  item.metadata &&
-                  typeof item.metadata === 'object' &&
-                  Object.keys(item.metadata).length > 0
-
-                return (
-                  <tr
-                    key={item.version_id}
-                    className="hover:bg-slate-50/70 transition-colors group"
-                  >
+            </thead>
+            <tbody className="divide-y divide-slate-100 font-sans">
+              {isLoading && items.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                    Đang tải danh sách sổ đăng ký phiên bản...
+                  </td>
+                </tr>
+              ) : rows.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-16 text-center">
+                    {emptyState}
+                  </td>
+                </tr>
+              ) : (
+                rows.map((row) => (
+                  <tr key={row.key} className="hover:bg-slate-50/70 transition-colors group">
                     {/* ID */}
                     <td className="py-3.5 px-4 text-center font-mono text-slate-400 font-semibold text-[11px]">
-                      #{item.version_id}
+                      #{row.id}
                     </td>
 
                     {/* Component Badge: Hiển thị nguyên gốc chuỗi từ Backend với nhận diện màu sắc */}
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span
-                        className={`font-mono text-xs font-bold px-2.5 py-1 rounded-lg border shadow-2xs inline-flex items-center gap-1.5 ${
-                          item.component === 'node_firmware'
-                            ? 'bg-secondary/10 text-primary border-secondary/30'
-                            : item.component === 'lux_module_firmware'
-                            ? 'bg-amber-50/90 text-amber-800 border-amber-200'
-                            : 'bg-slate-100 text-slate-800 border-slate-200'
-                        }`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            item.component === 'node_firmware'
-                              ? 'bg-primary'
-                              : item.component === 'lux_module_firmware'
-                              ? 'bg-amber-500'
-                              : 'bg-slate-400'
-                          }`}
-                        />
-                        {item.component || 'N/A'}
-                      </span>
-                    </td>
+                    <td className="py-3.5 px-4 whitespace-nowrap">{row.component}</td>
 
                     {/* Version */}
                     <td className="py-3.5 px-4 font-mono font-bold text-slate-900 whitespace-nowrap">
-                      {item.version || '0.0.0'}
+                      {row.version}
                     </td>
 
                     {/* SHA-256 Hash with 1-click copy */}
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      {hasHash ? (
-                        <div className="flex items-center gap-1.5">
-                          <code
-                            className="font-mono text-[11px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200"
-                            title={item.artifact_hash!}
-                          >
-                            {item.artifact_hash!.slice(0, 8)}...{item.artifact_hash!.slice(-8)}
-                          </code>
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(rowId, item.artifact_hash!)}
-                            className={`p-1 rounded-md transition cursor-pointer ${copiedRowId === rowId ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50' : 'text-slate-400 hover:text-primary hover:bg-secondary/10'}`}
-                            title={copiedRowId === rowId ? "Đã sao chép mã SHA-256!" : "Sao chép toàn bộ mã SHA-256"}
-                          >
-                            {copiedRowId === rowId ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-slate-400 italic">
-                          Chưa băm SHA-256
-                        </span>
-                      )}
-                    </td>
+                    <td className="py-3.5 px-4 whitespace-nowrap">{row.hash}</td>
 
                     {/* Metadata Preview */}
-                    <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                      {hasMetadata ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMetadataTab('table')
-                            setViewMetadata({
-                              id: item.version_id!,
-                              component: item.component,
-                              version: item.version,
-                              data: item.metadata,
-                            })
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 font-mono text-[10px] font-semibold transition cursor-pointer"
-                          title="Bấm để xem chi tiết Metadata"
-                        >
-                          <Code className="w-3 h-3 text-slate-500" />
-                          <span>JSON ({Object.keys(item.metadata).length})</span>
-                        </button>
-                      ) : (
-                        <span className="text-slate-300">-</span>
-                      )}
-                    </td>
+                    <td className="py-3.5 px-4 text-center whitespace-nowrap">{row.metadata}</td>
 
                     {/* Created By */}
                     <td className="py-3.5 px-4 text-slate-700 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5 font-medium">
-                        <User className="w-3.5 h-3.5 text-slate-400" />
-                        <span>
-                          {resolveUserDisplayName(
-                            item.created_by,
-                            users,
-                            currentUser,
-                            'Hệ thống (Server)'
-                          )}
-                        </span>
-                      </div>
+                      {row.createdBy}
                     </td>
 
                     {/* Created At */}
                     <td className="py-3.5 px-4 font-mono text-slate-500 whitespace-nowrap">
-                      {formatDateTime(item.created_at)}
+                      {row.createdAt}
                     </td>
 
                     {/* Actions: View Usage Audit */}
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => onViewUsage(item.version_id!)}
-                        className="px-3 py-1.5 rounded-xl bg-secondary/10 hover:bg-secondary/20 text-primary font-bold text-xs transition cursor-pointer inline-flex items-center gap-1 shadow-2xs hover:shadow-xs"
-                        title="Kiểm toán số lượng kết quả nghiệp vụ do phiên bản này sinh ra"
-                      >
-                        <SearchCheck className="w-3.5 h-3.5" />
-                        <span>Kiểm toán</span>
-                      </button>
-                    </td>
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">{row.audit}</td>
                   </tr>
-                )
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* Modal Popup xem chi tiết Metadata (Light Mode Inspector) */}
       {viewMetadata && createPortal(
@@ -420,7 +473,7 @@ export const ArtifactVersionTable: React.FC<ArtifactVersionTableProps> = ({
           }}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/30 backdrop-blur-md animate-in fade-in duration-200"
         >
-          <div className="bg-white/80 backdrop-blur-2xl rounded-[28px] border border-white/80 shadow-2xl shadow-primary/30 w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200">
+          <div className="bg-white/80 backdrop-blur-2xl rounded-[28px] border border-white/80 shadow-2xl shadow-primary/30 w-full max-w-2xl overflow-hidden flex flex-col max-h-[90dvh] md:max-h-[90vh] animate-in zoom-in-95 duration-200">
             {/* Header */}
             <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-white/50">
               <div className="flex items-center gap-3 min-w-0">
@@ -521,7 +574,7 @@ export const ArtifactVersionTable: React.FC<ArtifactVersionTableProps> = ({
             </div>
 
             {/* Inspector Body (Light Theme) */}
-            <div className="p-4 overflow-y-auto max-h-[55vh] bg-white/50 custom-scrollbar">
+            <div className="p-4 overflow-y-auto max-h-[55dvh] md:max-h-[55vh] bg-white/50 custom-scrollbar">
               {metadataTab === 'table' ? (
                 renderKeyValueRows(viewMetadata.data)
               ) : (

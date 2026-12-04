@@ -263,15 +263,15 @@ export const BulkPoleQrPrintModal: React.FC<BulkPoleQrPrintModalProps> = ({
       />
 
       {/* Modal Dialog */}
-      <div className="relative w-full max-w-5xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-100 dark:border-slate-800 z-10 flex flex-col max-h-[92vh] overflow-hidden animate-in zoom-in-95 print:border-none print:shadow-none print:max-h-none print:rounded-none">
+      <div className="relative w-full max-w-5xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-100 dark:border-slate-800 z-10 flex flex-col max-h-[92dvh] md:max-h-[92vh] overflow-hidden animate-in zoom-in-95 print:border-none print:shadow-none print:max-h-none print:rounded-none">
         {/* Header (ẩn khi in) */}
-        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-[#1f3864] dark:bg-slate-950 text-white shrink-0 print:hidden">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center font-bold">
+        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-[#1f3864] dark:bg-slate-950 text-white shrink-0 print:hidden max-md:relative max-md:flex-col max-md:items-stretch max-md:gap-3">
+          <div className="flex items-center gap-3 max-md:pr-11">
+            <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center font-bold max-md:hidden">
               <FileDown className="w-5 h-5 text-amber-300" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 max-md:flex-wrap">
                 <h3 className="font-bold text-white text-base">
                   Dàn Trang In Tem QR Decal Hàng Loạt
                 </h3>
@@ -290,7 +290,7 @@ export const BulkPoleQrPrintModal: React.FC<BulkPoleQrPrintModalProps> = ({
               type="button"
               disabled={isGenerating || decals.length === 0 || isExportingPdf}
               onClick={handleDownloadAllPdf}
-              className="px-4 py-2 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-slate-950 font-bold rounded-xl text-xs flex items-center gap-2 shadow-xs transition cursor-pointer"
+              className="px-4 py-2 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-slate-950 font-bold rounded-xl text-xs flex items-center gap-2 shadow-xs transition cursor-pointer max-md:w-full max-md:justify-center max-md:min-h-11"
             >
               {isExportingPdf ? (
                 <>
@@ -308,7 +308,7 @@ export const BulkPoleQrPrintModal: React.FC<BulkPoleQrPrintModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl text-white/70 hover:text-white hover:bg-white/10 transition cursor-pointer"
+              className="p-2 rounded-xl text-white/70 hover:text-white hover:bg-white/10 transition cursor-pointer max-md:absolute max-md:top-3 max-md:right-2"
             >
               <X className="w-5 h-5" />
             </button>

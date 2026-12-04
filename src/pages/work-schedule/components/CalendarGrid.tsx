@@ -159,7 +159,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   return (
     <div className="ops-rise bg-white rounded-[20px] shadow-ops overflow-x-auto">
       {/* Header thứ trong tuần */}
-      <div className="grid min-w-[640px] grid-cols-7 bg-blue-50/70 border-b border-blue-100 text-center select-none shrink-0">
+      <div className="grid max-md:hidden min-w-[640px] grid-cols-7 bg-blue-50/70 border-b border-blue-100 text-center select-none shrink-0">
         {WEEKDAYS.map((w, idx) => (
           <div
             key={w}
@@ -172,10 +172,11 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
       </div>
 
       {/* Lưới các ô ngày: Tự động co giãn chiều cao theo số lượng thẻ lịch (giống bản Prototype) */}
-      <div className="grid min-w-[640px] grid-cols-7 divide-x divide-y divide-blue-100 bg-white auto-rows-[minmax(130px,auto)]">
+      {/* Điện thoại: mỗi ngày một dòng, ngày trống thu gọn */}
+      <div className="grid min-w-[640px] max-md:min-w-0 grid-cols-7 max-md:grid-cols-1 divide-x divide-y divide-blue-100 bg-white auto-rows-[minmax(130px,auto)] max-md:auto-rows-auto">
         {/* Render ngày đệm tháng trước */}
         {prevDays.map((d) => (
-          <div key={`prev-${d}`} className="bg-blue-50/70 p-2.5 min-h-[130px] flex flex-col opacity-40">
+          <div key={`prev-${d}`} className="max-md:hidden bg-blue-50/70 p-2.5 min-h-[130px] flex flex-col opacity-40">
             <span className="text-xs font-semibold text-slate-400">{d}</span>
           </div>
         ))}
@@ -225,13 +226,13 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
           return (
             <div
               key={dateStr}
-              className={`p-2.5 min-h-[130px] flex flex-col gap-1.5 transition-all duration-200 relative group/cell ${isToday
+              className={`p-2.5 min-h-[130px] max-md:min-h-0 max-md:gap-1 flex flex-col gap-1.5 transition-all duration-200 relative group/cell ${isToday
                 ? 'bg-gradient-to-b from-blue-50/40 via-white to-white ring-2 ring-inset ring-blue-500/40 hover:bg-blue-50/60 hover:shadow-md hover:ring-blue-500/60 hover:z-10'
                 : 'bg-white hover:bg-sky-50/40 hover:shadow-md hover:ring-2 hover:ring-blue-400/50 hover:z-10'
                 }`}
             >
               {/* Header của ô ngày */}
-              <div className="flex items-center justify-between shrink-0 mb-1">
+              <div className="flex items-center justify-between shrink-0 mb-1 max-md:mb-0">
                 <div className="flex items-center gap-1.5">
                   <span
                     className={`text-xs font-black rounded-full w-6 h-6 flex items-center justify-center transition-all ${isToday
@@ -240,6 +241,9 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                       }`}
                   >
                     {day}
+                  </span>
+                  <span className="md:hidden text-xs font-semibold text-slate-500">
+                    {WEEKDAYS[isoDayOfWeek - 1]}
                   </span>
                   {isToday && (
                     <span className="text-[10px] font-bold text-blue-700 bg-blue-100/90 px-1.5 py-0.2 rounded-full border border-blue-200/60 select-none shadow-2xs">
@@ -251,7 +255,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                 <button
                   type="button"
                   onClick={() => onAddOnDate(dateStr)}
-                  className="w-5 h-5 rounded-md flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition cursor-pointer"
+                  className="w-5 h-5 max-md:w-10 max-md:h-10 max-md:active:bg-blue-50 rounded-md flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition cursor-pointer"
                   title={`Tạo lịch mới cho ngày ${dateStr}`}
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -352,7 +356,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                       {/* Dòng dưới: Kỹ sư & Badge Báo cáo / Xin Hủy */}
                       {/* flex-wrap: thẻ hẹp thì badge xuống dòng thay vì ép mất tên kỹ sư và tràn khỏi thẻ */}
                       <div className="flex flex-wrap items-center justify-between mt-1.5 text-[10px] text-slate-600 gap-1">
-                        <span className="flex items-center gap-1 truncate max-w-24 sm:max-w-28">
+                        <span className="flex items-center gap-1 truncate max-w-24 sm:max-w-28 max-md:max-w-[60%]">
                           <User className="w-3 h-3 shrink-0" />
                           <span className="truncate">{phase.assigneeName}</span>
                         </span>
@@ -433,7 +437,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
 
                     {/* Dòng dưới: Kỹ sư & Nhãn (Dự kiến) */}
                     <div className="flex items-center justify-between mt-1.5 text-[10px] text-teal-800 gap-1 font-medium">
-                      <span className="flex items-center gap-1 truncate max-w-24 sm:max-w-28">
+                      <span className="flex items-center gap-1 truncate max-w-24 sm:max-w-28 max-md:max-w-[60%]">
                         <User className="w-3 h-3 text-teal-600 shrink-0" />
                         <span className="truncate">{sched.assigned_to_name || 'Tự động phân bổ'}</span>
                       </span>
@@ -451,7 +455,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
 
         {/* Render ngày đệm tháng sau để tròn tuần cuối */}
         {nextDays.map((d) => (
-          <div key={`next-${d}`} className="bg-blue-50/70 p-2.5 min-h-[130px] flex flex-col opacity-40">
+          <div key={`next-${d}`} className="max-md:hidden bg-blue-50/70 p-2.5 min-h-[130px] flex flex-col opacity-40">
             <span className="text-xs font-semibold text-slate-400">{d}</span>
           </div>
         ))}

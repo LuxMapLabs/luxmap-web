@@ -981,7 +981,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
 
       {/* Modal Body - 2 Columns Layout */}
       <form onSubmit={handleBatchSubmit} className="flex-1 flex flex-col min-h-0">
-          <div className="flex-1 grid grid-cols-1 md:grid-cols-12 overflow-y-auto md:overflow-hidden">
+          <div className="flex-1 grid grid-cols-1 md:grid-cols-12 max-md:block overflow-y-auto md:overflow-hidden">
             
             {/* ================= CỘT TRÁI (~45%): THÔNG SỐ & BẢNG CỘT ĐÈN ================= */}
             <div
@@ -1171,11 +1171,11 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                     <table className="w-full text-left border-collapse text-xs">
                       <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 font-bold sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700 shadow-2xs">
                         <tr>
-                          <th className="py-2 px-2.5 w-10 text-center">STT</th>
-                          <th className="py-2 px-2.5 min-w-28">Mã cột</th>
-                          <th className="py-2 px-2 text-center w-14">POI</th>
-                          <th className="py-2 px-2.5 min-w-28">Ghi chú</th>
-                          <th className="py-2 px-2 w-10 text-center">Xóa</th>
+                          <th className="py-2 px-2.5 w-10 text-center max-md:w-6 max-md:px-1">STT</th>
+                          <th className="py-2 px-2.5 min-w-28 max-md:min-w-0 max-md:px-1">Mã cột</th>
+                          <th className="py-2 px-2 text-center w-14 max-md:w-8 max-md:px-1">POI</th>
+                          <th className="py-2 px-2.5 min-w-28 max-md:min-w-0 max-md:px-1">Ghi chú</th>
+                          <th className="py-2 px-2 w-10 text-center max-md:w-8 max-md:px-1">Xóa</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
@@ -1199,7 +1199,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                               <td className="py-1.5 px-2.5 text-center text-slate-400 font-bold text-[11px]">
                                 {index + 1}
                               </td>
-                              <td className="py-1.5 px-2.5">
+                              <td className="py-1.5 px-2.5 max-md:px-1">
                                 <input
                                   type="text"
                                   value={row.pole_id}
@@ -1218,7 +1218,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                                   className="w-4 h-4 rounded text-blue-600 cursor-pointer"
                                 />
                               </td>
-                              <td className="py-1.5 px-2.5">
+                              <td className="py-1.5 px-2.5 max-md:px-1">
                                 <input
                                   type="text"
                                   value={row.note}
@@ -1248,7 +1248,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
 
             {/* ================= CỘT PHẢI (~55%): BẢN ĐỒ GIS VỆ TINH ================= */}
             <div
-              className={`md:col-span-7 flex-col h-80 md:h-auto min-h-[520px] relative bg-blue-50 border-t md:border-t-0 ${
+              className={`md:col-span-7 flex-col h-80 md:h-auto min-h-[520px] max-md:min-h-0 relative bg-blue-50 border-t md:border-t-0 ${
                 noGps ? 'hidden' : 'flex'
               }`}
             >
