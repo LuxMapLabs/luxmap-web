@@ -136,7 +136,7 @@ describe('Fixture & Pole Lamp Count (Số lượng bóng đèn trên cột) Test
     expect(screen.getByText('(1)')).toBeInTheDocument()
   })
 
-  it('2. PoleDetailModal hiển thị thông tin Số lượng bóng và tính Tổng công suất', () => {
+  it('2. PoleDetailModal tóm tắt bộ đèn: số bóng và tổng công suất', () => {
     render(
       <PoleDetailModal
         isOpen={true}
@@ -147,13 +147,9 @@ describe('Fixture & Pole Lamp Count (Số lượng bóng đèn trên cột) Test
       />
     )
 
-    // Hiển thị card Số bóng / bộ
-    expect(screen.getByText('Số bóng / bộ')).toBeInTheDocument()
+    // Dòng tóm tắt bộ đèn: 2 bóng, tổng 200 W (2x100W)
     expect(screen.getByText('2 bóng')).toBeInTheDocument()
-
-    // Hiển thị Tổng công suất: 200 W (2x100W)
     expect(screen.getByText('200 W')).toBeInTheDocument()
-    expect(screen.getByText('(2x100W)')).toBeInTheDocument()
   })
 
   it('3. FixtureTable hiển thị cột Số lượng bóng và tính Tổng công suất cột', () => {
@@ -504,13 +500,12 @@ describe('Fixture & Pole Lamp Count (Số lượng bóng đèn trên cột) Test
     expect(onViewDetailMock).toHaveBeenCalledWith(mockFixtures[0])
   })
 
-  it("12. FixtureDetailModal hiển thị đầy đủ thông số kỹ thuật, số bóng, vị trí lắp đặt và bảo hành", () => {
+  it("12. FixtureDetailModal hiển thị thông số kỹ thuật, số bóng, mã cột gắn ở header và bảo hành", () => {
     const onCloseMock = vi.fn()
     render(
       <FixtureDetailModal
         isOpen={true}
         fixture={mockFixtures[0]}
-        poles={mockPoles}
         onClose={onCloseMock}
       />
     )

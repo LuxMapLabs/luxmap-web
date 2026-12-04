@@ -1,19 +1,12 @@
-import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React from 'react'
 import { createPortal } from 'react-dom'
-import { X, Lightbulb, Zap, Calendar, ShieldCheck, ShieldAlert, Boxes, MapPin, AlertCircle, Pencil } from 'lucide-react'
+import { X, Lightbulb, Zap, Calendar, ShieldCheck, ShieldAlert, AlertCircle, Pencil } from 'lucide-react'
 import type { ManagedFixture } from '../../../../../hooks/assets/useAssetData'
-import type { PoleListItem } from '../../../../../types/assets/poles'
-import type { SegmentListItem } from '../../../../../types/assets/segments'
-import { formatFriendlyCommuneName } from '../../../../../utils/assets/communeUtils'
-import { findByIdOrRef } from '../../../../../utils/assets/findByIdOrRef'
 import { FixtureLifetime } from './FixtureLifetime'
 
 export interface FixtureDetailModalProps {
   isOpen: boolean
   fixture: ManagedFixture | null
-  poles?: PoleListItem[]
-  segments?: SegmentListItem[]
   onClose: () => void
   /** Có thì hiện nút Sửa bộ đèn ở chân popup (bộ đang dùng) */
   onEdit?: () => void
@@ -22,27 +15,10 @@ export interface FixtureDetailModalProps {
 export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
   isOpen,
   fixture,
-  poles = [],
-  segments = [],
   onClose,
   onEdit,
 }) => {
-  const showCommune = useShowCommune()
   if (!isOpen || !fixture) return null
-
-  // Lookup pole information
-  const pole = poles.find((p) => {
-    if (fixture.pole_external_ref && p.external_ref) {
-      return p.external_ref.toLowerCase() === fixture.pole_external_ref.toLowerCase()
-    }
-    if (fixture.pole_id && p.pole_id) {
-      return p.pole_id === fixture.pole_id
-    }
-    return false
-  })
-
-  // Lookup segment information
-  const segment = findByIdOrRef(segments, (s) => s.segment_id, pole?.segment_id)
 
   const isRetired = Boolean(fixture.removed_date)
   const lampCount = fixture.lamp_count || 1
@@ -91,6 +67,11 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
               <h3 className="font-extrabold text-base mt-0.5">
                 {fixture.fixture_type === 'led_road_lamp' ? 'Đèn LED Chiếu Sáng Đường Phố' : fixture.fixture_type}
               </h3>
+              {fixture.pole_external_ref && (
+                <p className="text-xs text-teal-50/90 mt-0.5">
+                  Cột <span className="font-mono font-bold">{fixture.pole_external_ref}</span>
+                </p>
+              )}
             </div>
           </div>
           <button
@@ -163,49 +144,6 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
             trackedFrom={fixture.runtime_tracked_from}
             updatedAt={fixture.runtime_updated_at}
           />
-
-          {/* Cụm Vị trí Lắp đặt: Cột & Tuyến đường */}
-          <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/60 space-y-2.5">
-            <div className="font-bold text-slate-800 dark:text-slate-200 text-xs flex items-center gap-1.5">
-              <Boxes className="w-4 h-4 text-blue-600 dark:text-sky-400" />
-              <span>Vị Trí & Hạ Tầng Lắp Đặt</span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-              <div className="flex items-center justify-between p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">
-                <span className="text-slate-500">Cột điện gắn:</span>
-                <span className="font-mono font-bold text-blue-600 dark:text-sky-400">
-                  {fixture.pole_external_ref || 'Chưa gán cột'}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">
-                <span className="text-slate-500">Tuyến đường:</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200 truncate max-w-[150px]">
-                  {segment?.segment_name || (pole?.segment_id ? `Tuyến ${pole.segment_id}` : 'Chưa gắn tuyến')}
-                </span>
-              </div>
-
-              {showCommune && (
-                <div className="flex items-center justify-between p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">
-                  <span className="text-slate-500">Địa bàn quản lý:</span>
-                  <span className="font-medium text-slate-800 dark:text-slate-200">
-                    {formatFriendlyCommuneName(pole?.commune_name, pole?.commune_id, 'Chưa gán địa bàn')}
-                  </span>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">
-                <span className="text-slate-500">Tọa độ GIS:</span>
-                <span className="font-mono text-[11px] text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                  <MapPin className="w-3 h-3 text-blue-500" />
-                  {pole?.location?.lat && pole?.location?.lng
-                    ? `${pole.location.lat.toFixed(5)}, ${pole.location.lng.toFixed(5)}`
-                    : 'Chưa định vị'}
-                </span>
-              </div>
-            </div>
-          </div>
 
           {/* Vòng đời & Thời gian vận hành */}
           <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/60 space-y-2">

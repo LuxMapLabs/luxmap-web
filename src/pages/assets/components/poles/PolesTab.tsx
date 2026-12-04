@@ -506,6 +506,10 @@ export const PolesTab: React.FC<PolesTabProps> = ({
         }
         onClose={() => setDetailPole(null)}
         onViewQr={(pole) => setQrPole(pole)}
+        onViewFixture={(pole) => {
+          setDetailPole(null)
+          setFixturePole(pole)
+        }}
       />
 
       {/* Modal QR Code */}
@@ -538,8 +542,6 @@ export const PolesTab: React.FC<PolesTabProps> = ({
       <FixtureDetailModal
         isOpen={!!detailFixture}
         fixture={detailFixture}
-        poles={poles}
-        segments={segments}
         onClose={() => setFixturePole(null)}
         onEdit={
           onUpdateFixture && hasRealFixtureId

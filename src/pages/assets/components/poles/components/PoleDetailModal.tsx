@@ -1,7 +1,7 @@
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React from 'react'
 import { createPortal } from 'react-dom'
-import { X, MapPin, Lightbulb, AlertTriangle, Bookmark, QrCode } from 'lucide-react'
+import { X, MapPin, Lightbulb, AlertTriangle, Bookmark, QrCode, Boxes, ChevronRight } from 'lucide-react'
 import { StatusBadge } from '../../../../../components/StatusBadge'
 import type { PoleListItem } from '../../../../../types/assets/poles'
 import type { SegmentListItem } from '../../../../../types/assets/segments'
@@ -10,7 +10,6 @@ import type { FeederListItem } from '../../../../../types/assets/feeders'
 import type { FixtureStatus } from '../../../../../types/common/enums'
 import { formatFriendlyCommuneName } from '../../../../../utils/assets/communeUtils'
 import { findByIdOrRef, cabinetOfPole } from '../../../../../utils/assets/findByIdOrRef'
-import { FixtureLifetime } from '../../fixtures/components/FixtureLifetime'
 
 interface PoleDetailModalProps {
   isOpen: boolean
@@ -21,6 +20,8 @@ interface PoleDetailModalProps {
   fixtureStatus?: FixtureStatus
   onClose: () => void
   onViewQr?: (pole: PoleListItem) => void
+  /** Mở popup chi tiết bộ đèn (bảo hành, tuổi thọ, sửa...) */
+  onViewFixture?: (pole: PoleListItem) => void
 }
 
 export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
@@ -32,6 +33,7 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
   fixtureStatus,
   onClose,
   onViewQr,
+  onViewFixture,
 }) => {
   const showCommune = useShowCommune()
   if (!isOpen || !pole) return null
@@ -76,7 +78,7 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
         <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-linear-to-r from-teal-700 to-teal-600 text-white">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center font-bold">
-              <Lightbulb className="w-5 h-5 text-amber-300" />
+              <Boxes className="w-5 h-5 text-white" />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -100,64 +102,35 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
 
         {/* Body Info Cards */}
         <div className="p-6 space-y-4 max-h-[75dvh] md:max-h-[75vh] max-md:max-h-[65dvh] overflow-y-auto">
-          {/* Quick Metrics */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-100 dark:border-slate-800">
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Mã bộ đèn</div>
-              <div className="text-sm font-bold font-mono text-slate-800 dark:text-slate-100 mt-1 truncate">
-                {pole.active_fixture?.fixture_id || 'Chưa gắn'}
-              </div>
+          {/* Bộ đèn đang gắn: chỉ tóm tắt, chi tiết xem ở popup bộ đèn */}
+          <div className="p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2 min-w-0 text-xs">
+              <Lightbulb className="w-4 h-4 text-amber-500 fill-amber-500 shrink-0" />
+              <span className="font-bold text-slate-900 dark:text-white">Bộ đèn:</span>
+              {pole.active_fixture ? (
+                <>
+                  <span className="font-mono font-bold text-slate-800 dark:text-slate-100 truncate">
+                    {pole.active_fixture.fixture_id || '-'}
+                  </span>
+                  <span className="text-slate-400">·</span>
+                  <span className="text-slate-600 dark:text-slate-300">{lampCount} bóng</span>
+                  <span className="text-slate-400">·</span>
+                  <span className="font-semibold text-amber-600 dark:text-amber-400">{totalWatt} W</span>
+                </>
+              ) : (
+                <span className="text-slate-400 dark:text-slate-500">Chưa gắn</span>
+              )}
             </div>
-            <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-100 dark:border-slate-800">
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Số bóng / bộ</div>
-              <div className="text-sm font-bold text-blue-600 dark:text-blue-400 mt-1 truncate">
-                {pole.active_fixture ? `${lampCount} bóng` : '—'}
-              </div>
-            </div>
-            <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-100 dark:border-slate-800">
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Tổng công suất</div>
-              <div className="text-sm font-bold text-amber-600 dark:text-amber-400 mt-1">
-                {pole.active_fixture ? (
-                  <>
-                    <span>{totalWatt} W</span>
-                    {lampCount > 1 && (
-                      <span className="text-[10px] text-slate-400 font-normal ml-1">
-                        ({lampCount}x{watt}W)
-                      </span>
-                    )}
-                  </>
-                ) : (
-                  '—'
-                )}
-              </div>
-            </div>
-            <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-100 dark:border-slate-800">
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Bảo hành & tuổi thọ</div>
-              <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                {pole.active_fixture ? (
-                  <>
-                    <StatusBadge
-                      type="warranty"
-                      status={pole.active_fixture.warranty_status || 'unknown'}
-                      size="sm"
-                    />
-                    <span className="text-[10px] font-mono text-slate-500">
-                      Hạn: {pole.active_fixture.warranty_expiry || '—'}
-                    </span>
-                    <div className="w-full text-[11px]">
-                      <FixtureLifetime
-                        variant="compact"
-                        ratedHours={pole.active_fixture.rated_lifetime_hours}
-                        onHours={pole.active_fixture.total_on_hours}
-                        remainingHours={pole.active_fixture.remaining_lifetime_hours}
-                      />
-                    </div>
-                  </>
-                ) : (
-                  <span className="text-xs font-mono text-slate-400">—</span>
-                )}
-              </div>
-            </div>
+            {pole.active_fixture && onViewFixture && (
+              <button
+                type="button"
+                onClick={() => onViewFixture(pole)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-300 text-xs font-semibold hover:bg-teal-50 dark:hover:bg-teal-950/40 transition cursor-pointer"
+              >
+                Xem bộ đèn
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           {/* Vị trí & Tuyến đường */}
