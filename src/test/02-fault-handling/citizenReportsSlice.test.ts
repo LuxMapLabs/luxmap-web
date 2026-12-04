@@ -89,6 +89,7 @@ describe('citizenReportsSlice Unit Tests (Redux State & Actions)', () => {
     decided_by: null,
     decided_at: null,
     decision_note: null,
+    photo_far_threshold_m: 50,
     pole: {
       pole_id: 'pole-101',
       segment_id: 'seg-1',

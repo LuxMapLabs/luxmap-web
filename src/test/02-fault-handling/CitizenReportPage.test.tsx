@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import React from 'react'
 import { Provider } from 'react-redux'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -33,6 +33,16 @@ vi.mock('../../utils/citizen-report/indexedDbDraft', () => ({
 // Mock imageUtils module
 vi.mock('../../utils/imageUtils', () => ({
   convertToJpeg: vi.fn().mockImplementation((file: File) => Promise.resolve(file)),
+}))
+
+// Mock đọc EXIF: ảnh có vị trí và giờ chụp
+vi.mock('../../utils/citizen-report/photoExif', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/citizen-report/photoExif')>()),
+  readPhotoCapture: vi.fn().mockResolvedValue({
+    lat: 10.8,
+    lng: 106.6,
+    takenAt: '2026-12-04T19:30:05+07:00',
+  }),
 }))
 
 describe('CitizenReportPage End-to-End Test Suite (TASK-CITIZEN-QR-END-TO-END)', () => {
@@ -356,6 +366,35 @@ describe('CitizenReportPage End-to-End Test Suite (TASK-CITIZEN-QR-END-TO-END)',
             code: 'QR12345678901234',
             kind: 'lamp_out',
             description: expect.stringContaining('Bóng đèn chiếu sáng tại cột này đã tắt hẳn 3 ngày nay, đường rất tối.'),
+          }),
+        })
+      )
+    })
+
+    it('gửi kèm vị trí và giờ chụp đọc từ EXIF ảnh gốc, đúng thứ tự với ảnh', async () => {
+      const store = createTestStore({
+        autoResolvePole: mockPublicQr,
+      })
+      const dispatchSpy = vi.spyOn(store, 'dispatch')
+
+      const { container } = renderWithProviders(<CitizenReportPage />, { store })
+
+      const photo = new File(['jpeg'], 'den-tat.jpg', { type: 'image/jpeg' })
+      const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
+      fireEvent.change(fileInput, { target: { files: [photo] } })
+      await waitFor(() => expect(screen.getByText('1/3 ảnh')).toBeInTheDocument())
+
+      fireEvent.change(screen.getByPlaceholderText(/Ví dụ: Đèn bị tắt từ hôm qua/i), {
+        target: { value: 'Đèn tắt từ tối qua, đường rất tối.' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: /^Gửi phản ánh$/i }))
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: submitReportRequest.type,
+          payload: expect.objectContaining({
+            photos: [photo],
+            photo_captures: [{ lat: 10.8, lng: 106.6, takenAt: '2026-12-04T19:30:05+07:00' }],
           }),
         })
       )

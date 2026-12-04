@@ -401,6 +401,7 @@ export const CitizenReviewDetailModal: React.FC<CitizenReviewDetailModalProps> =
                   <CitizenReviewPhotoGallery
                     reportId={detail.report_id || ''}
                     photos={allPhotos}
+                    farThresholdM={detail.photo_far_threshold_m}
                   />
                 </div>
 

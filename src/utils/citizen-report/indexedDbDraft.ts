@@ -1,4 +1,5 @@
 import type { FaultType, Severity } from '../../types/common/enums'
+import type { PhotoCaptureMeta } from './photoExif'
 
 const DB_NAME = 'LuxMapCitizenDB'
 const DB_VERSION = 1
@@ -13,6 +14,8 @@ export interface CitizenReportDraft {
   reporterName: string
   reporterPhone: string
   mediaFiles: File[]
+  /** Vị trí và giờ chụp của từng ảnh (ảnh lưu nháp đã mất EXIF sau khi chuyển JPEG) */
+  mediaCaptures?: PhotoCaptureMeta[]
   saved_at: number
 }
 

@@ -2,6 +2,11 @@ import apiClient from '../../config/apiClient'
 import type { PublicQrInfo, PublicQrLookupRequest } from '../../types/public/qr'
 import type { PublicReportReceipt } from '../../types/public/reports'
 import type { CitizenReportKind } from '../../types/common/enums'
+import {
+  appendPhotoCaptureFields,
+  EMPTY_PHOTO_CAPTURE,
+  type PhotoCaptureMeta,
+} from '../../utils/citizen-report/photoExif'
 
 export type { PublicQrInfo, PublicQrLookupRequest, PublicReportReceipt, CitizenReportKind }
 
@@ -16,6 +21,8 @@ export interface PublicReportSubmitPayload {
   lng?: number | null
   client_op_id?: string
   photos?: File[]
+  /** Vị trí và giờ chụp đọc từ EXIF ảnh gốc, cùng thứ tự với photos */
+  photo_captures?: PhotoCaptureMeta[]
 }
 
 export const citizenReportAPI = {
@@ -60,6 +67,11 @@ export const citizenReportAPI = {
       payload.photos.forEach((file) => {
         formData.append('photos', file)
       })
+      const photoCaptures = payload.photo_captures || []
+      appendPhotoCaptureFields(
+        formData,
+        payload.photos.map((_, i) => photoCaptures[i] || EMPTY_PHOTO_CAPTURE)
+      )
     }
 
     const response = await apiClient.post<PublicReportReceipt>('/public/reports', formData, {
