@@ -587,7 +587,6 @@ export const CitizenReviewDetailModal: React.FC<CitizenReviewDetailModalProps> =
           <FixtureDetailModal
             isOpen={isFixtureModalOpen}
             fixture={managedFixture}
-            poles={poles}
             onClose={() => setIsFixtureModalOpen(false)}
           />
 

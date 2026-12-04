@@ -11,6 +11,7 @@ import type { PoleListItem } from '../../../../types/assets/poles'
 import type { CabinetListItem } from '../../../../types/assets/cabinets'
 import type { SegmentListItem } from '../../../../types/assets/segments'
 import type { FeederListItem } from '../../../../types/assets/feeders'
+import type { CreateFixtureRequest, UpdateFixtureRequest } from '../../../../types/assets/fixtures'
 import { PoleTable } from './components/PoleTable'
 import { AddPoleModal } from './components/AddPoleModal'
 import { EditPoleModal } from './components/EditPoleModal'
@@ -18,6 +19,9 @@ import { PoleDetailModal } from './components/PoleDetailModal'
 import { PoleQrModal } from './components/PoleQrModal'
 import { BulkPoleQrPrintModal } from './components/BulkPoleQrPrintModal'
 import { CabinetDetailModal } from '../cabinets/components/CabinetDetailModal'
+import { FixtureDetailModal } from '../fixtures/components/FixtureDetailModal'
+import { AddFixtureModal } from '../fixtures/components/AddFixtureModal'
+import type { ManagedFixture } from '../../../../hooks/assets/useAssetData'
 import { ConfirmDeleteAssetModal } from '../common/ConfirmDeleteAssetModal'
 import { TablePagination } from '../common/TablePagination'
 import { findByIdOrRef } from '../../../../utils/assets/findByIdOrRef'
@@ -35,8 +39,9 @@ export interface PolesTabProps {
   onUpdatePole: (updated: PoleListItem) => void
   onDeletePole?: (poleId: string) => void
   onViewCabinetDetail?: (cabinet: CabinetListItem) => void
-  onSelectFixture?: (fixtureCode: string) => void
   onSelectCabinet?: (cabinetCode: string) => void
+  onAddFixture?: (data: CreateFixtureRequest) => void
+  onUpdateFixture?: (fixtureId: string, data: UpdateFixtureRequest) => void
 }
 
 export const PolesTab: React.FC<PolesTabProps> = ({
@@ -52,8 +57,9 @@ export const PolesTab: React.FC<PolesTabProps> = ({
   onUpdatePole,
   onDeletePole,
   onViewCabinetDetail,
-  onSelectFixture,
   onSelectCabinet,
+  onAddFixture,
+  onUpdateFixture,
 }) => {
   const dispatch = useDispatch()
   const mapPoles = useSelector((state: RootState) => state.map.poles)
@@ -97,6 +103,36 @@ export const PolesTab: React.FC<PolesTabProps> = ({
   const [qrPole, setQrPole] = useState<PoleListItem | null>(null)
   const [isBulkPrintModalOpen, setIsBulkPrintModalOpen] = useState(false)
   const [internalCabinetDetail, setInternalCabinetDetail] = useState<CabinetListItem | null>(null)
+  const [fixturePole, setFixturePole] = useState<PoleListItem | null>(null)
+
+  // Bộ đèn đang gắn trên cột được bấm, dựng giống danh sách ở tab Bộ đèn (useAssetData)
+  const detailFixture: ManagedFixture | null = useMemo(() => {
+    if (!fixturePole?.active_fixture) return null
+    return {
+      ...fixturePole.active_fixture,
+      fixture_id:
+        fixturePole.active_fixture.fixture_id ||
+        (fixturePole.external_ref ? `FIX-${fixturePole.external_ref}` : null),
+      pole_id: fixturePole.pole_id,
+      pole_external_ref: fixturePole.external_ref,
+      removed_date: null,
+    }
+  }, [fixturePole])
+
+  // Gắn / sửa bộ đèn ngay từ tab Cột điện (tab Bộ đèn đang ẩn)
+  const [attachPole, setAttachPole] = useState<PoleListItem | null>(null)
+  const [editFixturePole, setEditFixturePole] = useState<PoleListItem | null>(null)
+  // Chỉ sửa được bộ đèn có mã thật trên cột (không lấy mã dựng tạm FIX-...)
+  const hasRealFixtureId = Boolean(fixturePole?.active_fixture?.fixture_id)
+
+  const editTarget = useMemo(() => {
+    const active = editFixturePole?.active_fixture
+    if (!active?.fixture_id) return undefined
+    return {
+      fixture: { ...active, fixture_id: active.fixture_id },
+      poleLabel: editFixturePole?.external_ref || editFixturePole?.pole_id || '',
+    }
+  }, [editFixturePole])
 
   // Filtered Poles
   const filteredPoles = useMemo(() => {
@@ -413,7 +449,8 @@ export const PolesTab: React.FC<PolesTabProps> = ({
         onEdit={(pole) => setEditPole(pole)}
         onDelete={(pole) => setDeletePoleItem(pole)}
         onViewCabinetDetail={handleCabinetClick}
-        onSelectFixture={onSelectFixture}
+        onViewFixture={(pole) => setFixturePole(pole)}
+        onAttachFixture={onAddFixture ? (pole) => setAttachPole(pole) : undefined}
         onSelectCabinet={onSelectCabinet}
         selectedPoleIds={selectedPoleIds}
         onToggleSelect={handleToggleSelect}
@@ -469,6 +506,10 @@ export const PolesTab: React.FC<PolesTabProps> = ({
         }
         onClose={() => setDetailPole(null)}
         onViewQr={(pole) => setQrPole(pole)}
+        onViewFixture={(pole) => {
+          setDetailPole(null)
+          setFixturePole(pole)
+        }}
       />
 
       {/* Modal QR Code */}
@@ -495,6 +536,41 @@ export const PolesTab: React.FC<PolesTabProps> = ({
       <CabinetDetailModal
         cabinet={internalCabinetDetail}
         onClose={() => setInternalCabinetDetail(null)}
+      />
+
+      {/* Modal Detail Fixture (khi bấm mã bộ đèn trong dòng cột) */}
+      <FixtureDetailModal
+        isOpen={!!detailFixture}
+        fixture={detailFixture}
+        onClose={() => setFixturePole(null)}
+        onEdit={
+          onUpdateFixture && hasRealFixtureId
+            ? () => {
+                setEditFixturePole(fixturePole)
+                setFixturePole(null)
+              }
+            : undefined
+        }
+      />
+
+      {/* Gắn bộ đèn cho một cột chưa có bộ đèn */}
+      {attachPole && (
+        <AddFixtureModal
+          isOpen
+          onClose={() => setAttachPole(null)}
+          poles={[attachPole]}
+          fixedPole={attachPole}
+          onAddFixture={onAddFixture}
+        />
+      )}
+
+      {/* Sửa bộ đèn đang dùng */}
+      <AddFixtureModal
+        isOpen={Boolean(editTarget)}
+        onClose={() => setEditFixturePole(null)}
+        poles={poles}
+        editFixture={editTarget}
+        onUpdateFixture={onUpdateFixture}
       />
 
       <ConfirmDeleteAssetModal

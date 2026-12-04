@@ -299,8 +299,6 @@ export const FixturesTab: React.FC<FixturesTabProps> = ({
       <FixtureDetailModal
         isOpen={Boolean(viewingFixture)}
         fixture={viewingFixture}
-        poles={poles}
-        segments={segments}
         onClose={() => setViewingFixture(null)}
       />
 

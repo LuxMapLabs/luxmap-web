@@ -291,7 +291,8 @@ describe('PolesTab & Warranty Status Test Suite (BE-31 / 2026-10-12)', () => {
       expect(screen.getByText('Chưa quét')).toBeInTheDocument()
     })
 
-    it('PoleDetailModal hiển thị KPI Card "Bảo hành & tuổi thọ" với StatusBadge và ngày hết hạn', () => {
+    it('PoleDetailModal không lặp bảo hành, bấm "Xem bộ đèn" mở popup bộ đèn của cột', () => {
+      const onViewFixture = vi.fn()
       render(
         <PoleDetailModal
           isOpen={true}
@@ -299,28 +300,30 @@ describe('PolesTab & Warranty Status Test Suite (BE-31 / 2026-10-12)', () => {
           cabinets={[mockCabinet]}
           segments={[mockSegment]}
           onClose={vi.fn()}
+          onViewFixture={onViewFixture}
         />
       )
 
-      expect(screen.getByText('Bảo hành & tuổi thọ')).toBeInTheDocument()
-      expect(screen.getByText('Còn hạn')).toBeInTheDocument()
-      expect(screen.getByText(/Hạn: 2028-01-15/i)).toBeInTheDocument()
+      // Bảo hành / tuổi thọ chỉ nằm ở popup bộ đèn
+      expect(screen.queryByText('Bảo hành & tuổi thọ')).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: /Xem bộ đèn/i }))
+      expect(onViewFixture).toHaveBeenCalledWith(mockPoleWithActiveWarranty)
     })
 
-    it('PoleDetailModal hiển thị "Hạn: —" và badge "Chưa rõ" khi cột không có hạn bảo hành', () => {
+    it('PoleDetailModal không hiện nút "Xem bộ đèn" khi cột chưa gắn bộ đèn', () => {
       render(
         <PoleDetailModal
           isOpen={true}
-          pole={mockPoleWithUnknownWarranty}
+          pole={mockPoleWithoutFixture}
           cabinets={[mockCabinet]}
           segments={[mockSegment]}
           onClose={vi.fn()}
+          onViewFixture={vi.fn()}
         />
       )
 
-      expect(screen.getByText('Bảo hành & tuổi thọ')).toBeInTheDocument()
-      expect(screen.getByText('Chưa rõ')).toBeInTheDocument()
-      expect(screen.getByText(/Hạn: —/i)).toBeInTheDocument()
+      expect(screen.getByText('Bộ đèn:').parentElement).toHaveTextContent('Bộ đèn:Chưa gắn')
+      expect(screen.queryByRole('button', { name: /Xem bộ đèn/i })).not.toBeInTheDocument()
     })
 
     it('AddFixtureModal khởi tạo form bóng đèn và các trường ngày tháng', () => {

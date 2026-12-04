@@ -3,7 +3,7 @@ import { MOBILE_ASSET_TABLE, MOBILE_ASSET_WRAP } from '../../../../../utils/ui/m
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React, { useEffect } from 'react'
 import { RowActions } from '../../common/RowActions'
-import { Trash2, Zap, Bookmark, Lightbulb, MapPin } from 'lucide-react'
+import { Trash2, Zap, Bookmark, Lightbulb, MapPin, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { StatusBadge } from '../../../../../components/StatusBadge'
 import type { PoleListItem } from '../../../../../types/assets/poles'
@@ -28,7 +28,9 @@ export interface PoleTableProps {
   onEdit: (pole: PoleListItem) => void
   onDelete?: (pole: PoleListItem) => void
   onViewCabinetDetail: (cabinet: CabinetListItem) => void
-  onSelectFixture?: (fixtureCode: string) => void
+  onViewFixture?: (pole: PoleListItem) => void
+  /** Có thì cột chưa có bộ đèn hiện nút "Gắn bộ đèn" */
+  onAttachFixture?: (pole: PoleListItem) => void
   onSelectCabinet?: (cabinetCode: string) => void
   /** Các pole_id đang được chọn để in tem QR */
   selectedPoleIds?: Set<string>
@@ -48,7 +50,8 @@ export const PoleTable: React.FC<PoleTableProps> = ({
   onEdit,
   onDelete,
   onViewCabinetDetail,
-  onSelectFixture,
+  onViewFixture,
+  onAttachFixture,
   onSelectCabinet,
   selectedPoleIds,
   onToggleSelect,
@@ -250,14 +253,14 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  if (onSelectFixture) {
-                                    onSelectFixture(fixtureCode)
+                                  if (onViewFixture) {
+                                    onViewFixture(pole)
                                   } else {
                                     toast.info(`Mã bộ đèn: ${fixtureCode}`)
                                   }
                                 }}
                                 className="cursor-pointer inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-semibold shadow-2xs hover:border-teal-400 hover:bg-teal-50 transition group"
-                                title={`Mã bộ đèn: ${fixtureCode} • ${lampCount} bóng — Bấm để chuyển sang tab Bộ đèn`}
+                                title={`Mã bộ đèn: ${fixtureCode} • ${lampCount} bóng — Bấm xem chi tiết bộ đèn`}
                               >
                                 <Lightbulb className="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0 group-hover:scale-110 transition" />
                                 <span className="font-bold font-mono text-xs">{fixtureCode}</span>
@@ -280,6 +283,16 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                             </div>
                           )
                         })()
+                      ) : onAttachFixture ? (
+                        <button
+                          type="button"
+                          onClick={() => onAttachFixture(pole)}
+                          className="cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 text-[11px] font-semibold hover:border-teal-400 hover:text-teal-700 hover:bg-teal-50 transition"
+                          title={`Gắn bộ đèn cho cột ${pole.external_ref || ''}`}
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          Gắn bộ đèn
+                        </button>
                       ) : (
                         <span className="text-slate-400 dark:text-slate-500 font-mono">—</span>
                       )}
