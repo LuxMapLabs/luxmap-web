@@ -78,7 +78,10 @@ export function getFaultProgressInfo(fault: FaultItem): {
     }
   }
 
-  if (status === 'confirmed' && !woId) {
+  // Sự cố QR confirmed nhưng chưa qua kiểm tra (needs_inspection) vẫn đi luồng kiểm tra (WSR-2)
+  const isRepairStage = status === 'confirmed' && !fault.needs_inspection
+
+  if (isRepairStage && !woId) {
     return {
       key: 'unassigned',
       label: 'Chưa phân lịch sửa chữa',
@@ -89,7 +92,7 @@ export function getFaultProgressInfo(fault: FaultItem): {
     }
   }
 
-  if (status === 'confirmed' && woId) {
+  if (isRepairStage && woId) {
     return {
       key: 'waiting_repair',
       label: `Đã phân lịch sửa chữa (${woId})`,
@@ -100,7 +103,7 @@ export function getFaultProgressInfo(fault: FaultItem): {
     }
   }
 
-  if (status === 'detected' && woId) {
+  if ((status === 'detected' || status === 'confirmed') && woId) {
     return {
       key: 'waiting_repair',
       label: `Đã phân lịch kiểm tra (${woId})`,

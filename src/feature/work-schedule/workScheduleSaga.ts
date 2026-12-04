@@ -108,6 +108,7 @@ import {
   autoDispatchFinished,
   fetchUnassignedFaultsCountRequest,
   fetchUnassignedFaultsCountSuccess,
+  setInspectionRequiredFaultIds,
   fetchRecurringSchedulesRequest,
   fetchRecurringSchedulesSuccess,
   fetchRecurringModalRequest,
@@ -194,6 +195,22 @@ export function extractApiErrorMessage(err: unknown, fallbackMessage: string): s
     if (code === 'INVALID_STATE_TRANSITION' && typeof details?.wo_status === 'string') {
       const statusLabel = WO_STATUS_LABELS_VN[details.wo_status] || details.wo_status
       return `Phiếu công tác hiện đang ở trạng thái "${statusLabel}" nên không thể thực hiện thao tác này. Đã tải lại dữ liệu mới nhất.`
+    }
+
+    if (code === 'INVALID_STATE_TRANSITION' && Array.isArray(details?.allowed_follow_up_kinds)) {
+      const kindLabels: Record<string, string> = { inspection: 'Kiểm tra', repair: 'Sửa chữa' }
+      const kinds = (details.allowed_follow_up_kinds as unknown[])
+        .map((k) => kindLabels[String(k)] || String(k))
+        .join(' / ')
+      return kinds
+        ? `Phiếu này chỉ tạo tiếp được phiếu ${kinds}.`
+        : 'Phiếu này không tạo tiếp được phiếu nào.'
+    }
+
+    if (code === 'INSPECTION_REQUIRED') {
+      const count = Array.isArray(details?.fault_ids) ? details.fault_ids.length : 0
+      const prefix = typeof details?.index === 'number' ? `Đề xuất thứ ${details.index + 1}: ` : ''
+      return `${prefix}Sự cố từ báo cáo người dân cần kiểm tra trước${count > 0 ? ` (${count} sự cố)` : ''}. Hãy tạo phiếu kiểm tra cho các sự cố này trước khi sửa chữa.`
     }
 
     if (code === 'POLE_OFF_SEGMENT') {
@@ -446,6 +463,12 @@ function* handleCreateWorkOrder(
     const errorMsg = extractApiErrorMessage(error, 'Không thể tạo lệnh công tác trên máy chủ')
     yield put(createWorkOrderFailure(errorMsg))
     toast.error(errorMsg)
+    // WSR-2: sự cố QR chưa qua kiểm tra; trang Lịch gợi ý tạo phiếu kiểm tra cho đúng các sự cố này
+    const apiError = getApiErrorPayload(error)
+    const faultIds = apiError?.details?.fault_ids
+    if (apiError?.code === 'INSPECTION_REQUIRED' && Array.isArray(faultIds) && faultIds.length > 0) {
+      yield put(setInspectionRequiredFaultIds(faultIds.filter((id): id is string => typeof id === 'string')))
+    }
   }
 }
 
@@ -489,7 +512,7 @@ function* handleFollowUpWorkOrder(
 ) {
   const { parentWorkOrderId, payload, nextPhaseLabel } = action.payload
   try {
-    // 1. Nếu mở từ ca khảo sát (chuyển tiếp sang inspection), tự động xác nhận toàn bộ ảnh cột đèn sang backend để tạo lỗi detected
+    // 1. Nếu mở từ ca khảo sát (chuyển tiếp sang inspection), tự động xác nhận toàn bộ ảnh cột đèn sang backend để tạo lỗi confirmed
     if (payload.task_kind === 'inspection') {
       yield call([workScheduleAPI, workScheduleAPI.confirmAllPendingPolePhotos], parentWorkOrderId)
     }
@@ -561,7 +584,7 @@ function* handleVerifyWorkOrder(
         ? state.workSchedule.workOrderDetail
         : yield call(workScheduleAPI.getWorkOrderDetail, workOrderId)
 
-    // 1a. Tự động xác nhận ảnh khảo sát cột đèn (chỉ áp dụng cho phiếu survey) để Backend kích hoạt chuyển cột thành 'out' và tạo fault 'detected'
+    // 1a. Tự động xác nhận ảnh khảo sát cột đèn (chỉ áp dụng cho phiếu survey) để Backend kích hoạt chuyển cột thành 'out' và tạo fault 'confirmed'
     if (!currentDetail?.task_kind || currentDetail.task_kind === 'survey') {
       yield call([workScheduleAPI, workScheduleAPI.confirmAllPendingPolePhotos], workOrderId)
     }
@@ -1385,7 +1408,13 @@ function* handleSubmitAutoDispatchBatch(action: PayloadAction<CreateWorkOrderReq
     }
 
     console.error('[AutoDispatch] Submit batch failed:', error)
-    const reason = extractApiErrorMessage(error, 'Có lỗi xảy ra khi tạo hàng loạt ca công tác.')
+    let reason = extractApiErrorMessage(error, 'Có lỗi xảy ra khi tạo hàng loạt ca công tác.')
+    // details.index tính trong lô đang gửi; các lô trước đã tạo hết nên vị trí thật = created + index
+    const batchError = getApiErrorPayload(error)
+    if (batchError?.code === 'INSPECTION_REQUIRED' && typeof batchError.details?.index === 'number') {
+      const position = created + batchError.details.index + 1
+      reason = `Đề xuất thứ ${position} có sự cố từ báo cáo người dân cần kiểm tra trước. Hãy tải lại đề xuất phân lịch rồi duyệt lại.`
+    }
     if (created > 0) {
       // Các lô trước đã tạo thật: báo rõ để Quản lý đối chiếu phần còn lại
       toast.error(`Đã tạo ${created}/${items.length} ca. Phần còn lại chưa tạo: ${reason}`)
@@ -1414,16 +1443,21 @@ function* handleApproveSingleProposal(
   }
 }
 
-/** Đếm sự cố mới phát hiện chưa vào lệnh nào để hiện huy hiệu; lỗi thì bỏ qua (chỉ là phần phụ) */
+/**
+ * Đếm sự cố chờ phân lịch (chưa vào lệnh nào) để hiện huy hiệu nút Phân lịch tự động; lỗi thì bỏ qua (chỉ là phần phụ).
+ * Gồm cả confirmed: sự cố khảo sát sinh ra đã confirmed và auto-dispatch đề xuất sửa chữa cho chúng (WSR-4).
+ */
 function* handleFetchUnassignedFaultsCount(action: PayloadAction<string | undefined>) {
   try {
     const faults: FaultItem[] = yield call(fetchFaultsList, {
       commune_id: action.payload,
-      status: 'detected',
-      page_size: 100,
+      status: 'detected,confirmed',
+      page_size: 200,
       data_source: ALL_FAULT_DATA_SOURCES,
     })
-    const unassigned = faults.filter((f) => !f.work_order_id && f.fault_status === 'detected')
+    const unassigned = faults.filter(
+      (f) => !f.work_order_id && (f.fault_status === 'detected' || f.fault_status === 'confirmed')
+    )
     yield put(fetchUnassignedFaultsCountSuccess(unassigned.length))
   } catch (error: unknown) {
     console.warn('[WorkSchedule] Load unassigned faults count failed:', error)

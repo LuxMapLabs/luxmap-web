@@ -1,5 +1,5 @@
 import apiClient from '../../config/apiClient'
-import type { FaultItemPagedResult, FaultItem } from '../../types/faults/faults'
+import type { FaultItemPagedResult, FaultItem, PatchFaultRequest } from '../../types/faults/faults'
 import { ALL_FAULT_DATA_SOURCES } from '../../constants/enums'
 
 export interface GetFaultsFilter {
@@ -42,6 +42,15 @@ export const faultAPI = {
    */
   async getFaultDetail(id: string): Promise<FaultItem> {
     const response = await apiClient.get<FaultItem>(`/faults/${encodeURIComponent(id)}`)
+    return response.data
+  },
+
+  /**
+   * Quản lý duyệt / từ chối / chỉnh sự cố (WSR-6, WSR-7: từ chối sự cố confirmed bắt buộc note)
+   * PATCH /api/v1/faults/{id}
+   */
+  async patchFault(id: string, body: PatchFaultRequest): Promise<FaultItem> {
+    const response = await apiClient.patch<FaultItem>(`/faults/${encodeURIComponent(id)}`, body)
     return response.data
   },
 }

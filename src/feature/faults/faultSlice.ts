@@ -23,6 +23,13 @@ export interface FaultState {
     failedIds: string[]
     isLoading: boolean
   }
+  /** Từ chối một sự cố (PATCH fault_status = rejected); doneFaultId báo cho modal đóng lại khi xong */
+  reject: {
+    faultId: string
+    isSubmitting: boolean
+    error: string | null
+    doneFaultId: string
+  }
 }
 
 const initialState: FaultState = {
@@ -32,6 +39,12 @@ const initialState: FaultState = {
     faults: [],
     failedIds: [],
     isLoading: false,
+  },
+  reject: {
+    faultId: '',
+    isSubmitting: false,
+    error: null,
+    doneFaultId: '',
   },
 }
 
@@ -94,6 +107,27 @@ export const faultSlice = createSlice({
     clearFaultDetails(state) {
       state.details = initialState.details
     },
+
+    rejectFaultRequest(state, action: PayloadAction<{ faultId: string; note: string }>) {
+      state.reject = {
+        faultId: action.payload.faultId,
+        isSubmitting: true,
+        error: null,
+        doneFaultId: '',
+      }
+    },
+    rejectFaultSuccess(state, action: PayloadAction<string>) {
+      state.reject.isSubmitting = false
+      state.reject.error = null
+      state.reject.doneFaultId = action.payload
+    },
+    rejectFaultFailure(state, action: PayloadAction<string>) {
+      state.reject.isSubmitting = false
+      state.reject.error = action.payload
+    },
+    resetRejectFault(state) {
+      state.reject = initialState.reject
+    },
   },
 })
 
@@ -105,6 +139,10 @@ export const {
   fetchFaultDetailsRequest,
   fetchFaultDetailsSuccess,
   clearFaultDetails,
+  rejectFaultRequest,
+  rejectFaultSuccess,
+  rejectFaultFailure,
+  resetRejectFault,
 } = faultSlice.actions
 
 export default faultSlice.reducer

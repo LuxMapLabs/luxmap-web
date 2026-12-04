@@ -1,6 +1,10 @@
+import React, { useEffect, useState } from 'react'
+import { useDispatch, useSelector } from 'react-redux'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
-import { X, Calendar, MapPin, AlertCircle, CheckCircle2, CalendarPlus } from 'lucide-react'
+import { X, Calendar, MapPin, AlertCircle, CheckCircle2, CalendarPlus, XCircle, Loader2 } from 'lucide-react'
 import type { FaultItem } from '../../../types/faults/faults'
+import type { AppDispatch, RootState } from '../../../redux/store'
+import { rejectFaultRequest, resetRejectFault } from '../../../feature/faults/faultSlice'
 import { getFaultProgressInfo } from './FaultsTableCard'
 import { iotAnomalyLabel } from '../../../constants/iot'
 
@@ -18,7 +22,40 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
   onNavigateToCreateSchedule,
 }) => {
   const code = usePoleCode()
+  const dispatch = useDispatch<AppDispatch>()
+  const rejectState = useSelector((state: RootState) => state.faults.reject)
+  const [isRejectOpen, setIsRejectOpen] = useState(false)
+  const [rejectNote, setRejectNote] = useState('')
+
+  const faultId = fault?.fault_id || ''
+  const isRejectingThis = rejectState.isSubmitting && rejectState.faultId === faultId
+
+  // Đổi sự cố khác hoặc đóng modal: xóa hộp thoại từ chối và kết quả cũ
+  useEffect(() => {
+    setIsRejectOpen(false)
+    setRejectNote('')
+    dispatch(resetRejectFault())
+  }, [faultId, dispatch])
+
+  // Từ chối thành công: đóng cả modal chi tiết (sự cố không còn mở)
+  useEffect(() => {
+    if (faultId && rejectState.doneFaultId === faultId) {
+      setIsRejectOpen(false)
+      dispatch(resetRejectFault())
+      onClose()
+    }
+  }, [rejectState.doneFaultId, faultId, dispatch, onClose])
+
   if (!fault) return null
+
+  const canReject = Array.isArray(fault.allowed_actions) && fault.allowed_actions.includes('reject')
+  // Cùng luật với ManagerDashboardPage: QR chưa kiểm tra (needs_inspection) thì tạo lịch kiểm tra
+  const isRepairNext = fault.fault_status === 'confirmed' && !fault.needs_inspection
+  const trimmedRejectNote = rejectNote.trim()
+  const submitReject = () => {
+    if (!faultId || !trimmedRejectNote || isRejectingThis) return
+    dispatch(rejectFaultRequest({ faultId, note: trimmedRejectNote }))
+  }
 
   const faultTypeStr = String(fault.fault_type || '').toLowerCase()
   const isOffline = faultTypeStr.includes('offline') || faultTypeStr.includes('node')
@@ -257,6 +294,20 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
         </div>
 
         <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+          {canReject && (
+            <button
+              type="button"
+              onClick={() => {
+                setRejectNote('')
+                setIsRejectOpen(true)
+              }}
+              className="mr-auto inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-rose-300 text-rose-700 font-bold rounded-xl text-xs hover:bg-rose-50 transition cursor-pointer"
+              title="Gỡ sự cố nhận sai (AI hoặc ảnh khảo sát xác nhận nhầm)"
+            >
+              <XCircle className="w-3.5 h-3.5" />
+              <span>Từ chối sự cố</span>
+            </button>
+          )}
           {!fault.work_order_id &&
             (fault.fault_status === 'detected' || fault.fault_status === 'confirmed') &&
             Boolean(
@@ -274,14 +325,14 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
                   onNavigateToCreateSchedule(fault)
                 }}
                 className={`inline-flex items-center gap-1.5 px-4 py-2 text-white font-bold rounded-xl text-xs transition cursor-pointer shadow-xs ${
-                  fault.fault_status === 'confirmed'
+                  isRepairNext
                     ? 'bg-emerald-600 hover:bg-emerald-700'
                     : 'bg-blue-600 hover:bg-blue-700'
                 }`}
               >
                 <CalendarPlus className="w-3.5 h-3.5" />
                 <span>
-                  {fault.fault_status === 'confirmed'
+                  {isRepairNext
                     ? 'Tạo lịch sửa chữa ngay'
                     : 'Tạo lịch kiểm tra ngay'}
                 </span>
@@ -295,6 +346,82 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
           </button>
         </div>
       </div>
+
+      {isRejectOpen && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 p-5 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <h4 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                <span className="p-1 rounded-lg bg-rose-100 text-rose-700">
+                  <XCircle className="w-4 h-4" />
+                </span>
+                Từ chối sự cố {targetLabel}
+              </h4>
+              <button
+                type="button"
+                disabled={isRejectingThis}
+                onClick={() => setIsRejectOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Sự cố sẽ chuyển sang <strong className="text-rose-700">Đã từ chối</strong> và không được phân lịch nữa.
+              Sự cố khác trên cùng cột không bị ảnh hưởng.
+            </p>
+            <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+              <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+              <span>
+                Cột vẫn hiển thị tắt / mờ trên bản đồ cho tới lần quan sát (khảo sát) tiếp theo được duyệt.
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-bold text-slate-700">
+                Lý do từ chối <span className="text-rose-600">*</span>
+              </label>
+              <textarea
+                rows={3}
+                maxLength={500}
+                value={rejectNote}
+                onChange={(e) => setRejectNote(e.target.value)}
+                placeholder="VD: AI nhận nhầm, đèn vẫn sáng bình thường..."
+                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-rose-500 resize-none"
+                autoFocus
+              />
+              {rejectState.error && rejectState.faultId === faultId && !isRejectingThis && (
+                <span className="text-xs font-semibold text-rose-600">{rejectState.error}</span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={isRejectingThis}
+                onClick={() => setIsRejectOpen(false)}
+                className="px-3.5 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition cursor-pointer disabled:opacity-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={!trimmedRejectNote || isRejectingThis}
+                onClick={submitReject}
+                className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isRejectingThis ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <XCircle className="w-3.5 h-3.5" />
+                )}
+                <span>Xác nhận từ chối</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

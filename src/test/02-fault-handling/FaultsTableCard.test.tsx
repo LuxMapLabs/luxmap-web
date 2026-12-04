@@ -16,6 +16,7 @@ const makeFault = (faultId: string, dataSource: DataSource): FaultItem => ({
   source_channel: 'iot',
   data_source: dataSource,
   allowed_actions: [],
+  needs_inspection: false,
 })
 
 // Thẻ tra mã cột (external_ref) từ store nên cần Provider; không có saga thì hiện pole_id

@@ -131,7 +131,7 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
               {isRepair ? <Wrench className="w-5 h-5" /> : <Search className="w-5 h-5" />}
             </span>
             <h3 className="font-extrabold text-slate-900 text-sm sm:text-base">
-              Mở Giai Đoạn {isRepair ? '3: Sửa Chữa' : '2: Kiểm Tra'} [{caseCode}]
+              Mở Giai Đoạn {isRepair ? 'Sửa Chữa' : 'Kiểm Tra'} [{caseCode}]
             </h3>
           </div>
 

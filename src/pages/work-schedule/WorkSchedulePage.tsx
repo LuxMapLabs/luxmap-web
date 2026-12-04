@@ -28,7 +28,9 @@ import {
   fetchRecurringSchedulesRequest,
   fetchUnassignedFaultsCountRequest,
   approveCancellationReassignRequest,
+  setInspectionRequiredFaultIds,
 } from '../../feature/work-schedule/workScheduleSlice'
+import { Modal } from '../../components/Modal'
 
 /** Chu kỳ tự làm mới trang Lịch làm việc khi tab đang mở */
 const WORK_SCHEDULE_AUTO_REFRESH_MS = 30_000
@@ -136,6 +138,12 @@ export const WorkSchedulePage: React.FC = () => {
   const [manualDefaultDate, setManualDefaultDate] = useState(getTodayStr)
   const [isDateLockedFromCell, setIsDateLockedFromCell] = useState(false)
   const recurringSchedules = useSelector((state: RootState) => state.workSchedule.recurringSchedules)
+  // WSR-2: tạo phiếu sửa bị 409 INSPECTION_REQUIRED → gợi ý tạo phiếu kiểm tra cho đúng các sự cố đó
+  const inspectionRequiredFaultIds = useSelector(
+    (state: RootState) => state.workSchedule.inspectionRequiredFaultIds
+  )
+  const dashboardFaults = useSelector((state: RootState) => state.dashboard.faultsList)
+  const lastCreateSegmentIdRef = useRef<string | undefined>(undefined)
   const isReassigning = useSelector((state: RootState) => state.workSchedule.isReassigning)
   const waitUntilReassigned = useWaitUntilIdle(isReassigning)
 
@@ -248,8 +256,11 @@ export const WorkSchedulePage: React.FC = () => {
           .filter(Boolean)
           .join(' · ')
 
+        // Ưu tiên loại phiếu nơi gọi đã chọn; không có thì suy từ sự cố (QR chưa kiểm tra thì kiểm tra trước)
         const targetPhase: TaskKind =
-          rawState.initialTaskKind === 'repair' || fault?.fault_status === 'confirmed'
+          rawState.initialTaskKind === 'repair' || rawState.initialTaskKind === 'inspection'
+            ? rawState.initialTaskKind
+            : fault?.fault_status === 'confirmed' && !fault.needs_inspection
             ? 'repair'
             : 'inspection'
         const actionLabel = targetPhase === 'repair' ? 'Sửa chữa' : 'Kiểm tra'
@@ -443,6 +454,7 @@ export const WorkSchedulePage: React.FC = () => {
   }) => {
     // 1. Trích xuất mã tuyến đường từ chuỗi segment
     const segmentId = extractSegmentId(payload.segment)
+    lastCreateSegmentIdRef.current = segmentId || undefined
 
     if (
       (payload.initPhase === 'pole_gps_update' || payload.initPhase === 'survey') &&
@@ -564,6 +576,29 @@ export const WorkSchedulePage: React.FC = () => {
       poleIds: effectivePoleIds,
     })
     setIsNextPhaseModalOpen(true)
+  }
+
+  // Mở form tạo phiếu kiểm tra, điền sẵn đúng các sự cố server báo cần kiểm tra (409 INSPECTION_REQUIRED)
+  const handleCreateInspectionForRequired = () => {
+    const faultIds = inspectionRequiredFaultIds
+    const requiredFaults = dashboardFaults.filter((f) => f.fault_id && faultIds.includes(f.fault_id))
+    const poleIds = Array.from(
+      new Set(requiredFaults.map((f) => f.pole_id).filter((id): id is string => Boolean(id)))
+    )
+    const segmentId =
+      lastCreateSegmentIdRef.current ||
+      requiredFaults.find((f) => f.segment_id)?.segment_id ||
+      undefined
+
+    setPrefillContext({
+      initialPhase: 'inspection',
+      initialSegmentId: segmentId,
+      initialPoleIds: poleIds,
+      initialFaultIds: faultIds,
+      initialTitle: 'Kiểm tra sự cố từ báo cáo người dân',
+    })
+    dispatch(setInspectionRequiredFaultIds([]))
+    setIsCreateManualOpen(true)
   }
 
   const handleNextPhaseSubmit = (payload: any) => {
@@ -941,6 +976,51 @@ export const WorkSchedulePage: React.FC = () => {
           setPrefillContext(null)
         }}
       />
+
+      {/* WSR-2: phiếu sửa bị chặn vì sự cố QR chưa kiểm tra → gợi ý tạo phiếu kiểm tra cho đúng các sự cố đó */}
+      <Modal
+        isOpen={inspectionRequiredFaultIds.length > 0}
+        onClose={() => dispatch(setInspectionRequiredFaultIds([]))}
+        title="Sự cố cần kiểm tra trước"
+        maxWidth="md"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => dispatch(setInspectionRequiredFaultIds([]))}
+              className="px-3.5 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition cursor-pointer"
+            >
+              Để sau
+            </button>
+            <button
+              type="button"
+              onClick={handleCreateInspectionForRequired}
+              className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95"
+            >
+              Tạo phiếu kiểm tra
+            </button>
+          </div>
+        }
+      >
+        <p className="text-xs text-slate-700 leading-relaxed">
+          Sự cố từ báo cáo người dân cần kiểm tra trước khi sửa chữa. Tạo phiếu kiểm tra cho{' '}
+          <strong>{inspectionRequiredFaultIds.length} sự cố</strong> này; khi kỹ sư xác nhận có lỗi và phiếu được nghiệm
+          thu thì mới tạo được phiếu sửa chữa.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {inspectionRequiredFaultIds.map((faultId) => {
+            const poleId = dashboardFaults.find((f) => f.fault_id === faultId)?.pole_id
+            return (
+              <span
+                key={faultId}
+                className="px-2 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[11px] font-mono font-bold text-blue-800"
+              >
+                {poleId ? poleCode(poleId) : faultId}
+              </span>
+            )
+          })}
+        </div>
+      </Modal>
 
       {/* Modal 4: Phân lịch kiểm tra tự động thông minh (Clustering, <= 8 cột, cân bằng ca) */}
       <AutoDispatchModal

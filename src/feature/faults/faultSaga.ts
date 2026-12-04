@@ -1,16 +1,40 @@
 import { all, call, put, takeEvery, takeLatest } from 'redux-saga/effects'
 import type { PayloadAction } from '@reduxjs/toolkit'
+import { toast } from 'sonner'
 import { faultAPI, type GetFaultsFilter } from './faultAPI'
 import type { FaultItem, FaultItemPagedResult } from '../../types/faults/faults'
 import { extractApiErrorMessage } from '../work-schedule/workScheduleSaga'
+import { fetchDashboardDataRequest } from '../dashboard/dashboardSlice'
 import {
   fetchFaultListRequest,
   fetchFaultListSuccess,
   fetchFaultListFailure,
   fetchFaultDetailsRequest,
   fetchFaultDetailsSuccess,
+  rejectFaultRequest,
+  rejectFaultSuccess,
+  rejectFaultFailure,
   faultFilterKey,
 } from './faultSlice'
+
+/** Mã lỗi backend trong body `{ error: { code } }`; không có thì trả '' */
+const apiErrorCode = (error: unknown): string => {
+  const data = (error as { response?: { data?: { error?: unknown } } })?.response?.data
+  const apiError = data?.error
+  if (apiError && typeof apiError === 'object' && 'code' in apiError) {
+    const code = (apiError as { code?: unknown }).code
+    return typeof code === 'string' ? code : ''
+  }
+  return ''
+}
+
+/** Thông báo riêng cho các lỗi khi từ chối sự cố (WSR-6); mã khác dùng thông báo chung */
+const REJECT_FAULT_MESSAGES: Record<string, string> = {
+  FAULT_IN_ACTIVE_REPAIR:
+    'Sự cố đang nằm trong phiếu sửa chữa chưa đóng nên không thể từ chối. Hủy phiếu sửa chữa trước nếu phiếu chưa bắt đầu.',
+  INVALID_STATE_TRANSITION:
+    'Sự cố đã vào sửa chữa hoặc không còn ở trạng thái cho phép từ chối. Đã tải lại dữ liệu mới nhất.',
+}
 
 /**
  * Tải danh sách sự cố cho một nơi dùng (key).
@@ -50,9 +74,31 @@ function* handleFetchFaultDetails(action: PayloadAction<string[]>) {
   yield put(fetchFaultDetailsSuccess({ requestKey: ids.join(','), faults, failedIds }))
 }
 
+/** Quản lý từ chối sự cố kèm lý do; xong thì tải lại dữ liệu dashboard */
+function* handleRejectFault(action: PayloadAction<{ faultId: string; note: string }>) {
+  const { faultId, note } = action.payload
+  try {
+    yield call([faultAPI, faultAPI.patchFault], faultId, { fault_status: 'rejected', note })
+    yield put(rejectFaultSuccess(faultId))
+    toast.success('Đã từ chối sự cố.')
+    yield put(fetchDashboardDataRequest())
+  } catch (error: unknown) {
+    const code = apiErrorCode(error)
+    const errorMsg =
+      REJECT_FAULT_MESSAGES[code] || extractApiErrorMessage(error, 'Không thể từ chối sự cố trên máy chủ.')
+    yield put(rejectFaultFailure(errorMsg))
+    toast.error(errorMsg)
+    // Trạng thái sự cố đã đổi ở nơi khác: tải lại để nút hiển thị đúng allowed_actions mới
+    if (code === 'INVALID_STATE_TRANSITION' || code === 'FAULT_IN_ACTIVE_REPAIR') {
+      yield put(fetchDashboardDataRequest())
+    }
+  }
+}
+
 export default function* faultSaga() {
   yield all([
     takeEvery(fetchFaultListRequest.type, handleFetchFaultList),
     takeLatest(fetchFaultDetailsRequest.type, handleFetchFaultDetails),
+    takeLatest(rejectFaultRequest.type, handleRejectFault),
   ])
 }

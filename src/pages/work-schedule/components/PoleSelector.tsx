@@ -49,9 +49,15 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
   const entry = useSelector((state: RootState) => state.faults.lists[POLE_FAULT_LIST_KEY])
   const isLoading = entry?.isLoading ?? false
 
-  // Chỉ lấy các sự cố mới phát hiện (detected) chưa nằm trong bất kỳ lệnh công tác nào (!f.work_order_id)
+  // Sự cố cần kiểm tra, chưa nằm trong lệnh công tác nào (!f.work_order_id): mới phát hiện (detected),
+  // hoặc sự cố QR đã confirmed nhưng chưa qua kiểm tra (needs_inspection, WSR-2 / WSR-7)
   const faults = useMemo(
-    () => (entry?.faults || []).filter((f) => !f.work_order_id && f.fault_status === 'detected'),
+    () =>
+      (entry?.faults || []).filter(
+        (f) =>
+          !f.work_order_id &&
+          (f.fault_status === 'detected' || (f.fault_status === 'confirmed' && f.needs_inspection))
+      ),
     [entry?.faults]
   )
 
@@ -66,7 +72,7 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
     dispatch(
       fetchFaultListRequest({
         key: POLE_FAULT_LIST_KEY,
-        filter: { segment_id: segmentId, status: 'detected', page_size: 100 },
+        filter: { segment_id: segmentId, status: 'detected,confirmed', page_size: 200 },
       })
     )
   }, [segmentId, dispatch])
