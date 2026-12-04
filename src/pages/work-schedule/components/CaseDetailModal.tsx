@@ -60,6 +60,7 @@ import {
 } from '../../../utils/work-schedule/workScheduleUtils'
 import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
 import { EvidenceImage } from './EvidenceImage'
+import { ReportNoteText } from './ReportNoteText'
 import LuxVerdictBadge from './LuxVerdictBadge'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import { luxAwaitingVerdict, luxVerdict } from '../../../utils/work-schedule/luxVerdict'
@@ -1050,7 +1051,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-amber-300 text-amber-950 font-mono text-xs font-black rounded-xl shadow-2xs"
                         >
                           <span className="w-2 h-2 rounded-full bg-amber-500" />
-                          {pId}
+                          {code(pId)}
                         </span>
                       ))}
                       {displayPoles.length === 0 && (
@@ -1153,9 +1154,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                 {currentPhase.phaseType === 'pole_gps_update' ? (
                   hasPhaseReport ? (
                     <div className="flex flex-col gap-3">
-                      <p className="text-xs text-slate-800 leading-relaxed font-medium whitespace-pre-line">
-                        {effectiveReportNote}
-                      </p>
+                      <ReportNoteText note={effectiveReportNote} className="text-xs text-slate-800 leading-relaxed font-medium whitespace-pre-line" />
 
                       {/* Nút mở báo cáo chi tiết tọa độ GPS & ảnh hiện trường */}
                       <button
@@ -1395,9 +1394,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                   )
                 ) : hasPhaseReport ? (
                   <div className="flex flex-col gap-3">
-                    <p className="text-xs text-slate-800 leading-relaxed font-medium whitespace-pre-line">
-                      {effectiveReportNote}
-                    </p>
+                    <ReportNoteText note={effectiveReportNote} className="text-xs text-slate-800 leading-relaxed font-medium whitespace-pre-line" />
 
                     {/* NÚT BẤM DUY NHẤT: XEM BÁO CÁO HIỆN TRƯỜNG CHI TIẾT */}
                     <button
