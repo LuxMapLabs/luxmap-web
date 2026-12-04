@@ -54,11 +54,6 @@ export const AssetManagementPage: React.FC = () => {
     setActiveCategory(category)
   }
 
-  const handleSelectFixture = (fixtureCode: string) => {
-    setSelectedFixtureCode(fixtureCode)
-    setActiveCategory('fixtures')
-  }
-
   const handleSelectPole = (poleCode: string) => {
     setSelectedPoleCode(poleCode)
     setActiveCategory('poles')
@@ -239,7 +234,6 @@ export const AssetManagementPage: React.FC = () => {
             onViewCabinetDetail={() => {
               setActiveCategory('cabinets')
             }}
-            onSelectFixture={handleSelectFixture}
             onSelectCabinet={handleSelectCabinet}
           />
         )}

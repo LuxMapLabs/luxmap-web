@@ -18,6 +18,8 @@ import { PoleDetailModal } from './components/PoleDetailModal'
 import { PoleQrModal } from './components/PoleQrModal'
 import { BulkPoleQrPrintModal } from './components/BulkPoleQrPrintModal'
 import { CabinetDetailModal } from '../cabinets/components/CabinetDetailModal'
+import { FixtureDetailModal } from '../fixtures/components/FixtureDetailModal'
+import type { ManagedFixture } from '../../../../hooks/assets/useAssetData'
 import { ConfirmDeleteAssetModal } from '../common/ConfirmDeleteAssetModal'
 import { TablePagination } from '../common/TablePagination'
 import { findByIdOrRef } from '../../../../utils/assets/findByIdOrRef'
@@ -35,7 +37,6 @@ export interface PolesTabProps {
   onUpdatePole: (updated: PoleListItem) => void
   onDeletePole?: (poleId: string) => void
   onViewCabinetDetail?: (cabinet: CabinetListItem) => void
-  onSelectFixture?: (fixtureCode: string) => void
   onSelectCabinet?: (cabinetCode: string) => void
 }
 
@@ -52,7 +53,6 @@ export const PolesTab: React.FC<PolesTabProps> = ({
   onUpdatePole,
   onDeletePole,
   onViewCabinetDetail,
-  onSelectFixture,
   onSelectCabinet,
 }) => {
   const dispatch = useDispatch()
@@ -97,6 +97,21 @@ export const PolesTab: React.FC<PolesTabProps> = ({
   const [qrPole, setQrPole] = useState<PoleListItem | null>(null)
   const [isBulkPrintModalOpen, setIsBulkPrintModalOpen] = useState(false)
   const [internalCabinetDetail, setInternalCabinetDetail] = useState<CabinetListItem | null>(null)
+  const [fixturePole, setFixturePole] = useState<PoleListItem | null>(null)
+
+  // Bộ đèn đang gắn trên cột được bấm, dựng giống danh sách ở tab Bộ đèn (useAssetData)
+  const detailFixture: ManagedFixture | null = useMemo(() => {
+    if (!fixturePole?.active_fixture) return null
+    return {
+      ...fixturePole.active_fixture,
+      fixture_id:
+        fixturePole.active_fixture.fixture_id ||
+        (fixturePole.external_ref ? `FIX-${fixturePole.external_ref}` : null),
+      pole_id: fixturePole.pole_id,
+      pole_external_ref: fixturePole.external_ref,
+      removed_date: null,
+    }
+  }, [fixturePole])
 
   // Filtered Poles
   const filteredPoles = useMemo(() => {
@@ -413,7 +428,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
         onEdit={(pole) => setEditPole(pole)}
         onDelete={(pole) => setDeletePoleItem(pole)}
         onViewCabinetDetail={handleCabinetClick}
-        onSelectFixture={onSelectFixture}
+        onViewFixture={(pole) => setFixturePole(pole)}
         onSelectCabinet={onSelectCabinet}
         selectedPoleIds={selectedPoleIds}
         onToggleSelect={handleToggleSelect}
@@ -495,6 +510,15 @@ export const PolesTab: React.FC<PolesTabProps> = ({
       <CabinetDetailModal
         cabinet={internalCabinetDetail}
         onClose={() => setInternalCabinetDetail(null)}
+      />
+
+      {/* Modal Detail Fixture (khi bấm mã bộ đèn trong dòng cột) */}
+      <FixtureDetailModal
+        isOpen={!!detailFixture}
+        fixture={detailFixture}
+        poles={poles}
+        segments={segments}
+        onClose={() => setFixturePole(null)}
       />
 
       <ConfirmDeleteAssetModal
