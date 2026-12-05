@@ -29,7 +29,7 @@ export const CabinetTableSkeleton: React.FC<CabinetTableSkeletonProps> = ({ rowC
           <td className="p-3.5">
             <div className="h-4 w-14 bg-slate-200 dark:bg-slate-800 rounded-md" />
           </td>
-          {/* Tọa độ GIS */}
+          {/* Số cột đèn */}
           <td className="p-3.5">
             <div className="h-5 w-24 bg-slate-200 dark:bg-slate-800 rounded-lg" />
           </td>

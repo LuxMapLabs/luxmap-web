@@ -4,6 +4,7 @@ import { Search, Plus, MapPin } from 'lucide-react'
 import { OpsSelect } from '../../../../components/ops/OpsSelect'
 import type { CabinetListItem } from '../../../../types/assets/cabinets'
 import type { SegmentListItem } from '../../../../types/assets/segments'
+import type { FeederListItem } from '../../../../types/assets/feeders'
 import { CabinetTable } from './components/CabinetTable'
 import { AddCabinetModal } from './components/AddCabinetModal'
 import { EditCabinetModal } from './components/EditCabinetModal'
@@ -13,6 +14,7 @@ import { TablePagination } from '../common/TablePagination'
 export interface CabinetsTabProps {
   cabinets: CabinetListItem[]
   segments: SegmentListItem[]
+  feeders?: FeederListItem[]
   isLoading?: boolean
   activeCabinetCode?: string
   onClearActiveCabinet?: () => void
@@ -25,6 +27,7 @@ export interface CabinetsTabProps {
 export const CabinetsTab: React.FC<CabinetsTabProps> = ({
   cabinets,
   segments,
+  feeders = [],
   isLoading = false,
   activeCabinetCode,
   onClearActiveCabinet,
@@ -192,6 +195,7 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
       {/* Cabinets Table */}
       <CabinetTable
         cabinets={paginatedCabinets}
+        feeders={feeders}
         isLoading={isLoading}
         flashingCabinetCode={flashingCabinetCode}
         onEdit={(cab) => setEditCabinet(cab)}

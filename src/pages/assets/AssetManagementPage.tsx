@@ -196,6 +196,7 @@ export const AssetManagementPage: React.FC = () => {
           <CabinetsTab
             cabinets={cabinets}
             segments={segments}
+            feeders={feeders}
             isLoading={isLoadingAssets}
             activeCabinetCode={selectedCabinetCode}
             onClearActiveCabinet={() => setSelectedCabinetCode('')}

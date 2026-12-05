@@ -26,6 +26,7 @@ import type {
 } from '../../types/assets/cabinets'
 import type { SegmentListItem } from '../../types/assets/segments'
 import type { WorkbookImportResult } from '../../types/assets/import'
+import type { FeederListItem } from '../../types/assets/feeders'
 
 
 vi.mock('../../hooks/useShowCommune', () => ({ useShowCommune: () => false }))
@@ -185,9 +186,27 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       expect(screen.getByText('2 mạch')).toBeInTheDocument()
       expect(screen.getByText('0 mạch')).toBeInTheDocument()
 
-      // Kiểm tra định vị GIS
-      expect(screen.getByText('10.9701, 106.4896')).toBeInTheDocument()
+      // Tọa độ không còn hiện trên bảng, tủ chưa định vị vẫn có nhãn
+      expect(screen.queryByText('10.9701, 106.4896')).toBeNull()
       expect(screen.getAllByText('Chưa định vị').length).toBeGreaterThan(0)
+    })
+
+    it('cột Số cột đèn cộng số cột của các mạch thuộc tủ, badge IoT nằm ở cột Số mạch nguồn', () => {
+      const feeders = [
+        { feeder_id: 'feeder_01', pole_count: 10, cabinet: { cabinet_id: 'cab_001' } },
+        { feeder_id: 'feeder_02', pole_count: 5, cabinet: { cabinet_id: 'cab_001' } },
+      ] as FeederListItem[]
+      const cabinets = [{ ...mockCabinetWithGeo, iot_node_ids: ['NODE-01', 'NODE-02'] }, mockCabinetNoGeo]
+      render(
+        <Provider store={configureStore({ reducer: rootReducer })}>
+          <CabinetsTab {...defaultProps} cabinets={cabinets} feeders={feeders} />
+        </Provider>
+      )
+
+      expect(screen.getByText(/^15\s+cột$/)).toBeInTheDocument()
+      expect(screen.getByText(/^0\s+cột$/)).toBeInTheDocument()
+      expect(screen.getAllByText(/IoT$/)).toHaveLength(1)
+      expect(screen.getByText(/^2\s+IoT$/).closest('td')?.dataset.label).toBe('Số mạch nguồn')
     })
 
     it('tìm kiếm theo mã tủ điện và cập nhật danh sách hiển thị', () => {
