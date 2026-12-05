@@ -94,8 +94,8 @@ export const FixturesTab: React.FC<FixturesTabProps> = ({
     })
 
     return [...list].sort((a, b) => {
-      const codeA = a.fixture_id || (a.pole_external_ref ? `FIX-${a.pole_external_ref}` : '')
-      const codeB = b.fixture_id || (b.pole_external_ref ? `FIX-${b.pole_external_ref}` : '')
+      const codeA = a.fixture_id || ''
+      const codeB = b.fixture_id || ''
       return codeA.localeCompare(codeB, undefined, { numeric: true })
     })
   }, [fixtures, searchTerm, wattFilter, statusFilter])
@@ -106,7 +106,7 @@ export const FixturesTab: React.FC<FixturesTabProps> = ({
       setFlashingFixtureCode(activeFixtureCode)
 
       const targetIndex = filteredFixtures.findIndex((f) => {
-        const fixtureId = f.fixture_id || (f.pole_external_ref ? `FIX-${f.pole_external_ref}` : '')
+        const fixtureId = f.fixture_id || ''
         return (
           (fixtureId && fixtureId.toLowerCase() === activeFixtureCode.toLowerCase()) ||
           (f.pole_external_ref && f.pole_external_ref.toLowerCase() === activeFixtureCode.toLowerCase())

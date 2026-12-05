@@ -109,7 +109,7 @@ export const FixtureTable: React.FC<FixtureTableProps> = ({
               const pole = fixture.pole_external_ref ? poleMap.get(fixture.pole_external_ref.toLowerCase()) : undefined
               const poleExternal = fixture.pole_external_ref || 'Chưa gán'
               const isRetired = Boolean(fixture.removed_date)
-              const fixtureId = fixture.fixture_id || (fixture.pole_external_ref ? `FIX-${fixture.pole_external_ref}` : '')
+              const fixtureId = fixture.fixture_id || ''
               const isFlashing = Boolean(flashingFixtureCode && fixtureId && fixtureId.toLowerCase() === flashingFixtureCode.toLowerCase())
 
               return (

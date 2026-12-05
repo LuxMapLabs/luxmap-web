@@ -20,17 +20,14 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
 }) => {
   if (!isOpen || !fixture) return null
 
-  const lampCount = fixture.lamp_count || 1
-  const lampWatt = fixture.lamp_watt || 100
-  const totalWatt = lampCount * lampWatt
-  const fixtureCode =
-    fixture.fixture_id || (fixture.pole_external_ref ? `FIX-${fixture.pole_external_ref}` : 'FIX-UNKNOWN')
+  // Thiếu dữ liệu thì hiện '-', không tự điền số
+  const lampCount = fixture.lamp_count || 0
+  const lampWatt = fixture.lamp_watt || 0
+  const totalWatt = lampCount && lampWatt ? `${lampCount * lampWatt} W` : '-'
+  const fixtureCode = fixture.fixture_id || '-'
 
-  // Warranty calculation
-  const hasWarrantyExpiry = Boolean(fixture.warranty_expiry)
-  const isWarrantyExpired = hasWarrantyExpiry
-    ? new Date(fixture.warranty_expiry!).getTime() < Date.now()
-    : false
+  // Bảo hành theo warranty_status của backend (một định nghĩa duy nhất); unknown = chưa ghi nhận, không phải còn hạn
+  const warrantyStatus = fixture.warranty_status ?? 'unknown'
 
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
@@ -86,10 +83,10 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
                 <span>Số bóng / bộ</span>
               </div>
               <div className="text-base font-black text-slate-900 dark:text-slate-100 mt-1">
-                {lampCount} bóng
+                {lampCount ? `${lampCount} bóng` : '-'}
               </div>
               <div className="text-[10px] text-slate-500 mt-0.5 font-medium">
-                {lampWatt} W / bóng
+                {lampWatt ? `${lampWatt} W / bóng` : '-'}
               </div>
             </div>
 
@@ -99,7 +96,7 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
                 <span>Tổng công suất</span>
               </div>
               <div className="text-base font-black text-slate-900 dark:text-slate-100 mt-1">
-                {totalWatt} W
+                {totalWatt}
               </div>
               <div className="text-[10px] text-slate-500 mt-0.5 font-medium">
                 Nguồn: {fixture.power_source === 'grid' ? 'Điện lưới' : 'Năng lượng MT'}
@@ -112,16 +109,18 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
                 <span>Bảo hành</span>
               </div>
               <div className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1">
-                {hasWarrantyExpiry ? (
-                  isWarrantyExpired ? (
-                    <span className="text-rose-600 dark:text-rose-400 font-bold flex items-center gap-1">
-                      <ShieldAlert className="w-3.5 h-3.5 text-rose-500" /> Hết hạn
-                    </span>
-                  ) : (
-                    <span className="text-emerald-600 dark:text-emerald-400 font-bold">Còn hạn</span>
-                  )
+                {warrantyStatus === 'expired' ? (
+                  <span className="text-rose-600 dark:text-rose-400 font-bold flex items-center gap-1">
+                    <ShieldAlert className="w-3.5 h-3.5 text-rose-500" /> Hết hạn
+                  </span>
+                ) : warrantyStatus === 'expiring' ? (
+                  <span className="text-amber-600 dark:text-amber-400 font-bold flex items-center gap-1">
+                    <ShieldAlert className="w-3.5 h-3.5 text-amber-500" /> Sắp hết hạn
+                  </span>
+                ) : warrantyStatus === 'active' ? (
+                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">Còn hạn</span>
                 ) : (
-                  <span className="text-slate-400 font-normal">Không có</span>
+                  <span className="text-slate-400 font-normal">Chưa ghi nhận</span>
                 )}
               </div>
               <div className="text-[10px] text-slate-500 mt-0.5 font-mono">
@@ -156,7 +155,7 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
               <div className="flex items-center justify-between">
                 <span>Hạn kết thúc bảo hành:</span>
                 <strong className="font-mono text-slate-900 dark:text-slate-100">
-                  {fixture.warranty_expiry || 'Không có'}
+                  {fixture.warranty_expiry || 'Chưa ghi nhận'}
                 </strong>
               </div>
 

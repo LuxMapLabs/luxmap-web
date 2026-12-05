@@ -117,12 +117,8 @@ export function useAssetData() {
     return poles
       .filter((p) => p.active_fixture)
       .map((p) => {
-        const fixtureId =
-          p.active_fixture?.fixture_id ||
-          (p.external_ref ? `FIX-${p.external_ref}` : null)
         return {
           ...(p.active_fixture as ActiveFixture),
-          fixture_id: fixtureId,
           pole_id: p.pole_id,
           pole_external_ref: p.external_ref,
           removed_date: null,
