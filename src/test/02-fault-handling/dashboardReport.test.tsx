@@ -1,0 +1,310 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { Provider } from 'react-redux'
+import { configureStore, type Action } from '@reduxjs/toolkit'
+import { runSaga } from 'redux-saga'
+
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+vi.mock('../../feature/dashboard/dashboardAPI', () => ({
+  sendDashboardReportEmail: vi.fn(),
+}))
+
+vi.mock('../../utils/dashboard/dashboardReportPdf', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/dashboard/dashboardReportPdf')>()),
+  renderBlocksToPdfBlob: vi.fn(),
+  downloadBlob: vi.fn(),
+}))
+
+import { toast } from 'sonner'
+import * as dashboardAPI from '../../feature/dashboard/dashboardAPI'
+import * as reportPdf from '../../utils/dashboard/dashboardReportPdf'
+import dashboardReducer, {
+  sendReportEmailRequest,
+  sendReportEmailSuccess,
+  sendReportEmailFailure,
+} from '../../feature/dashboard/dashboardSlice'
+import assetReducer, { fetchPoleCodesSuccess } from '../../feature/assets/assetSlice'
+import { handleSendReportEmail, reportEmailErrorMessage } from '../../feature/dashboard/dashboardSaga'
+import { dashboardReportFileName } from '../../utils/dashboard/dashboardReportPdf'
+import {
+  DashboardReportTemplate,
+  type DashboardReportData,
+} from '../../pages/dashboard/components/report/DashboardReportTemplate'
+import { DashboardReportModal } from '../../pages/dashboard/components/report/DashboardReportModal'
+import type { ReportEmailResult } from '../../types/statistics/report-email'
+
+const mocked = <T extends (...args: never[]) => unknown>(fn: T) => fn as unknown as ReturnType<typeof vi.fn>
+
+const pdf = new Blob(['%PDF-1.4'], { type: 'application/pdf' })
+
+const baseData = (over: Partial<DashboardReportData> = {}): DashboardReportData => ({
+  communeName: 'Xã Tân Phú',
+  scopeLabel: 'Tất cả các tuyến',
+  preparedBy: 'Nguyễn Văn Quản Lý',
+  generatedAt: new Date('2026-12-05T07:30:00Z'),
+  lighting: { totalPoles: 40, normal: 30, dim: 4, out: 2, unknown: 4 },
+  segments: [
+    { id: 'SEG-001', name: 'Tuyến A - Tỉnh Lộ 8', poleCount: 25, normal: 20, dim: 2, out: 1, unknown: 2 },
+    { id: 'SEG-002', name: 'Tuyến B - Nguyễn Văn Ni', poleCount: 15, normal: 10, dim: 2, out: 1, unknown: 2 },
+  ],
+  faults: { total: 7, blackout: 3, dim: 2, offline: 2, unassigned: 1 },
+  urgentFaults: [
+    {
+      fault_id: 'FAULT-0009',
+      pole_id: 'POLE-0003',
+      segment_id: 'SEG-001',
+      fault_type: 'lamp_out',
+      severity: 'high',
+      detected_at: '2026-12-01T12:00:00Z',
+    } as DashboardReportData['urgentFaults'][number],
+  ],
+  unlocatedPoleCount: 3,
+  warranty: { total: 5, expired: 2, expiring: 3 },
+  iot: { total: 4, normal: 2, anomaly: 1, stale: 1, nodata: 0 },
+  citizen: null,
+  segmentNameMap: { 'SEG-001': 'Tuyến A - Tỉnh Lộ 8', 'SEG-002': 'Tuyến B - Nguyễn Văn Ni' },
+  ...over,
+})
+
+const makeStore = () => {
+  const store = configureStore({
+    reducer: { dashboard: dashboardReducer, assets: assetReducer },
+    middleware: (gdm) => gdm({ serializableCheck: false }),
+  })
+  store.dispatch(fetchPoleCodesSuccess({ 'POLE-0003': 'EXT-CAY-03' }))
+  return store
+}
+
+const run = async (action: ReturnType<typeof sendReportEmailRequest>) => {
+  const dispatched: Action[] = []
+  await runSaga({ dispatch: (a: Action) => dispatched.push(a) }, handleSendReportEmail, action).toPromise()
+  return dispatched
+}
+
+const axiosError = (status: number, code?: string, headers: Record<string, string> = {}) => ({
+  response: { status, headers, data: code ? { error: { code, message: 'server' } } : '' },
+})
+
+beforeEach(() => vi.clearAllMocks())
+
+describe('dashboardReportFileName', () => {
+  it('đặt tên theo mã xã và giờ Việt Nam (UTC+7), khớp cách backend đặt tên', () => {
+    expect(dashboardReportFileName('COM-001', new Date('2026-12-05T07:30:00Z'))).toBe(
+      'bao-cao-dashboard-COM-001-20261205-1430.pdf'
+    )
+    // 18:00 UTC đã sang ngày hôm sau ở Việt Nam
+    expect(dashboardReportFileName('', new Date('2026-12-05T18:05:00Z'))).toBe('bao-cao-dashboard-20261206-0105.pdf')
+  })
+})
+
+describe('DashboardReportTemplate', () => {
+  it('hiện đầu trang, số liệu chiếu sáng, bảng tuyến và sự cố chưa phân lịch theo mã cột', () => {
+    render(
+      <Provider store={makeStore()}>
+        <DashboardReportTemplate data={baseData()} />
+      </Provider>
+    )
+    expect(screen.getByText('BÁO CÁO TÌNH TRẠNG CHIẾU SÁNG')).toBeInTheDocument()
+    expect(screen.getByText('Xã Tân Phú')).toBeInTheDocument()
+    expect(screen.getByText('Nguyễn Văn Quản Lý')).toBeInTheDocument()
+    expect(screen.getByText('75%')).toBeInTheDocument() // 30 / 40 bình thường
+    expect(screen.getByText('Tuyến B - Nguyễn Văn Ni')).toBeInTheDocument()
+    expect(screen.getByText('EXT-CAY-03')).toBeInTheDocument()
+    expect(screen.getByText('Mất sáng', { selector: 'td' })).toBeInTheDocument()
+    expect(screen.getByText('01/12/2026')).toBeInTheDocument()
+  })
+
+  it('báo rõ khi không có dữ liệu thay vì hiện số giả', () => {
+    render(
+      <Provider store={makeStore()}>
+        <DashboardReportTemplate
+          data={baseData({
+            communeName: '',
+            lighting: { totalPoles: 0, normal: 0, dim: 0, out: 0, unknown: 0 },
+            segments: [],
+            urgentFaults: [],
+            citizen: null,
+          })}
+        />
+      </Provider>
+    )
+    expect(screen.getAllByText('-').length).toBeGreaterThan(0)
+    expect(screen.getByText('Chưa có dữ liệu cột đèn trên phạm vi đang chọn.')).toBeInTheDocument()
+    expect(screen.getByText('Chưa có tuyến nào trên phạm vi đang chọn.')).toBeInTheDocument()
+    expect(screen.getByText('Không có sự cố nào đang chờ phân lịch.')).toBeInTheDocument()
+    expect(screen.getByText('Chưa tải được số liệu báo cáo QR tại thời điểm xuất.')).toBeInTheDocument()
+  })
+
+  it('chia bảng tuyến thành khối 20 dòng để PDF không cắt ngang trang', () => {
+    const segments = Array.from({ length: 45 }, (_, i) => ({
+      id: `SEG-${i}`,
+      name: `Tuyến ${i}`,
+      poleCount: 1,
+      normal: 1,
+      dim: 0,
+      out: 0,
+      unknown: 0,
+    }))
+    const { container } = render(
+      <Provider store={makeStore()}>
+        <DashboardReportTemplate data={baseData({ segments })} />
+      </Provider>
+    )
+    // đầu trang + 3 khối tuyến + sự cố + sự cố chưa phân lịch + QR
+    expect(container.querySelectorAll('[data-pdf-block]')).toHaveLength(7)
+    expect(screen.getAllByText(/2\. Tình trạng theo tuyến \(tiếp\)/)).toHaveLength(2)
+  })
+})
+
+describe('handleSendReportEmail', () => {
+  const request = sendReportEmailRequest({
+    file: pdf,
+    fileName: 'bao-cao.pdf',
+    target: 'superiors',
+    segmentId: 'SEG-001',
+    note: '  Kính gửi anh chị  ',
+  })
+
+  it('gửi đúng tham số, báo thành công kèm tên người nhận', async () => {
+    const result: ReportEmailResult = {
+      file_name: 'bao-cao.pdf',
+      sent_count: 1,
+      failed_count: 0,
+      recipients: [{ display_name: 'Trần Cấp Trên', status: 'sent' }],
+    }
+    mocked(dashboardAPI.sendDashboardReportEmail).mockResolvedValue(result)
+
+    const dispatched = await run(request)
+
+    expect(dashboardAPI.sendDashboardReportEmail).toHaveBeenCalledWith({
+      file: pdf,
+      fileName: 'bao-cao.pdf',
+      target: 'superiors',
+      segmentId: 'SEG-001',
+      note: 'Kính gửi anh chị',
+    })
+    expect(dispatched).toEqual([sendReportEmailSuccess(result)])
+    expect(toast.success).toHaveBeenCalledWith('Đã gửi báo cáo tới: Trần Cấp Trên.')
+  })
+
+  it('gửi được một phần thì cảnh báo tên người chưa nhận được', async () => {
+    mocked(dashboardAPI.sendDashboardReportEmail).mockResolvedValue({
+      file_name: 'bao-cao.pdf',
+      sent_count: 1,
+      failed_count: 1,
+      recipients: [
+        { display_name: 'Trần A', status: 'sent' },
+        { display_name: 'Lê B', status: 'failed' },
+      ],
+    })
+    await run(request)
+    expect(toast.warning).toHaveBeenCalledWith('Đã gửi 1 thư, chưa gửi được tới: Lê B.')
+  })
+
+  it('lỗi thì lưu câu báo lỗi và hiện toast', async () => {
+    mocked(dashboardAPI.sendDashboardReportEmail).mockRejectedValue(axiosError(409, 'NO_REPORT_RECIPIENT'))
+    const dispatched = await run(request)
+    const message = 'Xã chưa có tài khoản cấp trên đang hoạt động để nhận báo cáo.'
+    expect(dispatched).toEqual([sendReportEmailFailure(message)])
+    expect(toast.error).toHaveBeenCalledWith(message)
+  })
+})
+
+describe('reportEmailErrorMessage', () => {
+  it('đổi mã lỗi của backend thành câu dễ hiểu', () => {
+    expect(reportEmailErrorMessage(axiosError(413))).toMatch(/vượt quá 5 MB/)
+    expect(reportEmailErrorMessage(axiosError(415, 'UNSUPPORTED_MEDIA_TYPE'))).toMatch(/không phải PDF/)
+    expect(reportEmailErrorMessage(axiosError(403, 'SEGMENT_NOT_ACCESSIBLE'))).toMatch(/Tuyến đang lọc/)
+    expect(reportEmailErrorMessage(axiosError(404, 'SEGMENT_NOT_FOUND'))).toMatch(/Tuyến đang lọc/)
+    expect(reportEmailErrorMessage(axiosError(502, 'MAIL_SEND_FAILED'))).toMatch(/Máy chủ email/)
+    expect(reportEmailErrorMessage(axiosError(400, 'VALIDATION_FAILED'))).toBe('server')
+    expect(reportEmailErrorMessage(new Error('Network Error'))).toBe('Không gửi được báo cáo. Vui lòng thử lại.')
+  })
+
+  it('429 đọc Retry-After (giây) để báo số phút cần chờ', () => {
+    expect(reportEmailErrorMessage(axiosError(429, 'RATE_LIMITED', { 'retry-after': '1500' }))).toBe(
+      'Bạn đã gửi báo cáo quá nhiều lần. Vui lòng thử lại sau khoảng 25 phút.'
+    )
+    expect(reportEmailErrorMessage(axiosError(429, 'RATE_LIMITED'))).toBe(
+      'Bạn đã gửi báo cáo quá nhiều lần. Vui lòng thử lại sau.'
+    )
+  })
+})
+
+describe('DashboardReportModal', () => {
+  const renderModal = () => {
+    const store = makeStore()
+    render(
+      <Provider store={store}>
+        <DashboardReportModal
+          isOpen
+          onClose={vi.fn()}
+          data={baseData()}
+          communeId="COM-001"
+          segmentId="SEG-001"
+        />
+      </Provider>
+    )
+    return store
+  }
+
+  it('Tải PDF dựng file từ bản ẩn rồi tải về, không gọi API', async () => {
+    mocked(reportPdf.renderBlocksToPdfBlob).mockResolvedValue(pdf)
+    const store = renderModal()
+    fireEvent.click(screen.getByRole('button', { name: /Tải PDF/ }))
+    await waitFor(() =>
+      expect(reportPdf.downloadBlob).toHaveBeenCalledWith(pdf, 'bao-cao-dashboard-COM-001-20261205-1430.pdf')
+    )
+    expect(store.getState().dashboard.reportEmailSending).toBeNull()
+  })
+
+  it('Gửi cấp trên gửi PDF, tuyến đang lọc và lời nhắn qua Redux', async () => {
+    mocked(reportPdf.renderBlocksToPdfBlob).mockResolvedValue(pdf)
+    const store = renderModal()
+    const dispatchSpy = vi.spyOn(store, 'dispatch')
+    fireEvent.change(screen.getByLabelText(/Lời nhắn kèm email/), { target: { value: 'Kính gửi' } })
+    fireEvent.click(screen.getByRole('button', { name: /Gửi cấp trên/ }))
+
+    await waitFor(() =>
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        sendReportEmailRequest({
+          file: pdf,
+          fileName: 'bao-cao-dashboard-COM-001-20261205-1430.pdf',
+          target: 'superiors',
+          segmentId: 'SEG-001',
+          note: 'Kính gửi',
+        })
+      )
+    )
+    expect(store.getState().dashboard.reportEmailSending).toBe('superiors')
+  })
+
+  it('file quá 5 MB thì báo lỗi, không gửi', async () => {
+    const big = new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: 'application/pdf' })
+    mocked(reportPdf.renderBlocksToPdfBlob).mockResolvedValue(big)
+    const store = renderModal()
+    fireEvent.click(screen.getByRole('button', { name: /Gửi vào email của tôi/ }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/vượt quá 5 MB/)))
+    expect(store.getState().dashboard.reportEmailSending).toBeNull()
+  })
+
+  it('hiện kết quả từng người nhận sau khi gửi', async () => {
+    const store = renderModal()
+    store.dispatch(
+      sendReportEmailSuccess({
+        file_name: 'bao-cao.pdf',
+        sent_count: 1,
+        failed_count: 1,
+        recipients: [
+          { display_name: 'Trần A', status: 'sent' },
+          { display_name: 'Lê B', status: 'failed' },
+        ],
+      })
+    )
+    expect(await screen.findByText('Đã gửi 1 thư, 1 thư chưa gửi được')).toBeInTheDocument()
+    expect(screen.getByText('Lê B')).toBeInTheDocument()
+  })
+})

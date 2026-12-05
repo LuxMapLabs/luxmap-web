@@ -30,6 +30,7 @@ import {
   formatMetric,
   type ElectricalMetric,
 } from '../../../utils/iot/electricalSeries'
+import { classifyNodeGroup, type IotNodeGroupKey } from '../../../utils/dashboard/dashboardDisplay'
 
 interface IotDiagnosticsCardProps {
   summary: IotDiagnosticSummaryItem[]
@@ -41,7 +42,7 @@ interface IotDiagnosticsCardProps {
   loading?: boolean
 }
 
-type DonutGroupKey = 'normal' | 'anomaly' | 'stale' | 'nodata'
+type DonutGroupKey = IotNodeGroupKey
 
 const CHART_GROUPS: ReadonlyArray<{
   key: DonutGroupKey
@@ -79,13 +80,6 @@ const CHART_GROUPS: ReadonlyArray<{
     borderClass: 'border-slate-200/80',
   },
 ]
-
-function classifyNodeGroup(item: IotDiagnosticSummaryItem): DonutGroupKey {
-  if (item.diagnostic_status === 'normal') return 'normal'
-  if (item.diagnostic_status === 'anomaly') return 'anomaly'
-  if (item.diagnostic_status === 'stale' || item.connection_status === 'offline') return 'stale'
-  return 'nodata'
-}
 
 export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
   summary,

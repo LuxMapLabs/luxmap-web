@@ -1,4 +1,4 @@
-import { all, call, put, select, takeLatest } from 'redux-saga/effects'
+import { all, call, put, select, takeLatest, takeLeading } from 'redux-saga/effects'
 import { toast } from 'sonner'
 import { ALL_FAULT_DATA_SOURCES } from '../../constants/enums'
 import {
@@ -10,7 +10,10 @@ import {
   fetchDashboardUnlocatedPoles,
   fetchBusyGpsPoleIds,
   fetchCitizenScreeningStatistics,
+  sendDashboardReportEmail,
 } from './dashboardAPI'
+import type { ReportEmailResult } from '../../types/statistics/report-email'
+import { apiErrorMessage } from '../../utils/iot/apiError'
 import type { SegmentListItem } from '../../types/assets/segments'
 import type { WarrantyList } from '../../types/statistics/warranty'
 import { fetchAllWarranty } from './warrantyPaging'
@@ -35,6 +38,9 @@ import {
   fetchFeederHistorySuccess,
   fetchCitizenScreeningRequest,
   fetchCitizenScreeningSuccess,
+  sendReportEmailRequest,
+  sendReportEmailSuccess,
+  sendReportEmailFailure,
 } from './dashboardSlice'
 
 async function fetchIotSummarySafe(): Promise<IotDiagnosticSummaryItem[]> {
@@ -263,9 +269,79 @@ function* handleFetchCitizenScreening(action: ReturnType<typeof fetchCitizenScre
   yield put(fetchCitizenScreeningSuccess(stats))
 }
 
+type ApiErrorLike = {
+  response?: {
+    status?: number
+    headers?: Record<string, string | undefined>
+    data?: { error?: { code?: string; message?: string } }
+  }
+}
+
+/** Câu báo lỗi khi gửi báo cáo PDF, theo mã lỗi của POST /statistics/report-email (drift DASHBOARD-REPORT-PDF). */
+export function reportEmailErrorMessage(error: unknown): string {
+  const response = (error as ApiErrorLike)?.response
+  const status = response?.status
+  const code = response?.data?.error?.code
+
+  if (code === 'NO_REPORT_RECIPIENT') {
+    return 'Xã chưa có tài khoản cấp trên đang hoạt động để nhận báo cáo.'
+  }
+  if (code === 'REPORT_FILE_TOO_LARGE' || status === 413) {
+    return 'File báo cáo vượt quá 5 MB. Hãy lọc theo một tuyến rồi xuất lại.'
+  }
+  if (code === 'UNSUPPORTED_MEDIA_TYPE' || status === 415) {
+    return 'File báo cáo không phải PDF hợp lệ. Vui lòng xuất lại báo cáo.'
+  }
+  if (code === 'SEGMENT_NOT_ACCESSIBLE' || code === 'SEGMENT_NOT_FOUND') {
+    return 'Tuyến đang lọc không còn thuộc địa bàn của bạn. Hãy chọn lại tuyến rồi gửi lại.'
+  }
+  if (status === 429) {
+    const seconds = Number(response?.headers?.['retry-after'])
+    const wait = Number.isFinite(seconds) && seconds > 0 ? ` sau khoảng ${Math.ceil(seconds / 60)} phút` : ' sau'
+    return `Bạn đã gửi báo cáo quá nhiều lần. Vui lòng thử lại${wait}.`
+  }
+  if (code === 'MAIL_SEND_FAILED' || status === 502) {
+    return 'Máy chủ email chưa gửi được báo cáo. Vui lòng thử lại sau.'
+  }
+  return apiErrorMessage(error, 'Không gửi được báo cáo. Vui lòng thử lại.')
+}
+
+export function* handleSendReportEmail(action: ReturnType<typeof sendReportEmailRequest>) {
+  const { file, fileName, target, segmentId, note } = action.payload
+  try {
+    const result: ReportEmailResult = yield call(sendDashboardReportEmail, {
+      file,
+      fileName,
+      target,
+      segmentId,
+      note: note.trim(),
+    })
+    yield put(sendReportEmailSuccess(result))
+
+    const sentNames = result.recipients
+      .filter((r) => r.status === 'sent')
+      .map((r) => r.display_name || '-')
+      .join(', ')
+    if (result.failed_count > 0) {
+      const failedNames = result.recipients
+        .filter((r) => r.status === 'failed')
+        .map((r) => r.display_name || '-')
+        .join(', ')
+      toast.warning(`Đã gửi ${result.sent_count} thư, chưa gửi được tới: ${failedNames}.`)
+    } else {
+      toast.success(`Đã gửi báo cáo tới: ${sentNames}.`)
+    }
+  } catch (error) {
+    const message = reportEmailErrorMessage(error)
+    yield put(sendReportEmailFailure(message))
+    toast.error(message)
+  }
+}
+
 export default function* dashboardSaga() {
   yield takeLatest(fetchDashboardDataRequest.type, handleFetchDashboardData)
   yield takeLatest(fetchDashboardIotRequest.type, handleFetchDashboardIot)
   yield takeLatest(fetchFeederHistoryRequest.type, handleFetchFeederHistory)
   yield takeLatest(fetchCitizenScreeningRequest.type, handleFetchCitizenScreening)
+  yield takeLeading(sendReportEmailRequest.type, handleSendReportEmail)
 }

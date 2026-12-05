@@ -6,6 +6,7 @@ import type { CitizenFeedbackStatistics } from '../../types/statistics/citizen-f
 import type { CitizenScreeningStatistics } from '../../types/statistics/citizen-screening'
 import type { WorkOrderStatusStatistics } from '../../types/statistics/work-orders'
 import type { FaultItem, FaultItemPagedResult } from '../../types/faults/faults'
+import type { ReportEmailResult } from '../../types/statistics/report-email'
 
 export type { WarrantyItem }
 
@@ -324,6 +325,30 @@ export async function fetchWorkOrderStatistics(params: {
     console.warn('[DashboardAPI] Fetch work orders statistics failed:', error)
     return { as_of: new Date().toISOString(), group_by: [], rows: [] }
   }
+}
+
+/**
+ * 6b. Gửi báo cáo PDF của dashboard qua email (DASHBOARD-REPORT-PDF)
+ * POST /api/v1/statistics/report-email — người nhận do backend xác định theo `target`.
+ */
+export async function sendDashboardReportEmail(params: {
+  file: Blob
+  fileName: string
+  target: 'superiors' | 'self'
+  segmentId?: string | null
+  note?: string
+}): Promise<ReportEmailResult> {
+  const form = new FormData()
+  form.append('file', params.file, params.fileName)
+  form.append('target', params.target)
+  if (params.segmentId) form.append('segment_id', params.segmentId)
+  if (params.note) form.append('note', params.note)
+
+  // khai báo multipart để giữ nguyên FormData (trình duyệt tự thêm boundary)
+  const res = await apiClient.post<ReportEmailResult>('/statistics/report-email', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return res.data
 }
 
 /**

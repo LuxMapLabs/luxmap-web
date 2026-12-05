@@ -59,6 +59,8 @@ export type PhotosDroppedReason = 'over_quota' | 'over_budget'
 
 export type PowerSource = 'grid'
 
+export type ReportEmailStatus = 'sent' | 'failed'
+
 export type RoadClass = 'inter_commune' | 'inter_village'
 
 export type SchedulingSuggestionKind = 'fault_inspection' | 'fault_repair' | 'missing_gps' | 'survey_needed' | 'overdue'
