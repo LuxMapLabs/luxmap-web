@@ -28,7 +28,7 @@ export const ConfirmDeleteAssetModal: React.FC<ConfirmDeleteAssetModalProps> = (
   if (!isOpen || !assetId) return null
 
   const displayLabel =
-    assetName && assetCode && assetName !== assetCode ? `${assetName} (${assetCode})` : assetName || assetCode || assetId
+    assetName && assetCode && assetName !== assetCode ? `${assetName} (${assetCode})` : assetName || assetCode || '-'
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">

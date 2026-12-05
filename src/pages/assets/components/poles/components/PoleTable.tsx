@@ -137,7 +137,9 @@ export const PoleTable: React.FC<PoleTableProps> = ({
 
                 const targetCab = cabinetOfPole(cabinets, pole)
                 const cabName = targetCab?.cabinet_name || pole.cabinet_name || targetCab?.external_ref || ''
-                const feederCode = findByIdOrRef(feeders, (f) => f.feeder_id, pole.feeder_id)?.external_ref || pole.feeder_id
+                const feederCode = pole.feeder_id
+                  ? findByIdOrRef(feeders, (f) => f.feeder_id, pole.feeder_id)?.external_ref || 'Chưa cấp mã'
+                  : ''
                 const feederLabel = feederCode ? (cabName ? `${cabName} • ${feederCode}` : feederCode) : (cabName || 'Chưa gắn')
 
                 // Trạng thái đo sáng trắc quang đồng bộ từ GIS map
@@ -174,7 +176,7 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                     <td className="p-3.5 w-10 max-md:-order-1 max-md:justify-self-end max-md:w-auto">
                       <input
                         type="checkbox"
-                        aria-label={`Chọn cột ${pole.external_ref || pole.pole_id} để in tem QR`}
+                        aria-label={`Chọn cột ${pole.external_ref || 'chưa cấp mã'} để in tem QR`}
                         checked={isPoleSelected(pole)}
                         onChange={() => onToggleSelect?.(pole)}
                         className="w-4 h-4 rounded border-slate-300 accent-primary cursor-pointer"

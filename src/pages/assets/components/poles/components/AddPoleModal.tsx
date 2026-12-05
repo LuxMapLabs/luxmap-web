@@ -161,7 +161,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
         const id = p.pole_id || p.external_ref || `${p.location.lng.toFixed(6)}-${p.location.lat.toFixed(6)}`
         polesMap.set(id, {
           pole_id: p.pole_id || id,
-          code: p.external_ref || p.pole_id || id,
+          code: p.external_ref || '',
           segment_id: p.segment_id,
           lat: p.location.lat,
           lng: p.location.lng,
@@ -579,7 +579,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
           if (feat.geometry && feat.geometry.type === 'Point' && Array.isArray(feat.geometry.coordinates)) {
             coords = [feat.geometry.coordinates[0], feat.geometry.coordinates[1]]
           }
-          const code = feat.properties?.code || feat.properties?.id || 'Cột'
+          const code = feat.properties?.code || 'Cột chưa cấp mã'
 
           if (!existingPolePopupRef.current) {
             existingPolePopupRef.current = new maplibregl.Popup({
@@ -1052,7 +1052,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                       </option>
                       {segmentList.map((seg) => (
                         <option key={seg.segment_id || ''} value={seg.segment_id || ''} className="text-slate-900 dark:text-slate-100">
-                          {seg.segment_name} ({seg.external_ref || seg.segment_id} • {seg.pole_count || 0} cột)
+                          {seg.segment_name} ({seg.external_ref || '-'} • {seg.pole_count || 0} cột)
                         </option>
                       ))}
                     </select>
@@ -1117,7 +1117,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                         </option>
                         {availableFeedersOnCabinet.map((f) => (
                           <option key={f.feeder_id || f.external_ref} value={f.feeder_id || ''} className="text-slate-900 dark:text-slate-100">
-                            ⚡️ {f.feeder_name || f.external_ref || f.feeder_id} ({f.external_ref || f.feeder_id})
+                            ⚡️ {f.feeder_name || f.external_ref || '-'} ({f.external_ref || 'Chưa cấp mã'})
                           </option>
                         ))}
                       </select>
@@ -1150,7 +1150,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                     {currentCabinet && (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 flex items-center gap-1">
                         <Zap className="w-3 h-3 text-indigo-500" />
-                        <span>{currentCabinet.cabinet_name || currentCabinet.external_ref || currentCabinet.cabinet_id}</span>
+                        <span>{currentCabinet.cabinet_name || currentCabinet.external_ref || '-'}</span>
                       </span>
                     )}
                   </div>
@@ -1274,7 +1274,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                 {currentCabinet && (
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-sm bg-indigo-500 flex items-center justify-center text-[8px]">⚡</span>
-                    <span>Tủ điện: {currentCabinet.cabinet_name || currentCabinet.cabinet_id}</span>
+                    <span>Tủ điện: {currentCabinet.cabinet_name || currentCabinet.external_ref || '-'}</span>
                   </div>
                 )}
               </CollapsibleMapLegend>

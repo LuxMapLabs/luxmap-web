@@ -171,8 +171,8 @@ export const CabinetSearchSelect: React.FC<CabinetSearchSelectProps> = ({
         <option value="">{placeholder}</option>
         {cabinets.map((cab) => {
           const id = getId(cab)
-          const name = cab.cabinet_name || cab.external_ref || cab.cabinet_id || 'Tủ điện'
-          const ref = cab.external_ref || cab.cabinet_id
+          const name = cab.cabinet_name || cab.external_ref || 'Tủ điện'
+          const ref = cab.external_ref
           return (
             <option key={id || Math.random().toString()} value={id}>
               ⚡ {name} {ref ? `(${ref})` : ''}
@@ -200,11 +200,11 @@ export const CabinetSearchSelect: React.FC<CabinetSearchSelectProps> = ({
           ) : selectedCabinet ? (
             <div className="flex items-center gap-1.5 flex-wrap truncate">
               <span className="font-bold text-slate-900 dark:text-slate-100 truncate">
-                {selectedCabinet.cabinet_name || selectedCabinet.external_ref || selectedCabinet.cabinet_id}
+                {selectedCabinet.cabinet_name || selectedCabinet.external_ref || 'Tủ điện'}
               </span>
-              {(selectedCabinet.external_ref || selectedCabinet.cabinet_id) && (
+              {selectedCabinet.external_ref && (
                 <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
-                  {selectedCabinet.external_ref || selectedCabinet.cabinet_id}
+                  {selectedCabinet.external_ref}
                 </span>
               )}
             </div>
@@ -286,8 +286,8 @@ export const CabinetSearchSelect: React.FC<CabinetSearchSelectProps> = ({
               filteredCabinets.map((cab) => {
                 const cabId = getId(cab)
                 const isSelected = selectedCabinet && getId(selectedCabinet) === cabId
-                const displayName = cab.cabinet_name || cab.external_ref || cab.cabinet_id || 'Tủ điện'
-                const refCode = cab.external_ref || cab.cabinet_id
+                const displayName = cab.cabinet_name || cab.external_ref || 'Tủ điện'
+                const refCode = cab.external_ref
                 const isDisabled = isOptionDisabled ? isOptionDisabled(cab) : false
                 const badgeText = getOptionBadge ? getOptionBadge(cab) : null
 

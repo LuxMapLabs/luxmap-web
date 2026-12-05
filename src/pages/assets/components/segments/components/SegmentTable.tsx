@@ -55,7 +55,7 @@ export const SegmentTable: React.FC<SegmentTableProps> = ({
               segments.map((seg) => (
                 <tr key={seg.external_ref || seg.segment_id || Math.random()} className="hover:bg-teal-50/40 dark:hover:bg-slate-800/80 hover:shadow-[inset_3px_0_0_var(--color-blue-600)] transition-all">
                   <td className="max-md:order-[-1] max-md:col-span-2 max-md:-mt-1.5 max-md:text-slate-500! max-md:font-medium! p-3.5 font-bold font-mono text-slate-900 dark:text-white">
-                    {seg.external_ref || seg.segment_id}
+                    {seg.external_ref || 'Chưa cấp mã'}
                   </td>
                   <td className="max-md:order-[-2] max-md:col-span-2 max-md:text-[15px]! p-3.5 font-bold text-slate-900 dark:text-white max-w-60 truncate">
                     {seg.segment_name}

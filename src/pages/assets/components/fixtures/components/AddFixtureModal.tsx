@@ -223,7 +223,7 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
           editFixture
             ? `Sửa bộ đèn ${editFixture.fixture.fixture_id} (cột ${editFixture.poleLabel})`
             : fixedPole
-              ? `Gắn bộ đèn cho cột ${fixedPole.external_ref || fixedPole.pole_id}`
+              ? `Gắn bộ đèn cho cột ${fixedPole.external_ref || 'chưa cấp mã'}`
               : 'Thêm bộ đèn chiếu sáng'
         }
         subtitle={
@@ -260,7 +260,7 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
                 <option value="">-- Chọn tuyến đường chiếu sáng --</option>
                 {segments.map((s) => (
                   <option key={s.segment_id || s.external_ref} value={s.segment_id || ''}>
-                    {s.segment_name || s.external_ref || s.segment_id || 'Tuyến không tên'}
+                    {s.segment_name || s.external_ref || 'Tuyến không tên'}
                   </option>
                 ))}
               </select>

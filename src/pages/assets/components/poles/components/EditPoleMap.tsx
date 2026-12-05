@@ -602,7 +602,7 @@ export const EditPoleMap: React.FC<EditPoleMapProps> = ({
           if (feat.geometry && feat.geometry.type === 'Point' && Array.isArray(feat.geometry.coordinates)) {
             coords = [feat.geometry.coordinates[0], feat.geometry.coordinates[1]]
           }
-          const code = feat.properties?.code || feat.properties?.id || 'Cột'
+          const code = feat.properties?.code || 'Cột chưa cấp mã'
 
           if (!existingPolePopupRef.current) {
             existingPolePopupRef.current = new maplibregl.Popup({
@@ -962,7 +962,7 @@ export const EditPoleMap: React.FC<EditPoleMapProps> = ({
         {currentCabinet && (
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-sm bg-indigo-500 flex items-center justify-center text-[8px]">⚡</span>
-            <span>Tủ điện: {currentCabinet.cabinet_name || currentCabinet.cabinet_id}</span>
+            <span>Tủ điện: {currentCabinet.cabinet_name || currentCabinet.external_ref || '-'}</span>
           </div>
         )}
       </CollapsibleMapLegend>

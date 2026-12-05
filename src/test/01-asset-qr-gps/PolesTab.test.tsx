@@ -538,8 +538,8 @@ describe('PolesTab & Warranty Status Test Suite (BE-31 / 2026-10-12)', () => {
 
       // Cột 1 có commune_name -> hiển thị "Xã Tân An Hội"
       expect(screen.getByText('Xã Tân An Hội')).toBeInTheDocument()
-      // Cột 2 chưa có commune_name -> formatFriendlyCommuneName tự động map COM-005 sang "Xã Phú Hòa Đông"
-      expect(screen.getByText('COM-005')).toBeInTheDocument()
+      // Cột 2 chưa có commune_name -> không hiện mã xã nội bộ COM-005
+      expect(screen.queryByText('COM-005')).not.toBeInTheDocument()
       showCommuneMock.value = false
     })
     it('bấm nút xóa trên PoleTable sẽ hiển thị ConfirmDeleteAssetModal và gọi onDeletePole khi xác nhận', () => {

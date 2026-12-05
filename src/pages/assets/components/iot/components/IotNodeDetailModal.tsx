@@ -149,9 +149,10 @@ export const IotNodeDetailModal: React.FC<{
   const win = diagnostics?.electrical_window ?? null
   const bothErrored = Boolean(electricalError && diagnosticsError)
 
-  const cabinetPrimary = cabinet?.name || cabinet?.code || node?.cabinet_id || null
-  const cabinetCode = cabinet?.code || node?.cabinet_id || null
-  const displayFeeder = feederLabel || feederId
+  // Hiện tên và mã hiển thị; có gắn mà chưa có mã thì ghi rõ, không hiện mã nội bộ
+  const cabinetPrimary = cabinet?.name || cabinet?.code || (node?.cabinet_id ? 'Tủ chưa cấp mã' : null)
+  const cabinetCode = cabinet?.code || null
+  const displayFeeder = feederLabel || (feederId ? 'Chưa cấp mã' : null)
   const lastReceivedAt = node?.last_received_at ?? m?.received_at ?? null
 
   return createPortal(

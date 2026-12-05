@@ -125,12 +125,12 @@ export const SegmentDetailModal: React.FC<SegmentDetailModalProps> = ({
                   className="p-2.5 px-3 flex items-center justify-between gap-3 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/50"
                 >
                   <span className="font-bold font-mono text-slate-900 dark:text-slate-100">
-                    {p.external_ref || p.pole_id}
+                    {p.external_ref || 'Chưa cấp mã'}
                   </span>
                   <div className="flex items-center gap-3">
                     {p.feeder_id && (
                       <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded">
-                        Mạch: {findByIdOrRef(feeders, (f) => f.feeder_id, p.feeder_id)?.external_ref || p.feeder_id}
+                        Mạch: {findByIdOrRef(feeders, (f) => f.feeder_id, p.feeder_id)?.external_ref || 'Chưa cấp mã'}
                       </span>
                     )}
                     <span className="font-mono text-[10px] text-slate-400">

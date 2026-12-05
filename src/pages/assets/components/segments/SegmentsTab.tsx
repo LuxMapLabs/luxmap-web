@@ -217,7 +217,7 @@ export const SegmentsTab: React.FC<SegmentsTabProps> = ({
         assetCode={deleteSegmentItem?.external_ref || null}
         warningMessage={
           deleteSegmentItem
-            ? `Bạn có chắc chắn muốn xóa tuyến đường "${deleteSegmentItem.segment_name || deleteSegmentItem.external_ref || deleteSegmentItem.segment_id}" không? Nếu trên tuyến vẫn còn cột đèn, sự cố hoặc vùng sự cố, hệ thống sẽ từ chối xóa.`
+            ? `Bạn có chắc chắn muốn xóa tuyến đường "${deleteSegmentItem.segment_name || deleteSegmentItem.external_ref || 'chưa cấp mã'}" không? Nếu trên tuyến vẫn còn cột đèn, sự cố hoặc vùng sự cố, hệ thống sẽ từ chối xóa.`
             : undefined
         }
         onClose={() => setDeleteSegmentItem(null)}

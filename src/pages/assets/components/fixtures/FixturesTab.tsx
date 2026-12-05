@@ -58,7 +58,7 @@ export const FixturesTab: React.FC<FixturesTabProps> = ({
     if (!active?.fixture_id) return undefined
     return {
       fixture: { ...active, fixture_id: active.fixture_id },
-      poleLabel: pole?.external_ref || pole?.pole_id || '',
+      poleLabel: pole?.external_ref || 'chưa cấp mã',
     }
   }, [editingFixture, poles])
 

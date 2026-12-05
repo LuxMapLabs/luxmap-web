@@ -125,7 +125,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
     if (!active?.fixture_id) return undefined
     return {
       fixture: { ...active, fixture_id: active.fixture_id },
-      poleLabel: editFixturePole?.external_ref || editFixturePole?.pole_id || '',
+      poleLabel: editFixturePole?.external_ref || 'chưa cấp mã',
     }
   }, [editFixturePole])
 
@@ -570,7 +570,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
         assetCode={deletePoleItem?.external_ref || null}
         warningMessage={
           deletePoleItem
-            ? `Bạn có chắc chắn muốn xóa cột đèn "${deletePoleItem.external_ref || deletePoleItem.pole_id}" không? Nếu cột vẫn còn bóng đèn hoặc liên kết tới mạch điện, hệ thống sẽ từ chối xóa.`
+            ? `Bạn có chắc chắn muốn xóa cột đèn "${deletePoleItem.external_ref || 'chưa cấp mã'}" không? Nếu cột vẫn còn bóng đèn hoặc liên kết tới mạch điện, hệ thống sẽ từ chối xóa.`
             : undefined
         }
         onClose={() => setDeletePoleItem(null)}

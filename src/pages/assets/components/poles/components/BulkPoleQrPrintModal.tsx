@@ -17,6 +17,8 @@ interface BulkPoleQrPrintModalProps {
 }
 
 interface SkippedPole {
+  /** Chỉ làm key, không hiển thị */
+  poleId: string
   poleCode: string
   reason: string
 }
@@ -73,7 +75,9 @@ export const BulkPoleQrPrintModal: React.FC<BulkPoleQrPrintModalProps> = ({
         if (isCancelled) return
 
         const pole = poles[i]
-        const poleCode = pole.external_ref || pole.pole_id || ''
+        // Chữ hiển thị chỉ dùng mã cột; pole_id chỉ làm key
+        const poleId = pole.pole_id || ''
+        const poleCode = pole.external_ref || 'Chưa cấp mã'
         const segName = (pole.segment_id && segmentMap.get(pole.segment_id)) || ''
         const comName = pole.commune_name || ''
 
@@ -127,14 +131,14 @@ export const BulkPoleQrPrintModal: React.FC<BulkPoleQrPrintModalProps> = ({
               })
             } catch (renderErr) {
               console.error(`Lỗi render canvas cho cột ${poleCode}:`, renderErr)
-              skippedItems.push({ poleCode, reason: 'Không thể vẽ tem decal' })
+              skippedItems.push({ poleId, poleCode, reason: 'Không thể vẽ tem decal' })
             }
           } else {
-            skippedItems.push({ poleCode, reason: 'Không thể cấp hoặc tải mã QR' })
+            skippedItems.push({ poleId, poleCode, reason: 'Không thể cấp hoặc tải mã QR' })
           }
         } catch (err) {
           console.error(`Lỗi tải/cấp mã QR cho cột ${poleCode}:`, err)
-          skippedItems.push({ poleCode, reason: 'Không thể tải hoặc cấp mới mã QR' })
+          skippedItems.push({ poleId, poleCode, reason: 'Không thể tải hoặc cấp mới mã QR' })
         }
 
         setProgress(Math.round(((i + 1) / total) * 100))
@@ -345,7 +349,7 @@ export const BulkPoleQrPrintModal: React.FC<BulkPoleQrPrintModalProps> = ({
               <ul className="mt-2 flex flex-wrap gap-1.5">
                 {skipped.map((item) => (
                   <li
-                    key={item.poleCode}
+                    key={item.poleId}
                     title={item.reason}
                     className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/50 font-mono font-semibold"
                   >

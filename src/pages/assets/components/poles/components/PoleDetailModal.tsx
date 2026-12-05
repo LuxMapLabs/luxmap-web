@@ -45,7 +45,7 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
   const cabCode = cab?.external_ref
   const cabName = cab?.cabinet_name || pole.cabinet_name
   const feeder = findByIdOrRef(feeders, (f) => f.feeder_id, pole.feeder_id)
-  const feederCode = feeder?.external_ref || pole.feeder_id
+  const feederCode = pole.feeder_id ? feeder?.external_ref || 'Chưa cấp mã' : ''
 
   const watt = pole.active_fixture?.lamp_watt || 0
   const lampCount = pole.active_fixture?.lamp_count || 0
