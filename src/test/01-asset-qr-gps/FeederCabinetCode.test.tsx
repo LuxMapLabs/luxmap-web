@@ -39,8 +39,10 @@ describe('Mã tủ của mạch hiện mã hiển thị', () => {
     expect(screen.queryByText('CAB-007')).not.toBeInTheDocument()
   })
 
-  it('FeederDetailModal hiện mã hiển thị của đúng tủ', () => {
+  it('FeederDetailModal hiện tủ cấp nguồn kèm mã hiển thị của tủ', () => {
     render(<FeederDetailModal isOpen feeder={feeder} poles={[]} cabinets={cabinets} onClose={vi.fn()} />)
+    expect(screen.getByText('Tủ cấp nguồn')).toBeInTheDocument()
     expect(screen.getByText(/Mã tủ: CAB-NVN-A/)).toBeInTheDocument()
+    expect(screen.getByText('0 cột')).toBeInTheDocument()
   })
 })

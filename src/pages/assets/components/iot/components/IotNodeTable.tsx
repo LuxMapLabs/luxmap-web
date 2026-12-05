@@ -76,7 +76,9 @@ export const IotNodeTable: React.FC<IotNodeTableProps> = ({
               iotNodes.map((node) => {
                 const nodeId = node.node_id || 'Chưa cấp mã'
                 const cabinet = cabinetOf(node.cabinet_id)
-                const feederId = feederOfNode(feeders, node.node_id)?.feeder_id
+                const feeder = feederOfNode(feeders, node.node_id)
+                // Hiện mã mạch hiển thị, không hiện mã nội bộ
+                const feederCode = feeder ? feeder.external_ref || 'Chưa cấp mã' : null
                 const badge = iotStatusBadge(IOT_NODE_STATUS, node.status)
                 const receivedAt = formatDateTime(node.last_received_at)
                 const diag = node.node_id ? diagnosticsByNode?.[node.node_id] : undefined
@@ -103,9 +105,11 @@ export const IotNodeTable: React.FC<IotNodeTableProps> = ({
                           </div>
                           <div>
                             <span className="font-bold text-slate-800 dark:text-slate-100">
-                              {cabinet?.cabinet_name || cabinet?.external_ref || node.cabinet_id}
+                              {cabinet?.cabinet_name || cabinet?.external_ref || 'Tủ chưa cấp mã'}
                             </span>
-                            <span className="block text-[10px] font-mono text-slate-400 dark:text-slate-500">{node.cabinet_id}</span>
+                            {cabinet?.external_ref && (
+                              <span className="block text-[10px] font-mono text-slate-400 dark:text-slate-500">{cabinet.external_ref}</span>
+                            )}
                           </div>
                         </div>
                       ) : (
@@ -120,10 +124,10 @@ export const IotNodeTable: React.FC<IotNodeTableProps> = ({
                     )}
 
                     <td data-label="Mạch (rơ-le #1)" className="py-3.5 px-4">
-                      {feederId ? (
+                      {feederCode ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold border bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800">
                           <Cable className="w-2.5 h-2.5" />
-                          {feederId}
+                          {feederCode}
                         </span>
                       ) : (
                         <span className="text-slate-400 italic">Chưa đấu nối</span>

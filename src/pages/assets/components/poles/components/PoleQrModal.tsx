@@ -46,6 +46,8 @@ export const PoleQrModal: React.FC<PoleQrModalProps> = ({
   const [qrDataUrl, setQrDataUrl] = useState<string>('')
   const [isExportingPdf, setIsExportingPdf] = useState(false)
   const [showRevokeConfirm, setShowRevokeConfirm] = useState(false)
+  // Cấp mã mới thu hồi luôn mã đang dán trên cột nên phải hỏi lại
+  const [showReissueConfirm, setShowReissueConfirm] = useState(false)
 
   const poleId = pole?.pole_id || ''
   const poleCode = pole?.external_ref || ''
@@ -59,6 +61,7 @@ export const PoleQrModal: React.FC<PoleQrModalProps> = ({
       dispatch(clearCurrentPoleQr())
       setQrDataUrl('')
       setShowRevokeConfirm(false)
+      setShowReissueConfirm(false)
     }
   }, [isOpen, poleId, dispatch])
 
@@ -107,6 +110,7 @@ export const PoleQrModal: React.FC<PoleQrModalProps> = ({
   const handleIssue = () => {
     if (!poleId) return
     dispatch(issueQrCodeRequest({ pole_id: poleId }))
+    setShowReissueConfirm(false)
   }
 
   // Hành động: Thu hồi mã QR
@@ -315,6 +319,35 @@ export const PoleQrModal: React.FC<PoleQrModalProps> = ({
             </div>
           )}
 
+          {/* Hộp xác nhận cấp mã mới */}
+          {showReissueConfirm && (
+            <div className="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200 dark:border-amber-900/60 text-left space-y-2 animate-in fade-in">
+              <div className="flex items-center gap-2 text-amber-800 dark:text-amber-200 font-bold text-xs">
+                <RefreshCw className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>Xác nhận cấp mã QR mới?</span>
+              </div>
+              <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                Mã hiện tại sẽ bị thu hồi ngay, tem đang dán trên cột không dùng được nữa. Cần in và dán lại tem mới.
+              </p>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowReissueConfirm(false)}
+                  className="px-2.5 py-1 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 rounded-lg text-xs cursor-pointer font-medium"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={handleIssue}
+                  className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold cursor-pointer"
+                >
+                  Đồng ý cấp mã mới
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Action Buttons: Xuất file PDF Decal A6 & Quản lý vòng đời */}
           <div className="pt-2">
             {isFetching || isIssuing ? (
@@ -349,7 +382,10 @@ export const PoleQrModal: React.FC<PoleQrModalProps> = ({
                   <button
                     type="button"
                     disabled={isRevoking}
-                    onClick={() => setShowRevokeConfirm(true)}
+                    onClick={() => {
+                      setShowReissueConfirm(false)
+                      setShowRevokeConfirm(true)
+                    }}
                     className="py-2 px-2.5 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[11px] font-semibold transition cursor-pointer flex items-center justify-center gap-1"
                   >
                     <Ban className="w-3.5 h-3.5" />
@@ -358,7 +394,10 @@ export const PoleQrModal: React.FC<PoleQrModalProps> = ({
 
                   <button
                     type="button"
-                    onClick={handleIssue}
+                    onClick={() => {
+                      setShowRevokeConfirm(false)
+                      setShowReissueConfirm(true)
+                    }}
                     title="Cấp lại mã QR mới sẽ tự động thu hồi mã hiện tại"
                     className="py-2 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold transition cursor-pointer flex items-center justify-center gap-1"
                   >

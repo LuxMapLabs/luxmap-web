@@ -232,6 +232,7 @@ describe('Khung cột trên Bản đồ GIS: sửa thông tin cột và gắn b�
     // Nút trong khung cột và nút gửi của form cùng nhãn; form vẽ sau nên là nút cuối.
     const buttons = screen.getAllByRole('button', { name: 'Gắn bộ đèn' })
     const submit = buttons[buttons.length - 1]
+    fireEvent.change(screen.getByLabelText('Công suất (W)'), { target: { value: '100' } })
     fireEvent.click(submit)
 
     const sent = dispatched.filter((a) => a.type === createFixtureRequest.type) as ReturnType<

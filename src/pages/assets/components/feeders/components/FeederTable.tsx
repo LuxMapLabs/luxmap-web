@@ -2,7 +2,7 @@ import { MOBILE_ASSET_TABLE, MOBILE_ASSET_WRAP } from '../../../../../utils/ui/m
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React from 'react'
 import { RowActions } from '../../common/RowActions'
-import { Trash2, Zap, AlertCircle, MapPin, Cable, History } from 'lucide-react'
+import { Trash2, Zap, AlertCircle, MapPin, Cable, History, Cpu } from 'lucide-react'
 import type { FeederListItem } from '../../../../../types/assets/feeders'
 import type { CabinetListItem } from '../../../../../types/assets/cabinets'
 import { formatFriendlyCommuneName } from '../../../../../utils/assets/communeUtils'
@@ -76,6 +76,7 @@ export const FeederTable: React.FC<FeederTableProps> = ({
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium">
             {feeders.map((feeder) => {
               const isFlashing = !!flashingFeederId && flashingFeeder === feeder
+              const cabinetRef = findByIdOrRef(cabinets, (c) => c.cabinet_id, feeder.cabinet?.cabinet_id)?.external_ref
 
               return (
                 <tr
@@ -88,7 +89,7 @@ export const FeederTable: React.FC<FeederTableProps> = ({
                 >
                   {/* Mã Mạch */}
                   <td className="max-md:order-[-1] max-md:col-span-2 max-md:-mt-1.5 max-md:text-slate-500! max-md:font-medium! py-3.5 px-4 font-mono font-bold text-slate-900 dark:text-slate-100">
-                    {feeder.external_ref || feeder.feeder_id || 'Chưa cấp mã'}
+                    {feeder.external_ref || 'Chưa cấp mã'}
                   </td>
 
                   {/* Tên Mạch */}
@@ -98,22 +99,32 @@ export const FeederTable: React.FC<FeederTableProps> = ({
                         <Cable className="w-3.5 h-3.5" />
                       </div>
                       <span className="font-bold text-slate-800 dark:text-slate-100">
-                        {feeder.feeder_name || 'Mạch chiếu sáng'}
+                        {feeder.feeder_name || '-'}
                       </span>
+                      {feeder.node_id && (
+                        <span
+                          title="Thiết bị IoT gắn trên mạch"
+                          className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800"
+                        >
+                          <Cpu className="w-3 h-3" />
+                          {feeder.node_id}
+                        </span>
+                      )}
                     </div>
                   </td>
 
                   {/* Tủ Điện Cấp Nguồn */}
                   <td data-label="Tủ điện cấp nguồn" className="py-3.5 px-4">
-                    {feeder.cabinet?.cabinet_name || feeder.cabinet?.cabinet_id ? (
+                    {feeder.cabinet?.cabinet_id ? (
                       <div className="flex items-center gap-1.5">
                         <span className="font-semibold text-slate-800 dark:text-slate-200">
-                          ⚡ {feeder.cabinet.cabinet_name || feeder.cabinet.cabinet_id}
+                          ⚡ {feeder.cabinet.cabinet_name || '-'}
                         </span>
-                        <span className="font-mono text-[10px] bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 px-1.5 py-0.5 rounded-full font-bold">
-                          {findByIdOrRef(cabinets, (c) => c.cabinet_id, feeder.cabinet.cabinet_id)?.external_ref ||
-                            feeder.cabinet.cabinet_id}
-                        </span>
+                        {cabinetRef && (
+                          <span className="font-mono text-[10px] bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 px-1.5 py-0.5 rounded-full font-bold">
+                            {cabinetRef}
+                          </span>
+                        )}
                       </div>
                     ) : (
                       <span className="text-slate-400 italic text-[11px] flex items-center gap-1">
@@ -166,7 +177,19 @@ export const FeederTable: React.FC<FeederTableProps> = ({
                         editLabel="Chỉnh sửa mạch điện"
                         onView={() => onViewDetail(feeder)}
                         onEdit={() => onEdit(feeder)}
-                        menuItems={[{ key: 'delete', label: 'Xóa mạch điện', icon: <Trash2 />, danger: true, onClick: () => onDelete(feeder) }]}
+                        menuItems={[
+                          {
+                            key: 'delete',
+                            label: 'Xóa mạch điện',
+                            icon: <Trash2 />,
+                            danger: true,
+                            // Backend không cho xoá mạch còn cột đấu vào
+                            disabledReason: feeder.pole_count
+                              ? `Mạch còn ${feeder.pole_count} cột. Chuyển các cột sang mạch khác trước khi xoá.`
+                              : undefined,
+                            onClick: () => onDelete(feeder),
+                          },
+                        ]}
                       />
                     </div>
                   </td>

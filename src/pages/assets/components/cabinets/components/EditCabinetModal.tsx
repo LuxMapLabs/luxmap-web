@@ -9,6 +9,7 @@ import type { SegmentListItem } from '../../../../../types/assets/segments'
 import { parseLineStringWkt } from '../../../../../utils/gis-map/routeUtils'
 import { fetchMapLayersRequest } from '../../../../../feature/map/mapSlice'
 import { EditCabinetMap } from './EditCabinetMap'
+import { useCloseAfterMutation } from '../../../../../hooks/assets/useCloseAfterMutation'
 
 export interface EditCabinetModalProps {
   isOpen: boolean
@@ -42,10 +43,12 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
     }
   }, [mapSegments, dispatch])
 
+  const { isSaving, markSent } = useCloseAfterMutation(onClose)
   const [cabinetName, setCabinetName] = useState(() => cabinet.cabinet_name || '')
   const [externalRef, setExternalRef] = useState(() => cabinet.external_ref || '')
-  const [lat, setLat] = useState(() => (cabinet.location?.lat ? String(cabinet.location.lat) : '10.9701'))
-  const [lng, setLng] = useState(() => (cabinet.location?.lng ? String(cabinet.location.lng) : '106.4896'))
+  // Tủ chưa định vị thì để trống, không điền tọa độ đoán
+  const [lat, setLat] = useState(() => (cabinet.location?.lat ? String(cabinet.location.lat) : ''))
+  const [lng, setLng] = useState(() => (cabinet.location?.lng ? String(cabinet.location.lng) : ''))
   const [dataSource, setDataSource] = useState<DataSource>(() => cabinet.data_source || 'field')
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
@@ -86,8 +89,9 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
     return []
   }, [selectedSegmentId, availableSegments, mapSegments])
 
-  const parsedLat = parseFloat(lat) || 10.9701
-  const parsedLng = parseFloat(lng) || 106.4896
+  // NaN = chưa có vị trí: bản đồ tự lấy giữa xã làm tâm
+  const parsedLat = parseFloat(lat)
+  const parsedLng = parseFloat(lng)
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -100,32 +104,31 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
     }
 
     const trimmedRef = externalRef.trim()
+    if (!trimmedRef) {
+      setErrorMsg('Vui lòng nhập mã tủ điện!')
+      return
+    }
 
-    let nLat = cabinet.location?.lat ?? 0
-    let nLng = cabinet.location?.lng ?? 0
-
-    if (lat.trim() || lng.trim()) {
-      const parsedNLat = parseFloat(lat.trim())
-      const parsedNLng = parseFloat(lng.trim())
-
-      if (isNaN(parsedNLat) || isNaN(parsedNLng)) {
-        setErrorMsg('Tọa độ GIS không hợp lệ! Vui lòng nhập số thực cho Vĩ độ và Kinh độ.')
-        return
-      }
-
-      if (parsedNLat < -90 || parsedNLat > 90 || parsedNLng < -180 || parsedNLng > 180) {
-        setErrorMsg('Tọa độ vượt quá phạm vi địa lý hợp lệ (Vĩ độ: -90..90, Kinh độ: -180..180)!')
-        return
-      }
-
-      nLat = parsedNLat
-      nLng = parsedNLng
+    // Backend luôn cần vị trí tủ: chưa có thì bắt chọn, không tự điền
+    if (!lat.trim() || !lng.trim()) {
+      setErrorMsg('Tủ chưa có vị trí. Kéo ghim hoặc bấm lên bản đồ để đặt vị trí tủ.')
+      return
+    }
+    const nLat = parseFloat(lat.trim())
+    const nLng = parseFloat(lng.trim())
+    if (isNaN(nLat) || isNaN(nLng)) {
+      setErrorMsg('Tọa độ GIS không hợp lệ! Vui lòng nhập số thực cho Vĩ độ và Kinh độ.')
+      return
+    }
+    if (nLat < -90 || nLat > 90 || nLng < -180 || nLng > 180) {
+      setErrorMsg('Tọa độ vượt quá phạm vi địa lý hợp lệ (Vĩ độ: -90..90, Kinh độ: -180..180)!')
+      return
     }
 
     const updated: CabinetListItem = {
       ...cabinet,
       cabinet_name: trimmedName,
-      external_ref: trimmedRef || null,
+      external_ref: trimmedRef,
       commune_id: activeCommuneId || null,
       commune_name: cabinet.commune_name || currentUser?.communes?.[0]?.name || null,
       data_source: dataSource,
@@ -137,7 +140,7 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
     }
 
     onSave(updated)
-    onClose()
+    markSent()
   }
 
   return (
@@ -145,8 +148,8 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
       <AssetModalHeader
         icon={<Zap className="w-5 h-5" />}
         accent="purple"
-        title={`Chỉnh sửa tủ điện: ${cabinet.external_ref || cabinet.cabinet_id || '-'}`}
-        subtitle={`Mã hệ thống: ${cabinet.cabinet_id || '-'} • Địa bàn: ${cabinet.commune_name || cabinet.commune_id || '-'}`}
+        title={`Chỉnh sửa tủ điện: ${cabinet.external_ref || '-'}`}
+        subtitle={cabinet.cabinet_name || undefined}
         onClose={onClose}
       />
 
@@ -187,7 +190,7 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
                     <option value="">-- Không chọn (Xem toàn bộ mạng lưới) --</option>
                     {availableSegments.map((seg) => (
                       <option key={seg.segment_id} value={seg.segment_id || ''}>
-                        {seg.segment_name} ({seg.external_ref || seg.segment_id})
+                        {seg.segment_name} ({seg.external_ref || '-'})
                       </option>
                     ))}
                   </select>
@@ -199,7 +202,7 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
                 {/* Mã tham chiếu thực địa (External Ref) */}
                 <div className="space-y-1.5">
                   <label className="font-bold text-slate-700 dark:text-slate-300 text-xs">
-                    Mã sơn thực địa (External Ref):
+                    Mã tủ điện (sơn trên vỏ tủ) <span className="text-rose-500">*</span>:
                   </label>
                   <input
                     type="text"
@@ -228,18 +231,6 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <div>
                       <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
-                        Kinh độ (Lng):
-                      </span>
-                      <input
-                        type="text"
-                        value={lng}
-                        onChange={(e) => setLng(e.target.value)}
-                        placeholder="VD: 106.491234"
-                        className="w-full p-2 bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800 rounded-xl font-mono text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-600"
-                      />
-                    </div>
-                    <div>
-                      <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
                         Vĩ độ (Lat):
                       </span>
                       <input
@@ -247,6 +238,18 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
                         value={lat}
                         onChange={(e) => setLat(e.target.value)}
                         placeholder="VD: 10.975210"
+                        className="w-full p-2 bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800 rounded-xl font-mono text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-600"
+                      />
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
+                        Kinh độ (Lng):
+                      </span>
+                      <input
+                        type="text"
+                        value={lng}
+                        onChange={(e) => setLng(e.target.value)}
+                        placeholder="VD: 106.491234"
                         className="w-full p-2 bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800 rounded-xl font-mono text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-600"
                       />
                     </div>
@@ -260,19 +263,7 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
                 {/* Readonly Specs Box */}
                 <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700/60 space-y-1.5 text-slate-600 dark:text-slate-300 text-xs">
                   <div className="flex justify-between">
-                    <strong>Mã tủ điện nội bộ:</strong>
-                    <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
-                      {cabinet.cabinet_id || '-'}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <strong>Nguồn dữ liệu:</strong>
-                    <span className="font-semibold text-emerald-600 dark:text-emerald-400 capitalize">
-                      {cabinet.data_source === 'field' ? 'Thực địa (field)' : (cabinet.data_source || 'field')}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <strong>Số mạch nguồn (Feeders):</strong>
+                    <strong>Số mạch nguồn:</strong>
                     <span className="font-semibold text-slate-900 dark:text-white">
                       {cabinet.feeder_ids?.length || 0} mạch xuất tuyến
                     </span>
@@ -306,7 +297,8 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
 
           <AssetModalFooter
             onCancel={onClose}
-            submitLabel="Lưu thay đổi"
+            submitLabel={isSaving ? 'Đang lưu…' : 'Lưu thay đổi'}
+            loading={isSaving}
             submitIcon={<CheckCircle2 className="w-4 h-4" />}
           />
         </form>

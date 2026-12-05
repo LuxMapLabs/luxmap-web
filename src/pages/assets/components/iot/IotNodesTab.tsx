@@ -130,12 +130,12 @@ export const IotNodesTab: React.FC<IotNodesTabProps> = ({ cabinets, feeders }) =
               detailCabinet || detailNode?.cabinet_id
                 ? {
                     name: detailCabinet?.cabinet_name || detailCabinet?.external_ref || null,
-                    code: detailCabinet?.external_ref || detailNode?.cabinet_id || null,
+                    code: detailCabinet?.external_ref || null,
                   }
                 : null
             }
             feederId={detailFeeder?.feeder_id ?? null}
-            feederLabel={detailFeeder?.external_ref || detailFeeder?.feeder_id || null}
+            feederLabel={detailFeeder?.external_ref || null}
             onClose={() => setDetailNodeId(null)}
           />
         )

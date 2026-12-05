@@ -4,6 +4,7 @@ import { Search, Plus, MapPin } from 'lucide-react'
 import { OpsSelect } from '../../../../components/ops/OpsSelect'
 import type { CabinetListItem } from '../../../../types/assets/cabinets'
 import type { SegmentListItem } from '../../../../types/assets/segments'
+import type { FeederListItem } from '../../../../types/assets/feeders'
 import { CabinetTable } from './components/CabinetTable'
 import { AddCabinetModal } from './components/AddCabinetModal'
 import { EditCabinetModal } from './components/EditCabinetModal'
@@ -14,6 +15,7 @@ import { TablePagination } from '../common/TablePagination'
 export interface CabinetsTabProps {
   cabinets: CabinetListItem[]
   segments: SegmentListItem[]
+  feeders?: FeederListItem[]
   isLoading?: boolean
   activeCabinetCode?: string
   onClearActiveCabinet?: () => void
@@ -26,6 +28,7 @@ export interface CabinetsTabProps {
 export const CabinetsTab: React.FC<CabinetsTabProps> = ({
   cabinets,
   segments,
+  feeders = [],
   isLoading = false,
   activeCabinetCode,
   onClearActiveCabinet,
@@ -53,12 +56,18 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
   const filteredCabinets = useMemo(() => {
     const list = cabinets.filter((cab) => {
       const q = searchQuery.toLowerCase().trim()
+      // Chỉ tìm theo thông tin đang hiển thị: mã, tên tủ, mã và tên mạch, mã IoT
+      const cabFeeders = feeders.filter(
+        (f) => f.cabinet?.cabinet_id === cab.cabinet_id || (f.feeder_id && cab.feeder_ids?.includes(f.feeder_id))
+      )
       const matchesQuery =
         !q ||
-        (cab.cabinet_id && cab.cabinet_id.toLowerCase().includes(q)) ||
-        (cab.cabinet_name && cab.cabinet_name.toLowerCase().includes(q)) ||
-        (cab.external_ref && cab.external_ref.toLowerCase().includes(q)) ||
-        (cab.commune_id && cab.commune_id.toLowerCase().includes(q))
+        [
+          cab.external_ref,
+          cab.cabinet_name,
+          ...cab.iot_node_ids,
+          ...cabFeeders.flatMap((f) => [f.external_ref, f.feeder_name]),
+        ].some((v) => v?.toLowerCase().includes(q))
 
       const hasGeo = Boolean(cab.location?.lat && cab.location?.lng)
       const matchesStatus =
@@ -71,7 +80,7 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
     return [...list].sort((a, b) =>
       (a.external_ref || '').localeCompare(b.external_ref || '', undefined, { numeric: true })
     )
-  }, [cabinets, searchQuery, statusFilter])
+  }, [cabinets, feeders, searchQuery, statusFilter])
 
   const totalPages = Math.max(1, Math.ceil(filteredCabinets.length / pageSize))
 
@@ -134,7 +143,7 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
           <div className="flex-1 min-w-60 relative">
             <input
               type="text"
-              placeholder="Tìm theo mã tủ (CAB-TL8), tên tủ, mốc thực địa..."
+              placeholder="Tìm theo mã tủ (CAB-TL8), tên tủ, mã mạch, mã IoT..."
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value)
@@ -197,9 +206,10 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
       {/* Cabinets Table */}
       <CabinetTable
         cabinets={paginatedCabinets}
+        feeders={feeders}
         isLoading={isLoading}
-        flashingCabinetCode={flashingCabinetCode}
         onViewDetail={(cab) => setDetailCabinet(cab)}
+        flashingCabinetCode={flashingCabinetCode}
         onEdit={(cab) => setEditCabinet(cab)}
         onDelete={(cab) => setDeleteCabinetItem(cab)}
       />
@@ -234,6 +244,7 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
 
       <CabinetDetailModal
         cabinet={detailCabinet}
+        feeders={feeders}
         onClose={() => setDetailCabinet(null)}
       />
 
@@ -250,10 +261,11 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
         isOpen={!!deleteCabinetItem}
         assetTypeLabel="Tủ Điện"
         assetId={deleteCabinetItem?.cabinet_id || null}
-        assetName={deleteCabinetItem?.cabinet_name || deleteCabinetItem?.cabinet_id || null}
+        assetName={deleteCabinetItem?.cabinet_name || null}
+        assetCode={deleteCabinetItem?.external_ref || null}
         warningMessage={
           deleteCabinetItem
-            ? `Bạn có chắc chắn muốn xóa tủ điện "${deleteCabinetItem.cabinet_name || deleteCabinetItem.cabinet_id}" không? Nếu tủ đang cấp nguồn cho các mạch điện hoặc có thiết bị IoT gắn kèm, hệ thống sẽ từ chối xóa.`
+            ? `Bạn có chắc chắn muốn xóa tủ điện "${deleteCabinetItem.cabinet_name || deleteCabinetItem.external_ref || '-'}" không? Nếu tủ đang cấp nguồn cho các mạch điện hoặc có thiết bị IoT gắn kèm, hệ thống sẽ từ chối xóa.`
             : undefined
         }
         onClose={() => setDeleteCabinetItem(null)}

@@ -5,18 +5,15 @@
 
 /**
  * Hiển thị tên địa bàn thân thiện.
- * Ưu tiên communeName từ Backend, fallback sang communeId hoặc ký tự mặc định.
+ * Chỉ hiện tên xã do Backend trả về; thiếu tên thì hiện ký tự mặc định, không hiện mã xã nội bộ.
  */
 export function formatFriendlyCommuneName(
   communeName?: string | null,
-  communeId?: string | null,
+  _communeId?: string | null,
   fallback: string = '—'
 ): string {
   if (communeName && communeName.trim()) {
     return communeName.trim()
-  }
-  if (communeId && communeId.trim()) {
-    return communeId.trim()
   }
   return fallback
 }

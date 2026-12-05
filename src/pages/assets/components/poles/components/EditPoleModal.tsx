@@ -244,7 +244,7 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
         type: 'Feature',
         properties: {
           id: p.pole_id,
-          code: p.external_ref || p.pole_id,
+          code: p.external_ref || '',
           cabinet_id: p.cabinet_id || p.feeder_id,
         },
         geometry: {
@@ -375,7 +375,7 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
       if (distance !== null && distance > ROUTE_CORRIDOR_M && !unchanged) {
         setErrorMsg(
           offRoadShapeMessage([
-            externalRef.trim() || pole.external_ref || pole.pole_id || 'Cột này',
+            externalRef.trim() || pole.external_ref || 'Cột này',
           ])
         )
         return
@@ -428,7 +428,7 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
       <AssetModalHeader
         icon={<Edit3 className="w-5 h-5" />}
         accent="blue"
-        title={`Chỉnh sửa cột đèn: ${pole.external_ref || pole.pole_id}`}
+        title={`Chỉnh sửa cột đèn: ${pole.external_ref || 'Chưa cấp mã'}`}
         subtitle="Hiệu chỉnh thông số kỹ thuật và định vị lại tọa độ chính xác trên bản đồ số"
         onClose={onClose}
       />
@@ -472,7 +472,7 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
                     key={s.segment_id || s.external_ref || Math.random()}
                     value={s.segment_id || ''}
                   >
-                    {s.segment_name || s.external_ref || s.segment_id || 'Tuyến không tên'}
+                    {s.segment_name || s.external_ref || 'Tuyến không tên'}
                   </option>
                 ))}
               </select>
@@ -535,8 +535,8 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
                 </option>
                 {availableFeeders.map((f) => (
                   <option key={f.feeder_id || f.external_ref} value={f.feeder_id || ''}>
-                    ⚡️ {f.feeder_name || f.external_ref || f.feeder_id} (
-                    {f.external_ref || f.feeder_id})
+                    ⚡️ {f.feeder_name || f.external_ref || '-'} (
+                    {f.external_ref || 'Chưa cấp mã'})
                   </option>
                 ))}
               </select>

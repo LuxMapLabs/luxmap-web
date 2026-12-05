@@ -18,7 +18,8 @@ import iotAPI from './iotAPI'
 import { fetchCabinetTopologyRequest, fetchMapLayersRequest } from '../map/mapSlice'
 import { refreshFeedersRequest, refreshFeedersSuccess } from '../assets/assetSlice'
 import assetAPI from '../assets/assetAPI'
-import type { FeederListItem, FeederListItemPagedResult } from '../../types/assets/feeders'
+import type { FeederListItem } from '../../types/assets/feeders'
+import { fetchAllPages } from '../assets/fetchAllPages'
 import {
   CABINET_IOT_REFRESH_MS,
   COMMAND_CONFIRM_POLL_MS,
@@ -1170,8 +1171,7 @@ function* untilApplied(
         if (status?.command_id !== commandId) continue
         progress.nodeConfirmed = true
       }
-      const res: FeederListItemPagedResult = yield call(assetAPI.getFeeders, { page_size: 1000 })
-      const feeders: FeederListItem[] = res.items ?? []
+      const feeders: FeederListItem[] = yield* fetchAllPages<FeederListItem>(assetAPI.getFeeders)
       const lamp = feeders.find((f) => f.feeder_id === feederId)?.lamp_state
       if (mode === 'auto' || !lamp || lamp === mode) return feeders
     } catch {

@@ -49,16 +49,6 @@ export function getUserRoleBadge(role?: string | null) {
 }
 
 /**
- * Nhãn hiển thị tiếng Việt thân thiện cho nguồn dữ liệu
- */
-export const DATA_SOURCE_LABELS: Record<string, string> = {
-  field: 'Khảo sát thực địa',
-  public_imagery: 'Ảnh vệ tinh / Bản đồ số',
-  calibration_rig: 'Thiết bị đo chuẩn',
-  simulated: 'Dữ liệu mô phỏng',
-}
-
-/**
  * Nhãn tiếng Việt cho trạng thái phiếu công tác (wo_status)
  */
 export const WO_STATUS_LABELS_VN: Record<string, string> = {
@@ -75,11 +65,3 @@ export const WO_STATUS_LABELS_VN: Record<string, string> = {
  * Backend mặc định ẩn `calibration_rig` (thiết bị IoT testbed) nếu không truyền tham số này.
  */
 export const ALL_FAULT_DATA_SOURCES = 'field,public_imagery,simulated,calibration_rig'
-
-/**
- * Lấy nhãn tiếng Việt tương ứng cho nguồn dữ liệu
- */
-export function getDataSourceDisplayName(source?: string | null): string {
-  if (!source) return 'Khảo sát thực địa'
-  return DATA_SOURCE_LABELS[source] || source
-}

@@ -44,6 +44,10 @@ const addRow = () => fireEvent.click(screen.getByRole('button', { name: /Thêm T
 const save = () => fireEvent.click(screen.getByRole('button', { name: /Lưu danh sách tủ/ }))
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
+const place = (row: number) => {
+  type(`Vĩ độ hàng ${row}`, '10.9701')
+  type(`Kinh độ hàng ${row}`, '106.4896')
+}
 
 describe('AddCabinetModal: mã tham chiếu (external_ref) do Quản lý nhập', () => {
   it('gửi mã đã bỏ khoảng trắng, không tự sinh mã hay cabinet_id', () => {
@@ -54,6 +58,8 @@ describe('AddCabinetModal: mã tham chiếu (external_ref) do Quản lý nhập'
     type('Tên tủ điện hàng 1', 'Tủ 3 - Nguyễn Xiển')
     type('Mã tham chiếu hàng 2', 'CAB-NX-4')
     type('Tên tủ điện hàng 2', 'Tủ 4')
+    place(1)
+    place(2)
     save()
 
     const sent = onAddCabinets.mock.calls[0][0] as CabinetListItem[]
@@ -85,6 +91,18 @@ describe('AddCabinetModal: mã tham chiếu (external_ref) do Quản lý nhập'
     expect(screen.getByText(/Hàng #1: Mã tham chiếu "cab-tl01" đã dùng cho tủ/)).toBeInTheDocument()
   })
 
+  it('hàng chưa có vị trí thì báo lỗi, không tự đặt tọa độ', () => {
+    const onAddCabinets = renderAdd()
+    addRow()
+    expect(screen.getByLabelText('Vĩ độ hàng 1')).toHaveValue('')
+    type('Mã tham chiếu hàng 1', 'CAB-Y')
+    type('Tên tủ điện hàng 1', 'Tủ Y')
+    save()
+
+    expect(onAddCabinets).not.toHaveBeenCalled()
+    expect(screen.getByText(/Hàng #1 \(Tủ Y\): Chưa có vị trí/)).toBeInTheDocument()
+  })
+
   it('hai hàng cùng mã thì báo lỗi, không lưu', () => {
     const onAddCabinets = renderAdd()
     addRow()
@@ -93,6 +111,8 @@ describe('AddCabinetModal: mã tham chiếu (external_ref) do Quản lý nhập'
     type('Mã tham chiếu hàng 2', 'cab-x')
     type('Tên tủ điện hàng 1', 'Tủ 1')
     type('Tên tủ điện hàng 2', 'Tủ 2')
+    place(1)
+    place(2)
     save()
 
     expect(onAddCabinets).not.toHaveBeenCalled()
