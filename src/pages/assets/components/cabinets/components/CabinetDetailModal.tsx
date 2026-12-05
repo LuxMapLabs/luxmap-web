@@ -47,9 +47,9 @@ export const CabinetDetailModal: React.FC<CabinetDetailModalProps> = ({
             </div>
             <div>
               <span className="font-mono text-xs bg-white/25 px-2 py-0.5 rounded-md font-bold">
-                {cabinet.external_ref || cabinet.cabinet_id}
+                {cabinet.external_ref || 'Chưa cấp mã'}
               </span>
-              <h3 className="font-extrabold text-base mt-0.5">{cabinet.cabinet_name || cabinet.external_ref || cabinet.cabinet_id}</h3>
+              <h3 className="font-extrabold text-base mt-0.5">{cabinet.cabinet_name || cabinet.external_ref || '-'}</h3>
             </div>
           </div>
           <button
@@ -126,7 +126,7 @@ export const CabinetDetailModal: React.FC<CabinetDetailModalProps> = ({
               {cabinetFeeders.map((f) => (
                 <div key={f.feeder_id} className="p-2.5 px-3 flex items-center justify-between gap-3 text-xs">
                   <div className="min-w-0">
-                    <span className="font-bold font-mono text-slate-900 dark:text-slate-100">{f.external_ref || f.feeder_id}</span>
+                    <span className="font-bold font-mono text-slate-900 dark:text-slate-100">{f.external_ref || 'Chưa cấp mã'}</span>
                     {f.feeder_name && <span className="ml-2 text-slate-500 dark:text-slate-400">{f.feeder_name}</span>}
                   </div>
                   <div className="shrink-0 flex items-center gap-2">

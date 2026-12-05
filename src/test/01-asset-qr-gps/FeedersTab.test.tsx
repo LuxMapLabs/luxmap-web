@@ -31,7 +31,7 @@ vi.mock('../../feature/iot/iotAPI', () => ({
 const renderTab = (ui: React.ReactElement, role = 'manager') =>
   renderWithSagaStore(ui, {
     role,
-    reducers: { iotMonitor: iotMonitorReducer },
+    reducers: { assets: assetReducer, iotMonitor: iotMonitorReducer },
     sagas: [iotMonitorSaga],
   })
 
@@ -219,6 +219,10 @@ describe('FeedersTab & Feeder Components Integration Tests', () => {
     // Chọn tủ điện
     const select = screen.getByDisplayValue('-- Chọn tủ điện đấu nối --')
     fireEvent.change(select, { target: { value: 'CAB-001' } })
+    // Tên mạch không tự điền theo tủ
+    const nameInput = screen.getByPlaceholderText('Ví dụ: Lộ 1 - Tuyến Tỉnh Lộ 8')
+    expect(nameInput).toHaveValue('')
+    fireEvent.change(nameInput, { target: { value: 'Lộ 2 - Tủ A' } })
 
     // Nhấn Lưu
     const saveBtn = screen.getByRole('button', { name: /Lưu mạch điện/i })
@@ -300,6 +304,8 @@ describe('FeedersTab & Feeder Components Integration Tests', () => {
       />
     )
 
+    // Mạch còn cột thì nút xoá bị khoá kèm lý do; mạch trống thì xoá được
+    expect(screen.getByTitle(/Mạch còn 5 cột/)).toBeDisabled()
     const deleteButtons = screen.getAllByTitle('Xóa mạch điện')
     fireEvent.click(deleteButtons[0])
 
@@ -309,7 +315,7 @@ describe('FeedersTab & Feeder Components Integration Tests', () => {
     const confirmBtn = screen.getByRole('button', { name: /Xác nhận xóa/i })
     fireEvent.click(confirmBtn)
 
-    expect(mockDelete).toHaveBeenCalledWith('FDR-001')
+    expect(mockDelete).toHaveBeenCalledWith('FDR-002')
   })
   it('7. validateImportRow với category feeders liên kết đúng tủ điện cha đã có trong GIS', () => {
     const csvRow = {

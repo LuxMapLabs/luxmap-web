@@ -19,6 +19,14 @@ export interface CabinetTableProps {
   onDelete?: (cabinet: CabinetListItem) => void
 }
 
+/** Backend không cho xoá tủ còn mạch hoặc thiết bị IoT trỏ tới, nên khoá nút sẵn kèm lý do */
+const cabinetDeleteBlock = (cab: CabinetListItem): string | undefined => {
+  const feederCount = cab.feeder_ids?.length ?? 0
+  if (feederCount > 0) return `Tủ còn ${feederCount} mạch. Chuyển hoặc xoá các mạch trước khi xoá tủ.`
+  if ((cab.iot_node_ids?.length ?? 0) > 0) return 'Tủ còn gắn thiết bị IoT. Gỡ thiết bị trước khi xoá tủ.'
+  return undefined
+}
+
 export const CabinetTable: React.FC<CabinetTableProps> = ({
   cabinets,
   feeders = [],
@@ -84,12 +92,12 @@ export const CabinetTable: React.FC<CabinetTableProps> = ({
                     }`}
                   >
                   <td className="max-md:order-[-1] max-md:col-span-2 max-md:-mt-1.5 max-md:text-slate-500! max-md:font-medium! p-3.5 font-bold font-mono text-slate-900 dark:text-white">
-                    {cab.external_ref || cab.cabinet_id}
+                    {cab.external_ref || '-'}
                   </td>
                   <td className="max-md:order-[-2] max-md:col-span-2 max-md:text-[15px]! p-3.5">
                     <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                       <Zap className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                      <span>{cab.cabinet_name || cab.external_ref || cab.cabinet_id}</span>
+                      <span>{cab.cabinet_name || cab.external_ref || '-'}</span>
                       {!hasGeo && (
                         <span className="shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                           Chưa định vị
@@ -134,7 +142,7 @@ export const CabinetTable: React.FC<CabinetTableProps> = ({
                       editLabel="Chỉnh sửa tủ điện"
                       onView={onViewDetail ? () => onViewDetail(cab) : undefined}
                       onEdit={() => onEdit(cab)}
-                      menuItems={onDelete ? [{ key: 'delete', label: 'Xóa tủ điện', icon: <Trash2 />, danger: true, onClick: () => onDelete?.(cab) }] : []}
+                      menuItems={onDelete ? [{ key: 'delete', label: 'Xóa tủ điện', icon: <Trash2 />, danger: true, disabledReason: cabinetDeleteBlock(cab), onClick: () => onDelete?.(cab) }] : []}
                     />
                   </td>
                 </tr>

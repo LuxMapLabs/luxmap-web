@@ -5,6 +5,7 @@ import type { CabinetListItem } from '../../../../../types/assets/cabinets'
 import type { FeederListItem, UpdateFeederRequest } from '../../../../../types/assets/feeders'
 import { CabinetSearchSelect } from '../../common/CabinetSearchSelect'
 import { findByIdOrRef } from '../../../../../utils/assets/findByIdOrRef'
+import { useCloseAfterMutation } from '../../../../../hooks/assets/useCloseAfterMutation'
 
 export interface EditFeederModalProps {
   isOpen: boolean
@@ -21,6 +22,7 @@ export const EditFeederModal: React.FC<EditFeederModalProps> = ({
   onClose,
   onSave,
 }) => {
+  const { isSaving, markSent } = useCloseAfterMutation(onClose)
   const [feederName, setFeederName] = useState('')
   const [cabinetId, setCabinetId] = useState('')
   const [externalRef, setExternalRef] = useState('')
@@ -61,7 +63,7 @@ export const EditFeederModal: React.FC<EditFeederModalProps> = ({
     }
 
     onSave(feeder.feeder_id, payload)
-    onClose()
+    markSent()
   }
 
   return (
@@ -70,7 +72,7 @@ export const EditFeederModal: React.FC<EditFeederModalProps> = ({
         icon={<Cable className="w-5 h-5" />}
         accent="emerald"
         title="Chỉnh sửa mạch điện"
-        subtitle={`Mã mạch: ${feeder.external_ref || feeder.feeder_id}`}
+        subtitle={`Mã mạch: ${feeder.external_ref || 'Chưa cấp mã'}`}
         onClose={onClose}
       />
 
@@ -135,7 +137,8 @@ export const EditFeederModal: React.FC<EditFeederModalProps> = ({
 
         <AssetModalFooter
           onCancel={onClose}
-          submitLabel="Lưu thay đổi"
+          submitLabel={isSaving ? 'Đang lưu…' : 'Lưu thay đổi'}
+          loading={isSaving}
           submitIcon={<CheckCircle2 className="w-4 h-4" />}
         />
       </form>

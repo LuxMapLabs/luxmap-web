@@ -9,6 +9,8 @@ export interface RowActionMenuItem {
   onClick: () => void
   /** Hành động nguy hiểm (xóa, tháo dỡ): hiển thị màu đỏ và ngăn cách với nhóm còn lại */
   danger?: boolean
+  /** Có thì khoá thao tác và hiện lý do (ví dụ tủ còn mạch nên chưa xoá được) */
+  disabledReason?: string
 }
 
 export interface RowActionsProps {
@@ -105,18 +107,27 @@ export const RowActions: React.FC<RowActionsProps> = ({
       key={item.key}
       type="button"
       role="menuitem"
+      disabled={!!item.disabledReason}
+      title={item.disabledReason}
       onClick={() => {
         close()
         item.onClick()
       }}
-      className={`w-full flex items-center gap-2 px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
-        item.danger
-          ? 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40'
-          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+      className={`w-full flex items-center gap-2 px-3 py-2 text-left text-xs font-semibold transition ${
+        item.disabledReason
+          ? 'text-slate-400 dark:text-slate-500 cursor-not-allowed'
+          : item.danger
+            ? 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer'
+            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer'
       }`}
     >
-      {item.icon && <span className="shrink-0 [&>svg]:w-4 [&>svg]:h-4">{item.icon}</span>}
-      <span>{item.label}</span>
+      {item.icon && <span className="shrink-0 self-start mt-px [&>svg]:w-4 [&>svg]:h-4">{item.icon}</span>}
+      <span>
+        {item.label}
+        {item.disabledReason && (
+          <span className="block mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">{item.disabledReason}</span>
+        )}
+      </span>
     </button>
   )
 
@@ -150,12 +161,15 @@ export const RowActions: React.FC<RowActionsProps> = ({
         <button
           type="button"
           onClick={singleItem.onClick}
-          title={singleItem.label}
+          disabled={!!singleItem.disabledReason}
+          title={singleItem.disabledReason ?? singleItem.label}
           data-short={singleItem.key === 'retire' ? 'Tháo dỡ' : singleItem.label.split(' ')[0]}
           data-danger={singleItem.danger || undefined}
           aria-label={singleItem.label}
           className={`${iconButtonClass} md:max-xl:hidden [&>svg]:w-4 [&>svg]:h-4 ${
-            singleItem.danger
+            singleItem.disabledReason
+              ? 'opacity-40 cursor-not-allowed!'
+              : singleItem.danger
               ? 'hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40'
               : 'hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-slate-800'
           }`}

@@ -1,6 +1,6 @@
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React from 'react'
-import { X, Cable } from 'lucide-react'
+import { X, Cable, Cpu } from 'lucide-react'
 import type { FeederListItem } from '../../../../../types/assets/feeders'
 import type { CabinetListItem } from '../../../../../types/assets/cabinets'
 import type { PoleListItem } from '../../../../../types/assets/poles'
@@ -34,8 +34,7 @@ export const FeederDetailModal: React.FC<FeederDetailModalProps> = ({
     .filter((p) => p.feeder_id && p.feeder_id === feeder.feeder_id)
     .sort((a, b) => (a.external_ref || '').localeCompare(b.external_ref || '', undefined, { numeric: true }))
 
-  const cabinetRef =
-    findByIdOrRef(cabinets, (c) => c.cabinet_id, feeder.cabinet?.cabinet_id)?.external_ref || feeder.cabinet?.cabinet_id
+  const cabinetRef = findByIdOrRef(cabinets, (c) => c.cabinet_id, feeder.cabinet?.cabinet_id)?.external_ref
   const cardClass = 'p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/60 min-w-0'
   const cardLabelClass = 'text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase'
 
@@ -51,7 +50,7 @@ export const FeederDetailModal: React.FC<FeederDetailModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-mono text-xs bg-white/25 px-2 py-0.5 rounded-md font-bold">
-                  {feeder.external_ref || feeder.feeder_id}
+                  {feeder.external_ref || 'Chưa cấp mã'}
                 </span>
               </div>
               <h2 className="font-extrabold text-base mt-0.5">
@@ -70,14 +69,25 @@ export const FeederDetailModal: React.FC<FeederDetailModalProps> = ({
 
         {/* Modal Body */}
         <div className="p-6 overflow-y-auto space-y-3 flex-1 min-h-0">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div className={cardClass}>
               <div className={cardLabelClass}>Tủ cấp nguồn</div>
               <div className="text-sm font-black text-slate-900 dark:text-slate-100 mt-1 truncate">
                 {feeder.cabinet?.cabinet_name || '-'}
               </div>
-              {feeder.cabinet?.cabinet_id && (
+              {cabinetRef && (
                 <div className="text-[10px] text-slate-400 font-mono mt-0.5">Mã tủ: {cabinetRef}</div>
+              )}
+            </div>
+            <div className={cardClass}>
+              <div className={cardLabelClass}>Thiết bị IoT</div>
+              {feeder.node_id ? (
+                <div className="text-sm font-black text-indigo-700 dark:text-indigo-300 mt-1 font-mono flex items-center gap-1 truncate">
+                  <Cpu className="w-3.5 h-3.5 shrink-0" />
+                  {feeder.node_id}
+                </div>
+              ) : (
+                <div className="text-sm text-slate-400 italic mt-1">Chưa gắn IoT</div>
               )}
             </div>
             <div className={cardClass}>
@@ -125,14 +135,14 @@ export const FeederDetailModal: React.FC<FeederDetailModalProps> = ({
                   >
                     <div className="flex items-center gap-2">
                       <span className="font-bold font-mono text-slate-900 dark:text-slate-100">
-                        {p.external_ref || p.pole_id}
+                        {p.external_ref || 'Chưa cấp mã'}
                       </span>
                     </div>
 
                     <div className="flex items-center gap-3">
                       {p.segment_id && (
                         <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded">
-                          Tuyến: {findByIdOrRef(segments, (s) => s.segment_id, p.segment_id)?.external_ref || p.segment_id}
+                          Tuyến: {findByIdOrRef(segments, (s) => s.segment_id, p.segment_id)?.external_ref || '-'}
                         </span>
                       )}
                       {p.location && (

@@ -164,7 +164,7 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       render(<Provider store={configureStore({ reducer: rootReducer })}><CabinetsTab {...defaultProps} /></Provider>)
 
       expect(
-        screen.getByPlaceholderText('Tìm theo mã tủ (CAB-TL8), tên tủ, mốc thực địa...')
+        screen.getByPlaceholderText('Tìm theo mã tủ (CAB-TL8), tên tủ, mã mạch, mã IoT...')
       ).toBeInTheDocument()
       expect(screen.getByText('Tất cả trạng thái định vị')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /Thêm Tủ Điện/i })).toBeInTheDocument()
@@ -216,7 +216,7 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       render(<Provider store={configureStore({ reducer: rootReducer })}><CabinetsTab {...defaultProps} /></Provider>)
 
       const searchInput = screen.getByPlaceholderText(
-        'Tìm theo mã tủ (CAB-TL8), tên tủ, mốc thực địa...'
+        'Tìm theo mã tủ (CAB-TL8), tên tủ, mã mạch, mã IoT...'
       )
       fireEvent.change(searchInput, { target: { value: 'CAB-TL01' } })
 
@@ -601,8 +601,9 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       // Hàng mới: tên và mã tham chiếu để trống cho người dùng tự nhập, không tự gợi ý
       expect(screen.getByLabelText('Tên tủ điện hàng 1')).toHaveValue('')
       expect(screen.getByLabelText('Mã tham chiếu hàng 1')).toHaveValue('')
-      expect(screen.getByLabelText('Vĩ độ hàng 1')).toHaveValue('10.970100')
-      expect(screen.getByLabelText('Kinh độ hàng 1')).toHaveValue('106.489600')
+      // Tọa độ để trống, chỉ có khi bấm bản đồ hoặc tự nhập (không đặt vị trí đoán)
+      expect(screen.getByLabelText('Vĩ độ hàng 1')).toHaveValue('')
+      expect(screen.getByLabelText('Kinh độ hàng 1')).toHaveValue('')
       // Không bị báo lỗi bắt buộc chọn tuyến đường
       expect(screen.queryByText(/Vui lòng chọn Tuyến đường áp dụng/i)).toBeNull()
     })
@@ -613,7 +614,7 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       render(
         <Provider store={store}>
           <CabinetsTab
-            cabinets={[mockCabinetWithGeo]}
+            cabinets={[{ ...mockCabinetWithGeo, feeder_ids: [] }]}
             segments={[mockSegment]}
             onAddCabinet={vi.fn()}
             onAddCabinets={vi.fn()}
@@ -633,6 +634,23 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       fireEvent.click(confirmBtn)
 
       expect(mockDelete).toHaveBeenCalledWith('cab_001')
+    })
+
+    it('sửa tủ chưa có vị trí: ô tọa độ trống và không cho lưu khi chưa đặt vị trí', () => {
+      const store = configureStore({ reducer: rootReducer })
+      const mockSave = vi.fn()
+      const unlocated = { ...mockCabinetWithGeo, location: null } as unknown as CabinetListItem
+
+      render(
+        <Provider store={store}>
+          <EditCabinetModal isOpen cabinet={unlocated} onClose={vi.fn()} onSave={mockSave} />
+        </Provider>
+      )
+
+      expect(screen.queryByDisplayValue('10.970100')).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: /Lưu thay đổi/ }))
+      expect(screen.getByText(/Tủ chưa có vị trí/)).toBeInTheDocument()
+      expect(mockSave).not.toHaveBeenCalled()
     })
   })
 })

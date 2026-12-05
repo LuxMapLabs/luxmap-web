@@ -18,6 +18,9 @@ import { FeederDetailModal } from './components/FeederDetailModal'
 import { ConfirmDeleteAssetModal } from '../common/ConfirmDeleteAssetModal'
 import { TablePagination } from '../common/TablePagination'
 
+/** Giá trị bộ lọc tủ cho các mạch chưa gắn tủ */
+const UNASSIGNED = '__unassigned__'
+
 export interface FeedersTabProps {
   feeders: FeederListItem[]
   cabinets: CabinetListItem[]
@@ -59,18 +62,19 @@ export const FeedersTab: React.FC<FeedersTabProps> = ({
   const filteredFeeders = useMemo(() => {
     const q = searchQuery.toLowerCase().trim()
     return feeders
-      .filter((f) => cabinetFilter === 'all' || f.cabinet?.cabinet_id === cabinetFilter)
+      .filter((f) => {
+        if (cabinetFilter === 'all') return true
+        if (cabinetFilter === UNASSIGNED) return !f.cabinet?.cabinet_id
+        return f.cabinet?.cabinet_id === cabinetFilter
+      })
       .filter((f) => {
         const cabRef = findByIdOrRef(cabinets, (c) => c.cabinet_id, f.cabinet?.cabinet_id)?.external_ref || ''
+        // Chỉ tìm theo thông tin đang hiển thị, không tìm theo mã nội bộ
         return (
           !q ||
-          (f.feeder_id && f.feeder_id.toLowerCase().includes(q)) ||
-          (f.feeder_name && f.feeder_name.toLowerCase().includes(q)) ||
-          (f.external_ref && f.external_ref.toLowerCase().includes(q)) ||
-          (f.cabinet?.cabinet_name && f.cabinet.cabinet_name.toLowerCase().includes(q)) ||
-          (f.cabinet?.cabinet_id && f.cabinet.cabinet_id.toLowerCase().includes(q)) ||
-          cabRef.toLowerCase().includes(q) ||
-          (f.commune_id && f.commune_id.toLowerCase().includes(q))
+          [f.external_ref, f.feeder_name, f.cabinet?.cabinet_name, cabRef, f.node_id].some((v) =>
+            v?.toLowerCase().includes(q)
+          )
         )
       })
       .sort((a, b) =>
@@ -78,19 +82,25 @@ export const FeedersTab: React.FC<FeedersTabProps> = ({
       )
   }, [feeders, cabinets, searchQuery, cabinetFilter])
 
-  // Lựa chọn của bộ lọc tủ: chỉ các tủ đang có mạch
+  // Lựa chọn của bộ lọc tủ: các tủ đang có mạch, thêm "Chưa gắn tủ" khi có mạch chưa gắn
   const cabinetOptions = useMemo(() => {
     const counts = new Map<string, number>()
+    let unassigned = 0
     feeders.forEach((f) => {
       const id = f.cabinet?.cabinet_id
       if (id) counts.set(id, (counts.get(id) ?? 0) + 1)
+      else unassigned++
     })
-    return [...counts.entries()]
+    const options = [...counts.entries()]
       .map(([id, count]) => {
         const cab = findByIdOrRef(cabinets, (c) => c.cabinet_id, id)
-        return { value: id, label: cab?.external_ref || id, subLabel: cab?.cabinet_name || undefined, badge: `${count} mạch` }
+        return { value: id, label: cab?.external_ref || cab?.cabinet_name || '-', subLabel: cab?.cabinet_name || undefined, badge: `${count} mạch` }
       })
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }))
+    if (unassigned > 0) {
+      options.push({ value: UNASSIGNED, label: 'Chưa gắn tủ', subLabel: 'Mạch chưa có tủ cấp nguồn', badge: `${unassigned} mạch` })
+    }
+    return options
   }, [feeders, cabinets])
 
   const totalPages = Math.max(1, Math.ceil(filteredFeeders.length / pageSize))
@@ -114,7 +124,7 @@ export const FeedersTab: React.FC<FeedersTabProps> = ({
                 setSearchQuery(e.target.value)
                 setCurrentPage(1)
               }}
-              placeholder="Tìm theo mã lộ, tên mạch, mã tủ, tên tủ..."
+              placeholder="Tìm theo mã lộ, tên mạch, mã tủ, tên tủ, mã IoT..."
               className="w-full pl-8 pr-4 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-xl text-xs focus:outline-none focus:border-[#1f3864] dark:focus:border-blue-500 font-medium transition"
             />
             <Search className="w-4 h-4 text-slate-400 dark:text-slate-400 absolute left-2.5 top-2.5" />
@@ -207,7 +217,7 @@ export const FeedersTab: React.FC<FeedersTabProps> = ({
         assetCode={deleteFeederItem?.external_ref || null}
         warningMessage={
           deleteFeederItem
-            ? `Bạn có chắc chắn muốn xóa mạch điện "${deleteFeederItem.feeder_name || deleteFeederItem.external_ref || deleteFeederItem.feeder_id}" không? Nếu mạch vẫn đang cấp nguồn cho các cột đèn, hệ thống sẽ từ chối xóa.`
+            ? `Bạn có chắc chắn muốn xóa mạch điện "${deleteFeederItem.feeder_name || deleteFeederItem.external_ref || '-'}" không? Nếu mạch vẫn đang cấp nguồn cho các cột đèn, hệ thống sẽ từ chối xóa.`
             : undefined
         }
         onClose={() => setDeleteFeederItem(null)}
@@ -222,7 +232,7 @@ export const FeedersTab: React.FC<FeedersTabProps> = ({
       {historyFeeder?.feeder_id && (
         <FeederHistoryModal
           feederId={historyFeeder.feeder_id}
-          feederLabel={historyFeeder.external_ref || historyFeeder.feeder_id}
+          feederLabel={historyFeeder.external_ref || historyFeeder.feeder_name || '-'}
           nodeId={historyFeeder.node_id ?? null}
           onClose={() => setHistoryFeeder(null)}
         />
