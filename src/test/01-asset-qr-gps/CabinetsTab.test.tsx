@@ -207,6 +207,9 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       expect(screen.getByText(/^0\s+cột$/)).toBeInTheDocument()
       expect(screen.getAllByText(/IoT$/)).toHaveLength(1)
       expect(screen.getByText(/^2\s+IoT$/).closest('td')?.dataset.label).toBe('Số mạch nguồn')
+      // Nhãn chưa định vị nằm cạnh tên tủ
+      const unlocated = screen.getAllByText('Chưa định vị').find((el) => el.closest('td'))
+      expect(unlocated?.closest('td')?.textContent).toContain('Tủ điện Ngã 4 Tân Quy')
     })
 
     it('tìm kiếm theo mã tủ điện và cập nhật danh sách hiển thị', () => {
