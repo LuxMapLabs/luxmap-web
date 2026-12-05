@@ -1,6 +1,6 @@
 import React from 'react'
 import { createPortal } from 'react-dom'
-import { X, Lightbulb, Zap, Calendar, ShieldCheck, ShieldAlert, AlertCircle, Pencil } from 'lucide-react'
+import { X, Lightbulb, Zap, Calendar, ShieldCheck, ShieldAlert, Pencil } from 'lucide-react'
 import type { ManagedFixture } from '../../../../../hooks/assets/useAssetData'
 import { FixtureLifetime } from './FixtureLifetime'
 
@@ -20,7 +20,6 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
 }) => {
   if (!isOpen || !fixture) return null
 
-  const isRetired = Boolean(fixture.removed_date)
   const lampCount = fixture.lamp_count || 1
   const lampWatt = fixture.lamp_watt || 100
   const totalWatt = lampCount * lampWatt
@@ -54,15 +53,9 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
                 <span className="font-mono text-xs bg-white/25 px-2 py-0.5 rounded-md font-bold">
                   {fixtureCode}
                 </span>
-                {!isRetired ? (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-900/40 text-emerald-100 border border-emerald-400/30">
-                    Đang hoạt động
-                  </span>
-                ) : (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-900/50 text-slate-200 border border-slate-400/30">
-                    Đã tháo dỡ
-                  </span>
-                )}
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-900/40 text-emerald-100 border border-emerald-400/30">
+                  Đang hoạt động
+                </span>
               </div>
               <h3 className="font-extrabold text-base mt-0.5">
                 {fixture.fixture_type === 'led_road_lamp' ? 'Đèn LED Chiếu Sáng Đường Phố' : fixture.fixture_type}
@@ -149,7 +142,7 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
           <div className="p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/60 space-y-2">
             <div className="font-bold text-slate-800 dark:text-slate-200 text-xs flex items-center gap-1.5">
               <Calendar className="w-4 h-4 text-orange-600 dark:text-orange-400" />
-              <span>Vòng Đời Vận Hành & Lịch Sử</span>
+              <span>Vòng Đời Vận Hành</span>
             </div>
 
             <div className="space-y-1.5 text-slate-600 dark:text-slate-300">
@@ -174,15 +167,6 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
                 </div>
               )}
 
-              {isRetired && (
-                <div className="flex items-center justify-between text-rose-600 dark:text-rose-400 font-bold">
-                  <span className="flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5" /> Ngày tháo dỡ thu hồi:
-                  </span>
-                  <span className="font-mono">{fixture.removed_date}</span>
-                </div>
-              )}
-
               <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-200 dark:border-slate-700/60">
                 <span>Nguồn dữ liệu:</span>
                 <span className="font-semibold uppercase tracking-wider">
@@ -195,14 +179,15 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
 
         {/* Modal Footer */}
         <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 flex items-center justify-end gap-2">
-          {!isRetired && onEdit && (
+          {onEdit && (
             <button
               type="button"
               onClick={onEdit}
+              title="Chỉ sửa thông tin nhập sai. Thay đèn thực tế do kỹ sư báo qua ca sửa chữa."
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-teal-200 text-teal-700 font-semibold rounded-xl text-xs hover:bg-teal-50 transition cursor-pointer"
             >
               <Pencil className="w-4 h-4" />
-              Sửa bộ đèn
+              Sửa thông tin
             </button>
           )}
           <button
