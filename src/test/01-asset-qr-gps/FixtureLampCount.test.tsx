@@ -132,8 +132,9 @@ describe('Fixture & Pole Lamp Count (Số lượng bóng đèn trên cột) Test
 
     // Cột POLE-0001 có 2 bóng đèn nên hiển thị badge "x2"
     expect(screen.getByText('x2')).toBeInTheDocument()
-    // Cột POLE-0002 có 1 bóng đèn hiển thị "(1)"
-    expect(screen.getByText('(1)')).toBeInTheDocument()
+    // Cột POLE-0002 có 1 bóng đèn: không hiện nhãn số bóng
+    expect(screen.queryByText('(1)')).not.toBeInTheDocument()
+    expect(screen.queryByText('x1')).not.toBeInTheDocument()
   })
 
   it('2. PoleDetailModal tóm tắt bộ đèn: số bóng và tổng công suất', () => {

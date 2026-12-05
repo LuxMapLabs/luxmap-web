@@ -249,7 +249,7 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                             (pole.external_ref ? `FIX-${pole.external_ref}` : 'FIX-CHƯA-ĐẶT')
                           const lampCount = pole.active_fixture?.lamp_count || 1
                           return (
-                            <div className="inline-flex items-center gap-1.5 flex-wrap">
+                            <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -265,19 +265,12 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                                 <Lightbulb className="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0 group-hover:scale-110 transition" />
                                 <span className="font-bold font-mono text-xs">{fixtureCode}</span>
                               </button>
-                              {lampCount > 1 ? (
+                              {lampCount > 1 && (
                                 <span
                                   className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
                                   title={`Bộ đèn gồm ${lampCount} bóng`}
                                 >
                                   x{lampCount}
-                                </span>
-                              ) : (
-                                <span
-                                  className="text-[10px] text-slate-400 font-mono"
-                                  title="Bộ đèn 1 bóng"
-                                >
-                                  (1)
                                 </span>
                               )}
                             </div>
