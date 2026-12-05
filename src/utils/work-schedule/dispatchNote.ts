@@ -14,8 +14,11 @@ const faultLabel = (fault: FaultItem): string =>
     ? stripUnit(iotAnomalyLabel(fault.iot_anomaly_code))
     : faultTypeLabel(fault.fault_type)
 
-/** "Mất sáng ×3, Sáng yếu ×2" theo thứ tự xuất hiện; một lần thì không ghi ×1 */
-const summarizeLabels = (faults: FaultItem[]): string => {
+/**
+ * "Mất sáng ×3, Sáng yếu ×2" theo thứ tự xuất hiện; một lần thì không ghi ×1.
+ * Dùng thay cho `fault.note` của sự cố IoT: note đó là nhật ký máy (phục hồi / tái phát kèm giờ UTC), không hợp làm ghi chú phiếu.
+ */
+export const summarizeLabels = (faults: FaultItem[]): string => {
   const counts = new Map<string, number>()
   faults.forEach((f) => {
     const label = faultLabel(f)

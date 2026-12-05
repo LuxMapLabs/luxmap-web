@@ -43,6 +43,7 @@ import { AutoDispatchModal } from './components/AutoDispatchModal'
 import { RecurringSurveyModal } from './components/RecurringSurveyModal'
 import { NOTIFICATION_TARGET_PARAMS } from '../../utils/notifications/notificationRoute'
 import { extractSegmentId } from '../../utils/work-schedule/poleUtils'
+import { summarizeLabels } from '../../utils/work-schedule/dispatchNote'
 import { usePoleCode } from '../../hooks/assets/usePoleCode'
 import {
   formatSegmentDisplay,
@@ -271,8 +272,10 @@ export const WorkSchedulePage: React.FC = () => {
           ? `${actionLabel} sự cố IoT - ${iotParts || fault?.origin_node_id}`
           : `${actionLabel} sự cố hiện trường ${segmentId ? `(${segmentId})` : ''}`
 
+        // Sự cố IoT: tên lỗi tóm tắt thay cho fault.note (nhật ký phục hồi / tái phát của backend)
+        const iotNote = rawState.prefillNote || (fault ? summarizeLabels([fault]) : '')
         const prefillNotes = isIotFault
-          ? `[Sự cố IoT${iotParts ? ` - ${iotParts}` : ''}]: ${note || `${actionLabel} thiết bị và tủ điện theo tọa độ GPS đính kèm.`}`
+          ? `[Sự cố IoT${iotParts ? ` - ${iotParts}` : ''}]: ${iotNote || `${actionLabel} thiết bị và tủ điện theo tọa độ GPS đính kèm.`}`
           : note
           ? `[Khảo sát hiện trường ghi nhận]: ${note}`
           : undefined

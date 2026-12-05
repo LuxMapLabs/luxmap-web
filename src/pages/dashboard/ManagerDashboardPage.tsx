@@ -11,6 +11,7 @@ import {
   fetchCitizenScreeningRequest,
 } from '../../feature/dashboard/dashboardSlice'
 import type { FaultItem } from '../../types/faults/faults'
+import { summarizeLabels } from '../../utils/work-schedule/dispatchNote'
 
 import { DashboardToolbar } from './components/DashboardToolbar'
 import { DashboardKpiCards } from './components/DashboardKpiCards'
@@ -124,13 +125,10 @@ export const ManagerDashboardPage: React.FC = () => {
         ? [fault.fault_id]
         : []
 
-    const combinedNote =
-      groupedIotFaults.length > 1
-        ? groupedIotFaults
-            .map((f) => f.note || f.review_note || f.iot_anomaly_code || '')
-            .filter(Boolean)
-            .join(' | ')
-        : fault.note || fault.review_note || ''
+    // Sự cố IoT: tóm tắt tên lỗi, không chép note (nhật ký phục hồi / tái phát của backend)
+    const combinedNote = isIotNodeFault
+      ? summarizeLabels(groupedIotFaults.length > 0 ? groupedIotFaults : [fault])
+      : fault.note || fault.review_note || ''
 
     navigate('/work-schedule', {
       state: {
