@@ -1,4 +1,4 @@
-import { all, call, put, select, takeLatest, takeLeading } from 'redux-saga/effects'
+import { all, call, put, takeLatest, takeLeading } from 'redux-saga/effects'
 import { toast } from 'sonner'
 import { ALL_FAULT_DATA_SOURCES } from '../../constants/enums'
 import {
@@ -22,8 +22,6 @@ import type { FixtureStatusStatistics } from '../../types/statistics/fixture-sta
 import type { PoleListItem, PoleListItemPagedResult } from '../../types/assets/poles'
 import type { IotDiagnosticSummaryItem } from '../../types/iot/diagnostics'
 import type { IotServerStatus } from '../../types/iot/servers'
-import type { IotFeederHistorySample, IotFeederHistoryResult } from '../../types/iot/feeders'
-import type { RootState } from '../../redux/store'
 import type { CitizenScreeningStatistics } from '../../types/statistics/citizen-screening'
 import { screeningWindow } from '../../utils/dashboard/citizenScreening'
 import iotAPI from '../iot/iotAPI'
@@ -34,8 +32,6 @@ import {
   fetchDashboardIotRequest,
   fetchDashboardIotSuccess,
   updateFaultsListSuccess,
-  fetchFeederHistoryRequest,
-  fetchFeederHistorySuccess,
   fetchCitizenScreeningRequest,
   fetchCitizenScreeningSuccess,
   sendReportEmailRequest,
@@ -227,40 +223,6 @@ function* handleFetchDashboardIot() {
 }
 
 
-function* handleFetchFeederHistory(action: ReturnType<typeof fetchFeederHistoryRequest>) {
-  const requestedFeederId = action.payload
-  try {
-    const res: IotFeederHistoryResult = yield call(
-      iotAPI.getFeederElectricalHistory,
-      requestedFeederId,
-      { page: 1, page_size: 20, sort_by: 'measured_at' }
-    )
-    const activeFeederId: string | null = yield select(
-      (state: RootState) => state.dashboard.selectedFeederId
-    )
-    if (activeFeederId && activeFeederId !== requestedFeederId) {
-      return
-    }
-    const items: IotFeederHistorySample[] = [...(res?.items || [])].sort((a, b) => {
-      const ta = Date.parse(a.measured_at || a.received_at || '')
-      const tb = Date.parse(b.measured_at || b.received_at || '')
-      if (Number.isFinite(ta) && Number.isFinite(tb)) return ta - tb
-      return 0
-    })
-    yield put(fetchFeederHistorySuccess(items))
-  } catch {
-    const activeFeederId: string | null = yield select(
-      (state: RootState) => state.dashboard.selectedFeederId
-    )
-    if (!activeFeederId || activeFeederId === requestedFeederId) {
-      const existing: IotFeederHistorySample[] = yield select(
-        (state: RootState) => state.dashboard.selectedFeederHistory
-      )
-      yield put(fetchFeederHistorySuccess(existing))
-    }
-  }
-}
-
 function* handleFetchCitizenScreening(action: ReturnType<typeof fetchCitizenScreeningRequest>) {
   const stats: CitizenScreeningStatistics | null = yield call(fetchCitizenScreeningStatistics, {
     ...screeningWindow(new Date()),
@@ -341,7 +303,6 @@ export function* handleSendReportEmail(action: ReturnType<typeof sendReportEmail
 export default function* dashboardSaga() {
   yield takeLatest(fetchDashboardDataRequest.type, handleFetchDashboardData)
   yield takeLatest(fetchDashboardIotRequest.type, handleFetchDashboardIot)
-  yield takeLatest(fetchFeederHistoryRequest.type, handleFetchFeederHistory)
   yield takeLatest(fetchCitizenScreeningRequest.type, handleFetchCitizenScreening)
   yield takeLeading(sendReportEmailRequest.type, handleSendReportEmail)
 }

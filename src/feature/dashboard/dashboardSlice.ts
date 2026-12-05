@@ -6,7 +6,6 @@ import type { FaultItem } from '../../types/faults/faults'
 import type { FixtureStatusRow } from '../../types/statistics/fixture-status'
 import type { IotDiagnosticSummaryItem } from '../../types/iot/diagnostics'
 import type { IotServerStatus } from '../../types/iot/servers'
-import type { IotFeederHistorySample } from '../../types/iot/feeders'
 import type { CitizenScreeningStatistics } from '../../types/statistics/citizen-screening'
 import type { ReportEmailResult } from '../../types/statistics/report-email'
 
@@ -41,11 +40,6 @@ export interface DashboardState {
   unlocatedPoleSegments: (string | null)[]
   /** True khi danh sách cột tải về chạm giới hạn page_size 200 */
   polesCapped: boolean
-  /** Mã mạch đang chọn để hiển thị lịch sử điện trên biểu đồ IoT */
-  selectedFeederId: string | null
-  /** Lịch sử điện của mạch đang chọn trên biểu đồ IoT */
-  selectedFeederHistory: IotFeederHistorySample[]
-  selectedFeederHistoryLoading: boolean
   iotLastUpdated: string | null
   lastUpdated: string | null
   /**
@@ -83,9 +77,6 @@ const initialState: DashboardState = {
   unlocatedPoles: [],
   unlocatedPoleSegments: [],
   polesCapped: false,
-  selectedFeederId: null,
-  selectedFeederHistory: [],
-  selectedFeederHistoryLoading: false,
   iotLastUpdated: null,
   lastUpdated: null,
   citizenScreening: null,
@@ -172,36 +163,6 @@ const dashboardSlice = createSlice({
     updateFaultsListSuccess: (state, action: PayloadAction<FaultItem[]>) => {
       state.faultsList = action.payload
     },
-    fetchFeederHistoryRequest: (state, action: PayloadAction<string>) => {
-      const nextFeederId = action.payload
-      if (state.selectedFeederId !== nextFeederId) {
-        state.selectedFeederId = nextFeederId
-        state.selectedFeederHistory = []
-        state.selectedFeederHistoryLoading = true
-      } else if (state.selectedFeederHistory.length === 0) {
-        state.selectedFeederHistoryLoading = true
-      }
-    },
-    fetchFeederHistorySuccess: (state, action: PayloadAction<IotFeederHistorySample[]>) => {
-      const incoming = action.payload
-      const current = state.selectedFeederHistory
-      const isSameSeries =
-        current.length > 0 &&
-        current.length === incoming.length &&
-        current[0]?.measured_at === incoming[0]?.measured_at &&
-        current[0]?.received_at === incoming[0]?.received_at &&
-        current[current.length - 1]?.measured_at === incoming[incoming.length - 1]?.measured_at &&
-        current[current.length - 1]?.received_at === incoming[incoming.length - 1]?.received_at &&
-        current[current.length - 1]?.power_mw === incoming[incoming.length - 1]?.power_mw &&
-        current[current.length - 1]?.current_ma === incoming[incoming.length - 1]?.current_ma &&
-        current[current.length - 1]?.voltage === incoming[incoming.length - 1]?.voltage
-
-      if (!isSameSeries) {
-        state.selectedFeederHistory = incoming
-        state.iotLastUpdated = new Date().toISOString()
-      }
-      state.selectedFeederHistoryLoading = false
-    },
     /** payload: segment_id đang lọc, `null` = toàn địa bàn */
     fetchCitizenScreeningRequest: (state, action: PayloadAction<string | null>) => {
       const scope = action.payload ?? 'all'
@@ -244,8 +205,6 @@ export const {
   fetchDashboardIotRequest,
   fetchDashboardIotSuccess,
   updateFaultsListSuccess,
-  fetchFeederHistoryRequest,
-  fetchFeederHistorySuccess,
   fetchCitizenScreeningRequest,
   fetchCitizenScreeningSuccess,
   sendReportEmailRequest,

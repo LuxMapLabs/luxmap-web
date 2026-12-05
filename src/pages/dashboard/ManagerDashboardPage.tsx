@@ -7,7 +7,6 @@ import type { RootState, AppDispatch } from '../../redux/store'
 import {
   fetchDashboardDataRequest,
   fetchDashboardIotRequest,
-  fetchFeederHistoryRequest,
   fetchCitizenScreeningRequest,
 } from '../../feature/dashboard/dashboardSlice'
 import type { FaultItem } from '../../types/faults/faults'
@@ -53,21 +52,12 @@ export const ManagerDashboardPage: React.FC = () => {
     unlocatedPoles,
     unlocatedPoleSegments,
     polesCapped,
-    selectedFeederHistory,
-    selectedFeederHistoryLoading,
     iotLastUpdated,
     citizenScreening,
     citizenScreeningScope,
     citizenScreeningLoading,
     loading,
   } = useSelector((state: RootState) => state.dashboard)
-
-  const handleSelectFeeder = useCallback(
-    (feederId: string) => {
-      dispatch(fetchFeederHistoryRequest(feederId))
-    },
-    [dispatch]
-  )
 
   // State Filters
   const [selectedSegment, setSelectedSegment] = useState<string>('all')
@@ -655,9 +645,6 @@ export const ManagerDashboardPage: React.FC = () => {
         <IotDiagnosticsCard
           summary={filteredIotSummary}
           servers={iotServers}
-          feederHistory={selectedFeederHistory}
-          historyLoading={selectedFeederHistoryLoading}
-          onSelectFeeder={handleSelectFeeder}
           iotLastUpdated={iotLastUpdated}
           loading={loading}
         />
