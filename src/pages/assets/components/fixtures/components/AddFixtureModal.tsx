@@ -61,19 +61,14 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
   const isEdit = !!editFixture
   const { isSaving, markSent } = useCloseAfterMutation(onClose)
   const today = useMemo(() => new Date().toISOString().split('T')[0], [])
-  const defaultWarranty = useMemo(() => {
-    const d = new Date()
-    d.setFullYear(d.getFullYear() + 2)
-    return d.toISOString().split('T')[0]
-  }, [])
-
+  // Công suất và hạn bảo hành để trống, người nhập tự chọn theo giấy tờ thật
   const makeDefaultConfig = (): FixtureConfig => ({
-    lamp_watt: 100,
+    lamp_watt: 0,
     lamp_count: 1,
     fixture_type: 'led_road_lamp',
     power_source: 'grid',
     install_date: today,
-    warranty_expiry: defaultWarranty,
+    warranty_expiry: '',
     rated_lifetime_hours: '',
     data_source: 'field',
     note: '',
@@ -108,7 +103,7 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
       setConfig(
         current
           ? {
-              lamp_watt: current.lamp_watt || 100,
+              lamp_watt: current.lamp_watt || 0,
               lamp_count: current.lamp_count || 1,
               fixture_type: current.fixture_type || 'led_road_lamp',
               power_source: current.power_source || 'grid',
@@ -155,6 +150,10 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
       return
     }
     const ratedLifetimeField = ratedLifetime === undefined ? {} : { rated_lifetime_hours: ratedLifetime }
+    if (!(config.lamp_watt > 0)) {
+      setValidationError('Vui lòng chọn Công suất (W).')
+      return
+    }
 
     if (editFixture) {
       if (!config.install_date) {
@@ -165,7 +164,7 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
       onUpdateFixture?.(editFixture.fixture.fixture_id, {
         fixture_type: config.fixture_type,
         power_source: config.power_source,
-        lamp_watt: Number(config.lamp_watt) || 100,
+        lamp_watt: Number(config.lamp_watt),
         lamp_count: Number(config.lamp_count) || 1,
         install_date: config.install_date,
         warranty_expiry: config.warranty_expiry || null,
@@ -194,7 +193,7 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
         pole_id: p.pole_id || null,
         fixture_type: config.fixture_type,
         power_source: config.power_source,
-        lamp_watt: Number(config.lamp_watt) || 100,
+        lamp_watt: Number(config.lamp_watt),
         lamp_count: Number(config.lamp_count) || 1,
         install_date: config.install_date || null,
         removed_date: null,
@@ -377,15 +376,16 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
                   onChange={(e) => updateConfig('lamp_watt', parseInt(e.target.value, 10))}
                   className={FIELD_CLASS}
                 >
+                  <option value={0} disabled>Chọn công suất</option>
                   {/* Bộ đèn đang sửa có công suất ngoài danh sách (vd. 80 W) thì vẫn giữ đúng giá trị đó */}
-                  {(DEFAULT_WATTS.includes(config.lamp_watt)
+                  {(DEFAULT_WATTS.includes(config.lamp_watt) || !(config.lamp_watt > 0)
                     ? DEFAULT_WATTS
                     : [...DEFAULT_WATTS, config.lamp_watt].sort((a, b) => a - b)
                   ).map((w) => (
-                    <option key={w} value={w}>{w} W {w === 100 ? '(Chuẩn)' : ''}</option>
+                    <option key={w} value={w}>{w} W</option>
                   ))}
                 </select>
-                {config.lamp_count > 1 && (
+                {config.lamp_count > 1 && config.lamp_watt > 0 && (
                   <p className="text-[11px] text-amber-700 dark:text-amber-400 font-bold mt-1">
                     Tổng: {config.lamp_watt * config.lamp_count} W / cột
                   </p>

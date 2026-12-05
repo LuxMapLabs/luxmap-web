@@ -266,12 +266,19 @@ describe('Fixture & Pole Lamp Count (Số lượng bóng đèn trên cột) Test
     fireEvent.change(screen.getByLabelText(/Tuyến đường/i), { target: { value: 'SEG-001' } })
     fireEvent.click(screen.getByRole('button', { name: 'Chọn tất cả' }))
     fireEvent.change(screen.getByLabelText('Số bóng / bộ'), { target: { value: '2' } })
+    // Công suất không tự điền: chưa chọn thì không gửi
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận thêm \(3 Bộ Đèn\)/ }))
+    expect(onAddFixtures).not.toHaveBeenCalled()
+    expect(screen.getByText('Vui lòng chọn Công suất (W).')).toBeInTheDocument()
+    expect((screen.getByLabelText('Hạn bảo hành') as HTMLInputElement).value).toBe('')
+
+    fireEvent.change(screen.getByLabelText('Công suất (W)'), { target: { value: '120' } })
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận thêm \(3 Bộ Đèn\)/ }))
 
     expect(onAddFixtures).toHaveBeenCalledTimes(1)
     const requests = onAddFixtures.mock.calls[0][0] as CreateFixtureRequest[]
     expect(requests.map((r) => r.pole_id)).toEqual(['POLE-XA', 'POLE-XB', 'POLE-XC'])
-    expect(requests.every((r) => r.lamp_count === 2)).toBe(true)
+    expect(requests.every((r) => r.lamp_count === 2 && r.lamp_watt === 120 && r.warranty_expiry === null)).toBe(true)
   })
 
   const EDIT_TARGET = {
@@ -386,6 +393,7 @@ describe('Fixture & Pole Lamp Count (Số lượng bóng đèn trên cột) Test
     )
     fireEvent.change(screen.getByLabelText(/Tuyến đường/i), { target: { value: 'SEG-001' } })
     fireEvent.click(screen.getByRole('button', { name: 'Chọn tất cả' }))
+    fireEvent.change(screen.getByLabelText('Công suất (W)'), { target: { value: '100' } })
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận thêm/ }))
     const blank = onAddFixtures.mock.calls[0][0] as CreateFixtureRequest[]
     expect(blank.some((r) => 'rated_lifetime_hours' in r)).toBe(false)
@@ -396,6 +404,7 @@ describe('Fixture & Pole Lamp Count (Số lượng bóng đèn trên cột) Test
     )
     fireEvent.change(screen.getByLabelText(/Tuyến đường/i), { target: { value: 'SEG-001' } })
     fireEvent.click(screen.getByRole('button', { name: 'Chọn tất cả' }))
+    fireEvent.change(screen.getByLabelText('Công suất (W)'), { target: { value: '100' } })
     fireEvent.change(screen.getByLabelText('Tuổi thọ định mức (giờ)'), { target: { value: '50000' } })
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận thêm/ }))
     const filled = onAddFixtures.mock.calls[1][0] as CreateFixtureRequest[]
