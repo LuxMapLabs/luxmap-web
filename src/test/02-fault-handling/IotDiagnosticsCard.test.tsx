@@ -70,14 +70,19 @@ describe('IotDiagnosticsCard · thanh kéo khung 1 giờ', () => {
     vi.clearAllMocks()
   })
 
-  it('tải 24 giờ theo khúc cho mạch của node, khung mặc định kết thúc ở mẫu mới nhất', () => {
+  it('chỉ tải khúc phủ khung đang xem, khung mặc định kết thúc ở mẫu mới nhất', () => {
     renderCard()
 
+    // Lần đầu chưa biết mẫu mới nhất: khung 1 giờ kết thúc ở hiện tại.
+    expect(chunks.mock.calls[0][1].view).toEqual({ from: NOW - HOUR, to: NOW })
     const [feederId, options] = chunks.mock.calls[chunks.mock.calls.length - 1]
     expect(feederId).toBe('FDR-001')
     expect(options.live).toBe(true)
-    expect(options.track).toEqual({ from: NOW - 24 * HOUR, to: NOW })
-    expect(options.view).toEqual({ from: NOW - HOUR, to: NOW })
+    // Không tải trước cả dải 24 giờ: track của hook trùng khung đang xem.
+    expect(options.view).toEqual({ from: latestTime - HOUR, to: latestTime })
+    expect(options.track).toEqual(options.view)
+    // Thanh kéo vẫn trải 24 giờ để kéo về quá khứ.
+    expect(screen.getByRole('slider', { name: 'Di chuyển khung thời gian' })).toBeInTheDocument()
 
     expect(screen.getByText(`${clock(latestTime - HOUR)} – ${clock(latestTime)}`)).toBeInTheDocument()
     expect(screen.getByText(/đang theo mẫu mới nhất/)).toBeInTheDocument()
@@ -95,8 +100,10 @@ describe('IotDiagnosticsCard · thanh kéo khung 1 giờ', () => {
 
     const pinnedEnd = latestTime - 5 * MIN
     expect(screen.getByText(`${clock(pinnedEnd - HOUR)} – ${clock(pinnedEnd)}`)).toBeInTheDocument()
-    const lastView = chunks.mock.calls[chunks.mock.calls.length - 1][1].view
-    expect(lastView).toEqual({ from: pinnedEnd - HOUR, to: pinnedEnd })
+    const lastOptions = chunks.mock.calls[chunks.mock.calls.length - 1][1]
+    expect(lastOptions.view).toEqual({ from: pinnedEnd - HOUR, to: pinnedEnd })
+    expect(lastOptions.track).toEqual(lastOptions.view)
+    expect(lastOptions.direction).toBe(-1)
     // Mẫu 600 lúc latestTime đã ra khỏi khung, chỉ còn mẫu 400.
     expect(screen.getByText('400.0 (400.0–400.0)')).toBeInTheDocument()
 

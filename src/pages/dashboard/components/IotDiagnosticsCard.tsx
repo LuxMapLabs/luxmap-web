@@ -153,6 +153,8 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
   // Mốc cuối khung đang ghim khi kéo về quá khứ; null = bám theo mẫu mới nhất.
   const [pinnedEnd, setPinnedEnd] = useState<number | null>(null)
   const [direction, setDirection] = useState<ElectricalChunkDirection>(0)
+  // Giờ của mẫu mới nhất đã biết (từ lần hỏi định kỳ hoặc khúc đã tải); null = chưa có.
+  const [latestTime, setLatestTime] = useState<number | null>(null)
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), ELECTRICAL_POLL_MS)
@@ -162,25 +164,32 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
   useEffect(() => {
     setPinnedEnd(null)
     setDirection(0)
+    setLatestTime(null)
   }, [feederId])
 
   const trackStart = nowMs - ELECTRICAL_HISTORY_MS
   const trackEnd = nowMs
   const minWindowEnd = trackStart + DASHBOARD_WINDOW_MS
-  const requestEnd =
-    pinnedEnd === null ? trackEnd : clampWindowEnd(pinnedEnd, minWindowEnd, trackEnd)
+  // Khi bám theo: khung kết thúc ở mẫu mới nhất để node gửi chậm vẫn có dữ liệu trên biểu đồ.
+  const followEnd = clampWindowEnd(latestTime ?? trackEnd, minWindowEnd, trackEnd)
+  const windowEnd =
+    pinnedEnd === null ? followEnd : clampWindowEnd(pinnedEnd, minWindowEnd, trackEnd)
+  const windowStart = windowEnd - DASHBOARD_WINDOW_MS
 
+  // Chỉ tải các khúc 6 giờ phủ khung đang xem (track = khung), kéo tới đâu tải tới đó;
+  // thanh kéo vẫn trải 24 giờ. Không tải trước cả 24 giờ mỗi lần mở dashboard.
   const { points, latest, viewLoading, error } = useElectricalChunks(feederId, {
     live: true,
-    view: { from: requestEnd - DASHBOARD_WINDOW_MS, to: requestEnd },
-    track: { from: trackStart, to: trackEnd },
+    view: { from: windowStart, to: windowEnd },
+    track: { from: windowStart, to: windowEnd },
     direction,
   })
 
-  // Khi bám theo: khung kết thúc ở mẫu mới nhất để node gửi chậm vẫn có dữ liệu trên biểu đồ.
-  const followEnd = clampWindowEnd(latest?.time ?? trackEnd, minWindowEnd, trackEnd)
-  const windowEnd = pinnedEnd === null ? followEnd : requestEnd
-  const windowStart = windowEnd - DASHBOARD_WINDOW_MS
+  const latestPointTime = latest?.time ?? null
+  useEffect(() => {
+    setLatestTime(latestPointTime)
+  }, [latestPointTime])
+
   const snapThresholdMs = Math.min(Math.floor(DASHBOARD_WINDOW_MS / 24), 5 * 60_000)
 
   const handleWindowEndChange = useCallback(
