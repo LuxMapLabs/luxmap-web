@@ -42,19 +42,22 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
   const segmentName = seg?.segment_name || (seg?.external_ref ? `Tuyến ${seg.external_ref}` : 'Chưa gắn tuyến')
 
   const cab = cabinetOfPole(cabinets, pole)
-  const cabName = cab?.cabinet_name || pole.cabinet_name || cab?.external_ref || 'Chưa gắn tủ'
-  const feederCode = findByIdOrRef(feeders, (f) => f.feeder_id, pole.feeder_id)?.external_ref || pole.feeder_id
+  const cabCode = cab?.external_ref
+  const cabName = cab?.cabinet_name || pole.cabinet_name
+  const feeder = findByIdOrRef(feeders, (f) => f.feeder_id, pole.feeder_id)
+  const feederCode = feeder?.external_ref || pole.feeder_id
 
-  const watt = pole.active_fixture?.lamp_watt || 100
-  const lampCount = pole.active_fixture?.lamp_count || 1
-  const totalWatt = watt * lampCount
+  const watt = pole.active_fixture?.lamp_watt || 0
+  const lampCount = pole.active_fixture?.lamp_count || 0
+  const totalWatt = watt && lampCount ? `${watt * lampCount} W` : '-'
 
   // Xác định trạng thái đo sáng trắc quang
   let displayFixtureStatus: FixtureStatus = fixtureStatus || 'unknown'
   let displayFixtureLabel: string | undefined = undefined
 
   if (!pole.active_fixture) {
-    displayFixtureStatus = 'out'
+    // Màu trung tính: chưa gắn bộ đèn không phải đèn hỏng
+    displayFixtureStatus = 'unknown'
     displayFixtureLabel = 'Chưa gắn bộ đèn'
   } else if (!fixtureStatus) {
     displayFixtureStatus = 'unknown'
@@ -113,9 +116,9 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
                     {pole.active_fixture.fixture_id || '-'}
                   </span>
                   <span className="text-slate-400">·</span>
-                  <span className="text-slate-600 dark:text-slate-300">{lampCount} bóng</span>
+                  <span className="text-slate-600 dark:text-slate-300">{lampCount ? `${lampCount} bóng` : '-'}</span>
                   <span className="text-slate-400">·</span>
-                  <span className="font-semibold text-amber-600 dark:text-amber-400">{totalWatt} W</span>
+                  <span className="font-semibold text-amber-600 dark:text-amber-400">{totalWatt}</span>
                 </>
               ) : (
                 <span className="text-slate-400 dark:text-slate-500">Chưa gắn</span>
@@ -150,9 +153,26 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
                 {showCommune && ` (${formatFriendlyCommuneName(pole.commune_name, pole.commune_id, 'Chưa gán địa bàn')})`}
               </div>
               <div className="flex items-center gap-2 flex-wrap">
-                <strong className="text-slate-800 dark:text-slate-200">Tủ điện quản lý:</strong>{' '}
-                <span className="font-mono font-bold text-slate-800 dark:text-slate-100">{feederCode || 'Chưa gắn'}</span>
-                <span className="text-slate-500">({cabName})</span>
+                <strong className="text-slate-800 dark:text-slate-200">Tủ điện:</strong>
+                {cabCode || cabName ? (
+                  <>
+                    {cabCode && <span className="font-mono font-bold text-slate-800 dark:text-slate-100">{cabCode}</span>}
+                    {cabName && <span className="text-slate-500">{cabCode ? `(${cabName})` : cabName}</span>}
+                  </>
+                ) : (
+                  <span className="text-slate-400">Chưa gắn tủ</span>
+                )}
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <strong className="text-slate-800 dark:text-slate-200">Mạch điện:</strong>
+                {feederCode ? (
+                  <>
+                    <span className="font-mono font-bold text-slate-800 dark:text-slate-100">{feederCode}</span>
+                    {feeder?.feeder_name && <span className="text-slate-500">({feeder.feeder_name})</span>}
+                  </>
+                ) : (
+                  <span className="text-slate-400">Chưa gắn mạch</span>
+                )}
               </div>
               {pole.near_sensitive_poi && (
                 <div className="text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1 pt-1">
@@ -185,10 +205,10 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
                 Chưa có ghi chú cho vị trí cột này.
               </p>
             )}
-            {(pole.updated_by_name || pole.updated_by) && (
+            {/* Chỉ hiện tên, không hiện mã nội bộ của tài khoản */}
+            {pole.updated_by_name && (
               <div className="text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200 dark:border-slate-700">
-                Người cập nhật: <strong className="text-slate-700 dark:text-slate-300">{pole.updated_by_name || pole.updated_by}</strong>
-                {pole.updated_by && pole.updated_by_name && <span className="font-mono text-[10px] text-slate-400 ml-1">({pole.updated_by})</span>}
+                Người cập nhật: <strong className="text-slate-700 dark:text-slate-300">{pole.updated_by_name}</strong>
               </div>
             )}
           </div>

@@ -6,6 +6,8 @@ export interface ConfirmDeleteAssetModalProps {
   assetTypeLabel: string
   assetId: string | null
   assetName?: string | null
+  /** Mã hiển thị (external_ref); mã nội bộ assetId chỉ dùng khi không có tên lẫn mã này */
+  assetCode?: string | null
   warningMessage?: string
   isLoading?: boolean
   onClose: () => void
@@ -17,12 +19,16 @@ export const ConfirmDeleteAssetModal: React.FC<ConfirmDeleteAssetModalProps> = (
   assetTypeLabel,
   assetId,
   assetName,
+  assetCode,
   warningMessage,
   isLoading = false,
   onClose,
   onConfirm,
 }) => {
   if (!isOpen || !assetId) return null
+
+  const displayLabel =
+    assetName && assetCode && assetName !== assetCode ? `${assetName} (${assetCode})` : assetName || assetCode || assetId
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
@@ -38,7 +44,7 @@ export const ConfirmDeleteAssetModal: React.FC<ConfirmDeleteAssetModalProps> = (
                 Xác Nhận Xóa {assetTypeLabel}
               </h3>
               <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                {assetName ? `${assetName} (${assetId})` : assetId}
+                {displayLabel}
               </p>
             </div>
           </div>
@@ -63,7 +69,7 @@ export const ConfirmDeleteAssetModal: React.FC<ConfirmDeleteAssetModalProps> = (
                   <>
                     Bạn có chắc chắn muốn xóa {assetTypeLabel.toLowerCase()}{' '}
                     <strong className="font-mono text-rose-900 dark:text-rose-100">
-                      {assetName || assetId}
+                      {displayLabel}
                     </strong>
                     ? Thao tác này sẽ xóa vĩnh viễn và không thể hoàn tác.
                   </>

@@ -145,7 +145,8 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                 let fixtureLabel: string | undefined = undefined
 
                 if (!pole.active_fixture) {
-                  fixtureStatus = 'out'
+                  // Màu trung tính: chưa gắn bộ đèn không phải đèn hỏng
+                  fixtureStatus = 'unknown'
                   fixtureLabel = 'Chưa gắn bộ đèn'
                 } else {
                   const statusFromMap =
@@ -244,10 +245,8 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                     <td data-label="Mã bộ đèn" className="p-3.5">
                       {pole.active_fixture ? (
                         (() => {
-                          const fixtureCode =
-                            pole.active_fixture?.fixture_id ||
-                            (pole.external_ref ? `FIX-${pole.external_ref}` : 'FIX-CHƯA-ĐẶT')
-                          const lampCount = pole.active_fixture?.lamp_count || 1
+                          const fixtureCode = pole.active_fixture?.fixture_id || '-'
+                          const lampCount = pole.active_fixture?.lamp_count || 0
                           return (
                             <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
                               <button
@@ -260,7 +259,7 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                                   }
                                 }}
                                 className="cursor-pointer inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-semibold shadow-2xs hover:border-teal-400 hover:bg-teal-50 transition group"
-                                title={`Mã bộ đèn: ${fixtureCode} • ${lampCount} bóng — Bấm xem chi tiết bộ đèn`}
+                                title={`Mã bộ đèn: ${fixtureCode}${lampCount ? ` • ${lampCount} bóng` : ''} — Bấm xem chi tiết bộ đèn`}
                               >
                                 <Lightbulb className="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0 group-hover:scale-110 transition" />
                                 <span className="font-bold font-mono text-xs">{fixtureCode}</span>

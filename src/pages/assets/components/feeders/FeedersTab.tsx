@@ -203,10 +203,11 @@ export const FeedersTab: React.FC<FeedersTabProps> = ({
         isOpen={!!deleteFeederItem}
         assetTypeLabel="Mạch Điện"
         assetId={deleteFeederItem?.feeder_id || null}
-        assetName={deleteFeederItem?.feeder_name || deleteFeederItem?.feeder_id || null}
+        assetName={deleteFeederItem?.feeder_name || null}
+        assetCode={deleteFeederItem?.external_ref || null}
         warningMessage={
           deleteFeederItem
-            ? `Bạn có chắc chắn muốn xóa mạch điện "${deleteFeederItem.feeder_name || deleteFeederItem.feeder_id}" không? Nếu mạch vẫn đang cấp nguồn cho các cột đèn, hệ thống sẽ từ chối xóa.`
+            ? `Bạn có chắc chắn muốn xóa mạch điện "${deleteFeederItem.feeder_name || deleteFeederItem.external_ref || deleteFeederItem.feeder_id}" không? Nếu mạch vẫn đang cấp nguồn cho các cột đèn, hệ thống sẽ từ chối xóa.`
             : undefined
         }
         onClose={() => setDeleteFeederItem(null)}

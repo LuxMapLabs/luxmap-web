@@ -23,7 +23,7 @@ import { AddFixtureModal } from '../fixtures/components/AddFixtureModal'
 import type { ManagedFixture } from '../../../../hooks/assets/useAssetData'
 import { ConfirmDeleteAssetModal } from '../common/ConfirmDeleteAssetModal'
 import { TablePagination } from '../common/TablePagination'
-import { findByIdOrRef } from '../../../../utils/assets/findByIdOrRef'
+import { findByIdOrRef, cabinetOfPole } from '../../../../utils/assets/findByIdOrRef'
 
 export interface PolesTabProps {
   poles: PoleListItem[]
@@ -108,9 +108,6 @@ export const PolesTab: React.FC<PolesTabProps> = ({
     if (!fixturePole?.active_fixture) return null
     return {
       ...fixturePole.active_fixture,
-      fixture_id:
-        fixturePole.active_fixture.fixture_id ||
-        (fixturePole.external_ref ? `FIX-${fixturePole.external_ref}` : null),
       pole_id: fixturePole.pole_id,
       pole_external_ref: fixturePole.external_ref,
       removed_date: null,
@@ -120,7 +117,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
   // Gắn / sửa bộ đèn ngay từ tab Cột điện (tab Bộ đèn đang ẩn)
   const [attachPole, setAttachPole] = useState<PoleListItem | null>(null)
   const [editFixturePole, setEditFixturePole] = useState<PoleListItem | null>(null)
-  // Chỉ sửa được bộ đèn có mã thật trên cột (không lấy mã dựng tạm FIX-...)
+  // Chỉ sửa được bộ đèn có mã trên cột
   const hasRealFixtureId = Boolean(fixturePole?.active_fixture?.fixture_id)
 
   const editTarget = useMemo(() => {
@@ -136,17 +133,22 @@ export const PolesTab: React.FC<PolesTabProps> = ({
   const filteredPoles = useMemo(() => {
     const list = poles.filter((pole) => {
       const q = searchQuery.toLowerCase().trim()
-      const seg = segments.find((s) => s.segment_id === pole.segment_id)
-      const segName = seg?.segment_name || pole.segment_id || ''
-      const cab = findByIdOrRef(cabinets, (c) => c.cabinet_id, pole.feeder_id)
-      const cabName = cab?.cabinet_name || cab?.external_ref || pole.feeder_id || ''
-
-      const matchesQuery =
-        !q ||
-        (pole.external_ref && pole.external_ref.toLowerCase().includes(q)) ||
-        segName.toLowerCase().includes(q) ||
-        (pole.commune_id && pole.commune_id.toLowerCase().includes(q)) ||
-        cabName.toLowerCase().includes(q)
+      // Tìm theo mã hiển thị và tên: cột, tuyến, tủ, mạch, bộ đèn, địa bàn
+      const seg = findByIdOrRef(segments, (s) => s.segment_id, pole.segment_id)
+      const cab = cabinetOfPole(cabinets, pole)
+      const feeder = findByIdOrRef(feeders, (f) => f.feeder_id, pole.feeder_id)
+      const haystack = [
+        pole.external_ref,
+        seg?.segment_name,
+        seg?.external_ref,
+        cab?.cabinet_name || pole.cabinet_name,
+        cab?.external_ref,
+        feeder?.external_ref,
+        feeder?.feeder_name,
+        pole.active_fixture?.fixture_id,
+        pole.commune_name,
+      ]
+      const matchesQuery = !q || haystack.some((v) => v && v.toLowerCase().includes(q))
 
       const hasFixture = Boolean(pole.active_fixture)
       const currentStatus: FixtureStatus = hasFixture
@@ -170,7 +172,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
     return [...list].sort((a, b) => {
       return (a.external_ref || '').localeCompare(b.external_ref || '', undefined, { numeric: true })
     })
-  }, [poles, segments, cabinets, searchQuery, statusFilter, poleStatusMap])
+  }, [poles, segments, cabinets, feeders, searchQuery, statusFilter, poleStatusMap])
 
   const totalPages = Math.max(1, Math.ceil(filteredPoles.length / pageSize))
 
@@ -297,7 +299,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
           <div className="flex-1 min-w-60 relative">
             <input
               type="text"
-              placeholder="Tìm theo mã cột, tuyến đường, địa bàn..."
+              placeholder="Tìm theo mã cột, tuyến, tủ, mạch, bộ đèn..."
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value)
@@ -565,7 +567,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
         isOpen={!!deletePoleItem}
         assetTypeLabel="Cột Đèn"
         assetId={deletePoleItem?.pole_id || null}
-        assetName={deletePoleItem?.external_ref || deletePoleItem?.pole_id || null}
+        assetCode={deletePoleItem?.external_ref || null}
         warningMessage={
           deletePoleItem
             ? `Bạn có chắc chắn muốn xóa cột đèn "${deletePoleItem.external_ref || deletePoleItem.pole_id}" không? Nếu cột vẫn còn bóng đèn hoặc liên kết tới mạch điện, hệ thống sẽ từ chối xóa.`

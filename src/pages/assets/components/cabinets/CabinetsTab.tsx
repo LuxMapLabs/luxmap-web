@@ -255,10 +255,11 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
         isOpen={!!deleteCabinetItem}
         assetTypeLabel="Tủ Điện"
         assetId={deleteCabinetItem?.cabinet_id || null}
-        assetName={deleteCabinetItem?.cabinet_name || deleteCabinetItem?.cabinet_id || null}
+        assetName={deleteCabinetItem?.cabinet_name || null}
+        assetCode={deleteCabinetItem?.external_ref || null}
         warningMessage={
           deleteCabinetItem
-            ? `Bạn có chắc chắn muốn xóa tủ điện "${deleteCabinetItem.cabinet_name || deleteCabinetItem.cabinet_id}" không? Nếu tủ đang cấp nguồn cho các mạch điện hoặc có thiết bị IoT gắn kèm, hệ thống sẽ từ chối xóa.`
+            ? `Bạn có chắc chắn muốn xóa tủ điện "${deleteCabinetItem.cabinet_name || deleteCabinetItem.external_ref || deleteCabinetItem.cabinet_id}" không? Nếu tủ đang cấp nguồn cho các mạch điện hoặc có thiết bị IoT gắn kèm, hệ thống sẽ từ chối xóa.`
             : undefined
         }
         onClose={() => setDeleteCabinetItem(null)}
