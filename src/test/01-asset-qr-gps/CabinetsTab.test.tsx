@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
 import rootReducer from '../../redux/rootReducer'
@@ -243,11 +243,35 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       expect(screen.queryByRole('button', { name: /Import dữ liệu/i })).toBeNull()
     })
 
-    it('bảng tủ điện không còn nút xem chi tiết (bảng đã đủ thông tin)', () => {
-      render(<Provider store={configureStore({ reducer: rootReducer })}><CabinetsTab {...defaultProps} /></Provider>)
+    it('popup chi tiết tủ gồm dữ liệu của bảng và danh sách mạch, IoT, tọa độ', () => {
+      const feeders = [
+        { feeder_id: 'feeder_02', external_ref: 'FDR-TL01-2', feeder_name: 'Lộ 2', pole_count: 5, cabinet: { cabinet_id: 'cab_001' } },
+        { feeder_id: 'feeder_01', external_ref: 'FDR-TL01-1', feeder_name: 'Lộ 1', pole_count: 10, node_id: 'NODE-01', cabinet: { cabinet_id: 'cab_001' } },
+      ] as FeederListItem[]
+      const cabinets = [{ ...mockCabinetWithGeo, iot_node_ids: ['NODE-01', 'NODE-02'] }, mockCabinetNoGeo]
+      render(
+        <Provider store={configureStore({ reducer: rootReducer })}>
+          <CabinetsTab {...defaultProps} cabinets={cabinets} feeders={feeders} />
+        </Provider>
+      )
 
-      expect(screen.queryByRole('button', { name: /Chi tiết/i })).toBeNull()
-      expect(screen.getAllByRole('button', { name: /Chỉnh sửa tủ điện/i }).length).toBeGreaterThan(0)
+      fireEvent.click(screen.getAllByRole('button', { name: /^Xem chi tiết tủ điện$/ })[0])
+
+      const popup = within(screen.getByText('Mạch điện của tủ (2):').closest('.rounded-3xl') as HTMLElement)
+      expect(popup.getByText('2 mạch')).toBeInTheDocument()
+      expect(popup.getByText('15 cột')).toBeInTheDocument()
+      expect(popup.getByText('2 thiết bị')).toBeInTheDocument()
+      // NODE-01 hiện trên dòng mạch của nó; NODE-02 chưa gắn mạch nào
+      expect(popup.getByText('NODE-01')).toBeInTheDocument()
+      expect(popup.getByText('Chưa gắn IoT')).toBeInTheDocument()
+      expect(popup.getByText('IoT chưa gắn mạch:')).toBeInTheDocument()
+      expect(popup.getByText('NODE-02')).toBeInTheDocument()
+      expect(popup.getByText('10.970100, 106.489600')).toBeInTheDocument()
+      const refs = popup.getAllByText(/^FDR-TL01-/).map((el) => el.textContent)
+      expect(refs).toEqual(['FDR-TL01-1', 'FDR-TL01-2'])
+
+      fireEvent.click(screen.getByRole('button', { name: 'Đóng' }))
+      expect(screen.queryByText('Mạch điện của tủ (2):')).toBeNull()
     })
 
     it('mở modal sửa tủ điện và cập nhật thông tin thành công', () => {

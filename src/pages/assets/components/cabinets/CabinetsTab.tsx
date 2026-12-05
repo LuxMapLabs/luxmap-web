@@ -8,6 +8,7 @@ import type { FeederListItem } from '../../../../types/assets/feeders'
 import { CabinetTable } from './components/CabinetTable'
 import { AddCabinetModal } from './components/AddCabinetModal'
 import { EditCabinetModal } from './components/EditCabinetModal'
+import { CabinetDetailModal } from './components/CabinetDetailModal'
 import { ConfirmDeleteAssetModal } from '../common/ConfirmDeleteAssetModal'
 import { TablePagination } from '../common/TablePagination'
 
@@ -47,6 +48,7 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
 
   // Modals state
   const [isAddCabinetModalOpen, setIsAddCabinetModalOpen] = useState(false)
+  const [detailCabinet, setDetailCabinet] = useState<CabinetListItem | null>(null)
   const [editCabinet, setEditCabinet] = useState<CabinetListItem | null>(null)
   const [deleteCabinetItem, setDeleteCabinetItem] = useState<CabinetListItem | null>(null)
 
@@ -106,6 +108,9 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
 
   const handleSaveCabinet = (updated: CabinetListItem) => {
     onUpdateCabinet(updated)
+    if (detailCabinet && detailCabinet.cabinet_id === updated.cabinet_id) {
+      setDetailCabinet(updated)
+    }
   }
 
   const geoCounts = useMemo(() => {
@@ -197,6 +202,7 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
         cabinets={paginatedCabinets}
         feeders={feeders}
         isLoading={isLoading}
+        onViewDetail={(cab) => setDetailCabinet(cab)}
         flashingCabinetCode={flashingCabinetCode}
         onEdit={(cab) => setEditCabinet(cab)}
         onDelete={(cab) => setDeleteCabinetItem(cab)}
@@ -228,6 +234,12 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
         existingCount={cabinets.length}
         availableSegments={segments}
         availableCabinets={cabinets}
+      />
+
+      <CabinetDetailModal
+        cabinet={detailCabinet}
+        feeders={feeders}
+        onClose={() => setDetailCabinet(null)}
       />
 
       <EditCabinetModal

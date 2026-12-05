@@ -13,7 +13,7 @@ interface SegmentDetailModalProps {
   onClose: () => void
 }
 
-// Popup tuyến: bảng đã có chiều dài, số cột nên popup chỉ liệt kê các cột thuộc tuyến
+// Popup tuyến: gồm dữ liệu của bảng (chiều dài, số cột) và phần bảng không hiện (mật độ, danh sách cột)
 export const SegmentDetailModal: React.FC<SegmentDetailModalProps> = ({
   segment,
   onClose,
@@ -35,7 +35,12 @@ export const SegmentDetailModal: React.FC<SegmentDetailModalProps> = ({
 
   const hasLength = segment.has_geometry && segment.length_m > 0
   const density =
-    segmentPoles.length > 0 && hasLength ? `~${Math.round(segment.length_m / segmentPoles.length)} m/cột` : '-'
+    segment.pole_count > 0 && hasLength ? `~${Math.round(segment.length_m / segment.pole_count)} m/cột` : '-'
+  const lengthLabel = hasLength ? `${(segment.length_m / 1000).toFixed(2)} km` : '-'
+  const lengthSub = hasLength ? `${Math.round(segment.length_m)} m` : 'Chưa có hình tuyến'
+  const cardClass = 'p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/60'
+  const cardLabelClass = 'text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase'
+  const cardValueClass = 'text-base font-black text-slate-900 dark:text-slate-100 mt-1'
   const updatedAt = segment.updated_at ? new Date(segment.updated_at).toLocaleDateString('vi-VN') : '-'
 
   return createPortal(
@@ -74,10 +79,23 @@ export const SegmentDetailModal: React.FC<SegmentDetailModalProps> = ({
 
         {/* Content */}
         <div className="p-6 space-y-3 text-xs text-slate-800 dark:text-slate-200 flex-1 min-h-0 overflow-y-auto">
+          <div className="grid grid-cols-3 gap-3">
+            <div className={cardClass}>
+              <div className={cardLabelClass}>Chiều dài</div>
+              <div className={cardValueClass}>{lengthLabel}</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">{lengthSub}</div>
+            </div>
+            <div className={cardClass}>
+              <div className={cardLabelClass}>Số cột đèn</div>
+              <div className={cardValueClass}>{segment.pole_count} cột</div>
+            </div>
+            <div className={cardClass}>
+              <div className={cardLabelClass}>Mật độ trung bình</div>
+              <div className={cardValueClass}>{density}</div>
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
-            <span>
-              Mật độ trung bình: <strong className="text-slate-700 dark:text-slate-200">{density}</strong>
-            </span>
             <span>
               Cập nhật lần cuối: <strong className="text-slate-700 dark:text-slate-200">{updatedAt}</strong>
             </span>

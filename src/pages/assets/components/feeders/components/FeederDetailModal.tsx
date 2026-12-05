@@ -2,6 +2,7 @@ import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React from 'react'
 import { X, Cable } from 'lucide-react'
 import type { FeederListItem } from '../../../../../types/assets/feeders'
+import type { CabinetListItem } from '../../../../../types/assets/cabinets'
 import type { PoleListItem } from '../../../../../types/assets/poles'
 import type { SegmentListItem } from '../../../../../types/assets/segments'
 import { findByIdOrRef } from '../../../../../utils/assets/findByIdOrRef'
@@ -11,6 +12,8 @@ export interface FeederDetailModalProps {
   isOpen: boolean
   feeder: FeederListItem | null
   poles: PoleListItem[]
+  /** Để hiện mã tủ (external_ref) của tủ cấp nguồn */
+  cabinets?: CabinetListItem[]
   segments?: SegmentListItem[]
   onClose: () => void
 }
@@ -19,6 +22,7 @@ export const FeederDetailModal: React.FC<FeederDetailModalProps> = ({
   isOpen,
   feeder,
   poles,
+  cabinets = [],
   segments = [],
   onClose,
 }) => {
@@ -29,6 +33,11 @@ export const FeederDetailModal: React.FC<FeederDetailModalProps> = ({
   const connectedPoles = poles
     .filter((p) => p.feeder_id && p.feeder_id === feeder.feeder_id)
     .sort((a, b) => (a.external_ref || '').localeCompare(b.external_ref || '', undefined, { numeric: true }))
+
+  const cabinetRef =
+    findByIdOrRef(cabinets, (c) => c.cabinet_id, feeder.cabinet?.cabinet_id)?.external_ref || feeder.cabinet?.cabinet_id
+  const cardClass = 'p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/60 min-w-0'
+  const cardLabelClass = 'text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase'
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
@@ -61,6 +70,22 @@ export const FeederDetailModal: React.FC<FeederDetailModalProps> = ({
 
         {/* Modal Body */}
         <div className="p-6 overflow-y-auto space-y-3 flex-1 min-h-0">
+          <div className="grid grid-cols-2 gap-3">
+            <div className={cardClass}>
+              <div className={cardLabelClass}>Tủ cấp nguồn</div>
+              <div className="text-sm font-black text-slate-900 dark:text-slate-100 mt-1 truncate">
+                {feeder.cabinet?.cabinet_name || '-'}
+              </div>
+              {feeder.cabinet?.cabinet_id && (
+                <div className="text-[10px] text-slate-400 font-mono mt-0.5">Mã tủ: {cabinetRef}</div>
+              )}
+            </div>
+            <div className={cardClass}>
+              <div className={cardLabelClass}>Số cột đèn</div>
+              <div className="text-sm font-black text-slate-900 dark:text-slate-100 mt-1">{feeder.pole_count} cột</div>
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
             <span>
               Cập nhật lần cuối:{' '}

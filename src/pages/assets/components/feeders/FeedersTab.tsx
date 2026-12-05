@@ -194,6 +194,7 @@ export const FeedersTab: React.FC<FeedersTabProps> = ({
         isOpen={Boolean(detailFeeder)}
         feeder={detailFeeder}
         poles={poles}
+        cabinets={cabinets}
         segments={segments}
         onClose={() => setDetailFeeder(null)}
       />

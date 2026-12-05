@@ -14,6 +14,7 @@ export interface CabinetTableProps {
   feeders?: FeederListItem[]
   isLoading?: boolean
   flashingCabinetCode?: string
+  onViewDetail?: (cabinet: CabinetListItem) => void
   onEdit: (cabinet: CabinetListItem) => void
   onDelete?: (cabinet: CabinetListItem) => void
 }
@@ -23,6 +24,7 @@ export const CabinetTable: React.FC<CabinetTableProps> = ({
   feeders = [],
   isLoading = false,
   flashingCabinetCode,
+  onViewDetail,
   onEdit,
   onDelete,
 }) => {
@@ -128,7 +130,9 @@ export const CabinetTable: React.FC<CabinetTableProps> = ({
                   </td>
                   <td className="p-3.5 text-right whitespace-nowrap max-md:col-span-2 max-md:static! max-md:w-full max-md:shadow-none max-md:[&>div]:justify-end">
                     <RowActions
+                      viewLabel="Xem chi tiết tủ điện"
                       editLabel="Chỉnh sửa tủ điện"
+                      onView={onViewDetail ? () => onViewDetail(cab) : undefined}
                       onEdit={() => onEdit(cab)}
                       menuItems={onDelete ? [{ key: 'delete', label: 'Xóa tủ điện', icon: <Trash2 />, danger: true, onClick: () => onDelete?.(cab) }] : []}
                     />
