@@ -146,7 +146,7 @@ describe('FeedersTab & Feeder Components Integration Tests', () => {
     expect(screen.queryByText('Tổng Cột Đèn Đấu Nối')).not.toBeInTheDocument()
 
     // Thanh tìm kiếm và nút bấm chuẩn đồng bộ
-    expect(screen.getByPlaceholderText(/Tìm theo mã lộ, tên mạch, tên tủ, địa bàn/i)).toBeInTheDocument()
+    expect(screen.getByPlaceholderText(/Tìm theo mã lộ, tên mạch, mã tủ, tên tủ/i)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Import dữ liệu/i })).toBeNull()
     expect(screen.getByRole('button', { name: /Thêm mạch điện/i })).toBeInTheDocument()
 
@@ -173,6 +173,27 @@ describe('FeedersTab & Feeder Components Integration Tests', () => {
     fireEvent.change(searchInput, { target: { value: 'Tủ B' } })
 
     // Chỉ hiển thị Tủ B
+    expect(screen.getByText('FDR-CAB-TL8-B')).toBeInTheDocument()
+    expect(screen.queryByText('FDR-CAB-TL8-A')).not.toBeInTheDocument()
+  })
+
+  it('2b. Sắp mạch theo mã dù dữ liệu về không theo thứ tự, và có bộ lọc theo tủ', () => {
+    renderTab(
+      <FeedersTab
+        feeders={[mockFeeders[1], mockFeeders[0]]}
+        cabinets={mockCabinets}
+        poles={mockPoles}
+        onAddFeeder={vi.fn()}
+        onUpdateFeeder={vi.fn()}
+        onDeleteFeeder={vi.fn()}
+      />
+    )
+
+    const codes = screen.getAllByText(/^FDR-CAB-TL8-[AB]$/).map((el) => el.textContent)
+    expect(codes).toEqual(['FDR-CAB-TL8-A', 'FDR-CAB-TL8-B'])
+
+    // Lọc theo tủ B: chỉ còn mạch của tủ B
+    fireEvent.change(screen.getByRole('combobox', { name: 'Lọc theo tủ điện' }), { target: { value: 'CAB-002' } })
     expect(screen.getByText('FDR-CAB-TL8-B')).toBeInTheDocument()
     expect(screen.queryByText('FDR-CAB-TL8-A')).not.toBeInTheDocument()
   })

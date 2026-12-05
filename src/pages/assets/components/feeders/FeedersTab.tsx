@@ -4,7 +4,9 @@ import type { RootState } from '../../../../redux/store'
 import { isManager } from '../../../../utils/roleUtils'
 import { Button } from '../../../../components/Button'
 import { FeederHistoryModal } from '../../../../components/FeederHistoryModal'
-import { Search, Plus } from 'lucide-react'
+import { Search, Plus, Zap } from 'lucide-react'
+import { OpsSelect } from '../../../../components/ops/OpsSelect'
+import { findByIdOrRef } from '../../../../utils/assets/findByIdOrRef'
 import type { FeederListItem, CreateFeederRequest, UpdateFeederRequest } from '../../../../types/assets/feeders'
 import type { CabinetListItem } from '../../../../types/assets/cabinets'
 import type { PoleListItem } from '../../../../types/assets/poles'
@@ -39,6 +41,7 @@ export const FeedersTab: React.FC<FeedersTabProps> = ({
   onDeleteFeeder,
 }) => {
   const [searchQuery, setSearchQuery] = useState('')
+  const [cabinetFilter, setCabinetFilter] = useState('all')
   const [currentPage, setCurrentPage] = useState(1)
   const pageSize = 10
 
@@ -52,21 +55,43 @@ export const FeedersTab: React.FC<FeedersTabProps> = ({
   const [deleteFeederItem, setDeleteFeederItem] = useState<FeederListItem | null>(null)
   const [historyFeeder, setHistoryFeeder] = useState<FeederListItem | null>(null)
 
-  // Filtered Feeders
+  // Filtered Feeders, sắp theo mã mạch để các mạch cùng tủ nằm cạnh nhau
   const filteredFeeders = useMemo(() => {
-    return feeders.filter((f) => {
-      const q = searchQuery.toLowerCase().trim()
-      return (
-        !q ||
-        (f.feeder_id && f.feeder_id.toLowerCase().includes(q)) ||
-        (f.feeder_name && f.feeder_name.toLowerCase().includes(q)) ||
-        (f.external_ref && f.external_ref.toLowerCase().includes(q)) ||
-        (f.cabinet?.cabinet_name && f.cabinet.cabinet_name.toLowerCase().includes(q)) ||
-        (f.cabinet?.cabinet_id && f.cabinet.cabinet_id.toLowerCase().includes(q)) ||
-        (f.commune_id && f.commune_id.toLowerCase().includes(q))
+    const q = searchQuery.toLowerCase().trim()
+    return feeders
+      .filter((f) => cabinetFilter === 'all' || f.cabinet?.cabinet_id === cabinetFilter)
+      .filter((f) => {
+        const cabRef = findByIdOrRef(cabinets, (c) => c.cabinet_id, f.cabinet?.cabinet_id)?.external_ref || ''
+        return (
+          !q ||
+          (f.feeder_id && f.feeder_id.toLowerCase().includes(q)) ||
+          (f.feeder_name && f.feeder_name.toLowerCase().includes(q)) ||
+          (f.external_ref && f.external_ref.toLowerCase().includes(q)) ||
+          (f.cabinet?.cabinet_name && f.cabinet.cabinet_name.toLowerCase().includes(q)) ||
+          (f.cabinet?.cabinet_id && f.cabinet.cabinet_id.toLowerCase().includes(q)) ||
+          cabRef.toLowerCase().includes(q) ||
+          (f.commune_id && f.commune_id.toLowerCase().includes(q))
+        )
+      })
+      .sort((a, b) =>
+        (a.external_ref || a.feeder_id || '').localeCompare(b.external_ref || b.feeder_id || '', undefined, { numeric: true })
       )
+  }, [feeders, cabinets, searchQuery, cabinetFilter])
+
+  // Lựa chọn của bộ lọc tủ: chỉ các tủ đang có mạch
+  const cabinetOptions = useMemo(() => {
+    const counts = new Map<string, number>()
+    feeders.forEach((f) => {
+      const id = f.cabinet?.cabinet_id
+      if (id) counts.set(id, (counts.get(id) ?? 0) + 1)
     })
-  }, [feeders, searchQuery])
+    return [...counts.entries()]
+      .map(([id, count]) => {
+        const cab = findByIdOrRef(cabinets, (c) => c.cabinet_id, id)
+        return { value: id, label: cab?.external_ref || id, subLabel: cab?.cabinet_name || undefined, badge: `${count} mạch` }
+      })
+      .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }))
+  }, [feeders, cabinets])
 
   const totalPages = Math.max(1, Math.ceil(filteredFeeders.length / pageSize))
 
@@ -78,7 +103,7 @@ export const FeedersTab: React.FC<FeedersTabProps> = ({
   return (
     <div className="space-y-4 animate-in fade-in duration-300">
       {/* Action Toolbar */}
-      <div className="ops-rise bg-white dark:bg-slate-900 p-3 rounded-[20px] shadow-ops flex flex-wrap items-center justify-between gap-3">
+      <div className="ops-rise relative z-20 bg-white dark:bg-slate-900 p-3 rounded-[20px] shadow-ops flex flex-wrap items-center justify-between gap-3">
         {/* Search Box - Chiều dài co giãn giống tab Bóng đèn */}
         <div className="flex flex-1 flex-wrap items-center gap-3">
           <div className="flex-1 min-w-60 relative">
@@ -89,11 +114,28 @@ export const FeedersTab: React.FC<FeedersTabProps> = ({
                 setSearchQuery(e.target.value)
                 setCurrentPage(1)
               }}
-              placeholder="Tìm theo mã lộ, tên mạch, tên tủ, địa bàn..."
+              placeholder="Tìm theo mã lộ, tên mạch, mã tủ, tên tủ..."
               className="w-full pl-8 pr-4 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-xl text-xs focus:outline-none focus:border-[#1f3864] dark:focus:border-blue-500 font-medium transition"
             />
             <Search className="w-4 h-4 text-slate-400 dark:text-slate-400 absolute left-2.5 top-2.5" />
           </div>
+
+          <OpsSelect
+            value={cabinetFilter}
+            onChange={(val) => {
+              setCabinetFilter(val)
+              setCurrentPage(1)
+            }}
+            icon={<Zap className="w-3.5 h-3.5" />}
+            headerLabel="Lọc theo tủ điện"
+            headerBadge={`${feeders.length} mạch`}
+            triggerClassName="min-w-[180px]"
+            popoverClassName="w-68"
+            options={[
+              { value: 'all', label: 'Tất cả tủ điện', subLabel: 'Hiển thị mạch của mọi tủ', badge: `${feeders.length} mạch` },
+              ...cabinetOptions,
+            ]}
+          />
         </div>
 
         {/* Action Buttons: Add Feeder */}
