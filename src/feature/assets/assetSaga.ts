@@ -2,14 +2,15 @@ import { all, call, put, select, takeLatest, takeLeading } from 'redux-saga/effe
 import type { PayloadAction } from '@reduxjs/toolkit'
 import { toast } from 'sonner'
 import assetAPI from './assetAPI'
+import { ASSET_PAGE_SIZE, fetchAllPages } from './fetchAllPages'
 import type { WorkbookImportResult } from '../../types/assets/import'
 import type {
-  SegmentListItemPagedResult,
+  SegmentListItem,
   CreateSegmentRequest,
   SegmentDetail,
 } from '../../types/assets/segments'
-import type { CabinetListItemPagedResult, CreateCabinetRequest } from '../../types/assets/cabinets'
-import type { FeederListItemPagedResult, CreateFeederRequest } from '../../types/assets/feeders'
+import type { CabinetListItem, CabinetListItemPagedResult, CreateCabinetRequest } from '../../types/assets/cabinets'
+import type { FeederListItem, CreateFeederRequest } from '../../types/assets/feeders'
 import type {
   PoleListItem,
   PoleListItemPagedResult,
@@ -157,28 +158,22 @@ function getErrorMessage(error: unknown, fallback: string): string {
 /**
  * Worker saga tải toàn bộ danh mục tài sản thực tế từ Backend API
  */
-function* handleFetchAssets() {
+export function* handleFetchAssets() {
   try {
-    const [segmentsRes, cabinetsRes, feedersRes, polesRes]: [
-      SegmentListItemPagedResult,
-      CabinetListItemPagedResult,
-      FeederListItemPagedResult,
-      PoleListItemPagedResult,
+    // Đọc hết các trang: backend chỉ trả tối đa 200 dòng mỗi trang
+    const [segments, cabinets, feeders, poles]: [
+      SegmentListItem[],
+      CabinetListItem[],
+      FeederListItem[],
+      PoleListItem[],
     ] = yield all([
-      call(assetAPI.getSegments, { page_size: 1000 }),
-      call(assetAPI.getCabinets, { page_size: 1000 }),
-      call(assetAPI.getFeeders, { page_size: 1000 }),
-      call(assetAPI.getPoles, { page_size: 1000 }),
+      call(fetchAllPages<SegmentListItem>, assetAPI.getSegments),
+      call(fetchAllPages<CabinetListItem>, assetAPI.getCabinets),
+      call(fetchAllPages<FeederListItem>, assetAPI.getFeeders),
+      call(fetchAllPages<PoleListItem>, assetAPI.getPoles),
     ])
 
-    yield put(
-      fetchAssetsSuccess({
-        segments: segmentsRes.items ?? [],
-        cabinets: cabinetsRes.items ?? [],
-        feeders: feedersRes.items ?? [],
-        poles: polesRes.items ?? [],
-      })
-    )
+    yield put(fetchAssetsSuccess({ segments, cabinets, feeders, poles }))
   } catch (error: unknown) {
     const errorMsg = getErrorMessage(
       error,
@@ -217,13 +212,13 @@ function* handleFetchPoleCodes() {
 /** Làm mới riêng danh sách mạch (power_state) cho GIS; lỗi mạng thì giữ dữ liệu cũ, không báo. */
 export function* handleRefreshFeeders() {
   try {
-    const res: FeederListItemPagedResult = yield call(assetAPI.getFeeders, { page_size: 1000 })
+    const feeders: FeederListItem[] = yield* fetchAllPages<FeederListItem>(assetAPI.getFeeders)
     // Đang chờ lệnh điều khiển: giữ màu đèn cũ, saga IoT sẽ cập nhật cùng lúc với nút
     const waiting: boolean = yield select(
       (s: RootState) => Object.keys(s.iotMonitor?.pendingCommands ?? {}).length > 0
     )
     if (waiting) return
-    yield put(refreshFeedersSuccess(res.items ?? []))
+    yield put(refreshFeedersSuccess(feeders))
   } catch {
     // giữ nguyên dữ liệu hiện có
   }
@@ -327,21 +322,8 @@ function* handleDownloadTemplate() {
 // MUTATION WORKER SAGAS (REDUX-SAGA FIRST ARCHITECTURE)
 // ====================================================
 
-/** Backend giới hạn page_size ở 200 (lặng lẽ, không báo lỗi): đọc lần lượt từng trang tới hết. */
-const POLE_PAGE_SIZE = 200
-
 function* fetchAllPoles() {
-  const all: PoleListItem[] = []
-  for (let page = 1; ; page++) {
-    const res = (yield call(assetAPI.getPoles, {
-      page,
-      page_size: POLE_PAGE_SIZE,
-    })) as PoleListItemPagedResult
-    const items = res.items ?? []
-    all.push(...items)
-    const total = typeof res.total === 'number' ? res.total : all.length
-    if (items.length === 0 || all.length >= total) return all
-  }
+  return yield* fetchAllPages<PoleListItem>(assetAPI.getPoles)
 }
 
 interface SegmentSpliceTarget {
@@ -554,7 +536,7 @@ function* resolveCreatedCabinetId(createdCabId: string | null, data: CreateCabin
   if (!ref) return null
   let seen = 0
   for (let page = 1; ; page++) {
-    const res = (yield call(assetAPI.getCabinets, { page, page_size: POLE_PAGE_SIZE })) as CabinetListItemPagedResult
+    const res = (yield call(assetAPI.getCabinets, { page, page_size: ASSET_PAGE_SIZE })) as CabinetListItemPagedResult
     const items = res.items ?? []
     const hit = items.find(
       (c) =>
