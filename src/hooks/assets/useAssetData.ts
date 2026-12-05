@@ -136,7 +136,7 @@ export function useAssetData() {
 
     const bulkPayload = dataList.map((item) => {
       const createReq: CreatePoleRequest = {
-        external_ref: item.external_ref || item.pole_id || null,
+        external_ref: item.external_ref || null,
         segment_id: item.segment_id || null,
         feeder_id: item.feeder_id || null,
         commune_id: item.commune_id || userCommuneId || null,
@@ -146,15 +146,18 @@ export function useAssetData() {
         note: item.note ?? null,
       }
 
+      // Bộ đèn chỉ tạo khi có công suất thật; thiếu số bóng, ngày lắp thì để trống, không tự điền
       let fixtureReq: CreateFixtureRequest | undefined = undefined
-      if (item.active_fixture && item.pole_id) {
+      const lampWatt = Number(item.active_fixture?.lamp_watt)
+      const lampCount = Number(item.active_fixture?.lamp_count)
+      if (item.active_fixture && item.pole_id && lampWatt > 0) {
         fixtureReq = {
           pole_id: item.pole_id,
           fixture_type: item.active_fixture.fixture_type || 'led_road_lamp',
           power_source: item.active_fixture.power_source || 'grid',
-          lamp_watt: Number(item.active_fixture.lamp_watt) || 100,
-          lamp_count: Number(item.active_fixture.lamp_count) || 1,
-          install_date: item.active_fixture.install_date || new Date().toISOString().split('T')[0],
+          lamp_watt: lampWatt,
+          ...(lampCount > 0 ? { lamp_count: lampCount } : {}),
+          install_date: item.active_fixture.install_date || null,
           warranty_expiry: item.active_fixture.warranty_expiry || null,
           data_source: item.active_fixture.data_source || 'field',
         }
@@ -223,8 +226,8 @@ export function useAssetData() {
     }
 
     const updateReq: UpdateCabinetRequest = {
-      external_ref: updated.external_ref || updated.cabinet_id,
-      cabinet_name: updated.cabinet_name || updated.cabinet_id,
+      external_ref: updated.external_ref || null,
+      cabinet_name: updated.cabinet_name || null,
       geom_wkt: updated.location
         ? `POINT(${updated.location.lng} ${updated.location.lat})`
         : null,
@@ -280,7 +283,7 @@ export function useAssetData() {
     }
 
     const updateReq: UpdateSegmentRequest = {
-      external_ref: updated.external_ref || updated.segment_id,
+      external_ref: updated.external_ref || null,
       segment_name: updated.segment_name,
       road_class: updated.road_class || 'inter_commune',
       ...(Number(updated.length_m) > 0 ? { length_m: Number(updated.length_m) } : {}),

@@ -298,7 +298,7 @@ const EditSegmentModalContent: React.FC<EditSegmentModalContentProps> = ({
     onSave(
       {
         ...rest,
-        segment_name: segmentName.trim() || segment.segment_id,
+        segment_name: segmentName.trim() || null,
         road_class: roadClass,
         ...(route ? { length_m: route.lengthM } : {}),
         pole_count: poles.length + noGpsIds.size,
@@ -358,7 +358,7 @@ const EditSegmentModalContent: React.FC<EditSegmentModalContentProps> = ({
       <AssetModalHeader
         icon={<Route className="w-5 h-5" />}
         accent="indigo"
-        title={`Chỉnh Sửa Tuyến Đường: ${segment.external_ref || segment.segment_id}`}
+        title={`Chỉnh Sửa Tuyến Đường: ${segment.external_ref || 'Chưa cấp mã'}`}
         subtitle={segment.segment_name}
         onClose={onClose}
       />
