@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { FeederTable } from '../../pages/assets/components/feeders/components/FeederTable'
-import { FeederDetailModal } from '../../pages/assets/components/feeders/components/FeederDetailModal'
 import type { FeederListItem } from '../../types/assets/feeders'
 import type { CabinetListItem } from '../../types/assets/cabinets'
 
@@ -37,10 +36,5 @@ describe('Mã tủ của mạch hiện mã hiển thị', () => {
     )
     expect(screen.getByText('CAB-NVN-A')).toBeInTheDocument()
     expect(screen.queryByText('CAB-007')).not.toBeInTheDocument()
-  })
-
-  it('FeederDetailModal hiện mã hiển thị của đúng tủ', () => {
-    render(<FeederDetailModal isOpen feeder={feeder} poles={[]} cabinets={cabinets} onClose={vi.fn()} />)
-    expect(screen.getByText(/Mã tủ: CAB-NVN-A/)).toBeInTheDocument()
   })
 })

@@ -8,6 +8,7 @@ import { Search, Plus } from 'lucide-react'
 import type { FeederListItem, CreateFeederRequest, UpdateFeederRequest } from '../../../../types/assets/feeders'
 import type { CabinetListItem } from '../../../../types/assets/cabinets'
 import type { PoleListItem } from '../../../../types/assets/poles'
+import type { SegmentListItem } from '../../../../types/assets/segments'
 import { FeederTable } from './components/FeederTable'
 import { AddFeederModal } from './components/AddFeederModal'
 import { EditFeederModal } from './components/EditFeederModal'
@@ -19,6 +20,8 @@ export interface FeedersTabProps {
   feeders: FeederListItem[]
   cabinets: CabinetListItem[]
   poles: PoleListItem[]
+  /** Để hiện mã tuyến (external_ref) trong popup chi tiết mạch */
+  segments?: SegmentListItem[]
   isLoading?: boolean
   onAddFeeder: (data: CreateFeederRequest) => void
   onUpdateFeeder: (feederId: string, data: UpdateFeederRequest) => void
@@ -29,6 +32,7 @@ export const FeedersTab: React.FC<FeedersTabProps> = ({
   feeders,
   cabinets,
   poles,
+  segments = [],
   isLoading = false,
   onAddFeeder,
   onUpdateFeeder,
@@ -148,7 +152,7 @@ export const FeedersTab: React.FC<FeedersTabProps> = ({
         isOpen={Boolean(detailFeeder)}
         feeder={detailFeeder}
         poles={poles}
-        cabinets={cabinets}
+        segments={segments}
         onClose={() => setDetailFeeder(null)}
       />
 

@@ -212,6 +212,7 @@ export const AssetManagementPage: React.FC = () => {
             feeders={feeders}
             cabinets={cabinets}
             poles={poles}
+            segments={segments}
             isLoading={isLoadingAssets}
             onAddFeeder={handleAddFeeder}
             onUpdateFeeder={handleUpdateFeeder}

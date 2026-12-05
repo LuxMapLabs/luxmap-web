@@ -18,7 +18,6 @@ import { EditPoleModal } from './components/EditPoleModal'
 import { PoleDetailModal } from './components/PoleDetailModal'
 import { PoleQrModal } from './components/PoleQrModal'
 import { BulkPoleQrPrintModal } from './components/BulkPoleQrPrintModal'
-import { CabinetDetailModal } from '../cabinets/components/CabinetDetailModal'
 import { FixtureDetailModal } from '../fixtures/components/FixtureDetailModal'
 import { AddFixtureModal } from '../fixtures/components/AddFixtureModal'
 import type { ManagedFixture } from '../../../../hooks/assets/useAssetData'
@@ -102,7 +101,6 @@ export const PolesTab: React.FC<PolesTabProps> = ({
   const [deletePoleItem, setDeletePoleItem] = useState<PoleListItem | null>(null)
   const [qrPole, setQrPole] = useState<PoleListItem | null>(null)
   const [isBulkPrintModalOpen, setIsBulkPrintModalOpen] = useState(false)
-  const [internalCabinetDetail, setInternalCabinetDetail] = useState<CabinetListItem | null>(null)
   const [fixturePole, setFixturePole] = useState<PoleListItem | null>(null)
 
   // Bộ đèn đang gắn trên cột được bấm, dựng giống danh sách ở tab Bộ đèn (useAssetData)
@@ -249,11 +247,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
   }
 
   const handleCabinetClick = (cab: CabinetListItem) => {
-    if (onViewCabinetDetail) {
-      onViewCabinetDetail(cab)
-    } else {
-      setInternalCabinetDetail(cab)
-    }
+    onViewCabinetDetail?.(cab)
   }
 
   const poleStatusCounts = useMemo(() => {
@@ -530,12 +524,6 @@ export const PolesTab: React.FC<PolesTabProps> = ({
         poles={selectedPoles}
         segments={segments}
         onClose={() => setIsBulkPrintModalOpen(false)}
-      />
-
-      {/* Modal Detail Cabinet (when clicked inside pole row) */}
-      <CabinetDetailModal
-        cabinet={internalCabinetDetail}
-        onClose={() => setInternalCabinetDetail(null)}
       />
 
       {/* Modal Detail Fixture (khi bấm mã bộ đèn trong dòng cột) */}

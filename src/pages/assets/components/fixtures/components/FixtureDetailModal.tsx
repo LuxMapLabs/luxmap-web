@@ -166,13 +166,6 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
                   <span className="text-right text-slate-900 dark:text-slate-100">{fixture.note}</span>
                 </div>
               )}
-
-              <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-200 dark:border-slate-700/60">
-                <span>Nguồn dữ liệu:</span>
-                <span className="font-semibold uppercase tracking-wider">
-                  {fixture.data_source || 'field'}
-                </span>
-              </div>
             </div>
           </div>
         </div>

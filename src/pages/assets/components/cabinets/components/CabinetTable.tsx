@@ -2,7 +2,7 @@ import { MOBILE_ASSET_TABLE, MOBILE_ASSET_WRAP } from '../../../../../utils/ui/m
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React, { useEffect } from 'react'
 import { RowActions } from '../../common/RowActions'
-import { Trash2, Zap, CheckCircle, MapPin } from 'lucide-react'
+import { Trash2, Zap, MapPin } from 'lucide-react'
 import type { CabinetListItem } from '../../../../../types/assets/cabinets'
 import { formatFriendlyCommuneName } from '../../../../../utils/assets/communeUtils'
 import { CabinetTableSkeleton } from './CabinetTableSkeleton'
@@ -11,7 +11,6 @@ export interface CabinetTableProps {
   cabinets: CabinetListItem[]
   isLoading?: boolean
   flashingCabinetCode?: string
-  onViewDetail: (cabinet: CabinetListItem) => void
   onEdit: (cabinet: CabinetListItem) => void
   onDelete?: (cabinet: CabinetListItem) => void
 }
@@ -20,7 +19,6 @@ export const CabinetTable: React.FC<CabinetTableProps> = ({
   cabinets,
   isLoading = false,
   flashingCabinetCode,
-  onViewDetail,
   onEdit,
   onDelete,
 }) => {
@@ -49,7 +47,6 @@ export const CabinetTable: React.FC<CabinetTableProps> = ({
               {showCommune && <th className="p-3.5">Địa bàn</th>}
               <th className="p-3.5">Số mạch nguồn</th>
               <th className="p-3.5">Tọa độ GIS</th>
-              <th className="p-3.5">Nguồn dữ liệu</th>
               <th className="p-3.5 text-right">Thao tác</th>
             </tr>
           </thead>
@@ -58,7 +55,7 @@ export const CabinetTable: React.FC<CabinetTableProps> = ({
               <CabinetTableSkeleton rowCount={8} />
             ) : cabinets.length === 0 ? (
               <tr>
-                <td colSpan={showCommune ? 7 : 6} className="p-8 text-center text-slate-400 dark:text-slate-400 text-xs">
+                <td colSpan={showCommune ? 6 : 5} className="p-8 text-center text-slate-400 dark:text-slate-400 text-xs">
                   Không tìm thấy tủ điện nào phù hợp với bộ lọc hiện tại.
                 </td>
               </tr>
@@ -103,17 +100,9 @@ export const CabinetTable: React.FC<CabinetTableProps> = ({
                       <span>{hasGeo ? `${cab.location.lat.toFixed(4)}, ${cab.location.lng.toFixed(4)}` : 'Chưa định vị'}</span>
                     </span>
                   </td>
-                  <td data-label="Nguồn dữ liệu" className="p-3.5">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                      <CheckCircle className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                      <span>{cab.data_source || 'field'}</span>
-                    </span>
-                  </td>
                   <td className="p-3.5 text-right whitespace-nowrap max-md:col-span-2 max-md:static! max-md:w-full max-md:shadow-none max-md:[&>div]:justify-end">
                     <RowActions
-                      viewLabel="Xem chi tiết tủ điện"
                       editLabel="Chỉnh sửa tủ điện"
-                      onView={() => onViewDetail(cab)}
                       onEdit={() => onEdit(cab)}
                       menuItems={onDelete ? [{ key: 'delete', label: 'Xóa tủ điện', icon: <Trash2 />, danger: true, onClick: () => onDelete?.(cab) }] : []}
                     />

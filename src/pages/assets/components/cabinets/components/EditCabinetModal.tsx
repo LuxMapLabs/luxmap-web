@@ -146,7 +146,7 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
         icon={<Zap className="w-5 h-5" />}
         accent="purple"
         title={`Chỉnh sửa tủ điện: ${cabinet.external_ref || cabinet.cabinet_id || '-'}`}
-        subtitle={`Mã hệ thống: ${cabinet.cabinet_id || '-'} • Địa bàn: ${cabinet.commune_name || cabinet.commune_id || '-'}`}
+        subtitle={cabinet.cabinet_name || undefined}
         onClose={onClose}
       />
 
@@ -199,7 +199,7 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
                 {/* Mã tham chiếu thực địa (External Ref) */}
                 <div className="space-y-1.5">
                   <label className="font-bold text-slate-700 dark:text-slate-300 text-xs">
-                    Mã sơn thực địa (External Ref):
+                    Mã tủ điện (sơn trên vỏ tủ):
                   </label>
                   <input
                     type="text"
@@ -228,18 +228,6 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <div>
                       <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
-                        Kinh độ (Lng):
-                      </span>
-                      <input
-                        type="text"
-                        value={lng}
-                        onChange={(e) => setLng(e.target.value)}
-                        placeholder="VD: 106.491234"
-                        className="w-full p-2 bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800 rounded-xl font-mono text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-600"
-                      />
-                    </div>
-                    <div>
-                      <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
                         Vĩ độ (Lat):
                       </span>
                       <input
@@ -247,6 +235,18 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
                         value={lat}
                         onChange={(e) => setLat(e.target.value)}
                         placeholder="VD: 10.975210"
+                        className="w-full p-2 bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800 rounded-xl font-mono text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-600"
+                      />
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
+                        Kinh độ (Lng):
+                      </span>
+                      <input
+                        type="text"
+                        value={lng}
+                        onChange={(e) => setLng(e.target.value)}
+                        placeholder="VD: 106.491234"
                         className="w-full p-2 bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800 rounded-xl font-mono text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-600"
                       />
                     </div>
@@ -260,19 +260,7 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
                 {/* Readonly Specs Box */}
                 <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700/60 space-y-1.5 text-slate-600 dark:text-slate-300 text-xs">
                   <div className="flex justify-between">
-                    <strong>Mã tủ điện nội bộ:</strong>
-                    <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
-                      {cabinet.cabinet_id || '-'}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <strong>Nguồn dữ liệu:</strong>
-                    <span className="font-semibold text-emerald-600 dark:text-emerald-400 capitalize">
-                      {cabinet.data_source === 'field' ? 'Thực địa (field)' : (cabinet.data_source || 'field')}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <strong>Số mạch nguồn (Feeders):</strong>
+                    <strong>Số mạch nguồn:</strong>
                     <span className="font-semibold text-slate-900 dark:text-white">
                       {cabinet.feeder_ids?.length || 0} mạch xuất tuyến
                     </span>

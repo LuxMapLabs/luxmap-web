@@ -5,7 +5,6 @@ import { configureStore } from '@reduxjs/toolkit'
 import rootReducer from '../../redux/rootReducer'
 import { CabinetsTab, CabinetsTabProps } from '../../pages/assets/components/cabinets/CabinetsTab'
 import { CabinetTable } from '../../pages/assets/components/cabinets/components/CabinetTable'
-import { CabinetDetailModal } from '../../pages/assets/components/cabinets/components/CabinetDetailModal'
 import { EditCabinetModal } from '../../pages/assets/components/cabinets/components/EditCabinetModal'
 import { AddCabinetModal } from '../../pages/assets/components/cabinets/components/AddCabinetModal'
 import assetReducer, {
@@ -225,21 +224,11 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       expect(screen.queryByRole('button', { name: /Import dữ liệu/i })).toBeNull()
     })
 
-    it('mở modal xem chi tiết và xác nhận KHÔNG CÓ nút Chỉnh Sửa ở footer', () => {
+    it('bảng tủ điện không còn nút xem chi tiết (bảng đã đủ thông tin)', () => {
       render(<Provider store={configureStore({ reducer: rootReducer })}><CabinetsTab {...defaultProps} /></Provider>)
 
-      // Click nút xem chi tiết của hàng đầu tiên
-      const viewButtons = screen.getAllByRole('button', { name: /Chi tiết/i })
-      expect(viewButtons.length).toBeGreaterThan(0)
-      fireEvent.click(viewButtons[0])
-
-      // Modal hiển thị thông tin
-      expect(screen.getByText('Số mạch nguồn (Feeders)')).toBeInTheDocument()
-      expect(screen.getByText('Mã định danh (ID):')).toBeInTheDocument()
-
-      // BẢO ĐẢM KỶ LUẬT TASK 2: Nút "Chỉnh Sửa" đã bị loại bỏ khỏi Footer
-      expect(screen.queryByRole('button', { name: /^Chỉnh sửa$/i })).toBeNull()
-      expect(screen.getByRole('button', { name: /Đóng/i })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Chi tiết/i })).toBeNull()
+      expect(screen.getAllByRole('button', { name: /Chỉnh sửa tủ điện/i }).length).toBeGreaterThan(0)
     })
 
     it('mở modal sửa tủ điện và cập nhật thông tin thành công', () => {
@@ -400,7 +389,7 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
 
   describe('2. Edge Cases - Dữ liệu rỗng, Nullish & Lỗi định dạng', () => {
     it('hiển thị thông báo khi danh sách tủ điện rỗng (cabinets = [])', () => {
-      render(<CabinetTable cabinets={[]} onViewDetail={vi.fn()} onEdit={vi.fn()} />)
+      render(<CabinetTable cabinets={[]} onEdit={vi.fn()} />)
 
       expect(
         screen.getByText('Không tìm thấy tủ điện nào phù hợp với bộ lọc hiện tại.')
@@ -424,19 +413,11 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       render(
         <CabinetTable
           cabinets={[cabinetWithoutName]}
-          onViewDetail={vi.fn()}
           onEdit={vi.fn()}
         />
       )
 
       expect(screen.getAllByText('CAB-UNNAMED').length).toBeGreaterThan(0)
-    })
-
-    it('xử lý an toàn khi CabinetDetailModal nhận cabinet là null', () => {
-      const { container } = render(
-        <CabinetDetailModal cabinet={null} onClose={vi.fn()} />
-      )
-      expect(container.innerHTML).toBe('')
     })
 
     it('chặn nạp dữ liệu khi thiếu cột bắt buộc data_source trong schema Cabinet', () => {
