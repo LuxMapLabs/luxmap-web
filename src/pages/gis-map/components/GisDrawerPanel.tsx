@@ -404,7 +404,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
             fixture_id: editingFixture.fixture_id,
             fixture_type: editingFixture.fixture_type ?? 'led_road_lamp',
             power_source: editingFixture.power_source ?? 'grid',
-            lamp_watt: editingFixture.lamp_watt ?? 100,
+            lamp_watt: editingFixture.lamp_watt ?? 0,
             lamp_count: editingFixture.lamp_count ?? 1,
             install_date: editingFixture.install_date ?? null,
             warranty_expiry: editingFixture.warranty_expiry ?? null,

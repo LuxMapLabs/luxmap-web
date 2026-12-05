@@ -1,9 +1,10 @@
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React from 'react'
-import { X, Cable, Zap, MapPin, Calendar, User, Lightbulb } from 'lucide-react'
+import { X, Cable, Cpu } from 'lucide-react'
 import type { FeederListItem } from '../../../../../types/assets/feeders'
-import type { PoleListItem } from '../../../../../types/assets/poles'
 import type { CabinetListItem } from '../../../../../types/assets/cabinets'
+import type { PoleListItem } from '../../../../../types/assets/poles'
+import type { SegmentListItem } from '../../../../../types/assets/segments'
 import { findByIdOrRef } from '../../../../../utils/assets/findByIdOrRef'
 import { formatFriendlyCommuneName } from '../../../../../utils/assets/communeUtils'
 
@@ -11,7 +12,9 @@ export interface FeederDetailModalProps {
   isOpen: boolean
   feeder: FeederListItem | null
   poles: PoleListItem[]
+  /** Để hiện mã tủ (external_ref) của tủ cấp nguồn */
   cabinets?: CabinetListItem[]
+  segments?: SegmentListItem[]
   onClose: () => void
 }
 
@@ -20,15 +23,20 @@ export const FeederDetailModal: React.FC<FeederDetailModalProps> = ({
   feeder,
   poles,
   cabinets = [],
+  segments = [],
   onClose,
 }) => {
   const showCommune = useShowCommune()
   if (!isOpen || !feeder) return null
 
   // Lọc các cột đèn đang đấu nối vào mạch điện này
-  const connectedPoles = poles.filter(
-    (p) => p.feeder_id && p.feeder_id === feeder.feeder_id
-  )
+  const connectedPoles = poles
+    .filter((p) => p.feeder_id && p.feeder_id === feeder.feeder_id)
+    .sort((a, b) => (a.external_ref || '').localeCompare(b.external_ref || '', undefined, { numeric: true }))
+
+  const cabinetRef = findByIdOrRef(cabinets, (c) => c.cabinet_id, feeder.cabinet?.cabinet_id)?.external_ref
+  const cardClass = 'p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/60 min-w-0'
+  const cardLabelClass = 'text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase'
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
@@ -42,11 +50,11 @@ export const FeederDetailModal: React.FC<FeederDetailModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-mono text-xs bg-white/25 px-2 py-0.5 rounded-md font-bold">
-                  {feeder.external_ref || feeder.feeder_id}
+                  {feeder.external_ref || 'Chưa cấp mã'}
                 </span>
               </div>
               <h2 className="font-extrabold text-base mt-0.5">
-                {feeder.feeder_name || 'Chi Tiết Mạch Điện'}
+                {feeder.feeder_name || 'Chi tiết mạch điện'}
               </h2>
             </div>
           </div>
@@ -60,80 +68,56 @@ export const FeederDetailModal: React.FC<FeederDetailModalProps> = ({
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 overflow-y-auto space-y-6">
-          {/* Thông tin chung */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            {/* Tủ điện */}
-            <div className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-xl space-y-1">
-              <span className="text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5 text-amber-500" />
-                Tủ Điện Cấp Nguồn:
-              </span>
-              <p className="font-bold text-slate-900 dark:text-slate-100 text-sm">
-                {feeder.cabinet?.cabinet_name || 'Chưa gắn tủ điện'}
-              </p>
-              {feeder.cabinet?.cabinet_id && (
-                <span className="inline-block font-mono text-[10px] bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 px-1.5 py-0.5 rounded">
-                  Mã tủ: {findByIdOrRef(cabinets, (c) => c.cabinet_id, feeder.cabinet.cabinet_id)?.external_ref || feeder.cabinet.cabinet_id}
-                </span>
-              )}
-            </div>
-
-            {/* Địa bàn */}
-            {showCommune && (
-              <div className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-xl space-y-1">
-                <span className="text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-blue-500" />
-                  Địa Bàn Quản Lý:
-                </span>
-                <p className="font-bold text-slate-900 dark:text-slate-100 text-sm">
-                  {formatFriendlyCommuneName(feeder.commune_name, feeder.commune_id, 'Chưa gán địa bàn')}
-                </p>
-                {feeder.commune_id && feeder.commune_name && (
-                  <span className="inline-block font-mono text-[10px] bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-1.5 py-0.5 rounded">
-                    Mã địa bàn: {feeder.commune_id}
-                  </span>
-                )}
+        <div className="p-6 overflow-y-auto space-y-3 flex-1 min-h-0">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className={cardClass}>
+              <div className={cardLabelClass}>Tủ cấp nguồn</div>
+              <div className="text-sm font-black text-slate-900 dark:text-slate-100 mt-1 truncate">
+                {feeder.cabinet?.cabinet_name || '-'}
               </div>
-            )}
-
-            {/* Số lượng cột đèn */}
-            <div className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-xl space-y-1">
-              <span className="text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1.5">
-                <Lightbulb className="w-3.5 h-3.5 text-emerald-500" />
-                Số Cột Đèn Đang Đấu Nối:
-              </span>
-              <p className="font-bold text-slate-900 dark:text-slate-100 text-base font-mono">
-                {connectedPoles.length > 0 ? connectedPoles.length : feeder.pole_count} cột
-              </p>
-            </div>
-
-            {/* Cập nhật gần nhất */}
-            <div className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-xl space-y-1">
-              <span className="text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-purple-500" />
-                Cập Nhật Lần Cuối:
-              </span>
-              <p className="font-bold text-slate-800 dark:text-slate-200">
-                {feeder.updated_at ? new Date(feeder.updated_at).toLocaleString('vi-VN') : 'Không rõ'}
-              </p>
-              {feeder.updated_by_name && (
-                <span className="text-[11px] text-slate-500 flex items-center gap-1">
-                  <User className="w-3 h-3" /> Bởi {feeder.updated_by_name}
-                </span>
+              {cabinetRef && (
+                <div className="text-[10px] text-slate-400 font-mono mt-0.5">Mã tủ: {cabinetRef}</div>
               )}
             </div>
+            <div className={cardClass}>
+              <div className={cardLabelClass}>Thiết bị IoT</div>
+              {feeder.node_id ? (
+                <div className="text-sm font-black text-indigo-700 dark:text-indigo-300 mt-1 font-mono flex items-center gap-1 truncate">
+                  <Cpu className="w-3.5 h-3.5 shrink-0" />
+                  {feeder.node_id}
+                </div>
+              ) : (
+                <div className="text-sm text-slate-400 italic mt-1">Chưa gắn IoT</div>
+              )}
+            </div>
+            <div className={cardClass}>
+              <div className={cardLabelClass}>Số cột đèn</div>
+              <div className="text-sm font-black text-slate-900 dark:text-slate-100 mt-1">{feeder.pole_count} cột</div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+            <span>
+              Cập nhật lần cuối:{' '}
+              <strong className="text-slate-700 dark:text-slate-200">
+                {feeder.updated_at ? new Date(feeder.updated_at).toLocaleString('vi-VN') : '-'}
+              </strong>
+              {feeder.updated_by_name && <> bởi <strong className="text-slate-700 dark:text-slate-200">{feeder.updated_by_name}</strong></>}
+            </span>
+            {showCommune && (
+              <span>
+                Địa bàn:{' '}
+                <strong className="text-slate-700 dark:text-slate-200">
+                  {formatFriendlyCommuneName(feeder.commune_name, feeder.commune_id, 'Chưa gán địa bàn')}
+                </strong>
+              </span>
+            )}
           </div>
 
           {/* Danh sách các cột đèn thuộc mạch này */}
           <div className="space-y-2">
             <h3 className="font-bold text-xs text-slate-800 dark:text-slate-200 flex items-center justify-between">
-              <span>Danh Sách Cột Đèn Đang Đấu Nối ({connectedPoles.length}):</span>
-              {connectedPoles.length > 0 && (
-                <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
-                  Hoạt động bình thường
-                </span>
-              )}
+              <span>Danh sách cột đèn đang đấu nối ({connectedPoles.length}):</span>
             </h3>
 
             {connectedPoles.length === 0 ? (
@@ -143,26 +127,22 @@ export const FeederDetailModal: React.FC<FeederDetailModalProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="max-h-60 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800">
                 {connectedPoles.map((p) => (
                   <div
                     key={p.pole_id}
                     className="p-2.5 px-3 flex items-center justify-between text-xs hover:bg-slate-50 dark:hover:bg-slate-800/50"
                   >
                     <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
                       <span className="font-bold font-mono text-slate-900 dark:text-slate-100">
-                        {p.external_ref || p.pole_id}
-                      </span>
-                      <span className="text-[11px] text-slate-500">
-                        ({p.pole_id})
+                        {p.external_ref || 'Chưa cấp mã'}
                       </span>
                     </div>
 
                     <div className="flex items-center gap-3">
                       {p.segment_id && (
                         <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded">
-                          Tuyến: {p.segment_id}
+                          Tuyến: {findByIdOrRef(segments, (s) => s.segment_id, p.segment_id)?.external_ref || '-'}
                         </span>
                       )}
                       {p.location && (

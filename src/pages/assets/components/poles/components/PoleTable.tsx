@@ -137,7 +137,9 @@ export const PoleTable: React.FC<PoleTableProps> = ({
 
                 const targetCab = cabinetOfPole(cabinets, pole)
                 const cabName = targetCab?.cabinet_name || pole.cabinet_name || targetCab?.external_ref || ''
-                const feederCode = findByIdOrRef(feeders, (f) => f.feeder_id, pole.feeder_id)?.external_ref || pole.feeder_id
+                const feederCode = pole.feeder_id
+                  ? findByIdOrRef(feeders, (f) => f.feeder_id, pole.feeder_id)?.external_ref || 'Chưa cấp mã'
+                  : ''
                 const feederLabel = feederCode ? (cabName ? `${cabName} • ${feederCode}` : feederCode) : (cabName || 'Chưa gắn')
 
                 // Trạng thái đo sáng trắc quang đồng bộ từ GIS map
@@ -145,7 +147,8 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                 let fixtureLabel: string | undefined = undefined
 
                 if (!pole.active_fixture) {
-                  fixtureStatus = 'out'
+                  // Màu trung tính: chưa gắn bộ đèn không phải đèn hỏng
+                  fixtureStatus = 'unknown'
                   fixtureLabel = 'Chưa gắn bộ đèn'
                 } else {
                   const statusFromMap =
@@ -173,7 +176,7 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                     <td className="p-3.5 w-10 max-md:-order-1 max-md:justify-self-end max-md:w-auto">
                       <input
                         type="checkbox"
-                        aria-label={`Chọn cột ${pole.external_ref || pole.pole_id} để in tem QR`}
+                        aria-label={`Chọn cột ${pole.external_ref || 'chưa cấp mã'} để in tem QR`}
                         checked={isPoleSelected(pole)}
                         onChange={() => onToggleSelect?.(pole)}
                         className="w-4 h-4 rounded border-slate-300 accent-primary cursor-pointer"
@@ -244,12 +247,10 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                     <td data-label="Mã bộ đèn" className="p-3.5">
                       {pole.active_fixture ? (
                         (() => {
-                          const fixtureCode =
-                            pole.active_fixture?.fixture_id ||
-                            (pole.external_ref ? `FIX-${pole.external_ref}` : 'FIX-CHƯA-ĐẶT')
-                          const lampCount = pole.active_fixture?.lamp_count || 1
+                          const fixtureCode = pole.active_fixture?.fixture_id || '-'
+                          const lampCount = pole.active_fixture?.lamp_count || 0
                           return (
-                            <div className="inline-flex items-center gap-1.5 flex-wrap">
+                            <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -260,24 +261,17 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                                   }
                                 }}
                                 className="cursor-pointer inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-semibold shadow-2xs hover:border-teal-400 hover:bg-teal-50 transition group"
-                                title={`Mã bộ đèn: ${fixtureCode} • ${lampCount} bóng — Bấm xem chi tiết bộ đèn`}
+                                title={`Mã bộ đèn: ${fixtureCode}${lampCount ? ` • ${lampCount} bóng` : ''} — Bấm xem chi tiết bộ đèn`}
                               >
                                 <Lightbulb className="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0 group-hover:scale-110 transition" />
                                 <span className="font-bold font-mono text-xs">{fixtureCode}</span>
                               </button>
-                              {lampCount > 1 ? (
+                              {lampCount > 1 && (
                                 <span
                                   className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
                                   title={`Bộ đèn gồm ${lampCount} bóng`}
                                 >
                                   x{lampCount}
-                                </span>
-                              ) : (
-                                <span
-                                  className="text-[10px] text-slate-400 font-mono"
-                                  title="Bộ đèn 1 bóng"
-                                >
-                                  (1)
                                 </span>
                               )}
                             </div>

@@ -213,10 +213,11 @@ export const SegmentsTab: React.FC<SegmentsTabProps> = ({
         isOpen={!!deleteSegmentItem}
         assetTypeLabel="Tuyến Đường"
         assetId={deleteSegmentItem?.segment_id || null}
-        assetName={deleteSegmentItem?.segment_name || deleteSegmentItem?.segment_id || null}
+        assetName={deleteSegmentItem?.segment_name || null}
+        assetCode={deleteSegmentItem?.external_ref || null}
         warningMessage={
           deleteSegmentItem
-            ? `Bạn có chắc chắn muốn xóa tuyến đường "${deleteSegmentItem.segment_name || deleteSegmentItem.segment_id}" không? Nếu trên tuyến vẫn còn cột đèn, sự cố hoặc vùng sự cố, hệ thống sẽ từ chối xóa.`
+            ? `Bạn có chắc chắn muốn xóa tuyến đường "${deleteSegmentItem.segment_name || deleteSegmentItem.external_ref || 'chưa cấp mã'}" không? Nếu trên tuyến vẫn còn cột đèn, sự cố hoặc vùng sự cố, hệ thống sẽ từ chối xóa.`
             : undefined
         }
         onClose={() => setDeleteSegmentItem(null)}

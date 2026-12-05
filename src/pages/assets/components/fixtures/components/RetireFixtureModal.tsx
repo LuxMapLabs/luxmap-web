@@ -85,7 +85,7 @@ export const RetireFixtureModal: React.FC<RetireFixtureModalProps> = ({
             <div className="flex items-center justify-between">
               <span className="text-slate-500">Cột điện đang gắn:</span>
               <span className="font-bold text-slate-800">
-                {fixture.pole_external_ref || fixture.pole_id || 'Chưa gắn cột'}
+                {fixture.pole_external_ref || (fixture.pole_id ? 'Cột chưa cấp mã' : 'Chưa gắn cột')}
               </span>
             </div>
             <div className="flex items-center justify-between">

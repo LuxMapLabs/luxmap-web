@@ -1,27 +1,44 @@
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React from 'react'
 import { createPortal } from 'react-dom'
-import { X, Zap, MapPin } from 'lucide-react'
+import { X, Zap, MapPin, Cpu } from 'lucide-react'
 import type { CabinetListItem } from '../../../../../types/assets/cabinets'
+import type { FeederListItem } from '../../../../../types/assets/feeders'
 import { formatFriendlyCommuneName } from '../../../../../utils/assets/communeUtils'
 
 interface CabinetDetailModalProps {
   cabinet: CabinetListItem | null
+  /** Để liệt kê các mạch của tủ và cộng số cột đèn */
+  feeders?: FeederListItem[]
   onClose: () => void
 }
 
+// Popup tủ: gồm dữ liệu của bảng và phần bảng không hiện (mạch, IoT, tọa độ, cập nhật)
 export const CabinetDetailModal: React.FC<CabinetDetailModalProps> = ({
   cabinet,
+  feeders = [],
   onClose,
 }) => {
   const showCommune = useShowCommune()
   if (!cabinet) return null
 
   const hasGeo = Boolean(cabinet.location?.lat && cabinet.location?.lng)
+  const cabinetFeeders = feeders
+    .filter((f) => f.cabinet?.cabinet_id && f.cabinet.cabinet_id === cabinet.cabinet_id)
+    .sort((a, b) =>
+      (a.external_ref || a.feeder_id || '').localeCompare(b.external_ref || b.feeder_id || '', undefined, { numeric: true })
+    )
+  const poleCount = cabinetFeeders.reduce((sum, f) => sum + (f.pole_count || 0), 0)
+  const iotNodeIds = cabinet.iot_node_ids ?? []
+  // Mỗi mạch gắn tối đa 1 IoT; node của tủ chưa thuộc mạch nào thì liệt kê riêng
+  const unassignedNodeIds = iotNodeIds.filter((id) => !cabinetFeeders.some((f) => f.node_id === id))
+
+  const cardClass = 'p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/60'
+  const cardLabelClass = 'text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase'
 
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
-      <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-100 dark:border-slate-800 w-full max-w-lg overflow-hidden animate-in zoom-in-95">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-100 dark:border-slate-800 w-full max-w-xl overflow-hidden flex flex-col max-h-[90dvh] md:max-h-[90vh] animate-in zoom-in-95">
         {/* Header */}
         <div className="p-5 text-white flex items-center justify-between bg-linear-to-r from-teal-700 to-teal-600">
           <div className="flex items-center gap-3">
@@ -29,15 +46,10 @@ export const CabinetDetailModal: React.FC<CabinetDetailModalProps> = ({
               <Zap className="w-6 h-6 text-white" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs bg-white/25 px-2 py-0.5 rounded-md font-bold">
-                  {cabinet.external_ref || cabinet.cabinet_id}
-                </span>
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-900/40 text-emerald-100">
-                  {cabinet.data_source || 'field'}
-                </span>
-              </div>
-              <h3 className="font-extrabold text-base mt-0.5">{cabinet.cabinet_name || cabinet.external_ref || cabinet.cabinet_id}</h3>
+              <span className="font-mono text-xs bg-white/25 px-2 py-0.5 rounded-md font-bold">
+                {cabinet.external_ref || 'Chưa cấp mã'}
+              </span>
+              <h3 className="font-extrabold text-base mt-0.5">{cabinet.cabinet_name || cabinet.external_ref || '-'}</h3>
             </div>
           </div>
           <button
@@ -50,48 +62,93 @@ export const CabinetDetailModal: React.FC<CabinetDetailModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="p-6 space-y-4 text-xs text-slate-700 dark:text-slate-300">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/60">
-              <div className="text-[10px] text-slate-400 dark:text-slate-400 font-bold uppercase">
-                Số mạch nguồn (Feeders)
-              </div>
-              <div className="text-base font-black text-slate-900 dark:text-slate-100 mt-1">
-                {cabinet.feeder_ids?.length || 0} mạch
-              </div>
+        <div className="p-6 space-y-4 text-xs text-slate-700 dark:text-slate-300 flex-1 min-h-0 overflow-y-auto">
+          <div className="grid grid-cols-3 gap-3">
+            <div className={cardClass}>
+              <div className={cardLabelClass}>Số mạch nguồn</div>
+              <div className="text-base font-black text-slate-900 dark:text-slate-100 mt-1">{cabinetFeeders.length} mạch</div>
             </div>
+            <div className={cardClass}>
+              <div className={cardLabelClass}>Số cột đèn</div>
+              <div className="text-base font-black text-slate-900 dark:text-slate-100 mt-1">{poleCount} cột</div>
+            </div>
+            <div className={cardClass}>
+              <div className={cardLabelClass}>Thiết bị IoT</div>
+              <div className="text-base font-black text-slate-900 dark:text-slate-100 mt-1">{iotNodeIds.length} thiết bị</div>
+            </div>
+          </div>
 
-            <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/60">
-              <div className="text-[10px] text-slate-400 dark:text-slate-400 font-bold uppercase">
-                Trạng thái GIS
-              </div>
-              <div className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1 flex items-center gap-1">
+          <div className="p-4 bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 rounded-2xl space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-blue-500" />
-                <span>
-                  {hasGeo
-                    ? `${cabinet.location.lat.toFixed(5)}, ${cabinet.location.lng.toFixed(5)}`
-                    : 'Chưa định vị'}
+                Tọa độ GIS:
+              </span>
+              <strong className="font-mono text-slate-800 dark:text-slate-200">
+                {hasGeo ? `${cabinet.location.lat.toFixed(6)}, ${cabinet.location.lng.toFixed(6)}` : 'Chưa định vị'}
+              </strong>
+            </div>
+            {unassignedNodeIds.length > 0 && (
+              <div className="flex items-start justify-between gap-3">
+                <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5 shrink-0">
+                  <Cpu className="w-3.5 h-3.5 text-indigo-500" />
+                  IoT chưa gắn mạch:
                 </span>
+                <strong className="font-mono text-slate-800 dark:text-slate-200 text-right">{unassignedNodeIds.join(', ')}</strong>
               </div>
+            )}
+            {showCommune && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-slate-500 dark:text-slate-400">Địa bàn:</span>
+                <strong className="text-slate-800 dark:text-slate-200">
+                  {formatFriendlyCommuneName(cabinet.commune_name, cabinet.commune_id, 'Chưa gán địa bàn')}
+                </strong>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-slate-500 dark:text-slate-400">Cập nhật lần cuối:</span>
+              <span className="text-slate-800 dark:text-slate-200">
+                <strong>{cabinet.updated_at ? new Date(cabinet.updated_at).toLocaleString('vi-VN') : '-'}</strong>
+                {cabinet.updated_by_name && <> bởi <strong>{cabinet.updated_by_name}</strong></>}
+              </span>
             </div>
           </div>
 
-          <div className="p-3.5 bg-purple-50/60 dark:bg-purple-950/30 rounded-2xl border border-purple-200 dark:border-purple-900/60 space-y-2">
-            <div className="font-bold text-purple-950 dark:text-purple-200 text-xs">
-              Thông tin chi tiết:
+          <h3 className="font-bold text-xs text-slate-800 dark:text-slate-200">
+            Mạch điện của tủ ({cabinetFeeders.length}):
+          </h3>
+          {cabinetFeeders.length === 0 ? (
+            <div className="p-6 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl text-center">
+              <p className="text-xs text-slate-400 italic">Tủ chưa có mạch điện nào.</p>
             </div>
-            <div className="text-slate-600 dark:text-slate-300 space-y-1">
-              <div><strong>Mã định danh (ID):</strong> {cabinet.cabinet_id || 'Chưa gán'}</div>
-              {showCommune && <div><strong>Địa bàn quản lý:</strong> {formatFriendlyCommuneName(cabinet.commune_name, cabinet.commune_id, 'Chưa gán địa bàn')}</div>}
-              <div><strong>Mã tham chiếu ngoài:</strong> {cabinet.external_ref || 'Không có'}</div>
-              {cabinet.iot_node_ids?.length > 0 && (
-                <div><strong>Mã bộ điều khiển IoT:</strong> {cabinet.iot_node_ids.join(', ')}</div>
-              )}
-              {cabinet.updated_at && (
-                <div><strong>Cập nhật lần cuối:</strong> {cabinet.updated_at}</div>
-              )}
+          ) : (
+            <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800">
+              {cabinetFeeders.map((f) => (
+                <div key={f.feeder_id} className="p-2.5 px-3 flex items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0">
+                    <span className="font-bold font-mono text-slate-900 dark:text-slate-100">{f.external_ref || 'Chưa cấp mã'}</span>
+                    {f.feeder_name && <span className="ml-2 text-slate-500 dark:text-slate-400">{f.feeder_name}</span>}
+                  </div>
+                  <div className="shrink-0 flex items-center gap-2">
+                    {f.node_id ? (
+                      <span
+                        title="Thiết bị IoT gắn trên mạch"
+                        className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 rounded"
+                      >
+                        <Cpu className="w-3 h-3" />
+                        {f.node_id}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-slate-400 italic">Chưa gắn IoT</span>
+                    )}
+                    <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded">
+                      {f.pole_count || 0} cột
+                    </span>
+                  </div>
+                </div>
+              ))}
             </div>
-          </div>
+          )}
         </div>
 
         {/* Footer */}

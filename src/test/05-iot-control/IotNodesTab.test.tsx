@@ -43,7 +43,7 @@ describe('IotNodesTab (GET /iot/nodes)', () => {
 
   // FDR-001 đang gắn IOT-NODE-001; FDR-002 chưa gắn node nên IOT-NODE-002 chưa có mạch.
   const feeders = [
-    { feeder_id: 'FDR-001', node_id: 'IOT-NODE-001' },
+    { feeder_id: 'FDR-001', external_ref: 'FDR-CAB-TL8-A', node_id: 'IOT-NODE-001' },
     { feeder_id: 'FDR-002', node_id: null },
   ] as FeederListItem[]
 
@@ -82,7 +82,9 @@ describe('IotNodesTab (GET /iot/nodes)', () => {
     expect(within(row1).getByText('Tủ A - Tỉnh Lộ 8')).toBeInTheDocument()
     expect(within(row1).getByText('iot-server-01')).toBeInTheDocument()
     expect(within(row1).getByText('Node online')).toBeInTheDocument()
-    expect(within(row1).getByText('FDR-001')).toBeInTheDocument()
+    // Hiện mã mạch hiển thị, không hiện mã nội bộ FDR-001
+    expect(within(row1).getByText('FDR-CAB-TL8-A')).toBeInTheDocument()
+    expect(within(row1).queryByText('FDR-001')).not.toBeInTheDocument()
 
     // Node chưa gắn mạch nào.
     const row2 = screen.getByText('IOT-NODE-002').closest('tr')!

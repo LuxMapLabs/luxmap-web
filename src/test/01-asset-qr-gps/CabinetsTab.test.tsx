@@ -1,11 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
 import rootReducer from '../../redux/rootReducer'
 import { CabinetsTab, CabinetsTabProps } from '../../pages/assets/components/cabinets/CabinetsTab'
 import { CabinetTable } from '../../pages/assets/components/cabinets/components/CabinetTable'
-import { CabinetDetailModal } from '../../pages/assets/components/cabinets/components/CabinetDetailModal'
 import { EditCabinetModal } from '../../pages/assets/components/cabinets/components/EditCabinetModal'
 import { AddCabinetModal } from '../../pages/assets/components/cabinets/components/AddCabinetModal'
 import assetReducer, {
@@ -27,6 +26,7 @@ import type {
 } from '../../types/assets/cabinets'
 import type { SegmentListItem } from '../../types/assets/segments'
 import type { WorkbookImportResult } from '../../types/assets/import'
+import type { FeederListItem } from '../../types/assets/feeders'
 
 
 vi.mock('../../hooks/useShowCommune', () => ({ useShowCommune: () => false }))
@@ -164,7 +164,7 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       render(<Provider store={configureStore({ reducer: rootReducer })}><CabinetsTab {...defaultProps} /></Provider>)
 
       expect(
-        screen.getByPlaceholderText('Tìm theo mã tủ (CAB-TL8), tên tủ, mốc thực địa...')
+        screen.getByPlaceholderText('Tìm theo mã tủ (CAB-TL8), tên tủ, mã mạch, mã IoT...')
       ).toBeInTheDocument()
       expect(screen.getByText('Tất cả trạng thái định vị')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /Thêm Tủ Điện/i })).toBeInTheDocument()
@@ -186,16 +186,37 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       expect(screen.getByText('2 mạch')).toBeInTheDocument()
       expect(screen.getByText('0 mạch')).toBeInTheDocument()
 
-      // Kiểm tra định vị GIS
-      expect(screen.getByText('10.9701, 106.4896')).toBeInTheDocument()
+      // Tọa độ không còn hiện trên bảng, tủ chưa định vị vẫn có nhãn
+      expect(screen.queryByText('10.9701, 106.4896')).toBeNull()
       expect(screen.getAllByText('Chưa định vị').length).toBeGreaterThan(0)
+    })
+
+    it('cột Số cột đèn cộng số cột của các mạch thuộc tủ, badge IoT nằm ở cột Số mạch nguồn', () => {
+      const feeders = [
+        { feeder_id: 'feeder_01', pole_count: 10, cabinet: { cabinet_id: 'cab_001' } },
+        { feeder_id: 'feeder_02', pole_count: 5, cabinet: { cabinet_id: 'cab_001' } },
+      ] as FeederListItem[]
+      const cabinets = [{ ...mockCabinetWithGeo, iot_node_ids: ['NODE-01', 'NODE-02'] }, mockCabinetNoGeo]
+      render(
+        <Provider store={configureStore({ reducer: rootReducer })}>
+          <CabinetsTab {...defaultProps} cabinets={cabinets} feeders={feeders} />
+        </Provider>
+      )
+
+      expect(screen.getByText(/^15\s+cột$/)).toBeInTheDocument()
+      expect(screen.getByText(/^0\s+cột$/)).toBeInTheDocument()
+      expect(screen.getAllByText(/IoT$/)).toHaveLength(1)
+      expect(screen.getByText(/^2\s+IoT$/).closest('td')?.dataset.label).toBe('Số mạch nguồn')
+      // Nhãn chưa định vị nằm cạnh tên tủ
+      const unlocated = screen.getAllByText('Chưa định vị').find((el) => el.closest('td'))
+      expect(unlocated?.closest('td')?.textContent).toContain('Tủ điện Ngã 4 Tân Quy')
     })
 
     it('tìm kiếm theo mã tủ điện và cập nhật danh sách hiển thị', () => {
       render(<Provider store={configureStore({ reducer: rootReducer })}><CabinetsTab {...defaultProps} /></Provider>)
 
       const searchInput = screen.getByPlaceholderText(
-        'Tìm theo mã tủ (CAB-TL8), tên tủ, mốc thực địa...'
+        'Tìm theo mã tủ (CAB-TL8), tên tủ, mã mạch, mã IoT...'
       )
       fireEvent.change(searchInput, { target: { value: 'CAB-TL01' } })
 
@@ -225,21 +246,35 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       expect(screen.queryByRole('button', { name: /Import dữ liệu/i })).toBeNull()
     })
 
-    it('mở modal xem chi tiết và xác nhận KHÔNG CÓ nút Chỉnh Sửa ở footer', () => {
-      render(<Provider store={configureStore({ reducer: rootReducer })}><CabinetsTab {...defaultProps} /></Provider>)
+    it('popup chi tiết tủ gồm dữ liệu của bảng và danh sách mạch, IoT, tọa độ', () => {
+      const feeders = [
+        { feeder_id: 'feeder_02', external_ref: 'FDR-TL01-2', feeder_name: 'Lộ 2', pole_count: 5, cabinet: { cabinet_id: 'cab_001' } },
+        { feeder_id: 'feeder_01', external_ref: 'FDR-TL01-1', feeder_name: 'Lộ 1', pole_count: 10, node_id: 'NODE-01', cabinet: { cabinet_id: 'cab_001' } },
+      ] as FeederListItem[]
+      const cabinets = [{ ...mockCabinetWithGeo, iot_node_ids: ['NODE-01', 'NODE-02'] }, mockCabinetNoGeo]
+      render(
+        <Provider store={configureStore({ reducer: rootReducer })}>
+          <CabinetsTab {...defaultProps} cabinets={cabinets} feeders={feeders} />
+        </Provider>
+      )
 
-      // Click nút xem chi tiết của hàng đầu tiên
-      const viewButtons = screen.getAllByRole('button', { name: /Chi tiết/i })
-      expect(viewButtons.length).toBeGreaterThan(0)
-      fireEvent.click(viewButtons[0])
+      fireEvent.click(screen.getAllByRole('button', { name: /^Xem chi tiết tủ điện$/ })[0])
 
-      // Modal hiển thị thông tin
-      expect(screen.getByText('Số mạch nguồn (Feeders)')).toBeInTheDocument()
-      expect(screen.getByText('Mã định danh (ID):')).toBeInTheDocument()
+      const popup = within(screen.getByText('Mạch điện của tủ (2):').closest('.rounded-3xl') as HTMLElement)
+      expect(popup.getByText('2 mạch')).toBeInTheDocument()
+      expect(popup.getByText('15 cột')).toBeInTheDocument()
+      expect(popup.getByText('2 thiết bị')).toBeInTheDocument()
+      // NODE-01 hiện trên dòng mạch của nó; NODE-02 chưa gắn mạch nào
+      expect(popup.getByText('NODE-01')).toBeInTheDocument()
+      expect(popup.getByText('Chưa gắn IoT')).toBeInTheDocument()
+      expect(popup.getByText('IoT chưa gắn mạch:')).toBeInTheDocument()
+      expect(popup.getByText('NODE-02')).toBeInTheDocument()
+      expect(popup.getByText('10.970100, 106.489600')).toBeInTheDocument()
+      const refs = popup.getAllByText(/^FDR-TL01-/).map((el) => el.textContent)
+      expect(refs).toEqual(['FDR-TL01-1', 'FDR-TL01-2'])
 
-      // BẢO ĐẢM KỶ LUẬT TASK 2: Nút "Chỉnh Sửa" đã bị loại bỏ khỏi Footer
-      expect(screen.queryByRole('button', { name: /^Chỉnh sửa$/i })).toBeNull()
-      expect(screen.getByRole('button', { name: /Đóng/i })).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Đóng' }))
+      expect(screen.queryByText('Mạch điện của tủ (2):')).toBeNull()
     })
 
     it('mở modal sửa tủ điện và cập nhật thông tin thành công', () => {
@@ -400,7 +435,7 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
 
   describe('2. Edge Cases - Dữ liệu rỗng, Nullish & Lỗi định dạng', () => {
     it('hiển thị thông báo khi danh sách tủ điện rỗng (cabinets = [])', () => {
-      render(<CabinetTable cabinets={[]} onViewDetail={vi.fn()} onEdit={vi.fn()} />)
+      render(<CabinetTable cabinets={[]} onEdit={vi.fn()} />)
 
       expect(
         screen.getByText('Không tìm thấy tủ điện nào phù hợp với bộ lọc hiện tại.')
@@ -424,19 +459,11 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       render(
         <CabinetTable
           cabinets={[cabinetWithoutName]}
-          onViewDetail={vi.fn()}
           onEdit={vi.fn()}
         />
       )
 
       expect(screen.getAllByText('CAB-UNNAMED').length).toBeGreaterThan(0)
-    })
-
-    it('xử lý an toàn khi CabinetDetailModal nhận cabinet là null', () => {
-      const { container } = render(
-        <CabinetDetailModal cabinet={null} onClose={vi.fn()} />
-      )
-      expect(container.innerHTML).toBe('')
     })
 
     it('chặn nạp dữ liệu khi thiếu cột bắt buộc data_source trong schema Cabinet', () => {
@@ -574,8 +601,9 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       // Hàng mới: tên và mã tham chiếu để trống cho người dùng tự nhập, không tự gợi ý
       expect(screen.getByLabelText('Tên tủ điện hàng 1')).toHaveValue('')
       expect(screen.getByLabelText('Mã tham chiếu hàng 1')).toHaveValue('')
-      expect(screen.getByLabelText('Vĩ độ hàng 1')).toHaveValue('10.970100')
-      expect(screen.getByLabelText('Kinh độ hàng 1')).toHaveValue('106.489600')
+      // Tọa độ để trống, chỉ có khi bấm bản đồ hoặc tự nhập (không đặt vị trí đoán)
+      expect(screen.getByLabelText('Vĩ độ hàng 1')).toHaveValue('')
+      expect(screen.getByLabelText('Kinh độ hàng 1')).toHaveValue('')
       // Không bị báo lỗi bắt buộc chọn tuyến đường
       expect(screen.queryByText(/Vui lòng chọn Tuyến đường áp dụng/i)).toBeNull()
     })
@@ -586,7 +614,7 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       render(
         <Provider store={store}>
           <CabinetsTab
-            cabinets={[mockCabinetWithGeo]}
+            cabinets={[{ ...mockCabinetWithGeo, feeder_ids: [] }]}
             segments={[mockSegment]}
             onAddCabinet={vi.fn()}
             onAddCabinets={vi.fn()}
@@ -606,6 +634,23 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       fireEvent.click(confirmBtn)
 
       expect(mockDelete).toHaveBeenCalledWith('cab_001')
+    })
+
+    it('sửa tủ chưa có vị trí: ô tọa độ trống và không cho lưu khi chưa đặt vị trí', () => {
+      const store = configureStore({ reducer: rootReducer })
+      const mockSave = vi.fn()
+      const unlocated = { ...mockCabinetWithGeo, location: null } as unknown as CabinetListItem
+
+      render(
+        <Provider store={store}>
+          <EditCabinetModal isOpen cabinet={unlocated} onClose={vi.fn()} onSave={mockSave} />
+        </Provider>
+      )
+
+      expect(screen.queryByDisplayValue('10.970100')).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: /Lưu thay đổi/ }))
+      expect(screen.getByText(/Tủ chưa có vị trí/)).toBeInTheDocument()
+      expect(mockSave).not.toHaveBeenCalled()
     })
   })
 })

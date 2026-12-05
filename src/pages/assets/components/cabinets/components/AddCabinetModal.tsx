@@ -17,6 +17,7 @@ import { fetchMapLayersRequest } from '../../../../../feature/map/mapSlice'
 import type { RootState } from '../../../../../redux/rootReducer'
 import type { CabinetListItem } from '../../../../../types/assets/cabinets'
 import type { SegmentListItem } from '../../../../../types/assets/segments'
+import { useCloseAfterMutation } from '../../../../../hooks/assets/useCloseAfterMutation'
 
 interface CabinetRowDraft {
   rowId: string
@@ -63,6 +64,7 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
     currentUser?.communes?.[0]?.commune_id || currentUser?.commune_ids?.[0] || ''
 
   // Top Section: Segment (Tùy chọn)
+  const { isSaving, markSent } = useCloseAfterMutation(onClose)
   const [selectedSegmentId, setSelectedSegmentId] = useState('')
 
   // Cabinets Rows Draft List
@@ -118,42 +120,23 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
     }
   }, [isOpen])
 
-  // Add Row
+  // Thêm hàng: chỉ có tọa độ khi bấm lên bản đồ, không tự đặt vị trí đoán
   const handleAddRow = useCallback((coords?: { lat: number; lng: number }) => {
     setErrorMsg(null)
-
-    let baseLat = 10.9701
-    let baseLng = 106.4896
-
-    if (coords && Number.isFinite(coords.lat) && Number.isFinite(coords.lng)) {
-      baseLat = coords.lat
-      baseLng = coords.lng
-    } else if (segmentCoords.length > 0) {
-      // Place near start of route
-      baseLng = segmentCoords[0][0]
-      baseLat = segmentCoords[0][1]
-    } else if (rows.length > 0) {
-      const lastRow = rows[rows.length - 1]
-      const lLat = parseFloat(lastRow.lat)
-      const lLng = parseFloat(lastRow.lng)
-      if (!isNaN(lLat) && !isNaN(lLng)) {
-        baseLat = lLat + 0.002
-        baseLng = lLng + 0.002
-      }
-    }
+    const hasCoords = !!coords && Number.isFinite(coords.lat) && Number.isFinite(coords.lng)
 
     const newId = `cab-row-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`
     const newDraft: CabinetRowDraft = {
       rowId: newId,
       external_ref: '',
       cabinet_name: '',
-      lat: baseLat.toFixed(6),
-      lng: baseLng.toFixed(6),
+      lat: hasCoords ? coords.lat.toFixed(6) : '',
+      lng: hasCoords ? coords.lng.toFixed(6) : '',
     }
 
     setRows((prev) => [...prev, newDraft])
     setSelectedRowId(newId)
-  }, [rows, segmentCoords])
+  }, [])
 
   const handleDeleteRow = (rowId: string) => {
     setRows((prev) => prev.filter((r) => r.rowId !== rowId))
@@ -251,7 +234,7 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
       const parsedLng = parseFloat(row.lng)
 
       if (isNaN(parsedLat) || isNaN(parsedLng)) {
-        setErrorMsg(`Hàng #${i + 1} (${trimmedName}): Vui lòng nhập Tọa độ GPS hợp lệ!`)
+        setErrorMsg(`Hàng #${i + 1} (${trimmedName}): Chưa có vị trí. Chọn hàng rồi bấm lên bản đồ, hoặc nhập Vĩ độ và Kinh độ.`)
         return
       }
 
@@ -278,7 +261,7 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
       onAddCabinet(cabinetsToSave[0])
     }
 
-    onClose()
+    markSent()
   }
 
   if (!isOpen) return null
@@ -320,7 +303,7 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
                     </option>
                     {segmentList.map((seg) => (
                       <option key={seg.segment_id || ''} value={seg.segment_id || ''} className="text-slate-900 dark:text-slate-100">
-                        {seg.segment_name} ({seg.external_ref || seg.segment_id} • {seg.pole_count || 0} cột)
+                        {seg.segment_name} ({seg.external_ref || '-'} • {seg.pole_count || 0} cột)
                       </option>
                     ))}
                   </select>
@@ -436,6 +419,7 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
                                     type="text"
                                     inputMode="decimal"
                                     value={row.lat}
+                                    placeholder="Bấm bản đồ"
                                     aria-label={`Vĩ độ hàng ${index + 1}`}
                                     onFocus={() => setSelectedRowId(row.rowId)}
                                     onChange={(e) => handleUpdateRow(row.rowId, 'lat', e.target.value)}
@@ -451,6 +435,7 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
                                     type="text"
                                     inputMode="decimal"
                                     value={row.lng}
+                                    placeholder="Bấm bản đồ"
                                     aria-label={`Kinh độ hàng ${index + 1}`}
                                     onFocus={() => setSelectedRowId(row.rowId)}
                                     onChange={(e) => handleUpdateRow(row.rowId, 'lng', e.target.value)}
@@ -481,7 +466,7 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
                 <div className="p-2.5 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 flex items-start gap-2">
                   <HelpCircle className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
                   <span>
-                    <strong>Mẹo:</strong> Chọn một tủ để kéo ghim ⚡ của tủ đó trên bản đồ, hoặc bấm lên bản đồ để thêm tủ mới.
+                    <strong>Mẹo:</strong> Chọn một tủ rồi bấm lên bản đồ để đặt vị trí, hoặc kéo ghim ⚡ của tủ đó. Chưa chọn tủ nào thì bấm lên bản đồ sẽ thêm tủ mới.
                   </span>
                 </div>
               </div>
@@ -518,7 +503,8 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
 
           <AssetModalFooter
             onCancel={onClose}
-            submitLabel={`Lưu danh sách tủ (${rows.length})`}
+            submitLabel={isSaving ? 'Đang lưu…' : `Lưu danh sách tủ (${rows.length})`}
+            loading={isSaving}
             submitIcon={<CheckCircle2 className="w-4 h-4" />}
             disabled={rows.length === 0}
           />
