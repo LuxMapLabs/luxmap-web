@@ -330,8 +330,16 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                     >
                       {/* Dòng trên: Mã & Nhãn Phase */}
                       <div className="flex items-center justify-between gap-1.5 mb-1 min-w-0">
-                        <span className="font-mono font-extrabold text-[11px] tracking-tight shrink-0 whitespace-nowrap">
-                          {caseItem.code}
+                        {/* Mỗi giai đoạn của chuỗi khảo sát → kiểm tra → sửa chữa là một lệnh riêng: hiện mã lệnh của chính nó */}
+                        <span
+                          className="font-mono font-extrabold text-[11px] tracking-tight shrink-0 whitespace-nowrap"
+                          title={
+                            phase.workOrderId && phase.workOrderId !== caseItem.code
+                              ? `Sự vụ ${caseItem.code}`
+                              : undefined
+                          }
+                        >
+                          {phase.workOrderId || caseItem.code}
                         </span>
                         <span className="text-[10px] font-bold truncate whitespace-nowrap">
                           {phaseTitle}
