@@ -20,6 +20,8 @@ import {
   findBackfillRanges,
   isLoneBackfill,
   formatReceiveDelay,
+  assignSequentialSlots,
+  sequentialSlotTicks,
   type ElectricalPoint,
 } from '../../utils/iot/electricalSeries'
 
@@ -513,6 +515,45 @@ describe('electricalSeries', () => {
         { start: 1_000, end: 3_000 },
         { start: 4_000, end: 5_000 },
       ])
+    })
+  })
+
+  describe('trục X theo thứ tự mẫu', () => {
+    // Lệch múi giờ luôn tròn phút nên mốc 5 giây theo UTC cũng là mốc 5 giây theo giờ địa phương.
+    const base = Date.UTC(2026, 11, 6, 12, 34, 10)
+
+    it('assignSequentialSlots dồn phải, mẫu cách nhiều giây vẫn nằm ô kề nhau', () => {
+      const pts = [makePoint({ time: base + 11_000 }), makePoint({ time: base + 4_000 }), makePoint({ time: base + 5_000 })]
+      const { slotCount, items } = assignSequentialSlots(pts, 30)
+      expect(slotCount).toBe(30)
+      expect(items.map((p) => [p.slot, p.time - base])).toEqual([
+        [27, 4_000],
+        [28, 5_000],
+        [29, 11_000],
+      ])
+    })
+
+    it('assignSequentialSlots mở rộng số ô khi nhiều mẫu hơn tối thiểu', () => {
+      const pts = Array.from({ length: 31 }, (_, i) => makePoint({ time: base + i * 1_000 }))
+      const { slotCount, items } = assignSequentialSlots(pts, 30)
+      expect(slotCount).toBe(31)
+      expect(items[0].slot).toBe(0)
+      expect(items[30].slot).toBe(30)
+    })
+
+    it('assignSequentialSlots không có mẫu thì không có điểm', () => {
+      expect(assignSequentialSlots([], 30)).toEqual({ slotCount: 30, items: [] })
+    })
+
+    it('sequentialSlotTicks đặt vạch ở mẫu đầu tiên sau mỗi mốc 5 giây', () => {
+      const items = [1_000, 2_000, 6_000, 11_000, 12_000, 16_000].map((ms, i) => ({ slot: i, time: base + ms }))
+      // base+1s không đúng mốc; base+6s qua mốc 5s; base+11s qua mốc 10s; base+16s qua mốc 15s
+      expect(sequentialSlotTicks(items, 5_000)).toEqual([2, 3, 5])
+    })
+
+    it('sequentialSlotTicks lấy mẫu đầu chuỗi khi nằm đúng mốc tròn', () => {
+      const items = [0, 1_000, 5_000].map((ms, i) => ({ slot: i, time: base + ms }))
+      expect(sequentialSlotTicks(items, 5_000)).toEqual([0, 2])
     })
   })
 })
