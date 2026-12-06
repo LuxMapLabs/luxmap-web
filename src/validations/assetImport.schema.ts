@@ -780,8 +780,8 @@ function validateRow(
       if (existingFixture.power_source !== data.power_source) {
         diffs.push({
           label: 'Nguồn điện',
-          oldVal: existingFixture.power_source === 'grid' ? 'Lưới điện' : 'Năng lượng MT',
-          newVal: data.power_source === 'grid' ? 'Lưới điện' : 'Năng lượng MT',
+          oldVal: existingFixture.power_source === 'grid' ? 'Điện lưới' : '-',
+          newVal: data.power_source === 'grid' ? 'Điện lưới' : '-',
         })
       }
       if (data.fixture_type && existingFixture.fixture_type !== data.fixture_type) {

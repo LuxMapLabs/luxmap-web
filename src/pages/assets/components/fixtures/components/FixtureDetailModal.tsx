@@ -99,7 +99,7 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
                 {totalWatt}
               </div>
               <div className="text-[10px] text-slate-500 mt-0.5 font-medium">
-                Nguồn: {fixture.power_source === 'grid' ? 'Điện lưới' : 'Năng lượng MT'}
+                Nguồn: {fixture.power_source === 'grid' ? 'Điện lưới' : '-'}
               </div>
             </div>
 

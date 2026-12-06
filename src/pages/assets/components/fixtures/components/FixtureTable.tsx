@@ -199,7 +199,7 @@ export const FixtureTable: React.FC<FixtureTableProps> = ({
                       {fixture.fixture_type === 'led_road_lamp' ? 'Đèn LED đường phố' : fixture.fixture_type}
                     </div>
                     <div className="text-[10px] text-slate-400">
-                      Nguồn: {fixture.power_source === 'grid' ? 'Điện lưới' : 'Năng lượng MT'}
+                      Nguồn: {fixture.power_source === 'grid' ? 'Điện lưới' : '-'}
                     </div>
                   </td>
 
