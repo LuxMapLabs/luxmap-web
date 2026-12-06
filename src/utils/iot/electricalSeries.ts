@@ -522,6 +522,37 @@ export function buildAxisTicks(startMs: number, endMs: number, stepMs: number): 
 }
 
 /**
+ * Đặt mẫu theo thứ tự `time` vào các ô cách đều, dồn sang phải (mẫu mới nhất ở ô cuối).
+ * Số ô = max(`minSlots`, số mẫu); không thêm điểm cho các giây thiếu mẫu.
+ */
+export function assignSequentialSlots<T extends { time: number }>(
+  points: T[],
+  minSlots: number
+): { slotCount: number; items: (T & { slot: number })[] } {
+  const sorted = [...points].sort((a, b) => a.time - b.time)
+  const slotCount = Math.max(minSlots, sorted.length)
+  const offset = slotCount - sorted.length
+  return { slotCount, items: sorted.map((p, i) => ({ ...p, slot: offset + i })) }
+}
+
+/**
+ * Chọn ô làm vạch trục X: mẫu đầu tiên rơi vào mỗi mốc `stepMs` tròn theo giờ địa phương.
+ * Mẫu đầu chuỗi chỉ thành vạch khi nằm đúng mốc tròn.
+ */
+export function sequentialSlotTicks(items: { slot: number; time: number }[], stepMs: number): number[] {
+  if (stepMs <= 0) return []
+  const ticks: number[] = []
+  let prevStep: number | null = null
+  for (const item of items) {
+    const local = item.time - new Date(item.time).getTimezoneOffset() * 60_000
+    const step = Math.floor(local / stepMs)
+    if (prevStep === null ? local % stepMs === 0 : step !== prevStep) ticks.push(item.slot)
+    prevStep = step
+  }
+  return ticks
+}
+
+/**
  * Định dạng nhãn trục X cho chế độ Gần nhất (2 dòng: dòng trên `HH:mm`, dòng dưới `dd/MM`).
  * Dòng ngày chỉ xuất hiện ở nhãn đầu khung (`isFirst`) và mốc đúng `00:00`.
  */

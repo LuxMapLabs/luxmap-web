@@ -29,11 +29,10 @@ import {
   ELECTRICAL_HISTORY_MS,
   ELECTRICAL_METRICS,
   ELECTRICAL_METRIC_KEYS,
-  bucketElectricalPoints,
-  buildAxisTicks,
+  assignSequentialSlots,
   clampWindowEnd,
   formatMetric,
-  insertElectricalGaps,
+  sequentialSlotTicks,
   summarizeMetric,
   type ElectricalChunkDirection,
   type ElectricalMetric,
@@ -49,8 +48,10 @@ interface IotDiagnosticsCardProps {
 
 type DonutGroupKey = IotNodeGroupKey
 
-/** Khung xem trên biểu đồ dashboard: trục X luôn trải đúng 30 giây theo giờ đo. */
+/** Khung xem trên biểu đồ dashboard: lọc 30 giây theo giờ đo. */
 const DASHBOARD_WINDOW_MS = 30_000
+/** Số ô tối thiểu trên trục X (30 ô = 30 giây ở nhịp 1 mẫu/giây); mỗi mẫu một ô, dồn sang phải. */
+const DASHBOARD_SLOT_COUNT = 30
 /** Chu kỳ hỏi mẫu mới riêng cho dashboard (1 giây) để khung 30 giây trôi liên tục như trước. */
 const DASHBOARD_POLL_MS = 1_000
 /** Dải hiển thị trên thanh kéo (1 giờ); kéo con trượt quá mép thì dải lùi/tiến tiếp trong 24 giờ gần nhất. */
@@ -247,11 +248,6 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
     setPinnedTrackEnd(null)
   }
 
-  const xTicks = useMemo(
-    () => buildAxisTicks(windowStart, windowEnd, DASHBOARD_TICK_MS),
-    [windowStart, windowEnd]
-  )
-
   const donutData = useMemo(() => {
     const counts: Record<DonutGroupKey, number> = {
       normal: 0,
@@ -295,19 +291,30 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
     [points, windowStart, windowEnd]
   )
 
+  // Trục X theo thứ tự mẫu (đã sắp theo giờ đo): hai mẫu liên tiếp luôn cách một ô dù giữa chúng thiếu nhiều giây.
+  const { slotCount, items: slottedPoints } = useMemo(
+    () => assignSequentialSlots(rangePoints, DASHBOARD_SLOT_COUNT),
+    [rangePoints]
+  )
+
   const chartData = useMemo(
     () =>
-      insertElectricalGaps(bucketElectricalPoints(rangePoints, 0), 0).map((p) => ({
+      slottedPoints.map((p) => ({
+        slot: p.slot,
         time: p.time,
-        fullTimeLabel: formatSampleDateTime(p.count > 0 ? p.time : null),
+        fullTimeLabel: formatSampleDateTime(p.time),
         measuredLabel: formatSampleDateTime(p.measuredAt),
         receivedLabel: formatSampleDateTime(p.receivedAt),
         receptionType: p.reception,
         lampCommand: p.lamp,
         value: p[metric],
       })),
-    [rangePoints, metric]
+    [slottedPoints, metric]
   )
+
+  // Nhãn trục X vẫn là giờ đo thật của mẫu nằm ở ô đó.
+  const slotTimes = useMemo(() => new Map(slottedPoints.map((p) => [p.slot, p.time])), [slottedPoints])
+  const xTicks = useMemo(() => sequentialSlotTicks(slottedPoints, DASHBOARD_TICK_MS), [slottedPoints])
 
   const hasBackfillSamples = useMemo(
     () => rangePoints.some((p) => p.reception === 'backfill'),
@@ -617,19 +624,21 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
                     </defs>
                     <CartesianGrid stroke="#f1f5f9" vertical={false} />
                     <XAxis
-                      dataKey="time"
+                      dataKey="slot"
                       type="number"
-                      scale="time"
-                      domain={[windowStart, windowEnd]}
+                      domain={[0, slotCount - 1]}
                       allowDataOverflow
                       ticks={xTicks}
-                      tickFormatter={(v: number) => formatClockSeconds(v)}
+                      tickFormatter={(v: number) => {
+                        const t = slotTimes.get(v)
+                        return t === undefined ? '' : formatClockSeconds(t)
+                      }}
                       tick={{ fontSize: 10, fill: '#94a3b8' }}
                       axisLine={false}
                       tickLine={false}
                       minTickGap={22}
                       label={{
-                        value: 'Thời gian đo mẫu (HH:mm:ss)',
+                        value: 'Mẫu đo · giờ đo thực tế',
                         position: 'insideBottom',
                         offset: -12,
                         fontSize: 10.5,
@@ -684,7 +693,7 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
                               receptionType?: 'live' | 'backfill' | null
                             }
                           | undefined
-                        if (!first) return formatSampleDateTime(typeof lbl === 'number' ? lbl : null)
+                        if (!first) return formatSampleDateTime(typeof lbl === 'number' ? slotTimes.get(lbl) ?? null : null)
                         if (
                           first.receptionType === 'backfill' &&
                           first.measuredLabel &&
@@ -693,7 +702,7 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
                         ) {
                           return `Giờ đo: ${first.measuredLabel} · Nhận: ${first.receivedLabel}`
                         }
-                        return `Giờ đo: ${first.measuredLabel && first.measuredLabel !== '-' ? first.measuredLabel : first.fullTimeLabel || lbl}`
+                        return `Giờ đo: ${first.measuredLabel && first.measuredLabel !== '-' ? first.measuredLabel : first.fullTimeLabel || '-'}`
                       }}
                     />
                     <Area
