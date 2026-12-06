@@ -124,6 +124,10 @@ export interface ElectricalWindowSliderProps {
   limitTo?: number
   /** Gọi theo từng frame rAF khi đang kéo thanh vượt ra ngoài mép trái/phải của track. */
   onPanTrack?: (deltaMs: number) => void
+  /** Bước gom tối thiểu của đường mini (ms); mặc định 5 phút. Dải ngắn truyền bước nhỏ hơn cho đường mịn. */
+  minBucketMs?: number
+  /** Màu hex 6 chữ số (`#rrggbb`) cho đường mini và thanh trượt, để khớp biểu đồ bên trên; bỏ trống = màu theo chỉ số. */
+  color?: string
 }
 
 export const ElectricalWindowSlider: React.FC<ElectricalWindowSliderProps> = ({
@@ -137,6 +141,8 @@ export const ElectricalWindowSlider: React.FC<ElectricalWindowSliderProps> = ({
   limitFrom,
   limitTo,
   onPanTrack,
+  minBucketMs = MINI_BUCKET_MS,
+  color,
 }) => {
   const trackRef = useRef<HTMLDivElement | null>(null)
   const dragRef = useRef<{ pointerId: number; startX: number; startEnd: number } | null>(null)
@@ -248,7 +254,7 @@ export const ElectricalWindowSlider: React.FC<ElectricalWindowSliderProps> = ({
   useEffect(() => stopPanLoop, [stopPanLoop])
 
   // Đường SVG mini mờ từ dữ liệu đã tải trong track; bước gom tự giãn theo spanMs để không nặng khi khoảng dài.
-  const miniBucketMs = Math.max(MINI_BUCKET_MS, Math.ceil(spanMs / 600))
+  const miniBucketMs = Math.max(minBucketMs, Math.ceil(spanMs / 600))
   const miniPath = useMemo(() => {
     const inTrack = points.filter((p) => p.time >= trackStart && p.time <= trackEnd)
     if (inTrack.length === 0) return ''
@@ -454,7 +460,7 @@ export const ElectricalWindowSlider: React.FC<ElectricalWindowSliderProps> = ({
   }
 
   const tone = SLIDER_TONE[metric]
-  const strokeColor = ELECTRICAL_METRICS[metric].color
+  const strokeColor = color ?? ELECTRICAL_METRICS[metric].color
 
   return (
     <div className="shrink-0 pt-2 pl-14 pr-9">
@@ -549,13 +555,29 @@ export const ElectricalWindowSlider: React.FC<ElectricalWindowSliderProps> = ({
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onKeyDown={handleKeyDown}
-          style={{ left: `${leftPx}px`, width: `${layout.thumbPx}px` }}
+          style={{
+            left: `${leftPx}px`,
+            width: `${layout.thumbPx}px`,
+            ...(color
+              ? ({
+                  borderColor: color,
+                  backgroundColor: `${color}33`,
+                  '--tw-ring-color': color,
+                } as React.CSSProperties)
+              : null),
+          }}
           className={`absolute inset-y-0 min-h-[32px] rounded-md border-2 flex items-center justify-center gap-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset transition-colors ${
             dragging ? 'cursor-grabbing' : 'cursor-grab'
-          } ${tone.thumb}`}
+          } ${color ? '' : tone.thumb}`}
         >
-          <span aria-hidden="true" className={`w-0.5 h-3 rounded-full pointer-events-none ${tone.grip}`} />
-          <span aria-hidden="true" className={`w-0.5 h-3 rounded-full pointer-events-none ${tone.grip}`} />
+          {[0, 1].map((i) => (
+            <span
+              key={i}
+              aria-hidden="true"
+              style={color ? { backgroundColor: color } : undefined}
+              className={`w-0.5 h-3 rounded-full pointer-events-none ${color ? '' : tone.grip}`}
+            />
+          ))}
         </div>
       </div>
 
