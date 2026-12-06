@@ -121,7 +121,7 @@ export function toElectricalPoint(
     current: finite(sample.current_ma),
     voltage: finite(sample.voltage),
     power: finite(sample.power_mw),
-    lamp: null,
+    lamp: sample.lamp_command ?? null,
     node: null,
     measuredAt,
     receivedAt,

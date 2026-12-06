@@ -1,5 +1,5 @@
-import React, { useMemo, useState, useEffect } from 'react'
-import { Cpu } from 'lucide-react'
+import React, { useCallback, useMemo, useState, useEffect } from 'react'
+import { Cpu, RotateCcw } from 'lucide-react'
 import {
   ResponsiveContainer,
   PieChart,
@@ -15,7 +15,9 @@ import {
 import { OpsCard } from '../../../components/ops/OpsCard'
 import type { IotDiagnosticSummaryItem } from '../../../types/iot/diagnostics'
 import type { IotServerStatus } from '../../../types/iot/servers'
-import type { IotFeederHistorySample } from '../../../types/iot/feeders'
+import { ElectricalWindowSlider } from '../../../components/ElectricalWindowSlider'
+import { useElectricalChunks } from '../../../hooks/iot/useElectricalChunks'
+import { ELECTRICAL_POLL_MS } from '../../../feature/iot/iotMonitorSlice'
 import {
   IOT_DIAGNOSTIC_STATUS,
   IOT_ELECTRICAL_STATUS,
@@ -25,23 +27,46 @@ import {
   iotStatusBadge,
 } from '../../../constants/iot'
 import {
+  ELECTRICAL_HISTORY_MS,
   ELECTRICAL_METRICS,
   ELECTRICAL_METRIC_KEYS,
+  bucketElectricalPoints,
+  clampWindowEnd,
   formatMetric,
+  insertElectricalGaps,
+  summarizeMetric,
+  type ElectricalChunkDirection,
   type ElectricalMetric,
 } from '../../../utils/iot/electricalSeries'
+import { classifyNodeGroup, type IotNodeGroupKey } from '../../../utils/dashboard/dashboardDisplay'
 
 interface IotDiagnosticsCardProps {
   summary: IotDiagnosticSummaryItem[]
   servers: IotServerStatus[]
-  feederHistory: IotFeederHistorySample[]
-  historyLoading?: boolean
-  onSelectFeeder: (feederId: string) => void
   iotLastUpdated: string | null
   loading?: boolean
 }
 
-type DonutGroupKey = 'normal' | 'anomaly' | 'stale' | 'nodata'
+type DonutGroupKey = IotNodeGroupKey
+
+/** Khung xem trên biểu đồ dashboard (1 giờ), kéo được trong dải 24 giờ gần nhất. */
+const DASHBOARD_WINDOW_MS = 3_600_000
+/** Tối đa số mẫu còn vẽ chấm cho từng mẫu trực tiếp; nhiều hơn chỉ vẽ chấm cho mẫu gửi bù. */
+const MAX_LIVE_DOTS = 120
+
+const formatSampleDateTime = (ms: number | null) => {
+  if (ms === null || !Number.isFinite(ms)) return '-'
+  return new Date(ms).toLocaleString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+  })
+}
+
+const formatClock = (ms: number) =>
+  new Date(ms).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
 
 const CHART_GROUPS: ReadonlyArray<{
   key: DonutGroupKey
@@ -80,19 +105,9 @@ const CHART_GROUPS: ReadonlyArray<{
   },
 ]
 
-function classifyNodeGroup(item: IotDiagnosticSummaryItem): DonutGroupKey {
-  if (item.diagnostic_status === 'normal') return 'normal'
-  if (item.diagnostic_status === 'anomaly') return 'anomaly'
-  if (item.diagnostic_status === 'stale' || item.connection_status === 'offline') return 'stale'
-  return 'nodata'
-}
-
 export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
   summary,
   servers,
-  feederHistory,
-  historyLoading: seriesLoading = false,
-  onSelectFeeder,
   iotLastUpdated,
   loading = false,
 }) => {
@@ -131,24 +146,64 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
     [sortedNodes, selectedNodeId]
   )
 
-  // Tải lịch sử điện ngay khi đổi mạch VÀ tự động cập nhật liên tục mỗi 1 giây (1000ms) để biểu đồ nhảy real-time
-  const historyLoadingRef = React.useRef(seriesLoading)
-  historyLoadingRef.current = seriesLoading
+  const feederId = selectedNode?.feeder_id || null
+
+  // Dải 24 giờ trên thanh kéo trượt theo giờ hiện tại mỗi ELECTRICAL_POLL_MS.
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  // Mốc cuối khung đang ghim khi kéo về quá khứ; null = bám theo mẫu mới nhất.
+  const [pinnedEnd, setPinnedEnd] = useState<number | null>(null)
+  const [direction, setDirection] = useState<ElectricalChunkDirection>(0)
+  // Giờ của mẫu mới nhất đã biết (từ lần hỏi định kỳ hoặc khúc đã tải); null = chưa có.
+  const [latestTime, setLatestTime] = useState<number | null>(null)
 
   useEffect(() => {
-    const feederId = selectedNode?.feeder_id
-    if (!feederId) return
-
-    onSelectFeeder(feederId)
-
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible' && !historyLoadingRef.current) {
-        onSelectFeeder(feederId)
-      }
-    }, 1_000)
-
+    const timer = window.setInterval(() => setNowMs(Date.now()), ELECTRICAL_POLL_MS)
     return () => window.clearInterval(timer)
-  }, [selectedNode?.feeder_id, onSelectFeeder])
+  }, [])
+
+  useEffect(() => {
+    setPinnedEnd(null)
+    setDirection(0)
+    setLatestTime(null)
+  }, [feederId])
+
+  const trackStart = nowMs - ELECTRICAL_HISTORY_MS
+  const trackEnd = nowMs
+  const minWindowEnd = trackStart + DASHBOARD_WINDOW_MS
+  // Khi bám theo: khung kết thúc ở mẫu mới nhất để node gửi chậm vẫn có dữ liệu trên biểu đồ.
+  const followEnd = clampWindowEnd(latestTime ?? trackEnd, minWindowEnd, trackEnd)
+  const windowEnd =
+    pinnedEnd === null ? followEnd : clampWindowEnd(pinnedEnd, minWindowEnd, trackEnd)
+  const windowStart = windowEnd - DASHBOARD_WINDOW_MS
+
+  // Chỉ tải các khúc 6 giờ phủ khung đang xem (track = khung), kéo tới đâu tải tới đó;
+  // thanh kéo vẫn trải 24 giờ. Không tải trước cả 24 giờ mỗi lần mở dashboard.
+  const { points, latest, viewLoading, error } = useElectricalChunks(feederId, {
+    live: true,
+    view: { from: windowStart, to: windowEnd },
+    track: { from: windowStart, to: windowEnd },
+    direction,
+  })
+
+  const latestPointTime = latest?.time ?? null
+  useEffect(() => {
+    setLatestTime(latestPointTime)
+  }, [latestPointTime])
+
+  const snapThresholdMs = Math.min(Math.floor(DASHBOARD_WINDOW_MS / 24), 5 * 60_000)
+
+  const handleWindowEndChange = useCallback(
+    (nextEnd: number) => {
+      const clamped = clampWindowEnd(nextEnd, minWindowEnd, trackEnd)
+      if (clamped < windowEnd) setDirection(-1)
+      else if (clamped > windowEnd) setDirection(1)
+      // Kéo về sát mẫu mới nhất hoặc sát mép phải thì quay lại chế độ bám theo.
+      const nearFollow =
+        Math.abs(followEnd - clamped) <= snapThresholdMs || trackEnd - clamped <= snapThresholdMs
+      setPinnedEnd(nearFollow ? null : clamped)
+    },
+    [minWindowEnd, trackEnd, windowEnd, followEnd, snapThresholdMs]
+  )
 
   const donutData = useMemo(() => {
     const counts: Record<DonutGroupKey, number> = {
@@ -187,105 +242,36 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
     [servers]
   )
 
-  // Chỉ sử dụng lịch sử điện khi node đang chọn có gắn feeder_id
-  const activeHistory = useMemo(
-    () => (selectedNode?.feeder_id ? feederHistory : []),
-    [selectedNode?.feeder_id, feederHistory]
+  // Mẫu nằm trong khung 1 giờ đang xem: biểu đồ và các ô KPI đều tính theo khung này.
+  const rangePoints = useMemo(
+    () => points.filter((p) => p.time >= windowStart && p.time <= windowEnd),
+    [points, windowStart, windowEnd]
   )
-
-  const formatSampleDateTime = (iso?: string | null) => {
-    if (!iso) return '-'
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '-'
-    return d.toLocaleString('vi-VN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      day: '2-digit',
-      month: '2-digit',
-    })
-  }
 
   const chartData = useMemo(
     () =>
-      activeHistory.map((item) => {
-        const ts = item.measured_at || item.received_at
-        const dateObj = ts ? new Date(ts) : null
-        const validDate = dateObj && !Number.isNaN(dateObj.getTime()) ? dateObj : null
-        const timeLabel = validDate
-          ? validDate.toLocaleTimeString('vi-VN', {
-              hour: '2-digit',
-              minute: '2-digit',
-              second: '2-digit',
-            })
-          : '-'
-        const fullTimeLabel = formatSampleDateTime(ts)
-        const measuredLabel = formatSampleDateTime(item.measured_at)
-        const receivedLabel = formatSampleDateTime(item.received_at)
-        const val =
-          metric === 'power'
-            ? item.power_mw
-            : metric === 'current'
-            ? item.current_ma
-            : item.voltage
-        return {
-          timeLabel,
-          fullTimeLabel,
-          measuredLabel,
-          receivedLabel,
-          receptionType: item.reception_type ?? null,
-          lampCommand: item.lamp_command ?? null,
-          value: typeof val === 'number' && Number.isFinite(val) ? val : null,
-        }
-      }),
-    [activeHistory, metric]
+      insertElectricalGaps(bucketElectricalPoints(rangePoints, 0), 0).map((p) => ({
+        time: p.time,
+        fullTimeLabel: formatSampleDateTime(p.count > 0 ? p.time : null),
+        measuredLabel: formatSampleDateTime(p.measuredAt),
+        receivedLabel: formatSampleDateTime(p.receivedAt),
+        receptionType: p.reception,
+        lampCommand: p.lamp,
+        value: p[metric],
+      })),
+    [rangePoints, metric]
   )
 
   const hasBackfillSamples = useMemo(
-    () => chartData.some((item) => item.receptionType === 'backfill'),
-    [chartData]
+    () => rangePoints.some((p) => p.reception === 'backfill'),
+    [rangePoints]
   )
 
-  const latestSample = useMemo(
-    () => (activeHistory.length > 0 ? activeHistory[activeHistory.length - 1] : null),
-    [activeHistory]
-  )
-
-  const latestVal = useMemo(() => {
-    const last = activeHistory[activeHistory.length - 1]
-    if (!last) return null
-    const v =
-      metric === 'power'
-        ? last.power_mw
-        : metric === 'current'
-        ? last.current_ma
-        : last.voltage
-    return typeof v === 'number' && Number.isFinite(v) ? v : null
-  }, [activeHistory, metric])
-
-  const latestSampleTime = useMemo(() => {
-    const last = chartData[chartData.length - 1]
-    return last?.fullTimeLabel && last.fullTimeLabel !== '-' ? last.fullTimeLabel : null
-  }, [chartData])
-
-  const metricStats = useMemo(() => {
-    const vals = activeHistory
-      .map((item) =>
-        metric === 'power'
-          ? item.power_mw
-          : metric === 'current'
-          ? item.current_ma
-          : item.voltage
-      )
-      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
-    if (vals.length === 0) return null
-    const avg = vals.reduce((a, b) => a + b, 0) / vals.length
-    return {
-      avg,
-      min: Math.min(...vals),
-      max: Math.max(...vals),
-    }
-  }, [activeHistory, metric])
+  const lastInWindow = rangePoints.length > 0 ? rangePoints[rangePoints.length - 1] : null
+  const latestVal = lastInWindow ? lastInWindow[metric] : null
+  const latestSampleTime = lastInWindow ? formatSampleDateTime(lastInWindow.time) : null
+  const metricStats = useMemo(() => summarizeMetric(rangePoints, metric), [rangePoints, metric])
+  const showLiveDots = rangePoints.length <= MAX_LIVE_DOTS
 
   const meta = ELECTRICAL_METRICS[metric]
   const isAlert =
@@ -438,7 +424,7 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
             </div>
           </div>
 
-          {/* Cột phải: Chọn Node + Biểu đồ đường 30 giây */}
+          {/* Cột phải: Chọn Node + Biểu đồ khung 1 giờ kèm thanh kéo */}
           <div className="min-w-0 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -474,15 +460,15 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
                     {elecBadge.label}
                   </span>
                 )}
-                {latestSample?.lamp_command && (
+                {latest?.lamp && (
                   <span
                     className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                      latestSample.lamp_command.toUpperCase() === 'ON'
+                      latest.lamp.toUpperCase() === 'ON'
                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                         : 'bg-slate-100 text-slate-600 border border-slate-200'
                     }`}
                   >
-                    Đèn: {latestSample.lamp_command.toUpperCase()}
+                    Đèn: {latest.lamp.toUpperCase()}
                   </span>
                 )}
                 {hasBackfillSamples && (
@@ -554,19 +540,23 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
               </div>
             </div>
 
-            {/* Biểu đồ đường 30 giây */}
+            {/* Biểu đồ đường của khung 1 giờ đang xem */}
             <div className="h-52 w-full">
-              {!selectedNode?.feeder_id ? (
+              {!feederId ? (
                 <div className="h-full flex items-center justify-center text-xs text-slate-400 italic">
                   Node chưa gán mạch điện nên chưa có lịch sử số đo.
                 </div>
-              ) : seriesLoading && chartData.length === 0 ? (
+              ) : viewLoading && chartData.length === 0 ? (
                 <div className="h-full flex items-center justify-center text-xs text-slate-400">
                   Đang tải lịch sử điện...
                 </div>
+              ) : error && chartData.length === 0 ? (
+                <div role="alert" className="h-full flex items-center justify-center text-xs text-rose-600">
+                  Không tải được lịch sử điện của mạch này.
+                </div>
               ) : chartData.length === 0 ? (
                 <div className="h-full flex items-center justify-center text-xs text-slate-400 italic">
-                  Chưa có mẫu điện trong cửa sổ gần đây.
+                  Chưa có mẫu điện trong khung đang xem.
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
@@ -580,13 +570,18 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
                     </defs>
                     <CartesianGrid stroke="#f1f5f9" vertical={false} />
                     <XAxis
-                      dataKey="timeLabel"
+                      dataKey="time"
+                      type="number"
+                      scale="time"
+                      domain={[windowStart, windowEnd]}
+                      allowDataOverflow
+                      tickFormatter={(v: number) => formatClock(v)}
                       tick={{ fontSize: 10, fill: '#94a3b8' }}
                       axisLine={false}
                       tickLine={false}
                       minTickGap={22}
                       label={{
-                        value: 'Thời gian đo mẫu (HH:mm:ss)',
+                        value: 'Thời gian đo mẫu (HH:mm)',
                         position: 'insideBottom',
                         offset: -12,
                         fontSize: 10.5,
@@ -640,7 +635,7 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
                               receptionType?: 'live' | 'backfill' | null
                             }
                           | undefined
-                        if (!first) return `Mẫu ${lbl}`
+                        if (!first) return formatSampleDateTime(typeof lbl === 'number' ? lbl : null)
                         if (
                           first.receptionType === 'backfill' &&
                           first.measuredLabel &&
@@ -658,12 +653,14 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
                       stroke={strokeColor}
                       strokeWidth={2.5}
                       fill="url(#iotAreaGrad)"
-                      connectNulls
+                      connectNulls={false}
                       isAnimationActive={false}
                       dot={(props: { cx?: number; cy?: number; index?: number; payload?: { receptionType?: 'live' | 'backfill' | null } }) => {
                         const { cx, cy, index, payload } = props
-                        if (typeof cx !== 'number' || typeof cy !== 'number') return <g key={`dot-empty-${index}`} />
                         const isBackfill = payload?.receptionType === 'backfill'
+                        if (typeof cx !== 'number' || typeof cy !== 'number' || (!isBackfill && !showLiveDots)) {
+                          return <g key={`dot-empty-${index}`} />
+                        }
                         return (
                           <circle
                             key={`dot-${index}`}
@@ -682,6 +679,42 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
                 </ResponsiveContainer>
               )}
             </div>
+
+            {feederId && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                  <span>
+                    Khung 1 giờ:{' '}
+                    <strong className="font-mono text-slate-700">
+                      {formatClock(windowStart)} – {formatClock(windowEnd)}
+                    </strong>
+                    {pinnedEnd === null ? ' · đang theo mẫu mới nhất' : ' · kéo thanh bên dưới để xem lại'}
+                  </span>
+                  {pinnedEnd !== null && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDirection(1)
+                        setPinnedEnd(null)
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-teal-200 bg-teal-50 text-teal-700 font-semibold hover:bg-teal-100 transition cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Về hiện tại
+                    </button>
+                  )}
+                </div>
+                <ElectricalWindowSlider
+                  points={points}
+                  metric={metric}
+                  trackStart={trackStart}
+                  trackEnd={trackEnd}
+                  windowMs={DASHBOARD_WINDOW_MS}
+                  windowEnd={windowEnd}
+                  onChangeWindowEnd={handleWindowEndChange}
+                />
+              </div>
+            )}
           </div>
         </div>
       )}

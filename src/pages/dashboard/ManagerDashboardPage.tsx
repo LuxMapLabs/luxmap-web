@@ -7,10 +7,10 @@ import type { RootState, AppDispatch } from '../../redux/store'
 import {
   fetchDashboardDataRequest,
   fetchDashboardIotRequest,
-  fetchFeederHistoryRequest,
   fetchCitizenScreeningRequest,
 } from '../../feature/dashboard/dashboardSlice'
 import type { FaultItem } from '../../types/faults/faults'
+import { summarizeLabels } from '../../utils/work-schedule/dispatchNote'
 
 import { DashboardToolbar } from './components/DashboardToolbar'
 import { DashboardKpiCards } from './components/DashboardKpiCards'
@@ -20,7 +20,14 @@ import { FaultsTableCard, getFaultProgressInfo } from './components/FaultsTableC
 import { UrgentFaultsCard } from './components/UrgentFaultsCard'
 import { FaultDetailModal } from './components/FaultDetailModal'
 import { IotDiagnosticsCard } from './components/IotDiagnosticsCard'
+import { classifyNodeGroup } from '../../utils/dashboard/dashboardDisplay'
 import { CitizenScreeningCard } from './components/CitizenScreeningCard'
+import { DashboardReportModal } from './components/report/DashboardReportModal'
+import {
+  URGENT_FAULTS_IN_REPORT,
+  type DashboardReportData,
+} from './components/report/DashboardReportTemplate'
+import { defaultSourceOf, sourceOf } from '../../utils/dashboard/citizenScreening'
 
 export const CITIZEN_SCREENING_REFRESH_MS = 60_000
 
@@ -45,21 +52,12 @@ export const ManagerDashboardPage: React.FC = () => {
     unlocatedPoles,
     unlocatedPoleSegments,
     polesCapped,
-    selectedFeederHistory,
-    selectedFeederHistoryLoading,
     iotLastUpdated,
     citizenScreening,
     citizenScreeningScope,
     citizenScreeningLoading,
     loading,
   } = useSelector((state: RootState) => state.dashboard)
-
-  const handleSelectFeeder = useCallback(
-    (feederId: string) => {
-      dispatch(fetchFeederHistoryRequest(feederId))
-    },
-    [dispatch]
-  )
 
   // State Filters
   const [selectedSegment, setSelectedSegment] = useState<string>('all')
@@ -68,6 +66,9 @@ export const ManagerDashboardPage: React.FC = () => {
 
   // Modal State
   const [selectedFault, setSelectedFault] = useState<FaultItem | null>(null)
+  // Thời điểm mở hộp thoại xuất báo cáo; null = đang đóng
+  const [reportOpenedAt, setReportOpenedAt] = useState<Date | null>(null)
+  const currentUser = useSelector((state: RootState) => state.auth.user)
 
   // Handlers cuộn mượt khi click các thẻ KPI
   const handleScrollToCharts = () => {
@@ -124,13 +125,10 @@ export const ManagerDashboardPage: React.FC = () => {
         ? [fault.fault_id]
         : []
 
-    const combinedNote =
-      groupedIotFaults.length > 1
-        ? groupedIotFaults
-            .map((f) => f.note || f.review_note || f.iot_anomaly_code || '')
-            .filter(Boolean)
-            .join(' | ')
-        : fault.note || fault.review_note || ''
+    // Sự cố IoT: tóm tắt tên lỗi, không chép note (nhật ký phục hồi / tái phát của backend)
+    const combinedNote = isIotNodeFault
+      ? summarizeLabels(groupedIotFaults.length > 0 ? groupedIotFaults : [fault])
+      : fault.note || fault.review_note || ''
 
     navigate('/work-schedule', {
       state: {
@@ -478,6 +476,68 @@ export const ManagerDashboardPage: React.FC = () => {
     [navigate, selectedSegment, filteredUnlocatedPoles]
   )
 
+  // Số liệu cho báo cáo PDF: lấy đúng các số dashboard đang hiển thị theo tuyến đang lọc
+  const reportData: DashboardReportData = useMemo(() => {
+    const iotCounts = { total: filteredIotSummary.length, normal: 0, anomaly: 0, stale: 0, nodata: 0 }
+    filteredIotSummary.forEach((node) => {
+      iotCounts[classifyNodeGroup(node)] += 1
+    })
+    const screening = citizenScreeningScope === selectedSegment ? citizenScreening : null
+
+    return {
+      communeName: currentUser?.communes?.[0]?.name || '',
+      scopeLabel:
+        selectedSegment === 'all' ? 'Tất cả các tuyến' : segmentNameMap[selectedSegment] || selectedSegment,
+      preparedBy: currentUser?.full_name || currentUser?.username || '',
+      generatedAt: reportOpenedAt ?? new Date(0),
+      lighting: {
+        totalPoles: fixtureKpis.totalPoles,
+        normal: fixtureKpis.totalNormal,
+        dim: fixtureKpis.totalDim,
+        out: fixtureKpis.totalOut,
+        unknown: fixtureKpis.totalUnknown,
+      },
+      segments:
+        selectedSegment === 'all' ? dynamicSegments : dynamicSegments.filter((s) => s.id === selectedSegment),
+      faults: {
+        total: segmentFaults.length,
+        blackout: blackoutFaultsCount,
+        dim: dimFaultsCount,
+        offline: offlineFaultsCount,
+        unassigned: unassignedFaults.length,
+      },
+      urgentFaults: unassignedFaults.slice(0, URGENT_FAULTS_IN_REPORT),
+      unlocatedPoleCount,
+      warranty: {
+        total: warrantyKpis.items.length,
+        expired: warrantyKpis.expiredCount,
+        expiring: warrantyKpis.expiringCount,
+      },
+      iot: iotCounts,
+      citizen: screening
+        ? { from: screening.from, to: screening.to, source: sourceOf(screening, defaultSourceOf(screening)) }
+        : null,
+      segmentNameMap,
+    }
+  }, [
+    filteredIotSummary,
+    citizenScreening,
+    citizenScreeningScope,
+    selectedSegment,
+    currentUser,
+    segmentNameMap,
+    reportOpenedAt,
+    fixtureKpis,
+    dynamicSegments,
+    segmentFaults,
+    blackoutFaultsCount,
+    dimFaultsCount,
+    offlineFaultsCount,
+    unassignedFaults,
+    unlocatedPoleCount,
+    warrantyKpis,
+  ])
+
   const filteredFaults = useMemo(() => {
     let list = segmentFaults
     if (faultTab === 'blackout') {
@@ -512,6 +572,7 @@ export const ManagerDashboardPage: React.FC = () => {
           onSegmentChange={setSelectedSegment}
           segments={segmentsList}
           loading={loading}
+          onExportReport={() => setReportOpenedAt(new Date())}
         />
 
         {/* 2. Dải 4 Thẻ KPI (Click để cuộn xuống bảng tương ứng) */}
@@ -584,9 +645,6 @@ export const ManagerDashboardPage: React.FC = () => {
         <IotDiagnosticsCard
           summary={filteredIotSummary}
           servers={iotServers}
-          feederHistory={selectedFeederHistory}
-          historyLoading={selectedFeederHistoryLoading}
-          onSelectFeeder={handleSelectFeeder}
           iotLastUpdated={iotLastUpdated}
           loading={loading}
         />
@@ -613,6 +671,15 @@ export const ManagerDashboardPage: React.FC = () => {
         onClose={() => setSelectedFault(null)}
         segmentNameMap={segmentNameMap}
         onNavigateToCreateSchedule={handleNavigateToCreateSchedule}
+      />
+
+      {/* Hộp thoại xuất báo cáo PDF / gửi email */}
+      <DashboardReportModal
+        isOpen={reportOpenedAt !== null}
+        onClose={() => setReportOpenedAt(null)}
+        data={reportData}
+        communeId={currentUser?.commune_ids?.[0] || ''}
+        segmentId={selectedSegment === 'all' ? null : selectedSegment}
       />
     </div>
   )

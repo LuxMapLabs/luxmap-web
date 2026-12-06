@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Route, Loader2, ChevronDown, Check } from 'lucide-react'
+import { Route, Loader2, ChevronDown, Check, FileDown } from 'lucide-react'
 import type { SegmentListItem } from '../../../types/assets/segments'
 
 interface DashboardToolbarProps {
@@ -8,6 +8,8 @@ interface DashboardToolbarProps {
   onSegmentChange: (segmentId: string) => void
   segments: SegmentListItem[]
   loading: boolean
+  /** Mở hộp thoại xuất báo cáo PDF */
+  onExportReport: () => void
 }
 
 // Ô chọn tuyến được đặt vào thanh tiêu đề của ManagerLayout (cạnh chuông thông báo)
@@ -16,6 +18,7 @@ export const DashboardToolbar: React.FC<DashboardToolbarProps> = ({
   onSegmentChange,
   segments,
   loading,
+  onExportReport,
 }) => {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [isOpen, setIsOpen] = useState(false)
@@ -60,6 +63,19 @@ export const DashboardToolbar: React.FC<DashboardToolbarProps> = ({
           <span>Đang đồng bộ...</span>
         </div>
       )}
+
+      <button
+        type="button"
+        onClick={onExportReport}
+        disabled={loading}
+        title="Xuất báo cáo PDF và gửi email"
+        className="flex h-10 items-center gap-2 rounded-2xl bg-white px-3 shadow-ops text-[13px] font-bold text-slate-800 border border-transparent transition-all duration-200 hover:shadow-ops-hover hover:-translate-y-0.5 hover:border-teal-200/80 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
+      >
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-600">
+          <FileDown className="w-3.5 h-3.5" />
+        </span>
+        <span className="max-sm:hidden">Xuất báo cáo</span>
+      </button>
 
       <div ref={dropdownRef} className="relative select-none">
         {/* Hidden native select for accessibility & test compatibility */}

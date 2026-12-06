@@ -1108,9 +1108,10 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
               })()}
 
               {/* Ghi chú */}
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700">
+              {/* Phiếu cũ nối nhiều sự cố bằng " | " và note IoT có "\n": tách từng dòng cho dễ đọc */}
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 whitespace-pre-line break-words">
                 <strong>Ghi chú:</strong>{' '}
-                {currentPhase.notes || '-'}
+                {currentPhase.notes ? currentPhase.notes.split(' | ').join('\n') : '-'}
               </div>
 
               {/* File PDF chứa mã QR đã gửi cho kỹ sư (riêng cho Cập nhật vị trí cột) */}
