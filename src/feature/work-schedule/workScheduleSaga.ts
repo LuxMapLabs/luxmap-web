@@ -34,19 +34,18 @@ import type { SetPoleLocationRequest, PoleListItem, PoleListItemPagedResult } fr
 import { fetchAssetsRequest } from '../assets/assetSlice'
 import assetAPI from '../assets/assetAPI'
 import { fetchMapLayersRequest } from '../map/mapSlice'
+import { isSameLine, orderedPolesOfSegment } from '../../utils/gis-map/segmentPoleOrder'
+import { calculateRouteLengthMeters, parseLineStringWkt } from '../../utils/gis-map/routeUtils'
+import { lineToWkt } from '../../utils/gis-map/roadRouting'
 import {
-  isSameLine,
-  orderPolesByChain,
-  orderedPolesOfSegment,
-  VERTEX_MATCH_METERS,
-  type OrderedPole,
-} from '../../utils/gis-map/segmentPoleOrder'
-import {
-  calculateDistanceMeters,
-  calculateRouteLengthMeters,
-  parseLineStringWkt,
-  projectPointOnSegment,
-} from '../../utils/gis-map/routeUtils'
+  buildInitialRoute,
+  checkGpsRoute,
+  gpsIssueMessage,
+  isBlockingIssue,
+  routeLine,
+  type GpsRouteNode,
+  type LngLat,
+} from '../../utils/work-schedule/gpsReportRoute'
 import {
   fetchWorkOrdersRequest,
   fetchWorkOrdersSuccess,
@@ -556,9 +555,12 @@ function* fetchAllAssetPoles() {
 }
 
 /**
- * Worker saga nghiệm thu và chuyển Superior
+ * Worker saga nghiệm thu và chuyển Superior.
+ * Phiếu có báo cáo GPS cột: lưu hình tuyến TRƯỚC (tuyến mới đi qua vị trí mới của các cột) rồi mới nghiệm thu,
+ * nên backend đo hành lang 25 m trên tuyến mới; sau cùng ghi tọa độ Quản lý đã kéo chỉnh.
+ * Nghiệm thu lỗi thì khôi phục hình tuyến cũ.
  */
-function* handleVerifyWorkOrder(
+export function* handleVerifyWorkOrder(
   action: PayloadAction<{
     workOrderId: string
     note?: string
@@ -569,11 +571,9 @@ function* handleVerifyWorkOrder(
   const { workOrderId, note, materials_note, editedPoleLocations } = action.payload
   try {
     const state: RootState = yield select()
-    const beforePoles: PoleListItem[] = state.assets.poles || []
     const savedEdits: Record<string, SetPoleLocationRequest> =
       editedPoleLocations || state.workSchedule.editedGpsByWorkOrder?.[workOrderId] || {}
-    const savedOrderIds: string[] =
-      state.workSchedule.orderedGpsPolesByWorkOrder?.[workOrderId] || []
+    const savedRoute: GpsRouteNode[] | undefined = state.workSchedule.editedRouteByWorkOrder?.[workOrderId]
     const editEntries = Object.entries(savedEdits).filter(
       ([poleId, loc]) => Boolean(poleId) && typeof loc?.lat === 'number' && typeof loc?.lng === 'number'
     )
@@ -584,382 +584,138 @@ function* handleVerifyWorkOrder(
         ? state.workSchedule.workOrderDetail
         : yield call(workScheduleAPI.getWorkOrderDetail, workOrderId)
 
-    // 1a. Tự động xác nhận ảnh khảo sát cột đèn (chỉ áp dụng cho phiếu survey) để Backend kích hoạt chuyển cột thành 'out' và tạo fault 'confirmed'
+    // 1a. Báo cáo GPS cột: dựng hình tuyến mới và kiểm tra trước khi ghi bất cứ gì lên máy chủ
+    const reportedPoleLocations = (currentDetail?.pole_locations || []).filter(
+      (rp) => Boolean(rp.pole_id) && typeof rp.lat === 'number' && typeof rp.lng === 'number'
+    )
+    const targetSegmentId = currentDetail?.segment_id || state.workSchedule.workOrderDetail?.segment_id
+    let routeUpdate: { segmentId: string; segDetail: SegmentDetail; newWkt: string; lengthM: number } | null =
+      null
+
+    if (reportedPoleLocations.length > 0 && targetSegmentId) {
+      const [segDetail, assetPoles]: [SegmentDetail, PoleListItem[]] = yield all([
+        call(assetAPI.getSegmentDetail, targetSegmentId),
+        call(fetchAllAssetPoles),
+      ])
+      const segmentPoles = orderedPolesOfSegment(assetPoles, targetSegmentId)
+      const reportedIds = new Set(reportedPoleLocations.map((rp) => rp.pole_id as string))
+      const otherPoles = segmentPoles.filter((p) => !reportedIds.has(p.id))
+      const reported = reportedPoleLocations.map((rp) => {
+        const id = rp.pole_id as string
+        const edit = savedEdits[id]
+        const engineerCoord: LngLat = [rp.lng as number, rp.lat as number]
+        const coord: LngLat =
+          typeof edit?.lat === 'number' && typeof edit?.lng === 'number' ? [edit.lng, edit.lat] : engineerCoord
+        return { id, engineerCoord, coord }
+      })
+
+      const nodes =
+        savedRoute && savedRoute.length >= 2
+          ? savedRoute
+          : buildInitialRoute(
+              parseLineStringWkt(segDetail.geom_wkt),
+              otherPoles,
+              reported.map((r) => {
+                const loc = assetPoles.find((p) => p.pole_id === r.id)?.location
+                return {
+                  id: r.id,
+                  coord: r.coord,
+                  oldCoord: loc ? ([loc.lng, loc.lat] as LngLat) : undefined,
+                }
+              })
+            )
+      const line = routeLine(nodes)
+      const blocking = checkGpsRoute({
+        route: line,
+        reported,
+        corridorPoles: segmentPoles,
+        clearancePoles: otherPoles,
+      }).filter(isBlockingIssue)
+      if (blocking.length > 0) {
+        const label = (id: string) => assetPoles.find((p) => p.pole_id === id)?.external_ref || id
+        const msg = `${gpsIssueMessage(blocking[0], label)}. Mở "Xem GIS" để chỉnh lại trước khi Duyệt.`
+        yield put(verifyWorkOrderFailure(msg))
+        toast.error(msg)
+        return
+      }
+
+      if (line.length >= 2) {
+        const newWkt = lineToWkt(line)
+        if (!isSameLine(newWkt, segDetail.geom_wkt)) {
+          routeUpdate = {
+            segmentId: targetSegmentId,
+            segDetail,
+            newWkt,
+            lengthM: Math.max(1, Math.round(calculateRouteLengthMeters(line))),
+          }
+        }
+      }
+    }
+
+    // 1b. Tự động xác nhận ảnh khảo sát cột đèn (chỉ áp dụng cho phiếu survey) để Backend kích hoạt chuyển cột thành 'out' và tạo fault 'confirmed'
     if (!currentDetail?.task_kind || currentDetail.task_kind === 'survey') {
       yield call([workScheduleAPI, workScheduleAPI.confirmAllPendingPolePhotos], workOrderId)
     }
 
-    // 1b. Với phiếu cập nhật vị trí cột (pole_gps_update) hoặc khi Quản lý có chỉnh sửa tọa độ:
-
-    const reportedPoleLocations = currentDetail?.pole_locations || []
-    const isPoleGpsOrderInitial =
-      currentDetail?.task_kind === 'pole_gps_update' ||
-      reportedPoleLocations.length > 0 ||
-      editEntries.length > 0
-
-    const stagedRollbackPoles: Array<{ poleMeta: PoleListItem; fallbackLoc?: SetPoleLocationRequest }> = []
-    let currentAssetPoles: PoleListItem[] = beforePoles
-
-    if (isPoleGpsOrderInitial && reportedPoleLocations.length > 0) {
-      const missingAnyMeta = reportedPoleLocations.some(
-        (rp) => rp.pole_id && !currentAssetPoles.some((p) => p.pole_id === rp.pole_id)
-      )
-      if (currentAssetPoles.length === 0 || missingAnyMeta) {
-        currentAssetPoles = yield* fetchAllAssetPoles()
-      }
-
-      // Kiểm tra chống dính cột (< 2m) giữa các cột báo cáo với nhau VÀ với các cột cũ đã có GPS trên cùng tuyến đường
-      const finalReportedCoords = reportedPoleLocations
-        .filter((rp) => rp.pole_id && typeof rp.lat === 'number' && typeof rp.lng === 'number')
-        .map((rp) => {
-          const pid = rp.pole_id!
-          const edited = savedEdits[pid]
-          const lat = typeof edited?.lat === 'number' ? edited.lat : rp.lat!
-          const lng = typeof edited?.lng === 'number' ? edited.lng : rp.lng!
-          return { id: pid, coord: [lng, lat] as [number, number] }
+    // 2. Lưu hình tuyến mới trước khi nghiệm thu; lỗi thì dừng, chưa ghi gì khác
+    if (routeUpdate) {
+      const seg = routeUpdate.segDetail.segment
+      try {
+        yield call(assetAPI.updateSegment, routeUpdate.segmentId, {
+          external_ref: seg.external_ref,
+          segment_name: seg.segment_name,
+          road_class: seg.road_class,
+          length_m: routeUpdate.lengthM,
+          geom_wkt: routeUpdate.newWkt,
+          data_source: seg.data_source,
         })
-      const reportedIdSet = new Set(finalReportedCoords.map((item) => item.id))
-      const checkSegmentId =
-        currentDetail?.segment_id || state.workSchedule.workOrderDetail?.segment_id
-      const existingSegmentPoles = checkSegmentId
-        ? currentAssetPoles
-            .filter(
-              (p) =>
-                p.segment_id === checkSegmentId &&
-                p.pole_id &&
-                !reportedIdSet.has(p.pole_id) &&
-                p.location &&
-                typeof p.location.lat === 'number' &&
-                typeof p.location.lng === 'number' &&
-                Number.isFinite(p.location.lat) &&
-                Number.isFinite(p.location.lng)
-            )
-            .map((p) => ({
-              id: p.external_ref || p.pole_id!,
-              coord: [p.location!.lng, p.location!.lat] as [number, number],
-            }))
-        : []
-
-      for (let i = 0; i < finalReportedCoords.length; i++) {
-        for (let j = i + 1; j < finalReportedCoords.length; j++) {
-          const dist = calculateDistanceMeters(
-            finalReportedCoords[i].coord,
-            finalReportedCoords[j].coord
-          )
-          if (dist < 2) {
-            const msg = `Cột ${finalReportedCoords[i].id} và ${finalReportedCoords[j].id} đang quá sát hoặc trùng vị trí (${dist.toFixed(1)} m < 2 m). Vui lòng mở "Xem GIS" để kéo tách vị trí từng cột trước khi Duyệt!`
-            yield put(verifyWorkOrderFailure(msg))
-            toast.error(msg)
-            return
-          }
-        }
-        for (const existingPole of existingSegmentPoles) {
-          const dist = calculateDistanceMeters(finalReportedCoords[i].coord, existingPole.coord)
-          if (dist < 2) {
-            const msg = `Cột ${finalReportedCoords[i].id} đang quá sát hoặc trùng vị trí với cột ${existingPole.id} trên tuyến (${dist.toFixed(1)} m < 2 m). Vui lòng mở "Xem GIS" để kéo chỉnh lại vị trí trước khi Duyệt!`
-            yield put(verifyWorkOrderFailure(msg))
-            toast.error(msg)
-            return
-          }
-        }
+      } catch (routeErr: unknown) {
+        const msg = `Chưa duyệt: không lưu được hình tuyến mới — ${extractApiErrorMessage(routeErr, 'lỗi máy chủ')}`
+        yield put(verifyWorkOrderFailure(msg))
+        toast.error(msg)
+        return
       }
     }
 
-    // 2. Nghiệm thu lệnh công tác trên Backend (ưu tiên gọi thẳng verifyWorkOrder để Backend tự ghi pole.Geom,
-    //    sinh Audit Relocated gắn work_order_id chuẩn PG-12 và publish trạng thái đèn PG-20 trong cùng 1 transaction;
-    //    chỉ khi tuyến cũ cách cột mới > 25m gây lỗi POLE_OFF_SEGMENT thì mới đồng bộ vị trí cột trước rồi gọi lại verify).
+    // 3. Nghiệm thu lệnh công tác (backend ghi vị trí cột theo GPS kỹ sư, đo 25 m trên tuyến vừa lưu)
     let verifiedDetail: WorkOrderDetail
     try {
       verifiedDetail = yield call(workScheduleAPI.verifyWorkOrder, workOrderId, {
         note,
         materials_note,
       })
-    } catch (firstVerifyErr: unknown) {
-      const errCode = (
-        firstVerifyErr as { response?: { data?: { error?: { code?: string }; code?: string } } }
-      )?.response?.data?.error?.code
-      if (errCode === 'POLE_OFF_SEGMENT' && isPoleGpsOrderInitial && reportedPoleLocations.length > 0) {
-        for (const reportedLoc of reportedPoleLocations) {
-          const poleId = reportedLoc.pole_id
-          if (
-            !poleId ||
-            typeof reportedLoc.lat !== 'number' ||
-            typeof reportedLoc.lng !== 'number'
-          ) {
-            continue
-          }
-          const poleMeta = currentAssetPoles.find((p) => p.pole_id === poleId)
-          if (!poleMeta) continue
-
-          yield call(assetAPI.updatePole, poleId, {
-            external_ref: poleMeta.external_ref,
-            segment_id: poleMeta.segment_id,
-            feeder_id: poleMeta.feeder_id,
-            feeder_source: poleMeta.feeder_source,
-            geom_wkt: `POINT(${reportedLoc.lng} ${reportedLoc.lat})`,
-            near_sensitive_poi: poleMeta.near_sensitive_poi,
-            data_source: poleMeta.data_source,
-            note: poleMeta.note,
-          })
-          stagedRollbackPoles.push({
-            poleMeta,
-            fallbackLoc: savedEdits[poleId] || { lat: reportedLoc.lat, lng: reportedLoc.lng },
-          })
-        }
-
-        try {
-          verifiedDetail = yield call(workScheduleAPI.verifyWorkOrder, workOrderId, {
-            note,
-            materials_note,
-          })
-        } catch (retryVerifyErr: unknown) {
-          for (const item of stagedRollbackPoles) {
-            if (item.poleMeta.pole_id) {
-              try {
-                const origLoc = item.poleMeta.location
-                if (origLoc && typeof origLoc.lat === 'number' && typeof origLoc.lng === 'number') {
-                  yield call(assetAPI.updatePole, item.poleMeta.pole_id, {
-                    external_ref: item.poleMeta.external_ref,
-                    segment_id: item.poleMeta.segment_id,
-                    feeder_id: item.poleMeta.feeder_id,
-                    feeder_source: item.poleMeta.feeder_source,
-                    geom_wkt: `POINT(${origLoc.lng} ${origLoc.lat})`,
-                    near_sensitive_poi: item.poleMeta.near_sensitive_poi,
-                    data_source: item.poleMeta.data_source,
-                    note: item.poleMeta.note,
-                  })
-                } else if (item.fallbackLoc) {
-                  yield call(assetAPI.setPoleLocation, item.poleMeta.pole_id, {
-                    lat: item.fallbackLoc.lat,
-                    lng: item.fallbackLoc.lng,
-                  })
-                }
-              } catch {
-                // Bỏ qua lỗi phụ khi rollback
-              }
-            }
-          }
-          throw retryVerifyErr
-        }
-      } else {
-        throw firstVerifyErr
-      }
-    }
-
-    // 3. Nếu Quản lý có kéo thả tinh chỉnh tọa độ trong Xem GIS, cập nhật tạm bằng updatePole trước để tất cả cột nằm đúng trên đường tuyến mới khi gọi updateSegment
-    for (const [poleId, loc] of editEntries) {
-      const poleMeta = currentAssetPoles.find((p) => p.pole_id === poleId)
-      if (poleMeta) {
-        try {
-          yield call(assetAPI.updatePole, poleId, {
-            external_ref: poleMeta.external_ref,
-            segment_id: poleMeta.segment_id,
-            feeder_id: poleMeta.feeder_id,
-            feeder_source: poleMeta.feeder_source,
-            geom_wkt: `POINT(${loc.lng} ${loc.lat})`,
-            near_sensitive_poi: poleMeta.near_sensitive_poi,
-            data_source: poleMeta.data_source,
-            note: poleMeta.note,
-          })
-        } catch {
-          // Bỏ qua nếu không cập nhật tạm được
-        }
-      }
-    }
-
-    // 4. Với phiếu cập nhật vị trí cột (pole_gps_update), tự động nối tuần tự từng cột theo thứ tự Quản lý đã chọn và cập nhật lại hình học tuyến đường (geom_wkt)
-    const targetSegmentId =
-      verifiedDetail?.segment_id || currentDetail?.segment_id || state.workSchedule.workOrderDetail?.segment_id
-    const isPoleGpsOrder =
-      verifiedDetail?.task_kind === 'pole_gps_update' ||
-      currentDetail?.task_kind === 'pole_gps_update' ||
-      state.workSchedule.workOrderDetail?.task_kind === 'pole_gps_update'
-    if (isPoleGpsOrder && targetSegmentId) {
-      try {
-        const [segDetail, allAfterPoles]: [SegmentDetail, PoleListItem[]] = yield all([
-          call(assetAPI.getSegmentDetail, targetSegmentId),
-          call(fetchAllAssetPoles),
-        ])
-        const previous = orderedPolesOfSegment(beforePoles, targetSegmentId)
-        const after = orderedPolesOfSegment(allAfterPoles, targetSegmentId)
-
-        // Xác định danh sách cột báo cáo theo đúng thứ tự tuần tự mà Quản lý đã chọn trong Xem GIS
-        const rawReportedIds = reportedPoleLocations
-          .map((rp) => rp.pole_id)
-          .filter((id): id is string => Boolean(id))
-        const orderedReportedIds =
-          savedOrderIds.length > 0
-            ? [
-                ...savedOrderIds.filter((id) => rawReportedIds.includes(id)),
-                ...rawReportedIds.filter((id) => !savedOrderIds.includes(id)),
-              ]
-            : rawReportedIds
-        const reportedSet = new Set(orderedReportedIds)
-
-        const baseLine = parseLineStringWkt(segDetail.geom_wkt)
-        let newCoords: [number, number][] = []
-
-        interface RouteNode {
-          id?: string
-          coord: [number, number]
-        }
-
-        let nodes: RouteNode[] = []
-        if (baseLine.length >= 2) {
-          const usedPrevIds = new Set<string>()
-          nodes = baseLine.map((vertex) => {
-            const matchedPrev = previous.find(
-              (p) =>
-                !usedPrevIds.has(p.id) &&
-                calculateDistanceMeters(p.coord, vertex) <= VERTEX_MATCH_METERS
-            )
-            if (matchedPrev) {
-              usedPrevIds.add(matchedPrev.id)
-              return { id: matchedPrev.id, coord: vertex }
-            }
-            return { coord: vertex }
-          })
-          nodes = nodes.filter((n) => !n.id || !reportedSet.has(n.id))
-        } else {
-          const staticAfter = after.filter((p) => !reportedSet.has(p.id))
-          if (staticAfter.length >= 2) {
-            nodes = orderPolesByChain(staticAfter).map((p) => ({ id: p.id, coord: p.coord }))
-          } else if (staticAfter.length === 1) {
-            nodes = [{ id: staticAfter[0].id, coord: staticAfter[0].coord }]
-          }
-        }
-
-        // Lần lượt nối từng cột báo cáo theo đúng thứ tự tuần tự (Bước 1 -> Bước 2 -> ...)
-        const polesToInsert: OrderedPole[] =
-          orderedReportedIds.length > 0
-            ? orderedReportedIds
-                .map((pid) => after.find((p) => p.id === pid))
-                .filter((p): p is OrderedPole => Boolean(p))
-            : after
-
-        let chainDir: -1 | 1 = 1
-
-        polesToInsert.forEach((pole, stepIdx) => {
-          const existingIdx = nodes.findIndex((n) => n.id === pole.id)
-          if (existingIdx !== -1) {
-            nodes = nodes.filter((_, idx) => idx !== existingIdx)
-          }
-          if (nodes.length === 0) {
-            nodes = [{ id: pole.id, coord: pole.coord }]
-            return
-          }
-          if (nodes.length === 1) {
-            nodes = [...nodes, { id: pole.id, coord: pole.coord }]
-            chainDir = 1
-            return
-          }
-
-          const prevStepPoleId = stepIdx > 0 ? polesToInsert[stepIdx - 1]?.id : null
-          const prevNodeIdx = prevStepPoleId ? nodes.findIndex((n) => n.id === prevStepPoleId) : -1
-
-          if (prevNodeIdx !== -1) {
-            if (stepIdx === 1) {
-              if (prevNodeIdx === nodes.length - 1) {
-                chainDir = 1
-              } else if (prevNodeIdx === 0) {
-                chainDir = -1
-              } else {
-                const prevPt = nodes[prevNodeIdx - 1].coord
-                const nextPt = nodes[prevNodeIdx + 1].coord
-                const costAfter =
-                  calculateDistanceMeters(nodes[prevNodeIdx].coord, pole.coord) +
-                  calculateDistanceMeters(pole.coord, nextPt) -
-                  calculateDistanceMeters(nodes[prevNodeIdx].coord, nextPt)
-                const costBefore =
-                  calculateDistanceMeters(prevPt, pole.coord) +
-                  calculateDistanceMeters(pole.coord, nodes[prevNodeIdx].coord) -
-                  calculateDistanceMeters(prevPt, nodes[prevNodeIdx].coord)
-                chainDir = costBefore < costAfter ? -1 : 1
-              }
-            }
-
-            if (chainDir === -1) {
-              nodes = [
-                ...nodes.slice(0, prevNodeIdx),
-                { id: pole.id, coord: pole.coord },
-                ...nodes.slice(prevNodeIdx),
-              ]
-            } else {
-              nodes = [
-                ...nodes.slice(0, prevNodeIdx + 1),
-                { id: pole.id, coord: pole.coord },
-                ...nodes.slice(prevNodeIdx + 1),
-              ]
-            }
-            return
-          }
-
-          let bestIdx = 0
-          let bestT = 0
-          let bestDist = Infinity
-          for (let i = 0; i < nodes.length - 1; i++) {
-            const proj = projectPointOnSegment(pole.coord, nodes[i].coord, nodes[i + 1].coord)
-            if (proj.dist < bestDist) {
-              bestDist = proj.dist
-              bestIdx = i
-              bestT = proj.t
-            }
-          }
-          const lastEdgeIdx = nodes.length - 2
-          const dStart = calculateDistanceMeters(pole.coord, nodes[0].coord)
-          const dEnd = calculateDistanceMeters(pole.coord, nodes[nodes.length - 1].coord)
-
-          if (bestIdx === 0 && bestT <= 0) {
-            nodes = [{ id: pole.id, coord: pole.coord }, ...nodes]
-            chainDir = -1
-          } else if (bestIdx === lastEdgeIdx && bestT >= 1) {
-            nodes = [...nodes, { id: pole.id, coord: pole.coord }]
-            chainDir = 1
-          } else if (bestDist > 25 && (dStart <= dEnd ? bestIdx === 0 : bestIdx === lastEdgeIdx)) {
-            if (dStart < dEnd) {
-              nodes = [{ id: pole.id, coord: pole.coord }, ...nodes]
-              chainDir = -1
-            } else {
-              nodes = [...nodes, { id: pole.id, coord: pole.coord }]
-              chainDir = 1
-            }
-          } else {
-            nodes = [
-              ...nodes.slice(0, bestIdx + 1),
-              { id: pole.id, coord: pole.coord },
-              ...nodes.slice(bestIdx + 1),
-            ]
-            chainDir = 1
-          }
-        })
-
-        // Khử các đỉnh trùng nhau liên tiếp (< 0.05m) để LineString WKT luôn hợp lệ trong PostGIS / NetTopologySuite
-        const rawCoords = nodes.map((n) => n.coord)
-        newCoords = rawCoords.filter(
-          (pt, idx) => idx === 0 || calculateDistanceMeters(rawCoords[idx - 1], pt) >= 0.05
-        )
-
-        if (newCoords.length >= 2) {
-          const newWkt = `LINESTRING(${newCoords.map((c) => `${c[0]} ${c[1]}`).join(', ')})`
-          const newLengthM = Math.max(1, Math.round(calculateRouteLengthMeters(newCoords)))
-          if (!isSameLine(newWkt, segDetail.geom_wkt)) {
-            const seg = segDetail.segment
-            yield call(assetAPI.updateSegment, targetSegmentId, {
+    } catch (verifyErr: unknown) {
+      if (routeUpdate) {
+        const oldWkt = routeUpdate.segDetail.geom_wkt
+        const seg = routeUpdate.segDetail.segment
+        let restored = false
+        if (oldWkt) {
+          try {
+            yield call(assetAPI.updateSegment, routeUpdate.segmentId, {
               external_ref: seg.external_ref,
               segment_name: seg.segment_name,
               road_class: seg.road_class,
-              length_m: newLengthM,
-              geom_wkt: newWkt,
+              length_m: seg.length_m,
+              geom_wkt: oldWkt,
               data_source: seg.data_source,
             })
+            restored = true
+          } catch {
+            restored = false
           }
         }
-      } catch {
-        // Nếu không cập nhật được hình tuyến phụ thì vẫn giữ kết quả duyệt cột thành công
+        if (!restored) {
+          toast.warning(
+            oldWkt
+              ? 'Nghiệm thu thất bại và không khôi phục được hình tuyến cũ. Hãy kiểm tra lại tuyến trong Quản lý tài sản.'
+              : 'Nghiệm thu thất bại. Tuyến trước đó chưa có hình nên vẫn giữ hình tuyến mới vừa lưu.'
+          )
+        }
       }
+      throw verifyErr
     }
 
-    // 5. Ghi chính thức tọa độ Quản lý đã tinh chỉnh lên từng cột đèn qua PUT /poles/{id}/location kèm bản ghi Audit (lúc này đường tuyến đã nối qua cột nên luôn thỏa mãn <= 25m)
+    // 4. Ghi tọa độ Quản lý đã kéo chỉnh (luôn nằm trên tuyến mới nên qua được kiểm tra 25 m)
     let adjustedCount = 0
     const failedAdjustments: string[] = []
     for (const [poleId, loc] of editEntries) {
@@ -975,7 +731,7 @@ function* handleVerifyWorkOrder(
       }
     }
 
-    if (editEntries.length > 0 || savedOrderIds.length > 0) {
+    if (editEntries.length > 0 || savedRoute) {
       yield put(clearEditedGpsLocations(workOrderId))
     }
 
@@ -991,9 +747,11 @@ function* handleVerifyWorkOrder(
     ) {
       yield put(closeCaseDetail())
       toast.success('🎉 Đã duyệt nghiệm thu sửa chữa và gửi báo cáo lên Cấp trên thành công!')
-    } else if (adjustedCount > 0) {
+    } else if (adjustedCount > 0 || routeUpdate) {
       toast.success(
-        `🎉 Đã duyệt báo cáo GPS và cập nhật tọa độ tinh chỉnh của ${adjustedCount} cột lên bản đồ GIS!`
+        adjustedCount > 0
+          ? `🎉 Đã duyệt báo cáo GPS, cập nhật hình tuyến và tọa độ tinh chỉnh của ${adjustedCount} cột lên bản đồ GIS!`
+          : '🎉 Đã duyệt báo cáo GPS và cập nhật hình tuyến lên bản đồ GIS!'
       )
     } else {
       toast.success('🎉 Đã duyệt nghiệm thu báo cáo công tác thành công!')
