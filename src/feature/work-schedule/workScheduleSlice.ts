@@ -5,6 +5,7 @@ import type { FaultItem } from '../../types/faults/faults'
 import type { SurveyRecurringItem } from '../../types/survey-schedules/recurring'
 import type { SegmentListItem } from '../../types/assets/segments'
 import type { SaveOp, ScheduleError } from '../../utils/work-schedule/recurringGrid'
+import type { GpsRouteNode } from '../../utils/work-schedule/gpsReportRoute'
 import type { TaskKind } from '../../types/common/enums'
 import type { GetWorkOrdersFilter } from './workScheduleAPI'
 import {
@@ -122,8 +123,8 @@ export interface WorkScheduleState {
     | 'overdue'
   /** Tọa độ GPS tạm do Quản lý kéo thả tinh chỉnh trong popup Xem GIS (chỉ lưu thật khi bấm Duyệt báo cáo) */
   editedGpsByWorkOrder: Record<string, Record<string, SetPoleLocationRequest>>
-  /** Thứ tự các cột được Quản lý sắp xếp khi cập nhật tuần tự trong popup Xem GIS */
-  orderedGpsPolesByWorkOrder: Record<string, string[]>
+  /** Hình tuyến tạm Quản lý chỉnh trong popup Xem GIS (lưu lên tuyến trước khi nghiệm thu, lúc bấm Duyệt) */
+  editedRouteByWorkOrder: Record<string, GpsRouteNode[]>
   /**
    * Phiếu đang mở vừa bị thay đổi ở nơi khác (kỹ sư trên mobile, phiên Quản lý khác).
    * Chỉ báo cho Quản lý bấm Tải lại, không tự ghi đè dữ liệu đang xem để không xoá form đang nhập dở.
@@ -254,7 +255,7 @@ const initialState: WorkScheduleState = {
   currentYear: now.getFullYear(),
   filterPhase: 'all',
   editedGpsByWorkOrder: {},
-  orderedGpsPolesByWorkOrder: {},
+  editedRouteByWorkOrder: {},
   remoteWorkOrderChange: null,
   fieldReport: {
     workOrderId: null,
@@ -738,26 +739,27 @@ export const workScheduleSlice = createSlice({
       action: PayloadAction<{
         workOrderId: string
         locations: Record<string, SetPoleLocationRequest>
-        orderedPoleIds?: string[]
+        /** Không truyền thì giữ hình tuyến tạm đang có; mảng rỗng thì xoá */
+        route?: GpsRouteNode[]
       }>
     ) {
-      const { workOrderId, locations, orderedPoleIds } = action.payload
+      const { workOrderId, locations, route } = action.payload
       if (Object.keys(locations).length === 0) {
         delete state.editedGpsByWorkOrder[workOrderId]
       } else {
         state.editedGpsByWorkOrder[workOrderId] = locations
       }
-      if (orderedPoleIds) {
-        if (orderedPoleIds.length === 0) {
-          delete state.orderedGpsPolesByWorkOrder[workOrderId]
+      if (route) {
+        if (route.length < 2) {
+          delete state.editedRouteByWorkOrder[workOrderId]
         } else {
-          state.orderedGpsPolesByWorkOrder[workOrderId] = orderedPoleIds
+          state.editedRouteByWorkOrder[workOrderId] = route
         }
       }
     },
     clearEditedGpsLocations(state, action: PayloadAction<string>) {
       delete state.editedGpsByWorkOrder[action.payload]
-      delete state.orderedGpsPolesByWorkOrder[action.payload]
+      delete state.editedRouteByWorkOrder[action.payload]
     },
 
     // -------------------------------------------------------------

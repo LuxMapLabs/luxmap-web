@@ -157,9 +157,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const segmentNames = useSelector((state: RootState) => state.workSchedule.segmentNames)
   const segmentRefs = useSelector((state: RootState) => state.workSchedule.segmentRefs)
   const editedGpsByWorkOrder = useSelector((state: RootState) => state.workSchedule.editedGpsByWorkOrder)
-  const orderedGpsPolesByWorkOrder = useSelector(
-    (state: RootState) => state.workSchedule.orderedGpsPolesByWorkOrder
-  )
+  const editedRouteByWorkOrder = useSelector((state: RootState) => state.workSchedule.editedRouteByWorkOrder)
 
   // Trạng thái cục bộ khi duyệt kiểm tra
   const [isInspectionApprovedLocal, setIsInspectionApprovedLocal] = useState(false)
@@ -1383,10 +1381,9 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       {(() => {
                         const targetWoId = currentPhase.workOrderId || caseItem.code
                         const savedEdits = targetWoId ? editedGpsByWorkOrder?.[targetWoId] : undefined
-                        const savedOrder = targetWoId ? orderedGpsPolesByWorkOrder?.[targetWoId] : undefined
+                        const hasSavedRoute = Boolean(targetWoId && editedRouteByWorkOrder?.[targetWoId])
                         const editedCount = savedEdits ? Object.keys(savedEdits).length : 0
-                        const hasSavedOrder = Boolean(savedOrder && savedOrder.length >= 2)
-                        if (editedCount <= 0 && !hasSavedOrder) return null
+                        if (editedCount <= 0 && !hasSavedRoute) return null
                         return (
                           <div className="p-2.5 bg-amber-50 border border-amber-300 rounded-xl flex flex-col gap-1 text-xs text-amber-900">
                             {editedCount > 0 && (
@@ -1394,9 +1391,9 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                 ✏️ Đã lưu tạm tọa độ tinh chỉnh của {editedCount} cột trong Xem GIS (sẽ cập nhật lên Bản đồ GIS thật khi bấm Duyệt &amp; Import GIS).
                               </span>
                             )}
-                            {hasSavedOrder && (
-                              <span className="font-bold text-indigo-900 font-mono">
-                                🔢 Thứ tự nối cột đã chọn: {savedOrder!.join(' → ')}
+                            {hasSavedRoute && (
+                              <span className="font-bold text-indigo-900">
+                                🛣️ Đã sửa tạm hình tuyến trong Xem GIS (hình tuyến được lưu trước, rồi mới nghiệm thu khi bấm Duyệt).
                               </span>
                             )}
                           </div>

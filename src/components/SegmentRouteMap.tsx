@@ -40,12 +40,24 @@ export interface SegmentRouteMapProps {
   communeBbox?: CommuneBbox | null
   editablePoleIds?: string[]
   invalidPoleIds?: string[]
-  /** Thứ tự các cột báo cáo để luôn hiển thị nhãn #1, #2... trên bản đồ kể cả khi đang khóa ở bước khác */
-  orderedReportPoleIds?: string[]
-  /** Callback khi người dùng bấm vào ghim cột báo cáo đang khóa trên bản đồ để chuyển nhanh sang bước chỉnh cột đó */
-  onSelectPoleStep?: (poleId: string) => void
+  /** Cột luôn hiện ghim có nhãn mã cột (kể cả khi không kéo được, ví dụ phiếu đã nghiệm thu) */
+  labeledPoleIds?: string[]
+  /** Cột có cảnh báo (ghim màu vàng cam), không chặn lưu */
+  warningPoleIds?: string[]
   onPoleLocationChange?: (poleId: string, lng: number, lat: number) => void
+  /**
+   * Sửa hình tuyến bằng điểm uốn: truyền `onMoveVertex` thì mọi đỉnh (trừ `lockedVertexIndices`, là đỉnh gắn với cột)
+   * hiện tay nắm kéo được, giữa hai đỉnh có chấm mờ để kéo thêm điểm uốn, nhấp đúp tay nắm để xoá.
+   * Chỉ số đỉnh tính trên `coordinates`.
+   */
+  lockedVertexIndices?: number[]
+  onMoveVertex?: (index: number, coord: [number, number]) => void
+  onInsertVertex?: (index: number, coord: [number, number]) => void
+  onRemoveVertex?: (index: number) => void
 }
+
+const MIN_EDGE_FOR_MIDPOINT_M = 6
+const roundCoord = (v: number) => Math.round(v * 1000000) / 1000000
 
 // Coordinate validator (checks if longitude and latitude are in valid range)
 const isValidCoord = (c?: [number, number]): c is [number, number] => {
@@ -105,7 +117,8 @@ const createTerminalPinElement = (isStart: boolean, label: string) => {
   el.style.display = 'flex'
   el.style.flexDirection = 'column'
   el.style.alignItems = 'center'
-  el.style.pointerEvents = 'auto'
+  // Nhãn chỉ để xem: cho chuột đi xuyên qua để không che tay nắm điểm uốn ở hai đầu tuyến
+  el.style.pointerEvents = 'none'
   el.style.zIndex = '40'
   el.style.userSelect = 'none'
 
@@ -144,13 +157,48 @@ const createTerminalPinElement = (isStart: boolean, label: string) => {
   return el
 }
 
-// Ghim cột đèn cho phép Quản lý giữ chuột kéo thả để tinh chỉnh vị trí trên ảnh vệ tinh (hoặc hiển thị nhãn thứ tự bước khi khóa)
-const createDraggablePoleMarkerElement = (
-  label: string,
-  isInvalid: boolean,
-  isEditable = true,
-  stepNumber?: number
-) => {
+// Chấm mờ giữa hai đỉnh: kéo ra để thêm điểm uốn
+const createMidpointElement = () => {
+  const el = document.createElement('div')
+  el.className = 'segment-midpoint-handle'
+  el.style.width = '18px'
+  el.style.height = '18px'
+  el.style.display = 'flex'
+  el.style.alignItems = 'center'
+  el.style.justifyContent = 'center'
+  el.style.cursor = 'copy'
+  el.style.zIndex = '25'
+  el.title = 'Kéo để thêm điểm uốn'
+  el.innerHTML = `
+    <div style="
+      pointer-events: none;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.55);
+      border: 1.5px solid rgba(2,132,199,0.85);
+    "></div>
+  `
+  return el
+}
+
+type PinTone = 'invalid' | 'warning' | 'editable' | 'readonly'
+
+const PIN_COLORS: Record<PinTone, { badge: string; dot: string; border: string }> = {
+  invalid: { badge: '#e11d48', dot: '#fb7185', border: '#881337' },
+  warning: { badge: '#d97706', dot: '#fde047', border: '#78350f' },
+  editable: { badge: '#7c3aed', dot: '#fde047', border: '#4c1d95' },
+  readonly: { badge: '#334155', dot: '#e2e8f0', border: '#1e293b' },
+}
+
+const pinTone = (isInvalid: boolean, isWarning: boolean, isEditable: boolean): PinTone =>
+  isInvalid ? 'invalid' : isWarning ? 'warning' : isEditable ? 'editable' : 'readonly'
+
+const poleMarkerTitle = (label: string, isEditable: boolean) =>
+  isEditable ? `Cột ${label} — Giữ chuột và kéo để chỉnh vị trí, tuyến đi theo cột` : `Cột ${label}`
+
+// Ghim cột đèn: kéo thả để tinh chỉnh vị trí trên ảnh vệ tinh, hoặc chỉ hiện nhãn khi không sửa được
+const createDraggablePoleMarkerElement = (label: string, tone: PinTone, isEditable: boolean) => {
   const el = document.createElement('div')
   el.className = 'segment-draggable-pole-pin'
   el.style.display = 'flex'
@@ -159,16 +207,11 @@ const createDraggablePoleMarkerElement = (
   el.style.pointerEvents = 'auto'
   el.style.zIndex = isEditable ? '48' : '44'
   el.style.userSelect = 'none'
-  el.style.cursor = isEditable ? 'grab' : 'pointer'
-  const prefix = stepNumber != null ? `#${stepNumber} ` : ''
-  el.title = isEditable
-    ? `Cột ${prefix}${label} — Giữ chuột và kéo để điều chỉnh tọa độ GPS`
-    : `Cột ${prefix}${label} — Bấm để chọn chỉnh sửa cột này`
+  el.style.cursor = isEditable ? 'grab' : 'default'
+  el.title = poleMarkerTitle(label, isEditable)
 
-  const badgeBg = isInvalid ? '#e11d48' : isEditable ? '#7c3aed' : '#334155'
-  const dotBg = isInvalid ? '#fb7185' : isEditable ? '#fde047' : '#e2e8f0'
-  const dotBorder = isInvalid ? '#881337' : isEditable ? '#4c1d95' : '#1e293b'
-  const badgePrefix = isEditable ? `✥ ${prefix}` : prefix
+  const { badge: badgeBg, dot: dotBg, border: dotBorder } = PIN_COLORS[tone]
+  const badgePrefix = isEditable ? '✥ ' : ''
 
   el.innerHTML = `
     <div class="draggable-pole-badge" style="
@@ -241,9 +284,13 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
   communeBbox,
   editablePoleIds = [],
   invalidPoleIds = [],
-  orderedReportPoleIds = [],
-  onSelectPoleStep,
+  labeledPoleIds = [],
+  warningPoleIds = [],
   onPoleLocationChange,
+  lockedVertexIndices,
+  onMoveVertex,
+  onInsertVertex,
+  onRemoveVertex,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
@@ -256,18 +303,19 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
       string,
       {
         marker: maplibregl.Marker
-        isInvalid: boolean
+        tone: PinTone
         isEditable: boolean
-        stepNumber?: number
       }
     >
   >(new Map())
   const draggingPoleIdRef = useRef<string | null>(null)
+  // Đang kéo một tay nắm điểm uốn: không dựng lại tay nắm giữa chừng
+  const draggingHandleRef = useRef(false)
   const currentCoordsRef = useRef<[number, number][]>([])
   const onPoleLocationChangeRef = useRef(onPoleLocationChange)
   onPoleLocationChangeRef.current = onPoleLocationChange
-  const onSelectPoleStepRef = useRef(onSelectPoleStep)
-  onSelectPoleStepRef.current = onSelectPoleStep
+  const routeEditRef = useRef({ lockedVertexIndices, onMoveVertex, onInsertVertex, onRemoveVertex })
+  routeEditRef.current = { lockedVertexIndices, onMoveVertex, onInsertVertex, onRemoveVertex }
 
   const currentUser = useSelector((state: RootState) => state?.auth?.user)
   const mapBounds = currentUser?.map_bounds
@@ -344,6 +392,100 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
     ]
   }, [stableStartCoord, stableEndCoord])
 
+  // Vẽ đường lộ trình (không đụng tới tay nắm), dùng cả khi xem trước lúc đang kéo điểm uốn
+  const drawLine = useCallback((coords: [number, number][]) => {
+    const map = mapRef.current
+    if (!map || !loadedRef.current) return
+    const valid = coords.filter(isValidCoord)
+    ;(map.getSource('route-line') as maplibregl.GeoJSONSource | undefined)?.setData({
+      type: 'Feature',
+      geometry: {
+        type: 'LineString',
+        coordinates: valid.length >= 2 ? valid : valid.length === 1 ? [valid[0], valid[0]] : [],
+      },
+      properties: {},
+    })
+  }, [])
+
+  // Dựng lại mốc đỉnh; khi sửa được tuyến thì mốc là tay nắm điểm uốn kèm chấm giữa hai đỉnh để thêm
+  const rebuildVertexHandles = useCallback(
+    (coords: [number, number][]) => {
+      const map = mapRef.current
+      if (!map) return
+      vertexMarkersRef.current.forEach((m) => m.remove())
+      const edit = routeEditRef.current
+      const isEditing = Boolean(edit.onMoveVertex)
+      const locked = new Set(edit.lockedVertexIndices ?? [])
+      const validCount = coords.filter(isValidCoord).length
+      const markers: maplibregl.Marker[] = []
+
+      coords.forEach((pt, idx) => {
+        if (!isValidCoord(pt) || (isEditing && locked.has(idx))) return
+        const el = createVertexMarkerElement(
+          idx === 0,
+          idx === coords.length - 1,
+          validCount === 1,
+          !isEditing && isMatchingPoleCoord(pt, polesRef.current)
+        )
+        const marker = new maplibregl.Marker({ element: el, anchor: 'center', draggable: isEditing })
+          .setLngLat(pt)
+          .addTo(map)
+        if (isEditing) {
+          el.style.cursor = 'move'
+          el.title =
+            coords.length > 2
+              ? 'Điểm uốn — kéo để uốn tuyến, nhấp đúp để xoá'
+              : 'Điểm uốn — kéo để uốn tuyến'
+          marker.on('dragstart', () => {
+            draggingHandleRef.current = true
+          })
+          marker.on('drag', () => {
+            const ll = marker.getLngLat()
+            drawLine(coords.map((c, i) => (i === idx ? [ll.lng, ll.lat] : c)))
+          })
+          marker.on('dragend', () => {
+            draggingHandleRef.current = false
+            const ll = marker.getLngLat()
+            routeEditRef.current.onMoveVertex?.(idx, [roundCoord(ll.lng), roundCoord(ll.lat)])
+          })
+          el.addEventListener('dblclick', (e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            routeEditRef.current.onRemoveVertex?.(idx)
+          })
+        }
+        markers.push(marker)
+      })
+
+      if (isEditing && edit.onInsertVertex) {
+        for (let i = 0; i < coords.length - 1; i++) {
+          const a = coords[i]
+          const b = coords[i + 1]
+          if (!isValidCoord(a) || !isValidCoord(b) || calculateDistanceMeters(a, b) < MIN_EDGE_FOR_MIDPOINT_M) continue
+          const insertAt = i + 1
+          const marker = new maplibregl.Marker({ element: createMidpointElement(), anchor: 'center', draggable: true })
+            .setLngLat([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])
+            .addTo(map)
+          marker.on('dragstart', () => {
+            draggingHandleRef.current = true
+          })
+          marker.on('drag', () => {
+            const ll = marker.getLngLat()
+            drawLine([...coords.slice(0, insertAt), [ll.lng, ll.lat], ...coords.slice(insertAt)])
+          })
+          marker.on('dragend', () => {
+            draggingHandleRef.current = false
+            const ll = marker.getLngLat()
+            routeEditRef.current.onInsertVertex?.(insertAt, [roundCoord(ll.lng), roundCoord(ll.lat)])
+          })
+          markers.push(marker)
+        }
+      }
+      vertexMarkersRef.current = markers
+    },
+    [drawLine]
+  )
+
   // Vẽ lại đường, các mốc đỉnh và hai nhãn đầu/cuối theo lộ trình mới
   const renderRoute = useCallback(
     (coords: [number, number][]) => {
@@ -352,31 +494,11 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
       if (!map || !loadedRef.current) return
 
       const valid = coords.filter(isValidCoord)
-      ;(map.getSource('route-line') as maplibregl.GeoJSONSource | undefined)?.setData({
-        type: 'Feature',
-        geometry: {
-          type: 'LineString',
-          coordinates: valid.length >= 2 ? valid : valid.length === 1 ? [valid[0], valid[0]] : [],
-        },
-        properties: {},
-      })
+      drawLine(coords)
 
-      // Khi đang giữ chuột kéo ghim cột, không xóa/tạo lại DOM mốc đỉnh liên tục để tránh giật lag
-      if (!draggingPoleIdRef.current) {
-        vertexMarkersRef.current.forEach((m) => m.remove())
-        vertexMarkersRef.current = valid.map((pt, idx) =>
-          new maplibregl.Marker({
-            element: createVertexMarkerElement(
-              idx === 0,
-              idx === valid.length - 1,
-              valid.length === 1,
-              isMatchingPoleCoord(pt, polesRef.current)
-            ),
-            anchor: 'center',
-          })
-            .setLngLat(pt)
-            .addTo(map)
-        )
+      // Khi đang giữ chuột kéo ghim cột / điểm uốn, không xóa/tạo lại DOM mốc đỉnh liên tục để tránh giật lag
+      if (!draggingPoleIdRef.current && !draggingHandleRef.current) {
+        rebuildVertexHandles(coords)
       }
 
       const placePin = (
@@ -410,7 +532,7 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
       placePin(startMarkerRef, hasDistinctLine ? effectiveStart : undefined, true)
       placePin(endMarkerRef, hasDistinctLine ? effectiveEnd : undefined, false)
     },
-    [stableStartCoord, stableEndCoord]
+    [stableStartCoord, stableEndCoord, drawLine, rebuildVertexHandles]
   )
 
   // Khởi tạo bản đồ một lần
@@ -436,7 +558,8 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
     } else if (hasStart && hasEnd) {
       initialCoords = [startCoord!, endCoord!]
     }
-    const route = dedupeConsecutive(initialCoords)
+    // Lộ trình truyền vào giữ nguyên từng đỉnh để chỉ số điểm uốn khớp với `coordinates`
+    const route = validRawCoords.length > 0 ? initialCoords : dedupeConsecutive(initialCoords)
     currentCoordsRef.current = route
 
     const fallbackCenter: [number, number] = communeBoundsInfo.center
@@ -553,7 +676,8 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
 
       loadedRef.current = true
       renderRoute(route)
-      syncEditableMarkers(polesRef.current, editablePoleIds, invalidPoleIds, orderedReportPoleIds)
+      syncEditableMarkers(polesRef.current, editablePoleIds, invalidPoleIds, labeledPoleIds, warningPoleIds)
+      if (routeEditRef.current.onMoveVertex) map.doubleClickZoom.disable()
 
       const b = getBounds()
       if (b) map.fitBounds(b, ROUTE_FIT_SMOOTH)
@@ -592,13 +716,14 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Đồng bộ các ghim cột cho phép kéo thả tinh chỉnh vị trí (và các ghim cột báo cáo theo thứ tự bước)
+  // Đồng bộ ghim cột: cột kéo được, cột có lỗi / cảnh báo và cột cần hiện nhãn
   const syncEditableMarkers = useCallback(
     (
       currentPoles: SegmentPoleItem[],
       editableIds: string[],
       invalidIds: string[],
-      orderedReportIds: string[] = []
+      labeledIds: string[],
+      warningIds: string[]
     ) => {
       const map = mapRef.current
       if (!map || !loadedRef.current) return
@@ -616,15 +741,10 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
 
       const editableSet = new Set(editableIds)
       const invalidSet = new Set(invalidIds)
-      const orderedIndexMap = new Map<string, number>()
-      orderedReportIds.forEach((id, idx) => {
-        orderedIndexMap.set(id, idx + 1)
-      })
+      const labeledSet = new Set(labeledIds)
+      const warningSet = new Set(warningIds)
 
-      // Hiển thị ghim cho mọi cột nằm trong editableIds HOẶC trong orderedReportIds
-      const activePinPoles = validPoles.filter(
-        (p) => editableSet.has(p.id) || orderedIndexMap.has(p.id)
-      )
+      const activePinPoles = validPoles.filter((p) => editableSet.has(p.id) || labeledSet.has(p.id))
       const activeIds = new Set(activePinPoles.map((p) => p.id))
 
       // Gỡ bỏ các marker không còn nằm trong danh sách hiển thị
@@ -636,9 +756,8 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
       })
 
       activePinPoles.forEach((p) => {
-        const isInvalid = invalidSet.has(p.id)
         const isEditable = editableSet.has(p.id)
-        const stepNumber = orderedReportIds.length >= 2 ? orderedIndexMap.get(p.id) : undefined
+        const tone = pinTone(invalidSet.has(p.id), warningSet.has(p.id), isEditable)
         const label = p.code || p.id
         const currentEntry = draggablePoleMarkersRef.current.get(p.id)
 
@@ -649,43 +768,29 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
           if (currentEntry.isEditable !== isEditable) {
             currentEntry.marker.setDraggable(isEditable)
           }
-          if (
-            currentEntry.isInvalid !== isInvalid ||
-            currentEntry.isEditable !== isEditable ||
-            currentEntry.stepNumber !== stepNumber
-          ) {
+          if (currentEntry.tone !== tone || currentEntry.isEditable !== isEditable) {
             const el = currentEntry.marker.getElement()
             el.style.zIndex = isEditable ? '48' : '44'
-            el.style.cursor = isEditable ? 'grab' : 'pointer'
-            const prefix = stepNumber != null ? `#${stepNumber} ` : ''
-            el.title = isEditable
-              ? `Cột ${prefix}${label} — Giữ chuột và kéo để điều chỉnh tọa độ GPS`
-              : `Cột ${prefix}${label} — Bấm để chọn chỉnh sửa cột này`
+            el.style.cursor = isEditable ? 'grab' : 'default'
+            el.title = poleMarkerTitle(label, isEditable)
 
+            const colors = PIN_COLORS[tone]
             const badge = el.querySelector('.draggable-pole-badge') as HTMLElement | null
             const textSpan = el.querySelector('.draggable-pole-text') as HTMLElement | null
             const arrow = el.querySelector('.draggable-pole-arrow') as HTMLElement | null
             const dot = el.querySelector('.draggable-pole-dot') as HTMLElement | null
-            const badgeBg = isInvalid ? '#e11d48' : isEditable ? '#7c3aed' : '#334155'
-            if (badge) badge.style.background = badgeBg
-            if (arrow) arrow.style.borderTopColor = badgeBg
-            if (textSpan) {
-              textSpan.textContent = `${isEditable ? `✥ ${prefix}` : prefix}${label}`
-            }
+            if (badge) badge.style.background = colors.badge
+            if (arrow) arrow.style.borderTopColor = colors.badge
+            if (textSpan) textSpan.textContent = `${isEditable ? '✥ ' : ''}${label}`
             if (dot) {
-              dot.style.background = isInvalid ? '#fb7185' : isEditable ? '#fde047' : '#e2e8f0'
-              dot.style.borderColor = isInvalid ? '#881337' : isEditable ? '#4c1d95' : '#1e293b'
+              dot.style.background = colors.dot
+              dot.style.borderColor = colors.border
             }
-            currentEntry.isInvalid = isInvalid
+            currentEntry.tone = tone
             currentEntry.isEditable = isEditable
-            currentEntry.stepNumber = stepNumber
           }
         } else {
-          const el = createDraggablePoleMarkerElement(label, isInvalid, isEditable, stepNumber)
-          el.addEventListener('click', (e) => {
-            e.stopPropagation()
-            onSelectPoleStepRef.current?.(p.id)
-          })
+          const el = createDraggablePoleMarkerElement(label, tone, isEditable)
           const marker = new maplibregl.Marker({
             element: el,
             draggable: isEditable,
@@ -704,9 +809,7 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
             rafId = window.requestAnimationFrame(() => {
               rafId = null
               const lngLat = marker.getLngLat()
-              const newLng = Math.round(lngLat.lng * 1000000) / 1000000
-              const newLat = Math.round(lngLat.lat * 1000000) / 1000000
-              onPoleLocationChangeRef.current?.(p.id, newLng, newLat)
+              onPoleLocationChangeRef.current?.(p.id, roundCoord(lngLat.lng), roundCoord(lngLat.lat))
             })
           })
           marker.on('dragend', () => {
@@ -715,20 +818,13 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
               rafId = null
             }
             const lngLat = marker.getLngLat()
-            const newLng = Math.round(lngLat.lng * 1000000) / 1000000
-            const newLat = Math.round(lngLat.lat * 1000000) / 1000000
             draggingPoleIdRef.current = null
             el.style.cursor = 'grab'
-            onPoleLocationChangeRef.current?.(p.id, newLng, newLat)
+            onPoleLocationChangeRef.current?.(p.id, roundCoord(lngLat.lng), roundCoord(lngLat.lat))
             renderRoute(currentCoordsRef.current)
           })
 
-          draggablePoleMarkersRef.current.set(p.id, {
-            marker,
-            isInvalid,
-            isEditable,
-            stepNumber,
-          })
+          draggablePoleMarkersRef.current.set(p.id, { marker, tone, isEditable })
         }
       })
     },
@@ -737,8 +833,21 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
 
   // Cập nhật các ghim cột khi danh sách cột hoặc trạng thái hợp lệ thay đổi
   useEffect(() => {
-    syncEditableMarkers(poles, editablePoleIds, invalidPoleIds, orderedReportPoleIds)
-  }, [poles, editablePoleIds, invalidPoleIds, orderedReportPoleIds, syncEditableMarkers])
+    syncEditableMarkers(poles, editablePoleIds, invalidPoleIds, labeledPoleIds, warningPoleIds)
+  }, [poles, editablePoleIds, invalidPoleIds, labeledPoleIds, warningPoleIds, syncEditableMarkers])
+
+  // Bật / tắt sửa hình tuyến (đổi đỉnh khoá) thì dựng lại tay nắm
+  const isEditingRoute = Boolean(onMoveVertex)
+  const lockedKey = (lockedVertexIndices ?? []).join(',')
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !loadedRef.current) return
+    if (isEditingRoute) map.doubleClickZoom.disable()
+    else map.doubleClickZoom.enable()
+    if (!draggingPoleIdRef.current && !draggingHandleRef.current) {
+      rebuildVertexHandles(currentCoordsRef.current)
+    }
+  }, [isEditingRoute, lockedKey, rebuildVertexHandles])
 
   // Cập nhật khung ranh giới xã khi đổi địa bàn
   useEffect(() => {
