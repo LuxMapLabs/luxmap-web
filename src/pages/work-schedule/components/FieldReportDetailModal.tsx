@@ -12,18 +12,13 @@ import {
   Map as MapIcon,
   Cpu,
   RotateCcw,
-  Save,
-  ArrowUp,
-  ArrowDown,
-  ChevronLeft,
-  ChevronRight,
-  Sparkles,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useDispatch, useSelector } from 'react-redux'
 import type { RootState } from '../../../redux/rootReducer'
 import {
   saveEditedGpsLocations,
+  clearEditedGpsLocations,
   fetchFieldReportDataRequest,
   decidePolePhotoRequest,
   markPoleVideoViewed,
@@ -36,24 +31,12 @@ import {
 } from '../../../feature/assets/assetSlice'
 import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
 import { WorkOrderPoleLocation } from '../../../types/workorders/orders'
-import type { SetPoleLocationRequest } from '../../../types/assets/poles'
 import { formatSegmentDisplay } from '../../../utils/work-schedule/workScheduleUtils'
 import { FAULT_TYPE_LABELS_VN } from '../../../utils/citizen-report/citizenReviewFormat'
 import { iotAnomalyLabel } from '../../../constants/iot'
-import { SegmentRouteMap, type SegmentPoleItem } from '../../../components/SegmentRouteMap'
-import {
-  extractSegmentCoordinates,
-  parseLineStringWkt,
-  snapPointToPolyline,
-  calculateDistanceMeters,
-  projectPointOnSegment,
-} from '../../../utils/gis-map/routeUtils'
-import {
-  orderPolesByChain,
-  orderedPolesOfSegment,
-  VERTEX_MATCH_METERS,
-  type OrderedPole,
-} from '../../../utils/gis-map/segmentPoleOrder'
+import { parseLineStringWkt } from '../../../utils/gis-map/routeUtils'
+import { movePoleNode } from '../../../utils/work-schedule/gpsReportRoute'
+import { GisPreviewPopup } from './GisPreviewPopup'
 import { EvidenceImage } from './EvidenceImage'
 import { ReportNoteText } from './ReportNoteText'
 import { PolePhotoImage } from './PolePhotoImage'
@@ -62,8 +45,6 @@ import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { PoleVideoPlayer } from './PoleVideoPlayer'
 
-const BACKEND_CORRIDOR_LIMIT_M = 25
-const MIN_POLE_CLEARANCE_M = 2
 
 const formatDurationMs = (ms?: number): string => {
   if (ms == null || ms <= 0) return '—'
@@ -73,7 +54,7 @@ const formatDurationMs = (ms?: number): string => {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
 }
 
-const formatByteCount = (bytes?: number): string => {
+const formatByteCount =(bytes?: number): string => {
   if (bytes == null || bytes <= 0) return '—'
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -119,12 +100,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
   const isLoadingFieldReport = fieldReport.isLoading
   const fieldReportError = fieldReport.error
 
-  // State cho Popup Xem & Tinh chỉnh GIS (Dữ liệu tạm trước khi Duyệt báo cáo)
+  // Popup Xem GIS (chỉnh tạm tuyến và tọa độ cột trước khi Duyệt báo cáo)
   const [isGisPreviewOpen, setIsGisPreviewOpen] = useState(false)
-  const [draftPoleCoords, setDraftPoleCoords] = useState<Record<string, SetPoleLocationRequest>>({})
-  const [orderedReportPoleIds, setOrderedReportPoleIds] = useState<string[]>([])
-  const [activeStepIndex, setActiveStepIndex] = useState<number>(0)
-  const [isSequentialStepMode, setIsSequentialStepMode] = useState<boolean>(true)
 
   const handleDecidePolePhoto = (
     photoId: string | null | undefined,
@@ -152,9 +129,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
   const allAssetPoles = useSelector((state: RootState) => state.assets.poles)
   const segmentDetail = useSelector((state: RootState) => state.assets.segmentDetail)
   const editedGpsByWorkOrder = useSelector((state: RootState) => state.workSchedule.editedGpsByWorkOrder)
-  const orderedGpsPolesByWorkOrder = useSelector(
-    (state: RootState) => state.workSchedule.orderedGpsPolesByWorkOrder
-  )
+  const editedRouteByWorkOrder = useSelector((state: RootState) => state.workSchedule.editedRouteByWorkOrder)
+  const isLoadingAssets = useSelector((state: RootState) => state.assets.isLoadingAssets)
 
   // Xác định mã lệnh công tác (hỗ trợ fallback caseItem.code nếu phase.workOrderId trống)
   const targetWorkOrderId = phase?.workOrderId || caseItem?.code
@@ -163,10 +139,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
     () => (targetWorkOrderId ? editedGpsByWorkOrder?.[targetWorkOrderId] || {} : {}),
     [editedGpsByWorkOrder, targetWorkOrderId]
   )
-  const savedOrderedPoleIds = useMemo(
-    () => (targetWorkOrderId ? orderedGpsPolesByWorkOrder?.[targetWorkOrderId] || [] : []),
-    [orderedGpsPolesByWorkOrder, targetWorkOrderId]
-  )
+  const savedRoute = targetWorkOrderId ? editedRouteByWorkOrder?.[targetWorkOrderId] : undefined
+  const hasGpsDraft = Object.keys(savedEditedGps).length > 0 || Boolean(savedRoute)
 
   const effectivePoleGpsLocations: WorkOrderPoleLocation[] = useMemo(() => {
     if (isTargetDetail && workOrderDetail?.pole_locations) {
@@ -225,8 +199,24 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
         (workOrderDetail?.wo_status !== 'verified' && workOrderDetail?.wo_status !== 'cancelled'))
   )
 
-  // Đường hình học cố định của tuyến (nếu tuyến đã có hình thật trên hệ thống)
-  const roadPolylineCoords = useMemo<[number, number][]>(() => {
+  // Vị trí đang lưu trên bản đồ của một cột (danh sách cột của phiếu, rồi danh mục tài sản)
+  const storedLocationOf = useCallback(
+    (poleId: string): [number, number] | undefined => {
+      const loc =
+        poles.find((p) => p.pole_id === poleId)?.location ||
+        allAssetPoles.find((p) => p.pole_id === poleId)?.location
+      return typeof loc?.lat === 'number' &&
+        typeof loc?.lng === 'number' &&
+        Number.isFinite(loc.lat) &&
+        Number.isFinite(loc.lng)
+        ? [loc.lng, loc.lat]
+        : undefined
+    },
+    [poles, allAssetPoles]
+  )
+
+  // Hình tuyến đang lưu trên hệ thống (rỗng nếu tuyến chưa có hình)
+  const storedLine = useMemo<[number, number][]>(() => {
     if (
       targetSegmentId &&
       segmentDetail?.segmentId === targetSegmentId &&
@@ -238,430 +228,18 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
     return []
   }, [targetSegmentId, segmentDetail])
 
-  // Tổng hợp danh sách cột hiển thị trên bản đồ Popup Xem GIS (kết hợp cột trên tuyến & tọa độ đang tinh chỉnh)
-  const previewMapPoles = useMemo<SegmentPoleItem[]>(() => {
-    const mapByPoleId = new Map<string, SegmentPoleItem>()
-
-    // 1. Lấy các cột đã có GPS trên cùng tuyến đường từ danh mục tài sản
-    if (targetSegmentId) {
-      allAssetPoles
-        .filter(
-          (p) =>
-            p.segment_id === targetSegmentId &&
-            p.pole_id &&
-            p.location &&
-            typeof p.location.lat === 'number' &&
-            typeof p.location.lng === 'number' &&
-            Number.isFinite(p.location.lat) &&
-            Number.isFinite(p.location.lng)
-        )
-        .forEach((p) => {
-          const pid = p.pole_id!
-          mapByPoleId.set(pid, {
-            id: pid,
-            code: p.external_ref || pid,
-            coord: [p.location.lng!, p.location.lat!],
-            status: p.active_fixture ? 'normal' : 'unknown',
-            atlas: p.active_fixture?.fixture_type,
-          })
-        })
-    }
-
-    // 2. Ghi đè bằng tọa độ kỹ sư gửi lên (hoặc tọa độ tạm Quản lý đang kéo thả; nếu phiếu đã duyệt thì ưu tiên tọa độ GIS thực tế của cột)
-    effectivePoleGpsLocations.forEach((g) => {
-      if (!g.pole_id) return
-      const draft = draftPoleCoords[g.pole_id]
-      const verifiedPoleLoc = !canEditGps
-        ? poles.find((p) => p.pole_id === g.pole_id)?.location ||
-          allAssetPoles.find((p) => p.pole_id === g.pole_id)?.location
-        : undefined
-      const lat =
-        typeof draft?.lat === 'number'
-          ? draft.lat
-          : typeof verifiedPoleLoc?.lat === 'number' && Number.isFinite(verifiedPoleLoc.lat)
-          ? verifiedPoleLoc.lat
-          : g.lat
-      const lng =
-        typeof draft?.lng === 'number'
-          ? draft.lng
-          : typeof verifiedPoleLoc?.lng === 'number' && Number.isFinite(verifiedPoleLoc.lng)
-          ? verifiedPoleLoc.lng
-          : g.lng
-      if (typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)) {
-        const existing = mapByPoleId.get(g.pole_id)
-        const lampStatus =
-          g.observed_lamp_state === 'off'
-            ? 'out'
-            : g.observed_lamp_state === 'on'
-            ? 'normal'
-            : existing?.status || 'normal'
-        mapByPoleId.set(g.pole_id, {
-          id: g.pole_id,
-          code: existing?.code || g.pole_id,
-          coord: [lng, lat],
-          status: lampStatus,
-          atlas: existing?.atlas,
-        })
-      }
-    })
-
-    return Array.from(mapByPoleId.values()).sort((a, b) =>
-      (a.code || a.id).localeCompare(b.code || b.id, undefined, { numeric: true })
-    )
-  }, [targetSegmentId, allAssetPoles, effectivePoleGpsLocations, draftPoleCoords, canEditGps, poles])
-
-  // Danh sách các cột trong báo cáo đã sắp theo thứ tự tuần tự mà Quản lý chọn
-  const effectiveOrderedPoleIds = useMemo<string[]>(() => {
-    const reportedIds = effectivePoleGpsLocations
-      .map((g) => g.pole_id)
-      .filter((id): id is string => Boolean(id))
-    if (reportedIds.length <= 1) return reportedIds
-
-    const baseOrder =
-      orderedReportPoleIds.length > 0
-        ? orderedReportPoleIds
-        : savedOrderedPoleIds.length > 0
-        ? savedOrderedPoleIds
-        : []
-
-    if (baseOrder.length > 0) {
-      const reportedSet = new Set(reportedIds)
-      const validFromBase = baseOrder.filter((id) => reportedSet.has(id))
-      const remaining = reportedIds.filter((id) => !validFromBase.includes(id))
-      return [...validFromBase, ...remaining]
-    }
-
-    return reportedIds
-  }, [effectivePoleGpsLocations, orderedReportPoleIds, savedOrderedPoleIds])
-
-  // Dựng đường nối lộ trình cho bản đồ Popup Xem GIS theo đúng thứ tự tuần tự từng cột (Bước 1 -> Bước 2 -> ...)
-  const previewRouteInfo = useMemo(() => {
-    const reportedSet = new Set(effectiveOrderedPoleIds)
-    const previousPoles: OrderedPole[] = targetSegmentId
-      ? orderedPolesOfSegment(allAssetPoles, targetSegmentId)
-      : []
-
-    interface RouteNode {
-      id?: string
-      coord: [number, number]
-    }
-
-    // 1. Khởi tạo các đỉnh từ đường tuyến gốc hoặc các cột cũ đã có trên tuyến (trừ các cột đang cập nhật trong báo cáo này)
-    let nodes: RouteNode[] = []
-    if (roadPolylineCoords.length >= 2) {
-      const usedPrevIds = new Set<string>()
-      nodes = roadPolylineCoords.map((vertex) => {
-        const matchedPrev = previousPoles.find(
-          (p) =>
-            !usedPrevIds.has(p.id) &&
-            calculateDistanceMeters(p.coord, vertex) <= VERTEX_MATCH_METERS
-        )
-        if (matchedPrev) {
-          usedPrevIds.add(matchedPrev.id)
-          return { id: matchedPrev.id, coord: vertex }
-        }
-        return { coord: vertex }
-      })
-      // Gỡ đỉnh cũ của các cột nằm trong báo cáo để chèn/nối lại tuần tự theo tọa độ mới
-      nodes = nodes.filter((n) => !n.id || !reportedSet.has(n.id))
-    } else {
-      const staticPoles = previewMapPoles.filter((p) => !reportedSet.has(p.id))
-      if (staticPoles.length >= 2) {
-        nodes = orderPolesByChain(staticPoles.map((p) => ({ id: p.id, coord: p.coord }))).map(
-          (p) => ({ id: p.id, coord: p.coord })
-        )
-      } else if (staticPoles.length === 1) {
-        nodes = [{ id: staticPoles[0].id, coord: staticPoles[0].coord }]
-      }
-    }
-
-    // Lưu lại các đoạn tuyến theo từng bước tuần tự để validate hành lang cho từng cột mà không ép các cột dính vào nhau
-    const stepPolylinesByPoleId: Record<string, [number, number][]> = {}
-    let chainDir: -1 | 1 = 1
-
-    // 2. Lần lượt đưa từng cột trong báo cáo vào tuyến theo đúng thứ tự tuần tự (Bước 1 -> Bước 2 -> ...)
-    effectiveOrderedPoleIds.forEach((poleId, stepIdx) => {
-      const pole = previewMapPoles.find((p) => p.id === poleId)
-      if (!pole) return
-
-      if (nodes.length === 0) {
-        nodes = [{ id: pole.id, coord: pole.coord }]
-      } else if (nodes.length === 1) {
-        nodes = [...nodes, { id: pole.id, coord: pole.coord }]
-        chainDir = 1
-      } else {
-        // Nếu là cột tiếp theo trong chuỗi tuần tự (stepIdx > 0), luôn nối trực tiếp ngay cạnh cột vừa cập nhật ở bước trước đó (prevNodeIdx)
-        // để khi Quản lý đổi thứ tự #1 -> #2 -> #3 (kể cả ở đầu, cuối hay giữa tuyến) thì đường nối luôn đi đúng theo thứ tự đã chọn.
-        const prevStepPoleId = stepIdx > 0 ? effectiveOrderedPoleIds[stepIdx - 1] : null
-        const prevNodeIdx = prevStepPoleId ? nodes.findIndex((n) => n.id === prevStepPoleId) : -1
-
-        if (prevNodeIdx !== -1) {
-          if (stepIdx === 1) {
-            if (prevNodeIdx === nodes.length - 1) {
-              chainDir = 1
-            } else if (prevNodeIdx === 0) {
-              chainDir = -1
-            } else {
-              const prevPt = nodes[prevNodeIdx - 1].coord
-              const nextPt = nodes[prevNodeIdx + 1].coord
-              const costAfter =
-                calculateDistanceMeters(nodes[prevNodeIdx].coord, pole.coord) +
-                calculateDistanceMeters(pole.coord, nextPt) -
-                calculateDistanceMeters(nodes[prevNodeIdx].coord, nextPt)
-              const costBefore =
-                calculateDistanceMeters(prevPt, pole.coord) +
-                calculateDistanceMeters(pole.coord, nodes[prevNodeIdx].coord) -
-                calculateDistanceMeters(prevPt, nodes[prevNodeIdx].coord)
-              chainDir = costBefore < costAfter ? -1 : 1
-            }
-          }
-
-          if (chainDir === -1) {
-            nodes = [
-              ...nodes.slice(0, prevNodeIdx),
-              { id: pole.id, coord: pole.coord },
-              ...nodes.slice(prevNodeIdx),
-            ]
-          } else {
-            nodes = [
-              ...nodes.slice(0, prevNodeIdx + 1),
-              { id: pole.id, coord: pole.coord },
-              ...nodes.slice(prevNodeIdx + 1),
-            ]
-          }
-        } else {
-          let bestIdx = 0
-          let bestT = 0
-          let bestDist = Infinity
-          for (let i = 0; i < nodes.length - 1; i++) {
-            const proj = projectPointOnSegment(pole.coord, nodes[i].coord, nodes[i + 1].coord)
-            if (proj.dist < bestDist) {
-              bestDist = proj.dist
-              bestIdx = i
-              bestT = proj.t
-            }
-          }
-
-          const lastEdgeIdx = nodes.length - 2
-          const dStart = calculateDistanceMeters(pole.coord, nodes[0].coord)
-          const dEnd = calculateDistanceMeters(pole.coord, nodes[nodes.length - 1].coord)
-
-          if (bestIdx === 0 && bestT <= 0) {
-            nodes = [{ id: pole.id, coord: pole.coord }, ...nodes]
-            chainDir = -1
-          } else if (bestIdx === lastEdgeIdx && bestT >= 1) {
-            nodes = [...nodes, { id: pole.id, coord: pole.coord }]
-            chainDir = 1
-          } else if (bestDist > BACKEND_CORRIDOR_LIMIT_M && (dStart <= dEnd ? bestIdx === 0 : bestIdx === lastEdgeIdx)) {
-            // Khi cột nằm ngoài hành lang 25m ở phía kéo dài đầu/cuối tuyến: tự động nối dài tuyến tới cột đó
-            if (dStart < dEnd) {
-              nodes = [{ id: pole.id, coord: pole.coord }, ...nodes]
-              chainDir = -1
-            } else {
-              nodes = [...nodes, { id: pole.id, coord: pole.coord }]
-              chainDir = 1
-            }
-          } else {
-            nodes = [
-              ...nodes.slice(0, bestIdx + 1),
-              { id: pole.id, coord: pole.coord },
-              ...nodes.slice(bestIdx + 1),
-            ]
-            chainDir = 1
-          }
-        }
-      }
-
-      stepPolylinesByPoleId[poleId] = nodes.map((n) => n.coord)
-    })
-
-    const coords = nodes.map((n) => n.coord)
-    if (coords.length >= 2) {
-      return {
-        initialStart: coords[0],
-        initialEnd: coords[coords.length - 1],
-        initialCoords: coords,
-        stepPolylinesByPoleId,
-      }
-    }
-
-    const fallback = extractSegmentCoordinates(matchedSegment || {}, previewMapPoles)
-    return {
-      ...fallback,
-      stepPolylinesByPoleId,
-    }
-  }, [
-    effectiveOrderedPoleIds,
-    targetSegmentId,
-    allAssetPoles,
-    roadPolylineCoords,
-    previewMapPoles,
-    matchedSegment,
-  ])
-
-  // Kiểm tra các quy tắc Validate hợp lý theo thứ tự cập nhật từng cột (chống dính cột & kiểm tra trên tuyến đã nối tuần tự)
-  const poleValidations = useMemo(() => {
-    const result: Record<
-      string,
-      {
-        isModified: boolean
-        movedMeters: number
-        distToRoadMeters: number | null
-        nearestPoleDistMeters: number | null
-        errorVn: string | null
-      }
-    > = {}
-
-    const hasGeometryOnMap = (previewRouteInfo.initialCoords?.length || 0) >= 2
-
-    effectivePoleGpsLocations.forEach((g) => {
-      const pid = g.pole_id
-      if (!pid) return
-      const draft = draftPoleCoords[pid]
-      const curLat = typeof draft?.lat === 'number' ? draft.lat : g.lat
-      const curLng = typeof draft?.lng === 'number' ? draft.lng : g.lng
-
-      const isModified = Boolean(
-        draft &&
-          typeof draft.lat === 'number' &&
-          typeof draft.lng === 'number' &&
-          typeof g.lat === 'number' &&
-          typeof g.lng === 'number' &&
-          (Math.abs(draft.lat - g.lat) > 0.0000005 || Math.abs(draft.lng - g.lng) > 0.0000005)
-      )
-
-      const movedMeters =
-        typeof g.lat === 'number' &&
-        typeof g.lng === 'number' &&
-        typeof curLat === 'number' &&
-        typeof curLng === 'number'
-          ? calculateDistanceMeters([g.lng, g.lat], [curLng, curLat])
-          : 0
-
-      let distToRoadMeters: number | null = null
-      let nearestPoleDistMeters: number | null = null
-      let errorVn: string | null = null
-
-      if (
-        typeof curLat !== 'number' ||
-        typeof curLng !== 'number' ||
-        !Number.isFinite(curLat) ||
-        !Number.isFinite(curLng) ||
-        curLat < -90 ||
-        curLat > 90 ||
-        curLng < -180 ||
-        curLng > 180
-      ) {
-        errorVn = `Cột ${code(pid)}: tọa độ không hợp lệ`
-      } else {
-        // 1. Đo khoảng cách tới đường tuyến đã được nối tuần tự theo thứ tự cột (tuyệt đối không ép tất cả cột mới vào đoạn đường ngắn cũ)
-        const polylineForPole =
-          previewRouteInfo.stepPolylinesByPoleId?.[pid] &&
-          previewRouteInfo.stepPolylinesByPoleId[pid].length >= 2
-            ? previewRouteInfo.stepPolylinesByPoleId[pid]
-            : previewRouteInfo.initialCoords || []
-
-        if (hasGeometryOnMap && polylineForPole.length >= 2) {
-          const snap = snapPointToPolyline([curLng, curLat], polylineForPole)
-          distToRoadMeters = snap.distMeters
-          if (distToRoadMeters > BACKEND_CORRIDOR_LIMIT_M) {
-            errorVn = `Cột ${code(pid)} cách tuyến ${distToRoadMeters.toLocaleString('vi-VN', {
-              maximumFractionDigits: 1,
-            })} m — vượt quá giới hạn ${BACKEND_CORRIDOR_LIMIT_M} m`
-          }
-        }
-
-        // 2. Kiểm tra khoảng cách tối thiểu giữa các cột trên tuyến để chống các cột bị dính vào nhau (< 2m)
-        let minOtherDist = Infinity
-        let collidingPole: SegmentPoleItem | undefined
-        for (const other of previewMapPoles) {
-          if (other.id === pid) continue
-          const d = calculateDistanceMeters([curLng, curLat], other.coord)
-          if (d < minOtherDist) {
-            minOtherDist = d
-          }
-          if (d < MIN_POLE_CLEARANCE_M && !collidingPole) {
-            collidingPole = other
-          }
-        }
-        if (Number.isFinite(minOtherDist)) {
-          nearestPoleDistMeters = minOtherDist
-        }
-        if (!errorVn && collidingPole) {
-          errorVn = `Cột ${code(pid)} quá sát hoặc trùng vị trí với cột ${
-            collidingPole.code || collidingPole.id
-          } (${minOtherDist.toLocaleString('vi-VN', {
-            maximumFractionDigits: 1,
-          })} m < ${MIN_POLE_CLEARANCE_M} m) — các cột không được dính vào nhau`
-        }
-      }
-
-      result[pid] = {
-        isModified,
-        movedMeters,
-        distToRoadMeters,
-        nearestPoleDistMeters,
-        errorVn,
-      }
-    })
-
-    return result
-  }, [
-    effectivePoleGpsLocations,
-    draftPoleCoords,
-    previewRouteInfo,
-    previewMapPoles,
-    code,
-  ])
-
-  const activeSequentialPoleId = useMemo(() => {
-    if (effectiveOrderedPoleIds.length === 0) return null
-    const clampedIdx = Math.max(0, Math.min(activeStepIndex, effectiveOrderedPoleIds.length - 1))
-    return effectiveOrderedPoleIds[clampedIdx] || null
-  }, [effectiveOrderedPoleIds, activeStepIndex])
-
-  const editablePoleIds = useMemo(() => {
-    if (!canEditGps) return []
-    if (isSequentialStepMode && effectiveOrderedPoleIds.length >= 2 && activeSequentialPoleId) {
-      return [activeSequentialPoleId]
-    }
-    return effectiveOrderedPoleIds
-  }, [canEditGps, isSequentialStepMode, effectiveOrderedPoleIds, activeSequentialPoleId])
-
-  const invalidPoleIds = useMemo(
-    () => Object.entries(poleValidations).filter(([, v]) => Boolean(v.errorVn)).map(([id]) => id),
-    [poleValidations]
-  )
-
-  const validationErrorMessages = useMemo(
-    () =>
-      Object.values(poleValidations)
-        .map((v) => v.errorVn)
-        .filter((msg): msg is string => Boolean(msg)),
-    [poleValidations]
-  )
+  const isGisDataLoading =
+    Boolean(targetSegmentId && !(segmentDetail?.segmentId === targetSegmentId && segmentDetail.isSettled)) ||
+    (isLoadingAssets && allAssetPoles.length === 0)
 
   const handleOpenGisPreview = useCallback(() => {
     if (allSegments.length === 0 || allAssetPoles.length === 0) {
       dispatch(fetchAssetsRequest())
     }
-    if (targetSegmentId && segmentDetail?.segmentId !== targetSegmentId) {
+    // Luôn tải lại hình tuyến: tuyến có thể vừa đổi khi duyệt phiếu khác
+    if (targetSegmentId) {
       dispatch(fetchSegmentDetailRequest(targetSegmentId))
     }
-    setDraftPoleCoords({ ...savedEditedGps })
-    const defaultIds = effectivePoleGpsLocations
-      .map((g) => g.pole_id)
-      .filter((id): id is string => Boolean(id))
-    if (savedOrderedPoleIds.length > 0) {
-      const setIds = new Set(defaultIds)
-      const validSaved = savedOrderedPoleIds.filter((id) => setIds.has(id))
-      const rest = defaultIds.filter((id) => !validSaved.includes(id))
-      setOrderedReportPoleIds([...validSaved, ...rest])
-    } else {
-      setOrderedReportPoleIds(defaultIds)
-    }
-    setActiveStepIndex(0)
-    setIsSequentialStepMode(defaultIds.length >= 2)
     setIsGisPreviewOpen(true)
     if (onPreviewGis && caseItem) {
       onPreviewGis({
@@ -675,170 +253,10 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
     allAssetPoles.length,
     dispatch,
     targetSegmentId,
-    segmentDetail?.segmentId,
-    savedEditedGps,
-    savedOrderedPoleIds,
     onPreviewGis,
     caseItem,
     effectivePoleGpsLocations,
   ])
-
-  const handleMovePoleOrder = useCallback(
-    (index: number, direction: -1 | 1) => {
-      setOrderedReportPoleIds((prev) => {
-        const base = prev.length > 0 ? [...prev] : [...effectiveOrderedPoleIds]
-        const targetIdx = index + direction
-        if (index < 0 || index >= base.length || targetIdx < 0 || targetIdx >= base.length) {
-          return base
-        }
-        const temp = base[index]
-        base[index] = base[targetIdx]
-        base[targetIdx] = temp
-        return base
-      })
-      setActiveStepIndex((prevIdx) => {
-        if (prevIdx === index) return index + direction
-        if (prevIdx === index + direction) return index
-        return prevIdx
-      })
-    },
-    [effectiveOrderedPoleIds]
-  )
-
-  const handleAutoOrderReportPoles = useCallback(() => {
-    if (effectiveOrderedPoleIds.length < 2) return
-    const reportSet = new Set(effectiveOrderedPoleIds)
-    const reportItems = effectiveOrderedPoleIds
-      .map((id) => previewMapPoles.find((p) => p.id === id))
-      .filter((p): p is SegmentPoleItem => Boolean(p))
-    if (reportItems.length < 2) return
-
-    // Tìm điểm neo từ đường tuyến cũ hoặc cột đã có trên tuyến để nối chuỗi theo đúng chiều tuyến đường
-    const staticPoles = previewMapPoles.filter((p) => !reportSet.has(p.id))
-    let anchorCoord: [number, number] | null = null
-    if (roadPolylineCoords.length >= 2) {
-      const startPt = roadPolylineCoords[0]
-      const endPt = roadPolylineCoords[roadPolylineCoords.length - 1]
-      const minToStart = Math.min(...reportItems.map((p) => calculateDistanceMeters(p.coord, startPt)))
-      const minToEnd = Math.min(...reportItems.map((p) => calculateDistanceMeters(p.coord, endPt)))
-      anchorCoord = minToEnd <= minToStart ? endPt : startPt
-    } else if (staticPoles.length > 0) {
-      const orderedStatic = orderPolesByChain(
-        staticPoles.map((p) => ({ id: p.id, coord: p.coord }))
-      )
-      const firstStatic = orderedStatic[0].coord
-      const lastStatic = orderedStatic[orderedStatic.length - 1].coord
-      const minToFirst = Math.min(...reportItems.map((p) => calculateDistanceMeters(p.coord, firstStatic)))
-      const minToLast = Math.min(...reportItems.map((p) => calculateDistanceMeters(p.coord, lastStatic)))
-      anchorCoord = minToLast <= minToFirst ? lastStatic : firstStatic
-    }
-
-    if (anchorCoord) {
-      const remaining = [...reportItems]
-      const orderedIds: string[] = []
-      let curCoord = anchorCoord
-      while (remaining.length > 0) {
-        let bestIdx = 0
-        let bestDist = Infinity
-        remaining.forEach((p, idx) => {
-          const d = calculateDistanceMeters(curCoord, p.coord)
-          if (d < bestDist) {
-            bestDist = d
-            bestIdx = idx
-          }
-        })
-        const chosen = remaining.splice(bestIdx, 1)[0]
-        orderedIds.push(chosen.id)
-        curCoord = chosen.coord
-      }
-      setOrderedReportPoleIds(orderedIds)
-    } else {
-      const ordered = orderPolesByChain(reportItems.map((p) => ({ id: p.id, coord: p.coord })))
-      setOrderedReportPoleIds(ordered.map((p) => p.id))
-    }
-    setActiveStepIndex(0)
-    toast.success('Đã tự động sắp xếp thứ tự các cột theo chuỗi khoảng cách gần nhất!')
-  }, [effectiveOrderedPoleIds, previewMapPoles, roadPolylineCoords])
-
-  const handleResetReportPoleOrder = useCallback(() => {
-    const defaultIds = effectivePoleGpsLocations
-      .map((g) => g.pole_id)
-      .filter((id): id is string => Boolean(id))
-    setOrderedReportPoleIds(defaultIds)
-    setActiveStepIndex(0)
-    toast.info('Đã khôi phục thứ tự nối cột về mặc định ban đầu!')
-  }, [effectivePoleGpsLocations])
-
-  const handleSelectPoleStepFromMap = useCallback(
-    (poleId: string) => {
-      const idx = effectiveOrderedPoleIds.indexOf(poleId)
-      if (idx >= 0) {
-        setActiveStepIndex(idx)
-      }
-    },
-    [effectiveOrderedPoleIds]
-  )
-
-  const handleDraftPoleDrag = useCallback(
-    (poleId: string, newLng: number, newLat: number) => {
-      if (!canEditGps) return
-      const original = effectivePoleGpsLocations.find((g) => g.pole_id === poleId)
-      setDraftPoleCoords((prev) => {
-        if (
-          original &&
-          typeof original.lat === 'number' &&
-          typeof original.lng === 'number' &&
-          Math.abs(original.lat - newLat) <= 0.0000005 &&
-          Math.abs(original.lng - newLng) <= 0.0000005
-        ) {
-          const next = { ...prev }
-          delete next[poleId]
-          return next
-        }
-        return {
-          ...prev,
-          [poleId]: { lat: newLat, lng: newLng },
-        }
-      })
-    },
-    [canEditGps, effectivePoleGpsLocations]
-  )
-
-  const handleRestoreSinglePoleDraft = useCallback((poleId: string) => {
-    setDraftPoleCoords((prev) => {
-      const next = { ...prev }
-      delete next[poleId]
-      return next
-    })
-  }, [])
-
-  const handleSaveDraftGps = useCallback(() => {
-    if (!targetWorkOrderId) return
-    if (invalidPoleIds.length > 0) {
-      toast.error('Còn vị trí cột đèn không hợp lệ hoặc quá sát nhau. Vui lòng kéo chỉnh lại trước khi lưu!')
-      return
-    }
-    dispatch(
-      saveEditedGpsLocations({
-        workOrderId: targetWorkOrderId,
-        locations: draftPoleCoords,
-        orderedPoleIds: effectiveOrderedPoleIds,
-      })
-    )
-    const editedCount = Object.keys(draftPoleCoords).length
-    if (editedCount > 0) {
-      toast.success(
-        `Đã lưu tạm tọa độ tinh chỉnh của ${editedCount} cột (theo thứ tự ${effectiveOrderedPoleIds.join(' → ')}). Khi bấm "Duyệt & Import GIS", dữ liệu sẽ được cập nhật lên Bản đồ GIS thật!`
-      )
-    } else if (effectiveOrderedPoleIds.length >= 2) {
-      toast.success(
-        `Đã lưu thứ tự cập nhật cột (${effectiveOrderedPoleIds.join(' → ')}). Khi bấm "Duyệt & Import GIS", các cột sẽ được nối tuần tự lên Bản đồ GIS!`
-      )
-    } else {
-      toast.info('Đã khôi phục toàn bộ tọa độ về dữ liệu gốc của Kỹ sư hiện trường.')
-    }
-    setIsGisPreviewOpen(false)
-  }, [targetWorkOrderId, invalidPoleIds.length, dispatch, draftPoleCoords, effectiveOrderedPoleIds])
 
   // Tải ảnh bằng chứng nghiệm thu và danh sách cột từ Backend nếu có mã lệnh công tác
   useEffect(() => {
@@ -1109,38 +527,34 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                     Ghi chú báo cáo từ kỹ sư:
                   </div>
                   <ReportNoteText note={effectiveReportNote} className="text-xs text-slate-700 font-medium leading-relaxed whitespace-pre-line" />
-                  {(Object.keys(savedEditedGps).length > 0 || savedOrderedPoleIds.length >= 2) && (
+                  {hasGpsDraft && (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      {Object.keys(savedEditedGps).length > 0 && (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-100/90 border border-amber-300 text-[11px] font-bold text-amber-900">
-                          ✏️ Đã lưu tạm tọa độ tinh chỉnh cho {Object.keys(savedEditedGps).length} cột
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-100/90 border border-amber-300 text-[11px] font-bold text-amber-900">
+                        <span>
+                          ✏️ Bản tạm:{' '}
+                          {[
+                            savedRoute ? 'đã sửa hình tuyến' : '',
+                            Object.keys(savedEditedGps).length > 0
+                              ? `đã kéo chỉnh ${Object.keys(savedEditedGps).length} cột`
+                              : '',
+                          ]
+                            .filter(Boolean)
+                            .join(', ')}
                         </span>
-                      )}
-                      {savedOrderedPoleIds.length >= 2 && (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-100/90 border border-indigo-300 text-[11px] font-bold text-indigo-900 font-mono">
-                          <span>🔢 Thứ tự nối cột: {savedOrderedPoleIds.join(' → ')}</span>
-                          {canEditGps && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (!targetWorkOrderId) return
-                                dispatch(
-                                  saveEditedGpsLocations({
-                                    workOrderId: targetWorkOrderId,
-                                    locations: savedEditedGps,
-                                    orderedPoleIds: [],
-                                  })
-                                )
-                                toast.info('Đã xóa thứ tự nối cột tùy chỉnh và quay về mặc định.')
-                              }}
-                              className="ml-1 px-1.5 py-0.2 rounded bg-white/80 hover:bg-white text-indigo-700 border border-indigo-300 font-sans text-[10px] font-bold cursor-pointer"
-                              title="Đặt lại thứ tự nối cột về mặc định"
-                            >
-                              Đặt lại
-                            </button>
-                          )}
-                        </span>
-                      )}
+                        {canEditGps && targetWorkOrderId && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              dispatch(clearEditedGpsLocations(targetWorkOrderId))
+                              toast.info('Đã bỏ bản tạm; khi Duyệt, các cột được nối vào tuyến theo GPS kỹ sư gửi.')
+                            }}
+                            className="ml-1 px-1.5 rounded bg-white/80 hover:bg-white text-amber-800 border border-amber-300 text-[10px] font-bold cursor-pointer"
+                            title="Bỏ hình tuyến và tọa độ đã chỉnh tạm"
+                          >
+                            Bỏ bản tạm
+                          </button>
+                        )}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -1151,9 +565,9 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                 >
                   <MapIcon className="w-3.5 h-3.5" />
                   <span>Xem GIS</span>
-                  {(Object.keys(savedEditedGps).length > 0 || savedOrderedPoleIds.length >= 2) && (
+                  {hasGpsDraft && (
                     <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">
-                      {Object.keys(savedEditedGps).length || savedOrderedPoleIds.length}
+                      tạm
                     </span>
                   )}
                 </button>
@@ -1242,16 +656,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {effectivePoleGpsLocations.length > 0 ? (
-                      (savedOrderedPoleIds.length >= 2
-                        ? [
-                            ...savedOrderedPoleIds
-                              .map((pid) => effectivePoleGpsLocations.find((item) => item.pole_id === pid))
-                              .filter((item): item is WorkOrderPoleLocation => Boolean(item)),
-                            ...effectivePoleGpsLocations.filter(
-                              (item) => !item.pole_id || !savedOrderedPoleIds.includes(item.pole_id)
-                            ),
-                          ]
-                        : effectivePoleGpsLocations
+                      (effectivePoleGpsLocations
                       ).map((g, idx) => {
                         const lampStatePoleIds =
                           (isTargetDetail && workOrderDetail?.lamp_state_pole_ids) ||
@@ -1448,7 +853,11 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                                         saveEditedGpsLocations({
                                           workOrderId: targetWorkOrderId,
                                           locations: next,
-                                          orderedPoleIds: savedOrderedPoleIds,
+                                          // Tuyến tạm đi qua cột nên đưa điểm của cột về GPS kỹ sư gửi
+                                          route:
+                                            savedRoute && typeof g.lat === 'number' && typeof g.lng === 'number'
+                                              ? movePoleNode(savedRoute, g.pole_id, [g.lng, g.lat])
+                                              : undefined,
                                         })
                                       )
                                       toast.info(`Đã khôi phục tọa độ gốc của kỹ sư cho cột ${code(g.pole_id)}.`)
@@ -2550,459 +1959,24 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
         </div>
       </div>
 
-      {/* Popup Bản Đồ Vệ Tinh Xem Trước & Kéo Thả Tinh Chỉnh Tọa Độ GIS (Dữ Liệu Tạm) */}
-      {isGisPreviewOpen && (
-        <div
-          className="fixed inset-0 z-70 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-150"
-          onClick={() => setIsGisPreviewOpen(false)}
-        >
-          <div
-            className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200 flex flex-col max-h-[92dvh] md:max-h-[92vh] overflow-hidden animate-in zoom-in-95 duration-150"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header Popup GIS */}
-            <div className="px-6 py-4 bg-linear-to-r from-indigo-700 via-violet-700 to-indigo-800 text-white flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center shrink-0">
-                  <MapIcon className="w-5 h-5 text-white" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono text-xs bg-white/20 px-2 py-0.5 rounded-md font-bold">
-                      {targetWorkOrderId || caseItem.code}
-                    </span>
-                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/30">
-                      {canEditGps
-                        ? 'Kéo thả ghim cột (✥) để tinh chỉnh tạm'
-                        : 'Phiếu đã nghiệm thu — Chế độ chỉ xem'}
-                    </span>
-                  </div>
-                  <h3 className="font-extrabold text-sm sm:text-base mt-0.5 truncate">
-                    Xem &amp; Tinh chỉnh Tọa độ GIS:{' '}
-                    {matchedSegment?.segment_name || formatSegmentDisplay(caseItem.segment)}
-                  </h3>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setIsGisPreviewOpen(false)}
-                className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center transition cursor-pointer shrink-0"
-                title="Đóng bản đồ xem trước"
-              >
-                <X className="w-4 h-4 text-white" />
-              </button>
-            </div>
-
-            {/* Body Popup GIS */}
-            <div className="p-5 overflow-y-auto flex-1 flex flex-col gap-3.5 custom-scrollbar bg-slate-50/60">
-              {/* Hướng dẫn & Thông số nhanh (Cố định chiều cao, không bao giờ co giãn) */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs shrink-0">
-                <div className="p-2.5 rounded-2xl bg-white border border-slate-200 flex items-center justify-between">
-                  <span className="text-slate-500 font-semibold">Tuyến đường:</span>
-                  <span className="font-extrabold text-slate-900 truncate ml-2">
-                    {matchedSegment?.external_ref || targetSegmentId || formatSegmentDisplay(caseItem.segment)}
-                  </span>
-                </div>
-                <div className="p-2.5 rounded-2xl bg-white border border-slate-200 flex items-center justify-between">
-                  <span className="text-slate-500 font-semibold">Số cột kỹ sư gửi:</span>
-                  <span className="font-extrabold text-indigo-700 font-mono">
-                    {effectivePoleGpsLocations.length} cột
-                  </span>
-                </div>
-                <div className="p-2.5 rounded-2xl bg-white border border-slate-200 flex items-center justify-between">
-                  <span className="text-slate-500 font-semibold">Quy tắc kiểm tra:</span>
-                  <span className="font-extrabold text-emerald-700 font-mono">
-                    Nối tuần tự • Cách nhau ≥ {MIN_POLE_CLEARANCE_M} m
-                  </span>
-                </div>
-              </div>
-
-              {/* Thanh điều hướng Cập nhật tuần tự từng cột (Khi có từ 2 cột trở lên) */}
-              {effectiveOrderedPoleIds.length >= 2 && (
-                <div className="p-3 rounded-2xl bg-indigo-50/80 border border-indigo-200 flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="px-2 py-0.5 rounded-md bg-indigo-600 text-white font-extrabold text-[11px]">
-                      Thứ tự nối cột ({effectiveOrderedPoleIds.length} cột)
-                    </span>
-                    {effectiveOrderedPoleIds.map((pid, idx) => {
-                      const isCurrentStep = isSequentialStepMode && idx === activeStepIndex
-                      const hasErr = Boolean(poleValidations[pid]?.errorVn)
-                      return (
-                        <React.Fragment key={pid}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveStepIndex(idx)
-                              setIsSequentialStepMode(true)
-                            }}
-                            className={`px-2.5 py-1 rounded-lg font-mono font-bold text-[11px] border transition cursor-pointer flex items-center gap-1 ${
-                              hasErr
-                                ? 'bg-rose-100 text-rose-800 border-rose-400'
-                                : isCurrentStep
-                                ? 'bg-indigo-700 text-white border-indigo-800 shadow-xs ring-2 ring-indigo-300'
-                                : 'bg-white text-slate-700 border-slate-300 hover:border-indigo-400'
-                            }`}
-                            title={`Bấm để chọn tinh chỉnh cột ${code(pid)} (Bước ${idx + 1})`}
-                          >
-                            <span className="text-[10px] opacity-80">#{idx + 1}</span>
-                            <span>{code(pid)}</span>
-                          </button>
-                          {idx < effectiveOrderedPoleIds.length - 1 && (
-                            <span className="text-indigo-400 font-bold">→</span>
-                          )}
-                        </React.Fragment>
-                      )
-                    })}
-                  </div>
-
-                  {canEditGps && (
-                    <div className="flex items-center gap-1.5 ml-auto flex-wrap">
-                      <button
-                        type="button"
-                        onClick={handleAutoOrderReportPoles}
-                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-300 transition cursor-pointer flex items-center gap-1"
-                        title="Tự động sắp xếp thứ tự các cột theo chuỗi khoảng cách gần nhất dọc theo tuyến"
-                      >
-                        <Sparkles className="w-3 h-3" />
-                        <span>Tự sắp theo chuỗi</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleResetReportPoleOrder}
-                        className="px-2 py-1 rounded-lg text-[11px] font-bold bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 transition cursor-pointer flex items-center gap-1"
-                        title="Khôi phục thứ tự cột về mặc định ban đầu"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        <span>Mặc định</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setIsSequentialStepMode((prev) => !prev)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
-                          isSequentialStepMode
-                            ? 'bg-indigo-100 text-indigo-800 border-indigo-300'
-                            : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
-                        }`}
-                        title="Chuyển đổi giữa chế độ chỉnh từng cột theo thứ tự hoặc mở khóa kéo tất cả cột"
-                      >
-                        {isSequentialStepMode ? 'Chế độ: Từng cột' : 'Chế độ: Tất cả cột'}
-                      </button>
-
-                      {isSequentialStepMode && (
-                        <>
-                          <button
-                            type="button"
-                            disabled={activeStepIndex <= 0}
-                            onClick={() => setActiveStepIndex((i) => Math.max(0, i - 1))}
-                            className="p-1 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                            title="Quay lại cột trước"
-                          >
-                            <ChevronLeft className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={activeStepIndex >= effectiveOrderedPoleIds.length - 1}
-                            onClick={() =>
-                              setActiveStepIndex((i) =>
-                                Math.min(effectiveOrderedPoleIds.length - 1, i + 1)
-                              )
-                            }
-                            className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] flex items-center gap-1 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                            title="Xác nhận cột hiện tại và chuyển sang cột tiếp theo"
-                          >
-                            <span>Cột tiếp</span>
-                            <ChevronRight className="w-3.5 h-3.5" />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Bản đồ vệ tinh tương tác (Cố định vị trí tuyệt đối để không bao giờ bị giật khung khi kéo thả) */}
-              <div className="relative w-full h-[350px] shrink-0 rounded-2xl overflow-hidden border border-slate-300 shadow-xs bg-slate-900">
-                <SegmentRouteMap
-                  height="350px"
-                  coordinates={previewRouteInfo.initialCoords}
-                  startCoord={previewRouteInfo.initialStart}
-                  endCoord={previewRouteInfo.initialEnd}
-                  poles={previewMapPoles}
-                  communeId={matchedSegment?.commune_id || workOrderDetail?.commune_id}
-                  editablePoleIds={canEditGps ? editablePoleIds : []}
-                  invalidPoleIds={invalidPoleIds}
-                  orderedReportPoleIds={effectiveOrderedPoleIds}
-                  onSelectPoleStep={handleSelectPoleStepFromMap}
-                  onPoleLocationChange={handleDraftPoleDrag}
-                />
-
-                {/* Thanh trạng thái kiểm tra hành lang nổi gọn trên đáy bản đồ (pointer-events-none, không làm dịch chuyển khung bản đồ) */}
-                <div className="pointer-events-none absolute bottom-2.5 left-2.5 right-12 z-40 flex items-center">
-                  {validationErrorMessages.length > 0 ? (
-                    <div className="px-3 py-1.5 rounded-xl bg-rose-600/95 text-white text-[11px] font-bold shadow-lg border border-rose-300/60 flex items-center gap-2 backdrop-blur-xs">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-200" />
-                      <span className="truncate">{validationErrorMessages[0]}</span>
-                    </div>
-                  ) : (
-                    <div className="px-3 py-1.5 rounded-xl bg-slate-900/80 text-emerald-300 text-[11px] font-bold shadow-md border border-white/15 flex items-center gap-1.5 backdrop-blur-xs">
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-                      <span>
-                        {isSequentialStepMode && effectiveOrderedPoleIds.length >= 2 && activeSequentialPoleId
-                          ? `Bước ${activeStepIndex + 1}/${effectiveOrderedPoleIds.length}: Đang mở khóa kéo thả cột ${activeSequentialPoleId} (✥) — tuyến nối tuần tự hợp lệ`
-                          : `Vị trí các cột hợp lệ (tuyến nối tuần tự, cách nhau ≥ ${MIN_POLE_CLEARANCE_M} m)`}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Bảng Tọa độ Thời gian thực (Cập nhật tức thì khi Quản lý kéo thả ghim trên bản đồ) */}
-              <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-2xs shrink-0">
-                <div className="px-4 py-2.5 bg-slate-100/80 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-xs font-extrabold text-slate-800">
-                    Bảng tọa độ GPS theo thời gian thực khi kéo thả trên bản đồ
-                  </span>
-                  {canEditGps && Object.keys(draftPoleCoords).length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setDraftPoleCoords({})}
-                      className="text-[11px] font-bold text-amber-700 hover:text-amber-900 flex items-center gap-1 cursor-pointer"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Khôi phục tất cả về tọa độ gốc của kỹ sư</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="overflow-x-auto max-h-48">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 text-slate-500 border-b border-slate-200 text-[10.5px] uppercase">
-                        <th className="py-2 px-3 font-extrabold">Thứ tự &amp; Mã cột</th>
-                        <th className="py-2 px-3 font-extrabold">Tọa độ Kỹ sư gửi (Gốc)</th>
-                        <th className="py-2 px-3 font-extrabold">Tọa độ trên bản đồ (Hiện tại)</th>
-                        <th className="py-2 px-3 font-extrabold">Độ lệch / Khoảng cách</th>
-                        <th className="py-2 px-3 font-extrabold text-right">Thao tác</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {effectiveOrderedPoleIds.map((pid, idx) => {
-                        const g = effectivePoleGpsLocations.find((item) => item.pole_id === pid)
-                        if (!g) return null
-                        const draft = pid ? draftPoleCoords[pid] : undefined
-                        const curLat = typeof draft?.lat === 'number' ? draft.lat : g.lat
-                        const curLng = typeof draft?.lng === 'number' ? draft.lng : g.lng
-                        const valInfo = pid ? poleValidations[pid] : undefined
-                        const isMod = Boolean(valInfo?.isModified)
-                        const hasErr = Boolean(valInfo?.errorVn)
-                        const isCurrentStep =
-                          isSequentialStepMode &&
-                          effectiveOrderedPoleIds.length >= 2 &&
-                          idx === activeStepIndex
-
-                        return (
-                          <tr
-                            key={pid || idx}
-                            onClick={() => {
-                              if (effectiveOrderedPoleIds.length >= 2) {
-                                setActiveStepIndex(idx)
-                              }
-                            }}
-                            className={
-                              hasErr
-                                ? 'bg-rose-50/70'
-                                : isCurrentStep
-                                ? 'bg-indigo-50/70 ring-1 ring-inset ring-indigo-300'
-                                : isMod
-                                ? 'bg-amber-50/60'
-                                : 'hover:bg-slate-50'
-                            }
-                          >
-                            <td className="py-2 px-3 font-mono font-black text-slate-900">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                {effectiveOrderedPoleIds.length >= 2 && (
-                                  <span
-                                    className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
-                                      isCurrentStep
-                                        ? 'bg-indigo-600 text-white'
-                                        : 'bg-slate-200 text-slate-700'
-                                    }`}
-                                  >
-                                    #{idx + 1}
-                                  </span>
-                                )}
-                                <span>{code(pid)}</span>
-                                {isCurrentStep && canEditGps && (
-                                  <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 border border-indigo-300 font-sans text-[10px] font-bold">
-                                    Đang chọn kéo
-                                  </span>
-                                )}
-                                {isMod && !hasErr && (
-                                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-sans text-[10px] font-bold">
-                                    Đã kéo chỉnh
-                                  </span>
-                                )}
-                                {hasErr && (
-                                  <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 font-sans text-[10px] font-bold">
-                                    Vi phạm vị trí
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-                            <td className="py-2 px-3 font-mono text-slate-500">
-                              <div>
-                                {g.lat != null && g.lng != null
-                                  ? `${g.lat.toFixed(6)}, ${g.lng.toFixed(6)}`
-                                  : '-'}
-                              </div>
-                              {typeof g.accuracy_m === 'number' && (
-                                <span
-                                  className={`mt-0.5 inline-block px-1.5 py-0.2 rounded text-[10px] font-bold ${
-                                    g.accuracy_m > 10
-                                      ? 'bg-amber-100 text-amber-800'
-                                      : 'bg-slate-100 text-slate-600'
-                                  }`}
-                                >
-                                  Sai số GPS: ±{g.accuracy_m.toFixed(1)} m
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-2 px-3 font-mono font-extrabold text-indigo-700">
-                              {curLat != null && curLng != null
-                                ? `${curLat.toFixed(6)}, ${curLng.toFixed(6)}`
-                                : '-'}
-                            </td>
-                            <td className="py-2 px-3">
-                              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                                <span className="font-semibold text-slate-700">
-                                  Dời:{' '}
-                                  <strong>
-                                    {(valInfo?.movedMeters ?? 0).toLocaleString('vi-VN', {
-                                      maximumFractionDigits: 1,
-                                    })}{' '}
-                                    m
-                                  </strong>
-                                </span>
-                                {valInfo?.nearestPoleDistMeters != null && (
-                                  <span
-                                    className={`px-1.5 py-0.5 rounded font-bold ${
-                                      valInfo.nearestPoleDistMeters < MIN_POLE_CLEARANCE_M
-                                        ? 'bg-rose-100 text-rose-800 border border-rose-300'
-                                        : 'bg-slate-100 text-slate-700 border border-slate-200'
-                                    }`}
-                                  >
-                                    Cách cột gần nhất:{' '}
-                                    {valInfo.nearestPoleDistMeters.toLocaleString('vi-VN', {
-                                      maximumFractionDigits: 1,
-                                    })}{' '}
-                                    m
-                                  </span>
-                                )}
-                                {valInfo?.distToRoadMeters != null && (
-                                  <span
-                                    className={`px-1.5 py-0.5 rounded font-bold ${
-                                      valInfo.distToRoadMeters > BACKEND_CORRIDOR_LIMIT_M
-                                        ? 'bg-rose-100 text-rose-800 border border-rose-300'
-                                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    }`}
-                                  >
-                                    Cách tuyến:{' '}
-                                    {valInfo.distToRoadMeters.toLocaleString('vi-VN', {
-                                      maximumFractionDigits: 1,
-                                    })}{' '}
-                                    m / {BACKEND_CORRIDOR_LIMIT_M} m
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-                            <td className="py-2 px-3 text-right">
-                              <div
-                                className="inline-flex items-center justify-end gap-1"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                {canEditGps && effectiveOrderedPoleIds.length >= 2 && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      disabled={idx === 0}
-                                      onClick={() => handleMovePoleOrder(idx, -1)}
-                                      className="p-1 rounded-md bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
-                                      title="Đưa cột này lên bước trước"
-                                    >
-                                      <ArrowUp className="w-3 h-3" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={idx === effectiveOrderedPoleIds.length - 1}
-                                      onClick={() => handleMovePoleOrder(idx, 1)}
-                                      className="p-1 rounded-md bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
-                                      title="Đưa cột này xuống bước sau"
-                                    >
-                                      <ArrowDown className="w-3 h-3" />
-                                    </button>
-                                  </>
-                                )}
-                                {canEditGps && pid && isMod ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRestoreSinglePoleDraft(pid)}
-                                    className="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition"
-                                  >
-                                    <RotateCcw className="w-3 h-3" />
-                                    <span>Gốc</span>
-                                  </button>
-                                ) : (
-                                  <span className="text-[11px] text-slate-400 ml-1">Tọa độ gốc</span>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-
-            {/* Footer Popup GIS */}
-            <div className="px-6 py-3.5 border-t border-slate-200 bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
-              <div className="text-[11px] text-slate-600 max-w-xl leading-relaxed">
-                💡 <strong>Lưu ý:</strong> Tọa độ điều chỉnh trên bản đồ này là <strong>dữ liệu tạm</strong>. Chỉ khi bạn bấm{' '}
-                <strong className="text-indigo-700">Lưu tọa độ đã chỉnh</strong> và sau đó bấm{' '}
-                <strong className="text-emerald-700">Duyệt &amp; Import GIS</strong> trên phiếu công tác thì dữ liệu mới được cập nhật lên Bản đồ GIS thật.
-              </div>
-
-              <div className="flex items-center gap-2 ml-auto">
-                <button
-                  type="button"
-                  onClick={() => setIsGisPreviewOpen(false)}
-                  className="px-4 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-100 transition cursor-pointer"
-                >
-                  Đóng
-                </button>
-                {canEditGps && (
-                  <button
-                    type="button"
-                    disabled={invalidPoleIds.length > 0}
-                    onClick={handleSaveDraftGps}
-                    className={`flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold rounded-xl shadow-xs transition ${
-                      invalidPoleIds.length > 0
-                        ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                        : 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer active:scale-95'
-                    }`}
-                  >
-                    <Save className="w-3.5 h-3.5" />
-                    <span>Lưu tọa độ đã chỉnh</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+      {/* Popup Xem GIS: kéo cột / điểm uốn để chỉnh tạm tuyến trước khi Duyệt */}
+      {isGisPreviewOpen && targetWorkOrderId && (
+        <GisPreviewPopup
+          workOrderId={targetWorkOrderId}
+          title={matchedSegment?.segment_name || formatSegmentDisplay(caseItem.segment)}
+          segmentLabel={matchedSegment?.external_ref || targetSegmentId || formatSegmentDisplay(caseItem.segment)}
+          segmentId={targetSegmentId}
+          communeId={matchedSegment?.commune_id || workOrderDetail?.commune_id}
+          canEdit={canEditGps}
+          isLoading={isGisDataLoading}
+          reportedLocations={effectivePoleGpsLocations}
+          assetPoles={allAssetPoles}
+          storedLine={storedLine}
+          storedLocationOf={storedLocationOf}
+          savedEdits={savedEditedGps}
+          savedRoute={savedRoute}
+          onClose={() => setIsGisPreviewOpen(false)}
+        />
       )}
 
       {/* Modal Xem Phóng To Hình Ảnh (Lightbox Preview) */}

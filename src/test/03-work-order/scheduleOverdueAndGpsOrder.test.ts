@@ -73,13 +73,13 @@ describe('getPhaseOverdueInfo (unified overdue state)', () => {
   })
 })
 
-describe('workScheduleSlice overdue filter & sequential GPS draft order', () => {
+describe('workScheduleSlice overdue filter & GPS draft route', () => {
   it('accepts unified "overdue" filterPhase', () => {
     const state = reducer(undefined, setFilterPhase('overdue'))
     expect(state.filterPhase).toBe('overdue')
   })
 
-  it('stores and clears sequential pole order alongside edited GPS locations', () => {
+  it('stores and clears the edited route alongside edited GPS locations', () => {
     let state = reducer(
       undefined,
       saveEditedGpsLocations({
@@ -87,17 +87,26 @@ describe('workScheduleSlice overdue filter & sequential GPS draft order', () => 
         locations: {
           'POLE-2': { lat: 21.0285, lng: 105.8542 },
         },
-        orderedPoleIds: ['POLE-3', 'POLE-1', 'POLE-2'],
+        route: [
+          { coord: [105.8530, 21.0280] },
+          { poleId: 'POLE-2', coord: [105.8542, 21.0285] },
+          { coord: [105.8560, 21.0290] },
+        ],
       })
     )
 
     expect(state.editedGpsByWorkOrder['WO-100']).toEqual({
       'POLE-2': { lat: 21.0285, lng: 105.8542 },
     })
-    expect(state.orderedGpsPolesByWorkOrder['WO-100']).toEqual(['POLE-3', 'POLE-1', 'POLE-2'])
+    expect(state.editedRouteByWorkOrder['WO-100']).toHaveLength(3)
+
+    // Không truyền route thì giữ hình tuyến tạm đang có
+    state = reducer(state, saveEditedGpsLocations({ workOrderId: 'WO-100', locations: {} }))
+    expect(state.editedGpsByWorkOrder['WO-100']).toBeUndefined()
+    expect(state.editedRouteByWorkOrder['WO-100']).toHaveLength(3)
 
     state = reducer(state, clearEditedGpsLocations('WO-100'))
     expect(state.editedGpsByWorkOrder['WO-100']).toBeUndefined()
-    expect(state.orderedGpsPolesByWorkOrder['WO-100']).toBeUndefined()
+    expect(state.editedRouteByWorkOrder['WO-100']).toBeUndefined()
   })
 })
