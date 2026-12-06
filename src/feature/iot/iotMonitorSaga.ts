@@ -541,12 +541,15 @@ function* loadSingleElectricalChunk(
 function* liveElectricalChunksPoll(
   key: string,
   feederId: string,
-  timeBasis: ElectricalTimeBasis
+  timeBasis: ElectricalTimeBasis,
+  pollMs: number
 ) {
   const fetchHistory = iotAPI.getFeederElectricalHistory
 
   while (true) {
-    yield delay(ELECTRICAL_POLL_MS)
+    // Tab bị ẩn: giãn về ELECTRICAL_POLL_MS (20 mẫu mỗi lượt vẫn đủ phủ 10 giây khi node gửi mỗi giây).
+    const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
+    yield delay(hidden ? Math.max(pollMs, ELECTRICAL_POLL_MS) : pollMs)
     try {
       const page: IotFeederHistoryResult = yield call(fetchHistory, feederId, {
         page: 1,
@@ -572,7 +575,7 @@ function* electricalChunksSession(
   payload: ReturnType<typeof startElectricalChunks>['payload'],
   reqCh: Channel<RequestElectricalChunksPayload>
 ): Generator<unknown, void, unknown> {
-  const { key, feederId, timeBasis, live } = payload
+  const { key, feederId, timeBasis, live, pollMs = ELECTRICAL_POLL_MS } = payload
   if (!feederId) return
 
   const wakeCh = channel<string>()
@@ -585,7 +588,7 @@ function* electricalChunksSession(
   let requestSeq = 0
 
   const liveTask: Task | null = live
-    ? ((yield fork(liveElectricalChunksPoll, key, feederId, timeBasis)) as Task)
+    ? ((yield fork(liveElectricalChunksPoll, key, feederId, timeBasis, pollMs)) as Task)
     : null
 
   function* pumpQueue(): Generator<unknown, void, unknown> {

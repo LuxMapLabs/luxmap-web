@@ -24,6 +24,8 @@ export interface UseElectricalChunksOptions {
   timeBasis?: ElectricalTimeBasis
   /** `true` bật hỏi định kỳ mẫu mới mỗi `ELECTRICAL_POLL_MS`. */
   live?: boolean
+  /** Chu kỳ hỏi mẫu mới khi `live` (ms); bỏ trống = `ELECTRICAL_POLL_MS`. */
+  pollMs?: number
   /** Khung đang xem trên biểu đồ (ms). */
   view: ElectricalTimeSpan
   /** Khung nhìn 24 giờ trên thanh trượt (ms). */
@@ -47,6 +49,7 @@ export function useElectricalChunks(
   {
     timeBasis = 'measured_at',
     live = true,
+    pollMs,
     view,
     track,
     direction,
@@ -68,11 +71,11 @@ export function useElectricalChunks(
 
   useEffect(() => {
     if (!feederId) return
-    dispatch(startElectricalChunks({ key, feederId, timeBasis, live }))
+    dispatch(startElectricalChunks({ key, feederId, timeBasis, live, pollMs }))
     return () => {
       dispatch(stopElectricalChunks({ key }))
     }
-  }, [feederId, timeBasis, live, dispatch, key])
+  }, [feederId, timeBasis, live, pollMs, dispatch, key])
 
   useEffect(() => {
     if (!feederId) return

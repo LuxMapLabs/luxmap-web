@@ -429,6 +429,26 @@ describe('electricalChunks — reducer của iotMonitorSlice', () => {
     expect(entry.points[9_999].time).toBe(BASE + 10_000 * 10_000)
   })
 
+  it('electricalChunksAbsorb giữ nguyên chuỗi khi không có mẫu mới, trộn đúng chỗ trang cũ hơn', () => {
+    let state = iotMonitorReducer(
+      undefined,
+      startElectricalChunks({ key: 'k1', feederId: 'FDR-001', timeBasis: 'measured_at', live: true })
+    )
+    const recent = [3, 4, 5].map((i) => makeSample(BASE + i * 1_000, i))
+    state = iotMonitorReducer(state, electricalChunksAbsorb({ key: 'k1', samples: recent }))
+    const before = selectElectricalChunks({ iotMonitor: state }, 'k1')!.points
+
+    // Lần hỏi định kỳ trả lại đúng các mẫu đã có: không đổi tham chiếu (màn hình không vẽ lại).
+    state = iotMonitorReducer(state, electricalChunksAbsorb({ key: 'k1', samples: [...recent].reverse() }))
+    expect(selectElectricalChunks({ iotMonitor: state }, 'k1')!.points).toBe(before)
+
+    // Trang cũ hơn (giờ đo xen kẽ) được trộn vào đúng thứ tự, mẫu trùng bị bỏ.
+    const older = [4, 2, 1].map((i) => makeSample(BASE + i * 1_000, i))
+    state = iotMonitorReducer(state, electricalChunksAbsorb({ key: 'k1', samples: older }))
+    const times = selectElectricalChunks({ iotMonitor: state }, 'k1')!.points.map((p) => p.time - BASE)
+    expect(times).toEqual([1_000, 2_000, 3_000, 4_000, 5_000])
+  })
+
   it('setElectricalChunkState đổi trạng thái từng khúc và xóa khi truyền null; force xóa lỗi', () => {
     let state = iotMonitorReducer(
       undefined,

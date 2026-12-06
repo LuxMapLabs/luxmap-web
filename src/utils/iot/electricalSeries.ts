@@ -144,6 +144,61 @@ export function mergeElectricalPoints(
   return [...byKey.values()].sort((a, b) => a.time - b.time || a.cursor - b.cursor).slice(-maxPoints)
 }
 
+/** Vị trí đầu tiên trong `points` (đã sắp theo time) có `time >= time`. */
+function lowerBoundByTime(points: ElectricalPoint[], time: number): number {
+  let lo = 0
+  let hi = points.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (points[mid].time < time) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+/**
+ * Thêm mẫu mới vào chuỗi đã sắp theo thời gian, bỏ mẫu đã có (cùng key), không giới hạn số điểm.
+ * Không có mẫu mới thì trả lại đúng `prev` (để store không đổi, màn hình không vẽ lại).
+ * Mẫu mới đều sau điểm cuối thì nối thẳng; còn lại trộn hai dãy đã sắp, O(n + m log m) thay vì sắp lại cả chuỗi.
+ */
+export function absorbElectricalSamples(
+  prev: ElectricalPoint[],
+  samples: IotFeederHistorySample[],
+  timeBasis: ElectricalSampleBasis = 'measured_at'
+): ElectricalPoint[] {
+  const seen = new Set<string>()
+  const fresh: ElectricalPoint[] = []
+  for (const s of samples) {
+    const p = toElectricalPoint(s, timeBasis)
+    if (!p || seen.has(p.key)) continue
+    seen.add(p.key)
+    let i = lowerBoundByTime(prev, p.time)
+    let exists = false
+    while (i < prev.length && prev[i].time === p.time) {
+      if (prev[i].key === p.key) {
+        exists = true
+        break
+      }
+      i++
+    }
+    if (!exists) fresh.push(p)
+  }
+  if (fresh.length === 0) return prev
+
+  const byTime = (a: ElectricalPoint, b: ElectricalPoint) => a.time - b.time || a.cursor - b.cursor
+  fresh.sort(byTime)
+  const last = prev[prev.length - 1]
+  if (!last || byTime(fresh[0], last) >= 0) return prev.concat(fresh)
+
+  const merged: ElectricalPoint[] = new Array(prev.length + fresh.length)
+  let a = 0
+  let b = 0
+  for (let k = 0; k < merged.length; k++) {
+    merged[k] = b >= fresh.length || (a < prev.length && byTime(prev[a], fresh[b]) <= 0) ? prev[a++] : fresh[b++]
+  }
+  return merged
+}
+
 /** Một điểm sau khi gộp: `count` = số mẫu thô trong khoảng, `backfillCount` = số mẫu gửi bù trong đó. */
 export interface ElectricalBucketPoint extends ElectricalPoint {
   count: number

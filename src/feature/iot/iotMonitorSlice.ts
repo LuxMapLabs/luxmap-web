@@ -1,4 +1,4 @@
-import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
+import { createSlice, isDraft, original, type PayloadAction } from '@reduxjs/toolkit'
 import type {
   IotAutoSchedule,
   IotCommandRequest,
@@ -16,6 +16,7 @@ import type {
 } from '../../types/iot/feeders'
 import type { IotServerStatus } from '../../types/iot/servers'
 import {
+  absorbElectricalSamples,
   mergeElectricalPoints,
   type ElectricalChunkDirection,
   type ElectricalChunkState,
@@ -327,6 +328,8 @@ export const iotMonitorSlice = createSlice({
         feederId: string
         timeBasis: ElectricalTimeBasis
         live: boolean
+        /** Chu kỳ hỏi mẫu mới khi `live` (ms); mặc định `ELECTRICAL_POLL_MS`. Saga đọc, không lưu vào state. */
+        pollMs?: number
       }>
     ) => {
       const { key, feederId, timeBasis, live } = action.payload
@@ -385,7 +388,11 @@ export const iotMonitorSlice = createSlice({
       if (!entry) return
       const samples = action.payload.samples
       if (!samples || samples.length === 0) return
-      entry.points = mergeElectricalPoints(entry.points, samples, Number.MAX_SAFE_INTEGER, entry.timeBasis)
+      // Đọc mảng gốc (không qua proxy Immer) vì chuỗi có thể tới hàng chục nghìn mẫu và được gộp mỗi giây.
+      const prev = isDraft(entry.points) ? (original(entry.points) ?? entry.points) : entry.points
+      const next = absorbElectricalSamples(prev, samples, entry.timeBasis)
+      // Không có mẫu mới thì giữ nguyên tham chiếu để màn hình không vẽ lại.
+      if (next !== prev) entry.points = next
     },
     /** Gộp khoảng sửa theo phiếu + giờ bắt đầu; bản mới ghi đè (khoảng đang mở có `ended_at` khi sửa xong). */
     electricalRepairPeriodsAbsorb: (

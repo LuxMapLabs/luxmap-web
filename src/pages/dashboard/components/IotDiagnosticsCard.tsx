@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState, useEffect } from 'react'
-import { Cpu, RotateCcw } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Cpu, RotateCcw } from 'lucide-react'
 import {
   ResponsiveContainer,
   PieChart,
@@ -17,7 +17,6 @@ import type { IotDiagnosticSummaryItem } from '../../../types/iot/diagnostics'
 import type { IotServerStatus } from '../../../types/iot/servers'
 import { ElectricalWindowSlider } from '../../../components/ElectricalWindowSlider'
 import { useElectricalChunks } from '../../../hooks/iot/useElectricalChunks'
-import { ELECTRICAL_POLL_MS } from '../../../feature/iot/iotMonitorSlice'
 import {
   IOT_DIAGNOSTIC_STATUS,
   IOT_ELECTRICAL_STATUS,
@@ -31,6 +30,7 @@ import {
   ELECTRICAL_METRICS,
   ELECTRICAL_METRIC_KEYS,
   bucketElectricalPoints,
+  buildAxisTicks,
   clampWindowEnd,
   formatMetric,
   insertElectricalGaps,
@@ -49,8 +49,24 @@ interface IotDiagnosticsCardProps {
 
 type DonutGroupKey = IotNodeGroupKey
 
-/** Khung xem trên biểu đồ dashboard (1 giờ), kéo được trong dải 24 giờ gần nhất. */
-const DASHBOARD_WINDOW_MS = 3_600_000
+/** Khung xem trên biểu đồ dashboard: trục X luôn trải đúng 30 giây theo giờ đo. */
+const DASHBOARD_WINDOW_MS = 30_000
+/** Chu kỳ hỏi mẫu mới riêng cho dashboard (1 giây) để khung 30 giây trôi liên tục như trước. */
+const DASHBOARD_POLL_MS = 1_000
+/** Dải hiển thị trên thanh kéo (1 giờ); kéo con trượt quá mép thì dải lùi/tiến tiếp trong 24 giờ gần nhất. */
+const DASHBOARD_TRACK_MS = 3_600_000
+/** Khoảng cách nhãn trục X (5 giây). */
+const DASHBOARD_TICK_MS = 5_000
+/** Bước gom tối thiểu của đường mini trên thanh kéo. */
+const DASHBOARD_MINI_BUCKET_MS = 10_000
+/** Kéo về cách mẫu mới nhất trong ngưỡng này thì quay lại chế độ bám theo. */
+const FOLLOW_SNAP_MS = 5_000
+/** Thang trục Y cố định theo chỉ số để đường không nhảy thang khi số đo đổi. */
+const Y_DOMAIN: Record<ElectricalMetric, [number, number]> = {
+  power: [0, 600],
+  current: [0, 120],
+  voltage: [0, 6],
+}
 /** Tối đa số mẫu còn vẽ chấm cho từng mẫu trực tiếp; nhiều hơn chỉ vẽ chấm cho mẫu gửi bù. */
 const MAX_LIVE_DOTS = 120
 
@@ -65,8 +81,8 @@ const formatSampleDateTime = (ms: number | null) => {
   })
 }
 
-const formatClock = (ms: number) =>
-  new Date(ms).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+const formatClockSeconds = (ms: number) =>
+  new Date(ms).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
 const CHART_GROUPS: ReadonlyArray<{
   key: DonutGroupKey
@@ -148,38 +164,52 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
 
   const feederId = selectedNode?.feeder_id || null
 
-  // Dải 24 giờ trên thanh kéo trượt theo giờ hiện tại mỗi ELECTRICAL_POLL_MS.
+  // Giờ hiện tại, nhích theo mỗi lần hỏi mẫu mới (DASHBOARD_POLL_MS).
   const [nowMs, setNowMs] = useState(() => Date.now())
-  // Mốc cuối khung đang ghim khi kéo về quá khứ; null = bám theo mẫu mới nhất.
+  // Mốc cuối khung 30 giây đang ghim khi kéo về quá khứ; null = bám theo mẫu mới nhất.
   const [pinnedEnd, setPinnedEnd] = useState<number | null>(null)
+  // Mốc cuối dải 1 giờ trên thanh kéo khi đã cuộn dải về quá khứ; null = dải kết thúc ở hiện tại.
+  const [pinnedTrackEnd, setPinnedTrackEnd] = useState<number | null>(null)
   const [direction, setDirection] = useState<ElectricalChunkDirection>(0)
   // Giờ của mẫu mới nhất đã biết (từ lần hỏi định kỳ hoặc khúc đã tải); null = chưa có.
   const [latestTime, setLatestTime] = useState<number | null>(null)
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), ELECTRICAL_POLL_MS)
+    const timer = window.setInterval(() => setNowMs(Date.now()), DASHBOARD_POLL_MS)
     return () => window.clearInterval(timer)
   }, [])
 
   useEffect(() => {
     setPinnedEnd(null)
+    setPinnedTrackEnd(null)
     setDirection(0)
     setLatestTime(null)
   }, [feederId])
 
-  const trackStart = nowMs - ELECTRICAL_HISTORY_MS
-  const trackEnd = nowMs
-  const minWindowEnd = trackStart + DASHBOARD_WINDOW_MS
+  // Mép phải xa nhất có thể xem; lấy cả giờ mẫu mới nhất để mẫu vừa tới (hoặc đồng hồ node lệch) không bị cắt.
+  const liveEnd = Math.max(nowMs, latestTime ?? nowMs)
+  const historyStart = nowMs - ELECTRICAL_HISTORY_MS
+  const minWindowEnd = historyStart + DASHBOARD_WINDOW_MS
   // Khi bám theo: khung kết thúc ở mẫu mới nhất để node gửi chậm vẫn có dữ liệu trên biểu đồ.
-  const followEnd = clampWindowEnd(latestTime ?? trackEnd, minWindowEnd, trackEnd)
-  const windowEnd =
-    pinnedEnd === null ? followEnd : clampWindowEnd(pinnedEnd, minWindowEnd, trackEnd)
+  const followEnd = clampWindowEnd(latestTime ?? liveEnd, minWindowEnd, liveEnd)
+  const windowEnd = pinnedEnd === null ? followEnd : clampWindowEnd(pinnedEnd, minWindowEnd, liveEnd)
   const windowStart = windowEnd - DASHBOARD_WINDOW_MS
+  // Dải 1 giờ trên thanh kéo luôn chứa khung 30 giây đang xem và nằm trong 24 giờ gần nhất.
+  const trackEnd = Math.min(
+    liveEnd,
+    Math.max(
+      windowEnd,
+      historyStart + DASHBOARD_TRACK_MS,
+      Math.min(pinnedTrackEnd ?? liveEnd, windowStart + DASHBOARD_TRACK_MS)
+    )
+  )
+  const trackStart = trackEnd - DASHBOARD_TRACK_MS
 
-  // Chỉ tải các khúc 6 giờ phủ khung đang xem (track = khung), kéo tới đâu tải tới đó;
-  // thanh kéo vẫn trải 24 giờ. Không tải trước cả 24 giờ mỗi lần mở dashboard.
+  // Chỉ tải khúc 6 giờ phủ khung 30 giây đang xem (track = khung), kéo tới đâu tải tới đó.
+  // Không lấy dải 1 giờ làm track: dải vắt qua mốc 6 giờ sẽ kéo thêm cả khúc trước (~108 trang khi node gửi mỗi giây).
   const { points, latest, viewLoading, error } = useElectricalChunks(feederId, {
     live: true,
+    pollMs: DASHBOARD_POLL_MS,
     view: { from: windowStart, to: windowEnd },
     track: { from: windowStart, to: windowEnd },
     direction,
@@ -190,19 +220,36 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
     setLatestTime(latestPointTime)
   }, [latestPointTime])
 
-  const snapThresholdMs = Math.min(Math.floor(DASHBOARD_WINDOW_MS / 24), 5 * 60_000)
-
-  const handleWindowEndChange = useCallback(
-    (nextEnd: number) => {
-      const clamped = clampWindowEnd(nextEnd, minWindowEnd, trackEnd)
+  // Mặc định giữ nguyên dải đang hiện để con trượt di chuyển trên một dải đứng yên.
+  const moveWindowEnd = useCallback(
+    (nextEnd: number, nextTrackEnd: number = trackEnd) => {
+      const clamped = clampWindowEnd(nextEnd, minWindowEnd, liveEnd)
       if (clamped < windowEnd) setDirection(-1)
       else if (clamped > windowEnd) setDirection(1)
-      // Kéo về sát mẫu mới nhất hoặc sát mép phải thì quay lại chế độ bám theo.
+      // Về sát mẫu mới nhất hoặc sát hiện tại thì quay lại chế độ bám theo.
       const nearFollow =
-        Math.abs(followEnd - clamped) <= snapThresholdMs || trackEnd - clamped <= snapThresholdMs
+        Math.abs(followEnd - clamped) <= FOLLOW_SNAP_MS || liveEnd - clamped <= FOLLOW_SNAP_MS
       setPinnedEnd(nearFollow ? null : clamped)
+      setPinnedTrackEnd(nearFollow || nextTrackEnd >= liveEnd ? null : nextTrackEnd)
     },
-    [minWindowEnd, trackEnd, windowEnd, followEnd, snapThresholdMs]
+    [minWindowEnd, liveEnd, windowEnd, followEnd, trackEnd]
+  )
+
+  // Kéo con trượt ra ngoài mép thanh: cuộn cả dải và khung theo cùng một bước.
+  const handlePanTrack = useCallback(
+    (deltaMs: number) => moveWindowEnd(windowEnd + deltaMs, trackEnd + deltaMs),
+    [moveWindowEnd, windowEnd, trackEnd]
+  )
+
+  const backToLive = () => {
+    setDirection(1)
+    setPinnedEnd(null)
+    setPinnedTrackEnd(null)
+  }
+
+  const xTicks = useMemo(
+    () => buildAxisTicks(windowStart, windowEnd, DASHBOARD_TICK_MS),
+    [windowStart, windowEnd]
   )
 
   const donutData = useMemo(() => {
@@ -424,7 +471,7 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
             </div>
           </div>
 
-          {/* Cột phải: Chọn Node + Biểu đồ khung 1 giờ kèm thanh kéo */}
+          {/* Cột phải: Chọn Node + Biểu đồ khung 30 giây kèm thanh kéo */}
           <div className="min-w-0 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -540,7 +587,7 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
               </div>
             </div>
 
-            {/* Biểu đồ đường của khung 1 giờ đang xem */}
+            {/* Biểu đồ đường của khung 30 giây đang xem */}
             <div className="h-52 w-full">
               {!feederId ? (
                 <div className="h-full flex items-center justify-center text-xs text-slate-400 italic">
@@ -575,13 +622,14 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
                       scale="time"
                       domain={[windowStart, windowEnd]}
                       allowDataOverflow
-                      tickFormatter={(v: number) => formatClock(v)}
+                      ticks={xTicks}
+                      tickFormatter={(v: number) => formatClockSeconds(v)}
                       tick={{ fontSize: 10, fill: '#94a3b8' }}
                       axisLine={false}
                       tickLine={false}
                       minTickGap={22}
                       label={{
-                        value: 'Thời gian đo mẫu (HH:mm)',
+                        value: 'Thời gian đo mẫu (HH:mm:ss)',
                         position: 'insideBottom',
                         offset: -12,
                         fontSize: 10.5,
@@ -594,7 +642,8 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
                       axisLine={false}
                       tickLine={false}
                       width={52}
-                      domain={[0, 'auto']}
+                      domain={Y_DOMAIN[metric]}
+                      tickCount={5}
                       label={{
                         value: `${meta.label} (${meta.unit})`,
                         angle: -90,
@@ -682,27 +731,48 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
 
             {feederId && (
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                   <span>
-                    Khung 1 giờ:{' '}
+                    Khung 30 giây:{' '}
                     <strong className="font-mono text-slate-700">
-                      {formatClock(windowStart)} – {formatClock(windowEnd)}
+                      {formatClockSeconds(windowStart)} – {formatClockSeconds(windowEnd)}
                     </strong>
-                    {pinnedEnd === null ? ' · đang theo mẫu mới nhất' : ' · kéo thanh bên dưới để xem lại'}
+                    {pinnedEnd === null
+                      ? ' · đang theo mẫu mới nhất, kéo thanh sang trái để xem dữ liệu cũ'
+                      : ' · đang xem lại dữ liệu cũ'}
                   </span>
-                  {pinnedEnd !== null && (
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => {
-                        setDirection(1)
-                        setPinnedEnd(null)
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-teal-200 bg-teal-50 text-teal-700 font-semibold hover:bg-teal-100 transition cursor-pointer"
+                      aria-label="Lùi 30 giây"
+                      disabled={windowEnd <= minWindowEnd}
+                      onClick={() => moveWindowEnd(windowEnd - DASHBOARD_WINDOW_MS)}
+                      className="inline-flex items-center px-2 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 font-semibold hover:bg-slate-50 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
-                      <RotateCcw className="w-3 h-3" />
-                      Về hiện tại
+                      <ChevronLeft className="w-3 h-3" />
+                      30s
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      aria-label="Tiến 30 giây"
+                      disabled={pinnedEnd === null}
+                      onClick={() => moveWindowEnd(windowEnd + DASHBOARD_WINDOW_MS)}
+                      className="inline-flex items-center px-2 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 font-semibold hover:bg-slate-50 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      30s
+                      <ChevronRight className="w-3 h-3" />
+                    </button>
+                    {pinnedEnd !== null && (
+                      <button
+                        type="button"
+                        onClick={backToLive}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-teal-200 bg-teal-50 text-teal-700 font-semibold hover:bg-teal-100 transition cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Về hiện tại
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <ElectricalWindowSlider
                   points={points}
@@ -711,7 +781,10 @@ export const IotDiagnosticsCard: React.FC<IotDiagnosticsCardProps> = ({
                   trackEnd={trackEnd}
                   windowMs={DASHBOARD_WINDOW_MS}
                   windowEnd={windowEnd}
-                  onChangeWindowEnd={handleWindowEndChange}
+                  onChangeWindowEnd={moveWindowEnd}
+                  onPanTrack={handlePanTrack}
+                  minBucketMs={DASHBOARD_MINI_BUCKET_MS}
+                  color={strokeColor}
                 />
               </div>
             )}
