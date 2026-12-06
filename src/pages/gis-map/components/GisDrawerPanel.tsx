@@ -797,7 +797,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                       <div className="flex justify-between">
                         <span>Nguồn cấp:</span>
                         <strong className="text-slate-900 dark:text-white">
-                          Điện lưới 220V
+                          {selectedPole.properties.power_source === 'grid' ? 'Điện lưới' : '-'}
                         </strong>
                       </div>
                       <div className="flex justify-between">
