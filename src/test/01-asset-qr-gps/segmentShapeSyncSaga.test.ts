@@ -24,7 +24,6 @@ import {
   createPoleRequest,
   updatePoleRequest,
   mutationSuccess,
-  mutationFailure,
   fetchAssetsRequest,
 } from '../../feature/assets/assetSlice'
 import type { PoleListItem } from '../../types/assets/poles'
@@ -144,28 +143,44 @@ describe('Sửa cột ở tab tài sản: hình tuyến đi theo cột hay giữ
     expect(assetAPI.updateSegment).not.toHaveBeenCalled()
   })
 
-  it('tạo cột mới trên tuyến có hình theo con đường: vẫn giữ nguyên hình thật, không gọi updateSegment', async () => {
-    vi.mocked(assetAPI.getSegmentDetail).mockResolvedValue(
-      detail(
-        'LINESTRING(106.7995 10.80009, 106.8005 10.80009, 106.8015 10.80009, 106.8025 10.8025)'
-      ) as never
-    )
-
-    const dispatched: Action[] = []
+  const createOn = async (geomWkt: string) => {
     await runSaga(
       {
-        dispatch: (a: Action) => dispatched.push(a),
+        dispatch: () => undefined,
         getState: () => ({ assets: { poles: before } }),
       },
       handleCreatePole,
       createPoleRequest({
-        pole: {
-          external_ref: 'POLE-NEW',
-          segment_id: 'SEG-003',
-          geom_wkt: 'POINT(106.8015 10.80005)',
-        } as never,
+        pole: { external_ref: 'POLE-NEW', segment_id: 'SEG-003', geom_wkt: geomWkt } as never,
       })
     ).toPromise()
+  }
+
+  it('tạo cột mới giữa hai cột trên tuyến hình thật: chỉ ghép khúc giữa hai cột kề, giữ nguyên hai đầu đường', async () => {
+    vi.mocked(assetAPI.getSegmentDetail).mockResolvedValue(
+      detail(
+        'LINESTRING(106.7995 10.80009, 106.8005 10.80009, 106.8015 10.80009, 106.8025 10.80009)'
+      ) as never
+    )
+
+    await createOn('POINT(106.8015 10.80005)')
+
+    expect(assetAPI.createPole).toHaveBeenCalledTimes(1)
+    expect(assetAPI.updateSegment).toHaveBeenCalledTimes(1)
+    const body = vi.mocked(assetAPI.updateSegment).mock.calls[0][1]
+    expect(body.geom_wkt).toContain('106.8015 10.80005')
+    expect(body.geom_wkt?.startsWith('LINESTRING(106.7995 10.80009')).toBe(true)
+    expect(body.geom_wkt?.endsWith('106.8025 10.80009)')).toBe(true)
+  })
+
+  it('tạo cột mới ngoài cột cuối trên tuyến hình thật: giữ nguyên hình (không cắt phần đường phía ngoài)', async () => {
+    vi.mocked(assetAPI.getSegmentDetail).mockResolvedValue(
+      detail(
+        'LINESTRING(106.7995 10.80009, 106.8005 10.80009, 106.8015 10.80009, 106.8035 10.80009)'
+      ) as never
+    )
+
+    await createOn('POINT(106.8027 10.80005)')
 
     expect(assetAPI.createPole).toHaveBeenCalledTimes(1)
     expect(assetAPI.updateSegment).not.toHaveBeenCalled()
@@ -199,43 +214,77 @@ const runWith = async (action: ReturnType<typeof updatePoleRequest>) => {
   return dispatched
 }
 
-describe('Sửa cột ở tab tài sản: đổi vị trí đi qua /location như Bản đồ GIS', () => {
+describe('Sửa cột ở tab tài sản: đổi vị trí qua PUT /poles, rồi mới lưu tuyến', () => {
   beforeEach(() => {
     vi.mocked(assetAPI.getSegmentDetail).mockResolvedValue(
       detail('LINESTRING(106.8 10.8, 106.801 10.8, 106.802 10.8)') as never
     )
   })
 
-  it('cùng tuyến, dời cột: gọi /location với vị trí mới trước khi lưu thông tin cột', async () => {
+  it('dời cột: không gọi /location (của lịch công tác và mobile), vị trí đi trong PUT /poles', async () => {
     await run()
 
-    expect(assetAPI.setPoleLocation).toHaveBeenCalledWith('POLE-0002', {
-      lat: 10.80005,
-      lng: 106.801,
-    })
-    expect(vi.mocked(assetAPI.setPoleLocation).mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(assetAPI.updatePole).mock.invocationCallOrder[0]
+    expect(assetAPI.setPoleLocation).not.toHaveBeenCalled()
+    expect(vi.mocked(assetAPI.updatePole).mock.calls[0][1].geom_wkt).toBe('POINT(106.801 10.80005)')
+  })
+
+  it('tuyến nối cột: lưu cột trước, rồi lưu hình tuyến qua vị trí mới', async () => {
+    await run()
+
+    expect(assetAPI.updateSegment).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(assetAPI.updatePole).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(assetAPI.updateSegment).mock.invocationCallOrder[0]
+    )
+    expect(vi.mocked(assetAPI.updateSegment).mock.calls[0][1].geom_wkt).toBe(
+      'LINESTRING(106.8 10.8, 106.801 10.80005, 106.802 10.8)'
     )
   })
 
-  it('backend từ chối 409 POLE_OFF_SEGMENT: không lưu gì thêm, báo số đo của backend', async () => {
-    vi.mocked(assetAPI.setPoleLocation).mockRejectedValue({
-      response: {
-        status: 409,
-        data: {
-          error: { code: 'POLE_OFF_SEGMENT', details: { distance_m: 40.2, corridor_m: 25 } },
-        },
-      },
-    })
-    const dispatched = await runWith(move)
+  it('tuyến hình thật, dời xa quá 25 m: vẫn lưu, hình tuyến ghép qua vị trí mới', async () => {
+    vi.mocked(assetAPI.getSegmentDetail).mockResolvedValue(
+      detail(
+        'LINESTRING(106.7995 10.80009, 106.8005 10.80009, 106.8015 10.80009, 106.8025 10.80009)'
+      ) as never
+    )
+    await runWith(
+      updatePoleRequest({
+        poleId: 'POLE-0002',
+        data: { external_ref: 'POLE-0002', segment_id: 'SEG-003', geom_wkt: 'POINT(106.801 10.8005)' } as never,
+      })
+    )
 
-    expect(assetAPI.updatePole).not.toHaveBeenCalled()
-    expect(assetAPI.updateSegment).not.toHaveBeenCalled()
-    expect(dispatched[0].type).toBe(mutationFailure.type)
-    expect((dispatched[0] as unknown as { payload: string }).payload).toMatch(/cách tuyến 40,2 m/)
+    expect(assetAPI.updatePole).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(assetAPI.updateSegment).mock.calls[0][1].geom_wkt).toContain('106.801 10.8005')
+    expect(vi.mocked(assetAPI.updatePole).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(assetAPI.updateSegment).mock.invocationCallOrder[0]
+    )
   })
 
-  it('không dời (chỉ sửa thông tin khác): không gọi /location', async () => {
+  it('đổi sang tuyến hình thật khác: ghép cột vào khúc giữa hai cột kề của tuyến mới', async () => {
+    const otherSeg = [
+      { ...pole('POLE-0011', 106.8), segment_id: 'SEG-009' },
+      { ...pole('POLE-0012', 106.802), segment_id: 'SEG-009' },
+    ]
+    const road = 'LINESTRING(106.7995 10.80009, 106.8025 10.80009)'
+    vi.mocked(assetAPI.getSegmentDetail).mockImplementation(((id: string) =>
+      Promise.resolve(detail(id === 'SEG-009' ? road : 'LINESTRING(106.8 10.8, 106.801 10.8, 106.802 10.8)'))) as never)
+    await runSaga(
+      {
+        dispatch: () => undefined,
+        getState: () => ({ assets: { poles: [...before, ...otherSeg] } }),
+      },
+      handleUpdatePole,
+      updatePoleRequest({
+        poleId: 'POLE-0002',
+        data: { external_ref: 'POLE-0002', segment_id: 'SEG-009', geom_wkt: 'POINT(106.801 10.8005)' } as never,
+      })
+    ).toPromise()
+
+    const call = vi.mocked(assetAPI.updateSegment).mock.calls.find(([id]) => id === 'SEG-009')
+    expect(call?.[1].geom_wkt).toContain('106.801 10.8005')
+  })
+
+  it('không dời (chỉ sửa thông tin khác): chỉ gọi PUT /poles', async () => {
     await runWith(
       updatePoleRequest({
         poleId: 'POLE-0002',
@@ -246,23 +295,19 @@ describe('Sửa cột ở tab tài sản: đổi vị trí đi qua /location nh�
         } as never,
       })
     )
-    expect(assetAPI.setPoleLocation).not.toHaveBeenCalled()
     expect(assetAPI.updatePole).toHaveBeenCalledTimes(1)
+    expect(assetAPI.setPoleLocation).not.toHaveBeenCalled()
   })
 
-  it('đổi sang tuyến khác: không gọi /location (nó đo theo tuyến cũ)', async () => {
-    await runWith(
-      updatePoleRequest({
-        poleId: 'POLE-0002',
-        data: {
-          external_ref: 'POLE-0002',
-          segment_id: 'SEG-009',
-          geom_wkt: 'POINT(106.801 10.80005)',
-        } as never,
-      })
-    )
-    expect(assetAPI.setPoleLocation).not.toHaveBeenCalled()
+  it('backend từ chối lưu tuyến: cột vẫn đã lưu, chỉ cảnh báo mở "Sửa tuyến"', async () => {
+    vi.mocked(assetAPI.updateSegment).mockRejectedValue({
+      response: { status: 409, data: { error: { code: 'POLE_OFF_SEGMENT' } } },
+    })
+    const types = await run()
+
     expect(assetAPI.updatePole).toHaveBeenCalledTimes(1)
+    expect(toast.warning).toHaveBeenCalled()
+    expect(types).toContain(mutationSuccess.type)
   })
 })
 
@@ -280,7 +325,21 @@ describe('Danh sách cột dài hơn một trang (backend giới hạn 200 dòng
       .mockResolvedValueOnce({ items: filler, total: 203 } as never)
       .mockResolvedValueOnce({ items: after, total: 203 } as never)
 
-    await run()
+    // Gắn GPS cho cột mới: hình nháp dựng lại từ danh sách cột sau khi lưu
+    await runSaga(
+      {
+        dispatch: () => undefined,
+        getState: () => ({ assets: { poles: before } }),
+      },
+      handleCreatePole,
+      createPoleRequest({
+        pole: {
+          external_ref: 'POLE-0002',
+          segment_id: 'SEG-003',
+          geom_wkt: 'POINT(106.801 10.80005)',
+        } as never,
+      })
+    ).toPromise()
 
     expect(assetAPI.getPoles).toHaveBeenNthCalledWith(1, { page: 1, page_size: 200 })
     expect(assetAPI.getPoles).toHaveBeenNthCalledWith(2, { page: 2, page_size: 200 })
@@ -308,5 +367,59 @@ describe('Sửa cột từ Bản đồ GIS: lưu xong tải lại bản đồ', 
   it('tab tài sản (không refreshMap): không tải lớp bản đồ', async () => {
     const out = await runWith(move)
     expect(out.map((a) => a.type)).not.toContain(fetchMapLayersRequest.type)
+  })
+})
+
+describe('Điểm uốn kéo tay trên form: lưu đúng hình đã uốn', () => {
+  const bent: [number, number][] = [
+    [106.8, 10.8],
+    [106.8005, 10.8003],
+    [106.801, 10.80005],
+    [106.802, 10.8],
+  ]
+  const bentWkt = 'LINESTRING(106.8 10.8, 106.8005 10.8003, 106.801 10.80005, 106.802 10.8)'
+
+  it('sửa cột trên tuyến nối cột: lưu đúng hình đã uốn', async () => {
+    vi.mocked(assetAPI.getSegmentDetail).mockResolvedValue(
+      detail('LINESTRING(106.8 10.8, 106.801 10.8, 106.802 10.8)') as never
+    )
+    await runWith(updatePoleRequest({ ...move.payload, routeLine: bent }))
+
+    expect(assetAPI.updateSegment).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(assetAPI.updateSegment).mock.calls[0][1].geom_wkt).toBe(bentWkt)
+  })
+
+  it('sửa cột trên tuyến hình thật: lưu cột trước, rồi lưu hình đã uốn', async () => {
+    vi.mocked(assetAPI.getSegmentDetail).mockResolvedValue(
+      detail(
+        'LINESTRING(106.7995 10.80009, 106.8005 10.80009, 106.8015 10.80009, 106.8025 10.80009)'
+      ) as never
+    )
+    await runWith(updatePoleRequest({ ...move.payload, routeLine: bent }))
+
+    expect(assetAPI.updateSegment).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(assetAPI.updateSegment).mock.calls[0][1].geom_wkt).toBe(bentWkt)
+    expect(vi.mocked(assetAPI.updatePole).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(assetAPI.updateSegment).mock.invocationCallOrder[0]
+    )
+  })
+
+  it('thêm cột kèm hình đã uốn: lưu đúng hình đó thay vì tự ghép', async () => {
+    vi.mocked(assetAPI.getSegmentDetail).mockResolvedValue(
+      detail(
+        'LINESTRING(106.7995 10.80009, 106.8005 10.80009, 106.8015 10.80009, 106.8025 10.80009)'
+      ) as never
+    )
+    await runSaga(
+      { dispatch: () => undefined, getState: () => ({ assets: { poles: before } }) },
+      handleCreatePole,
+      createPoleRequest({
+        pole: { external_ref: 'POLE-NEW', segment_id: 'SEG-003', geom_wkt: 'POINT(106.801 10.80005)' } as never,
+        routeLine: bent,
+      })
+    ).toPromise()
+
+    expect(assetAPI.updateSegment).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(assetAPI.updateSegment).mock.calls[0][1].geom_wkt).toBe(bentWkt)
   })
 })

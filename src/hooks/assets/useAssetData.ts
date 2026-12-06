@@ -131,7 +131,8 @@ export function useAssetData() {
     await handleAddPoles([data])
   }
 
-  const handleAddPoles = async (dataList: PoleListItem[]) => {
+  // `routeLine`: hình tuyến đã uốn tay trên form thêm cột (cả loạt cột cùng một tuyến)
+  const handleAddPoles = async (dataList: PoleListItem[], routeLine?: [number, number][]) => {
     if (!dataList || dataList.length === 0) return
 
     const bulkPayload = dataList.map((item) => {
@@ -163,19 +164,19 @@ export function useAssetData() {
         }
       }
 
-      return { pole: createReq, fixture: fixtureReq }
+      return { pole: createReq, fixture: fixtureReq, routeLine }
     })
 
     dispatch(createPolesBulkRequest(bulkPayload))
   }
 
-  const handleUpdatePole = async (updated: PoleListItem) => {
+  const handleUpdatePole = async (updated: PoleListItem, routeLine?: [number, number][]) => {
     if (!updated.pole_id) {
       toast.error('Thiếu mã định danh cột để cập nhật!')
       return
     }
 
-    dispatch(updatePoleRequest({ poleId: updated.pole_id, data: poleUpdateRequest(updated) }))
+    dispatch(updatePoleRequest({ poleId: updated.pole_id, data: poleUpdateRequest(updated), routeLine }))
   }
 
   const handleDeletePole = async (poleId: string) => {

@@ -100,6 +100,8 @@ export interface FetchAssetsSuccessPayload {
 export interface CreatePolePayload {
   pole: CreatePoleRequest
   fixture?: CreateFixtureRequest
+  /** Hình tuyến `pole.segment_id` đã uốn tay trên form thêm cột: có thì lưu đúng hình này thay vì tự ghép. */
+  routeLine?: [number, number][]
 }
 
 export interface UpdatePolePayload {
@@ -107,6 +109,8 @@ export interface UpdatePolePayload {
   data: UpdatePoleRequest
   /** Sửa từ Bản đồ GIS: tải lại chi tiết cột và lớp bản đồ sau khi lưu. */
   refreshMap?: boolean
+  /** Hình tuyến đã uốn tay quanh cột vừa dời: có thì lưu đúng hình này thay vì tự ghép. */
+  routeLine?: [number, number][]
 }
 
 export interface CreateFixturePayload {

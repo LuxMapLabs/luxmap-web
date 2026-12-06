@@ -34,8 +34,8 @@ export interface PolesTabProps {
   activePoleCode?: string
   onClearActivePole?: () => void
   onAddPole: (data: PoleListItem) => void
-  onAddPoles: (dataList: PoleListItem[]) => void
-  onUpdatePole: (updated: PoleListItem) => void
+  onAddPoles: (dataList: PoleListItem[], routeLine?: [number, number][]) => void
+  onUpdatePole: (updated: PoleListItem, routeLine?: [number, number][]) => void
   onDeletePole?: (poleId: string) => void
   onViewCabinetDetail?: (cabinet: CabinetListItem) => void
   onSelectCabinet?: (cabinetCode: string) => void
@@ -241,8 +241,8 @@ export const PolesTab: React.FC<PolesTabProps> = ({
     }
   }, [activePoleCode, filteredPoles, pageSize, onClearActivePole])
 
-  const handleSavePole = (updated: PoleListItem) => {
-    onUpdatePole(updated)
+  const handleSavePole = (updated: PoleListItem, routeLine?: [number, number][]) => {
+    onUpdatePole(updated, routeLine)
     if (detailPole && detailPole.pole_id === updated.pole_id) {
       setDetailPole(updated)
     }
