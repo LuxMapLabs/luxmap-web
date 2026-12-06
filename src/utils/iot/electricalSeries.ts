@@ -536,20 +536,31 @@ export function assignSequentialSlots<T extends { time: number }>(
 }
 
 /**
- * Chọn ô làm vạch trục X: mẫu đầu tiên rơi vào mỗi mốc `stepMs` tròn theo giờ địa phương.
- * Mẫu đầu chuỗi chỉ thành vạch khi nằm đúng mốc tròn.
+ * Chọn ô làm vạch trục X: cứ `every` ô một vạch, tính từ ô cuối (mẫu mới nhất) sang trái.
+ * Chỉ lấy ô có mẫu; nhãn cách nhau theo số mẫu, không theo số giây.
  */
-export function sequentialSlotTicks(items: { slot: number; time: number }[], stepMs: number): number[] {
-  if (stepMs <= 0) return []
-  const ticks: number[] = []
-  let prevStep: number | null = null
-  for (const item of items) {
-    const local = item.time - new Date(item.time).getTimezoneOffset() * 60_000
-    const step = Math.floor(local / stepMs)
-    if (prevStep === null ? local % stepMs === 0 : step !== prevStep) ticks.push(item.slot)
-    prevStep = step
+export function sequentialSlotTicks(items: { slot: number }[], slotCount: number, every: number): number[] {
+  if (every <= 0) return []
+  return items.map((p) => p.slot).filter((slot) => (slotCount - 1 - slot) % every === 0)
+}
+
+/** Đổi trang mẫu BE (mới nhất trước) thành nhóm tối đa `limit` mẫu theo giờ đo, xếp từ cũ đến mới. */
+export function latestElectricalGroup(samples: IotFeederHistorySample[], limit: number): ElectricalPoint[] {
+  const seen = new Set<string>()
+  const points: ElectricalPoint[] = []
+  for (const s of samples) {
+    const p = toElectricalPoint(s, 'measured_at')
+    if (!p || seen.has(p.key)) continue
+    seen.add(p.key)
+    points.push(p)
   }
-  return ticks
+  points.sort((a, b) => a.time - b.time || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+  return limit > 0 ? points.slice(-limit) : []
+}
+
+/** Hai nhóm có cùng các mẫu theo đúng thứ tự (so `key`). */
+export function samePointKeys(a: ElectricalPoint[], b: ElectricalPoint[]): boolean {
+  return a.length === b.length && a.every((p, i) => p.key === b[i].key)
 }
 
 /**

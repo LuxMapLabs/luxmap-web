@@ -22,6 +22,8 @@ import {
   formatReceiveDelay,
   assignSequentialSlots,
   sequentialSlotTicks,
+  latestElectricalGroup,
+  samePointKeys,
   type ElectricalPoint,
 } from '../../utils/iot/electricalSeries'
 
@@ -545,15 +547,54 @@ describe('electricalSeries', () => {
       expect(assignSequentialSlots([], 30)).toEqual({ slotCount: 30, items: [] })
     })
 
-    it('sequentialSlotTicks đặt vạch ở mẫu đầu tiên sau mỗi mốc 5 giây', () => {
-      const items = [1_000, 2_000, 6_000, 11_000, 12_000, 16_000].map((ms, i) => ({ slot: i, time: base + ms }))
-      // base+1s không đúng mốc; base+6s qua mốc 5s; base+11s qua mốc 10s; base+16s qua mốc 15s
-      expect(sequentialSlotTicks(items, 5_000)).toEqual([2, 3, 5])
+    it('sequentialSlotTicks cứ 5 ô một vạch, tính từ ô cuối sang trái', () => {
+      const items = Array.from({ length: 30 }, (_, i) => ({ slot: i }))
+      expect(sequentialSlotTicks(items, 30, 5)).toEqual([4, 9, 14, 19, 24, 29])
     })
 
-    it('sequentialSlotTicks lấy mẫu đầu chuỗi khi nằm đúng mốc tròn', () => {
-      const items = [0, 1_000, 5_000].map((ms, i) => ({ slot: i, time: base + ms }))
-      expect(sequentialSlotTicks(items, 5_000)).toEqual([0, 2])
+    it('sequentialSlotTicks chỉ lấy ô có mẫu khi nhóm chưa đủ 30', () => {
+      // 16 mẫu dồn phải: ô 14..29
+      const items = Array.from({ length: 16 }, (_, i) => ({ slot: 14 + i }))
+      expect(sequentialSlotTicks(items, 30, 5)).toEqual([14, 19, 24, 29])
+    })
+  })
+
+  describe('nhóm N mẫu gần nhất', () => {
+    const sample = (sec: number, reception: 'live' | 'backfill' = 'live') => {
+      const iso = new Date(Date.UTC(2026, 11, 6, 13, 20, 0) + sec * 1_000).toISOString()
+      return { node_id: 'NODE-1', measured_at: iso, received_at: iso, reception_type: reception, power_mw: 480 + sec }
+    }
+
+    it('latestElectricalGroup xếp trang BE (mới nhất trước) thành cũ → mới', () => {
+      const group = latestElectricalGroup([sample(30), sample(20), sample(10)], 30)
+      expect(group.map((p) => p.power)).toEqual([490, 500, 510])
+    })
+
+    it('mẫu gửi bù chèn đúng giờ đo; quá N mẫu thì bỏ mẫu cũ nhất', () => {
+      const group = latestElectricalGroup([sample(30), sample(23, 'backfill'), sample(22, 'backfill'), sample(20)], 3)
+      expect(group.map((p) => [p.power, p.reception])).toEqual([
+        [502, 'backfill'],
+        [503, 'backfill'],
+        [510, 'live'],
+      ])
+    })
+
+    it('30 giây cuối chỉ có 16 mẫu nhưng lịch sử đủ 30 thì nhóm vẫn đủ 30 mẫu', () => {
+      // 14 mẫu cũ (cách 5 giây, trước đó vài phút) + 16 mẫu trong 30 giây cuối, BE trả mới nhất trước.
+      const older = Array.from({ length: 14 }, (_, i) => sample(-300 + i * 5))
+      const recent = Array.from({ length: 16 }, (_, i) => sample(i * 2))
+      const page = [...older, ...recent].reverse()
+      const group = latestElectricalGroup(page, 30)
+      expect(group).toHaveLength(30)
+      expect(group[0].time).toBe(Date.UTC(2026, 11, 6, 13, 15, 0))
+    })
+
+    it('samePointKeys so các mẫu theo thứ tự', () => {
+      const a = latestElectricalGroup([sample(1), sample(2)], 30)
+      const b = latestElectricalGroup([sample(2), sample(1)], 30)
+      const c = latestElectricalGroup([sample(1), sample(3)], 30)
+      expect(samePointKeys(a, b)).toBe(true)
+      expect(samePointKeys(a, c)).toBe(false)
     })
   })
 })

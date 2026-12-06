@@ -1,3 +1,4 @@
+import type { Action } from '@reduxjs/toolkit'
 import { channel, type Channel, type Task } from 'redux-saga'
 import {
   all,
@@ -82,8 +83,16 @@ import {
   stopElectricalChunks,
   stopElectricalSeries,
   stopFeederElectrical,
+  startLatestSamples,
+  stopLatestSamples,
+  setLatestSamplesAnchor,
+  stepLatestSamples,
+  latestSamplesLoaded,
+  latestSamplesFailed,
+  selectLatestSamples,
   type ElectricalTimeBasis,
   type IotMonitorState,
+  type LatestSamplesEntry,
 } from './iotMonitorSlice'
 import type {
   IotCommandStatus,
@@ -828,6 +837,147 @@ function* electricalChunksManager(): Generator<unknown, void, unknown> {
 }
 
 // ==========================================
+// B3. N mẫu gần nhất theo giờ đo (useLatestElectricalSamples)
+// ==========================================
+/** Chờ sau lần đổi mốc cuối (đang kéo) rồi mới hỏi, tránh gửi request cho từng bước kéo. */
+const LATEST_ANCHOR_DEBOUNCE_MS = 150
+/** measured_at chỉ chính xác tới giây: mốc tiến cộng 1 giây để không lấy lại mẫu đang hiện. */
+const MEASURED_SECOND_MS = 1_000
+
+const anchorChanged = (key: string) => (action: Action) =>
+  setLatestSamplesAnchor.match(action) && action.payload.key === key
+
+const stepRequested = (key: string) => (action: Action) =>
+  stepLatestSamples.match(action) && action.payload.key === key
+
+/** Lấy N mẫu mới nhất theo giờ đo trước mốc `anchor` (BE loại trừ `to`); `anchor` null = mới nhất hiện có. */
+export function* fetchLatestSamplesOnce(key: string, feederId: string, limit: number, anchor: number | null) {
+  try {
+    const res: IotFeederHistoryResult = yield call(iotAPI.getFeederElectricalHistory, feederId, {
+      page: 1,
+      page_size: limit,
+      sort_by: 'measured_at',
+      ...(anchor !== null ? { to: new Date(anchor).toISOString() } : {}),
+    })
+    const items = res.items || []
+    yield put(
+      latestSamplesLoaded({
+        key,
+        anchor,
+        samples: items,
+        total: typeof res.total === 'number' ? res.total : items.length,
+      })
+    )
+  } catch (err) {
+    yield put(latestSamplesFailed({ key, error: apiErrorMessage(err, 'Không đọc được mẫu điện gần nhất.') }))
+  }
+}
+
+/**
+ * Lùi: mốc mới là giờ đo của mẫu cũ nhất đang hiện. Tiến: tìm mẫu thứ N sau mẫu mới nhất đang hiện
+ * (API trả mới nhất trước nên đọc `total` rồi lấy đúng một mẫu ở vị trí đó); không đủ N mẫu thì về xem trực tiếp.
+ */
+export function* stepLatestSamplesWorker(key: string, feederId: string, limit: number, direction: -1 | 1) {
+  const entry = (yield select(selectLatestSamples, key)) as LatestSamplesEntry | undefined
+  if (!entry || entry.loading || entry.points.length === 0) return
+
+  if (direction === -1) {
+    yield put(setLatestSamplesAnchor({ key, anchor: entry.points[0].time }))
+    return
+  }
+  if (entry.anchor === null) return
+
+  const from = new Date(entry.points[entry.points.length - 1].time + MEASURED_SECOND_MS).toISOString()
+  try {
+    const head: IotFeederHistoryResult = yield call(iotAPI.getFeederElectricalHistory, feederId, {
+      page: 1,
+      page_size: 1,
+      sort_by: 'measured_at',
+      from,
+    })
+    const after = typeof head.total === 'number' ? head.total : (head.items || []).length
+    if (after <= limit) {
+      yield put(setLatestSamplesAnchor({ key, anchor: null }))
+      return
+    }
+    const pick: IotFeederHistoryResult = yield call(iotAPI.getFeederElectricalHistory, feederId, {
+      page: after - limit + 1,
+      page_size: 1,
+      sort_by: 'measured_at',
+      from,
+    })
+    const measured = pick.items?.[0]?.measured_at
+    const time = measured ? Date.parse(measured) : NaN
+    yield put(
+      setLatestSamplesAnchor({ key, anchor: Number.isFinite(time) ? time + MEASURED_SECOND_MS : null })
+    )
+  } catch (err) {
+    yield put(latestSamplesFailed({ key, error: apiErrorMessage(err, 'Không đọc được mẫu điện kế tiếp.') }))
+  }
+}
+
+function* watchLatestSteps(key: string, feederId: string, limit: number) {
+  while (true) {
+    const action = (yield take(stepRequested(key))) as ReturnType<typeof stepLatestSamples>
+    yield call(stepLatestSamplesWorker, key, feederId, limit, action.payload.direction)
+  }
+}
+
+/** Hỏi lại nhóm N mẫu mỗi `pollMs` (cả khi xem lại) để mẫu gửi bù tự chèn đúng giờ đo; đổi mốc thì hỏi ngay. */
+function* latestSamplesSession({ key, feederId, limit, pollMs }: ReturnType<typeof startLatestSamples>['payload']) {
+  yield fork(watchLatestSteps, key, feederId, limit)
+
+  while (true) {
+    const entry = (yield select(selectLatestSamples, key)) as LatestSamplesEntry | undefined
+    if (!entry) return
+
+    const fetched = (yield race({
+      done: call(fetchLatestSamplesOnce, key, feederId, limit, entry.anchor),
+      moved: take(anchorChanged(key)),
+    })) as { moved?: Action }
+    let moved = Boolean(fetched.moved)
+
+    if (!moved) {
+      const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
+      const waited = (yield race({
+        tick: delay(hidden ? Math.max(pollMs, ELECTRICAL_POLL_MS) : pollMs),
+        moved: take(anchorChanged(key)),
+      })) as { moved?: Action }
+      moved = Boolean(waited.moved)
+    }
+
+    while (moved) {
+      const settled = (yield race({
+        quiet: delay(LATEST_ANCHOR_DEBOUNCE_MS),
+        moved: take(anchorChanged(key)),
+      })) as { moved?: Action }
+      moved = Boolean(settled.moved)
+    }
+  }
+}
+
+function* latestSamplesManager(): Generator<unknown, void, unknown> {
+  const tasks = new Map<string, Task>()
+
+  while (true) {
+    const action = (yield take([startLatestSamples.type, stopLatestSamples.type])) as
+      | ReturnType<typeof startLatestSamples>
+      | ReturnType<typeof stopLatestSamples>
+
+    const key = action.payload.key
+    const existing = tasks.get(key)
+    if (existing && existing.isRunning()) {
+      yield cancel(existing)
+    }
+    tasks.delete(key)
+
+    if (startLatestSamples.match(action)) {
+      tasks.set(key, (yield fork(latestSamplesSession, action.payload)) as Task)
+    }
+  }
+}
+
+// ==========================================
 // C. Chế độ lệnh của các node (useFeederCommandModes)
 // ==========================================
 function* loadCommandModesOnce(key: string, ids: string[]) {
@@ -1351,6 +1501,7 @@ export default function* iotMonitorSaga() {
     fork(cabinetStatusManager),
     fork(electricalSeriesManager),
     fork(electricalChunksManager),
+    fork(latestSamplesManager),
     fork(commandModesManager),
     fork(feederElectricalManager),
     fork(watchFetchDiagnostics),
