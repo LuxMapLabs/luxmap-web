@@ -20,6 +20,7 @@ import {
   saveEditedGpsLocations,
   clearEditedGpsLocations,
   fetchFieldReportDataRequest,
+  fetchWorkOrderDetailRequest,
   decidePolePhotoRequest,
   markPoleVideoViewed,
   type ScheduleCase,
@@ -36,6 +37,7 @@ import { FAULT_TYPE_LABELS_VN } from '../../../utils/citizen-report/citizenRevie
 import { iotAnomalyLabel } from '../../../constants/iot'
 import { parseLineStringWkt } from '../../../utils/gis-map/routeUtils'
 import { movePoleNode } from '../../../utils/work-schedule/gpsReportRoute'
+import { pickCurrentPoleEvidence } from '../../../utils/work-schedule/currentRoundEvidence'
 import { GisPreviewPopup } from './GisPreviewPopup'
 import { EvidenceImage } from './EvidenceImage'
 import { ReportNoteText } from './ReportNoteText'
@@ -149,6 +151,12 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
     return phase?.report?.poleGpsLocations || []
   }, [isTargetDetail, workOrderDetail?.pole_locations, phase?.report?.poleGpsLocations])
 
+  // Phiếu GPS giữ ảnh của mọi lần nộp: mỗi cột lấy đúng ảnh đi kèm tọa độ hiện tại
+  const currentPoleEvidence = useMemo(
+    () => pickCurrentPoleEvidence(backendEvidence, effectivePoleGpsLocations),
+    [backendEvidence, effectivePoleGpsLocations]
+  )
+
   // Xác định mã tuyến đường của phiếu cập nhật GPS
   const targetSegmentId = useMemo(() => {
     if (isTargetDetail && workOrderDetail?.segment_id) return workOrderDetail.segment_id
@@ -258,10 +266,13 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
     effectivePoleGpsLocations,
   ])
 
-  // Tải ảnh bằng chứng nghiệm thu và danh sách cột từ Backend nếu có mã lệnh công tác
+  // Tải ảnh bằng chứng nghiệm thu và danh sách cột từ Backend nếu có mã lệnh công tác.
+  // Tải lại cả chi tiết phiếu: kỹ sư có thể vừa nộp lại báo cáo (sau yêu cầu làm lại) trong lúc sự vụ đang mở,
+  // nếu không tọa độ / ghi chú / giờ nộp vẫn là của lần trước trong khi ảnh đã là ảnh mới.
   useEffect(() => {
     if (isOpen && targetWorkOrderId) {
       setSelectedVideoIndex(0)
+      dispatch(fetchWorkOrderDetailRequest(targetWorkOrderId))
       dispatch(
         fetchFieldReportDataRequest({
           workOrderId: targetWorkOrderId,
@@ -384,8 +395,15 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
             </span>
             <div>
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-md text-xs font-mono font-black bg-blue-100 text-blue-800">
-                  {caseItem.code}
+                <span
+                  className="px-2 py-0.5 rounded-md text-xs font-mono font-black bg-blue-100 text-blue-800"
+                  title={
+                    targetWorkOrderId && targetWorkOrderId !== caseItem.code
+                      ? `Sự vụ ${caseItem.code}`
+                      : undefined
+                  }
+                >
+                  {targetWorkOrderId || caseItem.code}
                 </span>
                 <span className="text-slate-300">•</span>
                 <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
@@ -665,13 +683,9 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                         const isLampEligible = Boolean(
                           g.pole_id && lampStatePoleIds.includes(g.pole_id)
                         )
-                        const evidenceMatches = g.pole_id
-                          ? backendEvidence.filter((ev) => ev.pole_id === g.pole_id)
-                          : []
-                        const matchedEvidence =
-                          evidenceMatches.length > 0
-                            ? evidenceMatches[evidenceMatches.length - 1]
-                            : undefined
+                        const matchedEvidence = g.pole_id
+                          ? currentPoleEvidence.get(g.pole_id)
+                          : undefined
                         const savedEdit = g.pole_id ? savedEditedGps[g.pole_id] : undefined
                         const isSavedModified = Boolean(
                           savedEdit &&

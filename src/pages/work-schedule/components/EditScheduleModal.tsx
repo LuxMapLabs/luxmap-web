@@ -73,9 +73,7 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
     !hasSegment &&
     (currentPhase.phaseType === 'inspection' || currentPhase.phaseType === 'repair')
   const detailFaults =
-    workOrderDetail &&
-    (workOrderDetail.work_order_id === currentPhase.workOrderId ||
-      workOrderDetail.work_order_id === caseItem.code)
+    workOrderDetail && workOrderDetail.work_order_id === (currentPhase.workOrderId || caseItem.code)
       ? workOrderDetail.faults || []
       : []
   const iotCabinets = Array.from(

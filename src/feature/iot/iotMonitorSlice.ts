@@ -17,7 +17,9 @@ import type {
 import type { IotServerStatus } from '../../types/iot/servers'
 import {
   absorbElectricalSamples,
+  latestElectricalGroup,
   mergeElectricalPoints,
+  samePointKeys,
   type ElectricalChunkDirection,
   type ElectricalChunkState,
   type ElectricalPoint,
@@ -86,6 +88,19 @@ export interface ElectricalChunksEntry {
   error: string | null
 }
 
+/** Nhóm N mẫu gần nhất theo giờ đo, tính đến mốc `anchor` (không gồm mốc); `anchor` null = xem trực tiếp. */
+export interface LatestSamplesEntry {
+  feederId: string
+  limit: number
+  anchor: number | null
+  /** Các mẫu của nhóm, xếp từ cũ đến mới. */
+  points: ElectricalPoint[]
+  /** Tổng số mẫu trước mốc theo BE (`total`); lớn hơn số mẫu đang có nghĩa là còn nhóm cũ hơn. */
+  total: number
+  loading: boolean
+  error: string | null
+}
+
 export interface CommandHistoryEntry {
   feederId: string
   items: IotCommandHistoryItem[]
@@ -118,6 +133,7 @@ export interface IotMonitorState {
   cabinetStatus: Record<string, CabinetStatusEntry>
   electricalSeries: Record<string, ElectricalSeriesEntry>
   electricalChunks: Record<string, ElectricalChunksEntry>
+  latestSamples: Record<string, LatestSamplesEntry>
   commandModes: Record<string, Record<string, IotCommandChoice | null>>
   feederElectrical: Record<string, IotFeederElectricalResult | null>
   diagnostics: Record<
@@ -165,6 +181,7 @@ const initialState: IotMonitorState = {
   cabinetStatus: {},
   electricalSeries: {},
   electricalChunks: {},
+  latestSamples: {},
   commandModes: {},
   feederElectrical: {},
   diagnostics: {},
@@ -417,6 +434,67 @@ export const iotMonitorSlice = createSlice({
       if (entry) {
         entry.error = action.payload.error
       }
+    },
+
+    // B3. N mẫu gần nhất theo giờ đo (biểu đồ chính của dashboard)
+    startLatestSamples: (
+      state,
+      action: PayloadAction<{
+        key: string
+        feederId: string
+        limit: number
+        /** Chu kỳ hỏi lại (ms). Saga đọc, không lưu vào state. */
+        pollMs: number
+      }>
+    ) => {
+      const { key, feederId, limit } = action.payload
+      state.latestSamples[key] = {
+        feederId,
+        limit,
+        anchor: null,
+        points: [],
+        total: 0,
+        loading: true,
+        error: null,
+      }
+    },
+    stopLatestSamples: (state, action: PayloadAction<{ key: string }>) => {
+      delete state.latestSamples[action.payload.key]
+    },
+    setLatestSamplesAnchor: (state, action: PayloadAction<{ key: string; anchor: number | null }>) => {
+      const entry = state.latestSamples[action.payload.key]
+      if (!entry || entry.anchor === action.payload.anchor) return
+      entry.anchor = action.payload.anchor
+      entry.loading = true
+    },
+    /** Saga đọc: lùi (-1) hoặc tiến (1) một nhóm N mẫu. */
+    stepLatestSamples: (_state, _action: PayloadAction<{ key: string; direction: -1 | 1 }>) => {},
+    latestSamplesLoaded: (
+      state,
+      action: PayloadAction<{
+        key: string
+        anchor: number | null
+        samples: IotFeederHistorySample[]
+        total: number
+      }>
+    ) => {
+      const { key, anchor, samples, total } = action.payload
+      const entry = state.latestSamples[key]
+      // Kết quả của mốc cũ (đã kéo đi chỗ khác) thì bỏ.
+      if (!entry || entry.anchor !== anchor) return
+      const prev = isDraft(entry.points) ? (original(entry.points) ?? entry.points) : entry.points
+      const next = latestElectricalGroup(samples, entry.limit)
+      // Cùng các mẫu như cũ thì giữ nguyên tham chiếu để biểu đồ không vẽ lại.
+      if (!samePointKeys(prev, next)) entry.points = next
+      entry.total = total
+      entry.loading = false
+      entry.error = null
+    },
+    latestSamplesFailed: (state, action: PayloadAction<{ key: string; error: string }>) => {
+      const entry = state.latestSamples[action.payload.key]
+      if (!entry) return
+      entry.loading = false
+      entry.error = action.payload.error
     },
 
     // C. Command Modes
@@ -868,6 +946,12 @@ export const {
   electricalChunksAbsorb,
   electricalRepairPeriodsAbsorb,
   setElectricalChunksError,
+  startLatestSamples,
+  stopLatestSamples,
+  setLatestSamplesAnchor,
+  stepLatestSamples,
+  latestSamplesLoaded,
+  latestSamplesFailed,
   startCommandModes,
   stopCommandModes,
   commandModesLoaded,
@@ -932,6 +1016,13 @@ export const selectElectricalChunks = (
   key: string
 ): ElectricalChunksEntry | undefined => {
   return state.iotMonitor.electricalChunks[key]
+}
+
+export const selectLatestSamples = (
+  state: { iotMonitor: IotMonitorState },
+  key: string
+): LatestSamplesEntry | undefined => {
+  return state.iotMonitor.latestSamples[key]
 }
 
 export const selectCommandModes = (

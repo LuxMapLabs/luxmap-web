@@ -37,6 +37,7 @@ import {
 import { WO_STATUS_LABELS_VN } from '../../../constants/enums'
 import type { WorkOrderAssignee, WorkOrderPoleLocation } from '../../../types/workorders/orders'
 import { surveyFaultPoleIds, buildSurveyConflicts } from '../../../utils/work-schedule/surveyPreview'
+import { pickCurrentPoleEvidence } from '../../../utils/work-schedule/currentRoundEvidence'
 import { useWaitUntilIdle } from '../../../hooks/work-schedule/useWaitUntilIdle'
 import { FAULT_TYPE_LABELS_VN } from '../../../utils/citizen-report/citizenReviewFormat'
 import { iotAnomalyLabel } from '../../../constants/iot'
@@ -312,6 +313,11 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
     isCurrentPhaseDetail && workOrderDetail?.pole_locations
       ? workOrderDetail.pole_locations
       : currentPhase?.report?.poleGpsLocations || []
+  // Phiếu GPS giữ ảnh của mọi lần nộp: chỉ xem trước ảnh đi kèm tọa độ hiện tại của từng cột
+  const gpsPreviewEvidence =
+    effectivePoleGpsLocations.length > 0
+      ? Array.from(pickCurrentPoleEvidence(previewEvidence, effectivePoleGpsLocations).values())
+      : previewEvidence
 
   const handleDownloadAttachment = async (attachmentId: string, fileName: string) => {
     const workOrderId = currentPhase?.workOrderId
@@ -437,6 +443,12 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                 <h3 className="font-extrabold text-slate-900 text-sm sm:text-base">
                   Hồ Sơ Tiến Trình Sự Vụ
                 </h3>
+                {/* Giai đoạn kiểm tra / sửa chữa là lệnh riêng, khác mã sự vụ (mã lệnh gốc của chuỗi) */}
+                {currentPhase?.workOrderId && currentPhase.workOrderId !== caseItem.code && (
+                  <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 whitespace-nowrap">
+                    Lệnh <span className="font-mono">{currentPhase.workOrderId}</span>
+                  </span>
+                )}
               </div>
               <p className="text-xs text-slate-500 font-medium line-clamp-1">{caseItem.title}</p>
             </div>
@@ -1400,10 +1412,10 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                         )
                       })()}
 
-                      {/* Bản xem trước toàn bộ ảnh hiện trường kỹ sư gửi lên (không giới hạn số lượng) */}
-                      {previewEvidence.length > 0 && (
+                      {/* Bản xem trước ảnh hiện trường của báo cáo hiện tại (mỗi cột một ảnh) */}
+                      {gpsPreviewEvidence.length > 0 && (
                         <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-56 overflow-y-auto pr-1 select-none">
-                          {previewEvidence.map((ev, idx) => (
+                          {gpsPreviewEvidence.map((ev, idx) => (
                             <div
                               key={ev.evidence_id || idx}
                               onClick={() => setIsFieldReportModalOpen(true)}
