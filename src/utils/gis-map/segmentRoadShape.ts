@@ -263,3 +263,36 @@ export const spliceRouteAroundPole = (
 
   return result.length >= 2 ? result : null
 }
+
+/**
+ * Thêm cột mới vào tuyến hình thật: ghép lần lượt từng cột vào khúc giữa hai cột kề (như dời cột ở form sửa),
+ * phần còn lại của hình giữ nguyên. Cột mới nằm ngoài cột đầu / cột cuối mà còn sát đường (<= 25 m) thì không ghép,
+ * để không cắt mất phần đường phía ngoài; xa hơn thì ghép (đường đi tới cột), vì backend chặn lưu tuyến khi
+ * có cột cách hình quá 25 m.
+ * `poles`: cột đang có của tuyến; `added`: cột mới (id tạm, khác id cột cũ).
+ * Trả `null` nếu không ghép được cột nào, để giữ nguyên hình.
+ */
+export const spliceNewPolesIntoRoute = (
+  line: LngLat[],
+  poles: OrderedPole[],
+  added: OrderedPole[]
+): LngLat[] | null => {
+  let current = line
+  let spliced = false
+  const known = [...poles]
+  for (const pole of added) {
+    const order = orderPolesAlongLine([...known, pole], current)
+    const idx = order.findIndex((p) => p.id === pole.id)
+    const atEnd = idx <= 0 || idx >= order.length - 1
+    const nearLine = snapPointToPolyline(pole.coord, current).distMeters <= ROUTE_CORRIDOR_M
+    if (!(atEnd && nearLine)) {
+      const next = spliceRouteAroundPole(current, [...known, pole], pole.id, pole.coord)
+      if (next) {
+        current = next
+        spliced = true
+      }
+    }
+    known.push(pole)
+  }
+  return spliced ? current : null
+}

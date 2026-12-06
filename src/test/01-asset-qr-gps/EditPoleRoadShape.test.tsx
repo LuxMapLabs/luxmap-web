@@ -6,7 +6,6 @@ import { configureStore } from '@reduxjs/toolkit'
 import rootReducer from '../../redux/rootReducer'
 import { EditPoleModal } from '../../pages/assets/components/poles/components/EditPoleModal'
 import {
-  clampToCorridor,
   diffRouteLines,
   spurLines,
   type EditPoleMapProps,
@@ -17,15 +16,17 @@ import {
   calculateRouteLengthMeters,
   snapPointToPolyline,
 } from '../../utils/gis-map/routeUtils'
-import { ROUTE_CORRIDOR_M } from '../../utils/gis-map/poleMove'
-import { spliceRouteAroundPole } from '../../utils/gis-map/segmentRoadShape'
+import {
+  spliceNewPolesIntoRoute,
+  spliceRouteAroundPole,
+} from '../../utils/gis-map/segmentRoadShape'
 import type { PoleListItem } from '../../types/assets/poles'
 import type { SegmentListItem } from '../../types/assets/segments'
 
 vi.mock('../../hooks/useShowCommune', () => ({ useShowCommune: () => false }))
 const mapPropsHolder: { current: EditPoleMapProps | null } = { current: null }
 const getLatestMapProps = (): EditPoleMapProps | null => mapPropsHolder.current
-// Bản đồ MapLibre không chạy được trong jsdom; giữ nguyên hàm thuần clampToCorridor để test
+// Bản đồ MapLibre không chạy được trong jsdom; giữ nguyên các hàm thuần (diffRouteLines, spurLines) để test
 vi.mock('../../pages/assets/components/poles/components/EditPoleMap', async (importOriginal) => {
   const actual =
     await importOriginal<
@@ -102,13 +103,16 @@ const setLat = (value: string) => {
 const save = () => fireEvent.click(screen.getByRole('button', { name: /Lưu thay đổi/i }))
 
 describe('Sửa cột trên tuyến đã có hình theo con đường', () => {
-  it('dời cột ra xa hình quá 25 m: chặn lưu theo hình tuyến đang lưu', () => {
+  it('dời cột ra xa hình quá 25 m: vẫn lưu được (tuyến được ghép qua vị trí mới, không giới hạn 25 m)', () => {
     const onSave = open(pole('POLE-0002', 106.801), ROAD)
 
     setLat('10.8005')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     save()
-    expect(onSave).not.toHaveBeenCalled()
-    expect(screen.getByText(/cách hình tuyến đang lưu \d+ m, quá 25 m/)).toBeInTheDocument()
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(onSave.mock.calls[0][0].location.lat).toBeCloseTo(10.8005, 6)
+    // Không uốn tay thì không gửi hình, saga tự ghép
+    expect(onSave.mock.calls[0][1]).toBeUndefined()
   })
 
   it('dời cột một chút, vẫn sát hình: lưu được', () => {
@@ -161,24 +165,22 @@ describe('Sửa cột trên tuyến chỉ có bản nháp nối cột', () => {
     expect(onSave).toHaveBeenCalledTimes(1)
   })
 
-  it('dời cột quá 25 m so với hình đang lưu: chặn như backend sẽ chặn ở /location', () => {
+  it('dời cột quá 25 m so với hình đang lưu: vẫn lưu được (tuyến được lưu trước, đi qua vị trí mới)', () => {
     const onSave = open(pole('POLE-0002', 106.801), JOINED)
 
     setLat('10.8005')
     save()
-    expect(onSave).not.toHaveBeenCalled()
-    expect(screen.getByText(/cách hình tuyến đang lưu \d+ m, quá 25 m/)).toBeInTheDocument()
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(onSave.mock.calls[0][0].location.lat).toBeCloseTo(10.8005, 6)
   })
 
-  it('truyền tuyến lưu đứng yên (savedSegmentCoords), tuyến xem trước (segmentCoords), corridorLine và originCoord xuống EditPoleMap', () => {
+  it('truyền tuyến lưu đứng yên (savedSegmentCoords), tuyến xem trước (segmentCoords) và originCoord xuống EditPoleMap', () => {
     mapPropsHolder.current = null
     open(pole('POLE-0002', 106.801), JOINED)
 
     const propsBefore = getLatestMapProps()
     expect(propsBefore).not.toBeNull()
-    expect(propsBefore?.corridorMeters).toBe(ROUTE_CORRIDOR_M)
     expect(propsBefore?.originCoord).toEqual([106.801, 10.8])
-    expect(propsBefore?.corridorLine?.length).toBeGreaterThanOrEqual(2)
     const savedBefore = propsBefore?.savedSegmentCoords
 
     // Dời cột lên phía bắc ~11 m: tuyến lưu đứng yên, tuyến xem trước đổi theo vị trí mới
@@ -187,49 +189,6 @@ describe('Sửa cột trên tuyến chỉ có bản nháp nối cột', () => {
     expect(propsAfter?.previewKind).toBe('route')
     expect(propsAfter?.savedSegmentCoords).toEqual(savedBefore)
     expect(propsAfter?.segmentCoords).not.toEqual(savedBefore)
-  })
-})
-
-describe('clampToCorridor - giới hạn kéo cột 25 m quanh tuyến', () => {
-  const line: [number, number][] = [
-    [106.8, 10.8],
-    [106.802, 10.8],
-  ]
-
-  it('điểm nằm trong 25 m: giữ nguyên không kẹp', () => {
-    const inside: [number, number] = [106.801, 10.8001] // ~11 m về phía bắc
-    const res = clampToCorridor(inside, line, ROUTE_CORRIDOR_M)
-    expect(res.clamped).toBe(false)
-    expect(res.point).toEqual(inside)
-  })
-
-  it('điểm vượt quá 25 m: kẹp đúng mép 25 m theo tia từ hình chiếu tới con trỏ', () => {
-    const outside: [number, number] = [106.801, 10.8005] // ~55.6 m về phía bắc
-    const res = clampToCorridor(outside, line, ROUTE_CORRIDOR_M)
-    expect(res.clamped).toBe(true)
-    expect(res.distMeters).toBeGreaterThan(ROUTE_CORRIDOR_M)
-
-    const distAfter = snapPointToPolyline(res.point, line).distMeters
-    expect(distAfter).toBeLessThanOrEqual(ROUTE_CORRIDOR_M)
-    expect(distAfter).toBeCloseTo(ROUTE_CORRIDOR_M, 0)
-    // Giữ đúng hướng bắc (kinh độ gần như không đổi, vĩ độ lớn hơn tuyến)
-    expect(res.point[0]).toBeCloseTo(106.801, 5)
-    expect(res.point[1]).toBeGreaterThan(10.8)
-    expect(calculateDistanceMeters([106.801, 10.8], res.point)).toBeCloseTo(ROUTE_CORRIDOR_M, 0)
-  })
-
-  it('tuyến rỗng hoặc < 2 điểm: không giới hạn', () => {
-    const p: [number, number] = [106.801, 10.805]
-    expect(clampToCorridor(p, [], ROUTE_CORRIDOR_M)).toEqual({
-      point: p,
-      clamped: false,
-      distMeters: 0,
-    })
-    expect(clampToCorridor(p, [[106.8, 10.8]], ROUTE_CORRIDOR_M)).toEqual({
-      point: p,
-      clamped: false,
-      distMeters: 0,
-    })
   })
 })
 
@@ -534,6 +493,53 @@ describe('spliceRouteAroundPole - chỉ thay đoạn giữa hai cột kề', () 
     )
     expect(diff.removed.flat()).not.toContainEqual(V2)
     expect(diff.removed.flat()).not.toContainEqual(V3)
+  })
+
+  it('(l) thêm cột mới giữa hai cột của tuyến hình thật: chỉ thay khúc giữa hai cột kề, giữ nguyên phần ngoài', () => {
+    const RStart: [number, number] = [106.7995, 10.80009]
+    const REnd: [number, number] = [106.8025, 10.80009]
+    const road: [number, number][] = [RStart, [106.8005, 10.80009], [106.8015, 10.80009], REnd]
+    const roadPoles = [
+      { id: 'P1', coord: [106.8, 10.8] as [number, number] },
+      { id: 'P2', coord: [106.801, 10.8] as [number, number] },
+      { id: 'P3', coord: [106.802, 10.8] as [number, number] },
+    ]
+    const added = { id: 'NEW-1', coord: [106.8015, 10.80005] as [number, number] }
+    const res = spliceNewPolesIntoRoute(road, roadPoles, [added])
+
+    expect(res).not.toBeNull()
+    expect(res![0]).toEqual(RStart)
+    expect(res![res!.length - 1]).toEqual(REnd)
+    expect(res).toContainEqual(added.coord)
+  })
+
+  it('(m) thêm cột mới ngoài cột cuối mà còn sát đường, hoặc tuyến chưa có cột: không ghép (giữ nguyên hình)', () => {
+    const road: [number, number][] = [
+      [106.7995, 10.80009],
+      [106.8035, 10.80009],
+    ]
+    const roadPoles = [
+      { id: 'P1', coord: [106.8, 10.8] as [number, number] },
+      { id: 'P2', coord: [106.801, 10.8] as [number, number] },
+    ]
+    const beyond = { id: 'NEW-1', coord: [106.803, 10.80005] as [number, number] }
+    expect(spliceNewPolesIntoRoute(road, roadPoles, [beyond])).toBeNull()
+    expect(spliceNewPolesIntoRoute(road, [], [beyond])).toBeNull()
+  })
+
+  it('(n) thêm cột mới ngoài cột cuối, cách đường quá 25 m: vẫn ghép để tuyến đi tới cột', () => {
+    const road: [number, number][] = [
+      [106.7995, 10.80009],
+      [106.8035, 10.80009],
+    ]
+    const roadPoles = [
+      { id: 'P1', coord: [106.8, 10.8] as [number, number] },
+      { id: 'P2', coord: [106.801, 10.8] as [number, number] },
+    ]
+    const far = { id: 'NEW-1', coord: [106.803, 10.8005] as [number, number] } // ~45 m phía bắc
+    const res = spliceNewPolesIntoRoute(road, roadPoles, [far])
+    expect(res).toContainEqual(far.coord)
+    expect(res![0]).toEqual(road[0])
   })
 
   it('(k) cột đầu tuyến có đỉnh trùng cột và điểm uốn ngay sau: kéo nhẹ cột đầu chỉ thay đỉnh đầu, giữ nguyên điểm uốn', () => {

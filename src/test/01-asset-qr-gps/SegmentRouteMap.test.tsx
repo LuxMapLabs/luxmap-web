@@ -8,6 +8,7 @@ import { EditSegmentModal } from '../../pages/assets/components/segments/compone
 import { AddSegmentModal } from '../../pages/assets/components/segments/components/AddSegmentModal'
 import { SegmentsTab } from '../../pages/assets/components/segments/SegmentsTab'
 import { EditPoleModal } from '../../pages/assets/components/poles/components/EditPoleModal'
+import { AddPoleModal } from '../../pages/assets/components/poles/components/AddPoleModal'
 import type { SegmentListItem } from '../../types/assets/segments'
 import type { PoleListItem } from '../../types/assets/poles'
 import type { CabinetListItem } from '../../types/assets/cabinets'
@@ -54,6 +55,10 @@ vi.mock('maplibre-gl', () => {
 
     getLngLat() {
       return this.lngLat
+    }
+
+    getElement() {
+      return this.element
     }
 
     addTo() {
@@ -587,5 +592,61 @@ describe('Segment modals & asset forms - Field Test Cases Suite', () => {
 
       expect(mockDelete).toHaveBeenCalledWith(mockSegment.segment_id)
     })
+  })
+
+  // =========================================================================
+  // Form thêm cột vẽ tuyến giống form sửa cột: tuyến đang lưu nét liền, đoạn bỏ đỏ / đoạn thêm xanh lá nét đứt
+  // =========================================================================
+  it('Thêm cột: tuyến xanh giữ hình đang lưu, đoạn mới vẽ nét đứt xanh lá, không có đoạn bỏ', () => {
+    const store = configureStore({
+      reducer: { assets: assetReducer, map: mapReducer },
+      preloadedState: { assets: initialAssetState },
+    })
+
+    render(
+      <Provider store={store}>
+        <AddPoleModal
+          isOpen={true}
+          onClose={vi.fn()}
+          onAddPoles={vi.fn()}
+          existingPoleCount={2}
+          availableSegments={[mockSegment]}
+          availableCabinets={[mockCabinetOnSeg]}
+        />
+      </Provider>
+    )
+
+    const segmentSelect = Array.from(document.querySelectorAll('select')).find((el) =>
+      Array.from(el.options).some((o) => o.value === mockSegment.segment_id)
+    )
+    expect(segmentSelect).toBeDefined()
+    fireEvent.change(segmentSelect!, { target: { value: mockSegment.segment_id } })
+    settleSegmentDetail(store, mockSegment.segment_id)
+
+    const map = mockMapInstances[mockMapInstances.length - 1]
+    act(() => {
+      map.emit('load')
+    })
+    // Cắm một cột mới ngoài cột cuối của tuyến
+    act(() => {
+      map.emit('click', {
+        lngLat: { lng: 106.4914, lat: 10.9715 },
+        originalEvent: { target: document.createElement('canvas') },
+      })
+    })
+
+    const saved = map.sources['segment-route'].data.geometry.coordinates
+    expect(saved).toEqual([
+      [106.4896, 10.9701],
+      [106.4905, 10.9708],
+    ])
+    expect(map.sources['segment-route-removed'].data.geometry.coordinates).toEqual([])
+    const added = map.sources['segment-route-added'].data.geometry.coordinates
+    expect(added).toHaveLength(1)
+    expect(added[0][added[0].length - 1]).toEqual([106.4914, 10.9715])
+    expect(map.layers['segment-route-removed'].paint['line-dasharray']).toEqual([2, 2])
+    expect(map.layers['segment-route-added'].paint['line-dasharray']).toEqual([2, 2])
+    expect(screen.getByText('Đoạn sẽ bỏ')).toBeInTheDocument()
+    expect(screen.getByText('Đoạn sẽ thêm')).toBeInTheDocument()
   })
 })

@@ -1,4 +1,4 @@
-import { calculateDistanceMeters } from './routeUtils'
+import { calculateDistanceMeters, snapPointToPolyline } from './routeUtils'
 
 /**
  * Sửa hình tuyến bằng kéo thả trên bản đồ: kéo đỉnh để uốn, kéo điểm giữa hai đỉnh để thêm chỗ uốn, xoá đỉnh.
@@ -177,3 +177,84 @@ export const clipLineBetween = (line: LngLat[], fromAlong: number, toAlong: numb
 
   return result
 }
+
+/**
+ * Điểm uốn đặt tay: danh sách điểm tuyến buộc phải đi qua, không gắn cứng vào cạnh nào.
+ * Mỗi lần vẽ, điểm uốn tự ghép vào cạnh vừa vẽ lại (cạnh không nằm trên hình đang lưu) mà đi vòng ít nhất,
+ * nên kéo cột kiểu gì (kể cả vượt qua cột kề) điểm uốn vẫn còn; chỉ mất khi người dùng nhấp đúp xoá.
+ */
+export interface BendEdge {
+  key: string
+  /** Hai đầu cạnh và các điểm uốn ở giữa, theo thứ tự dọc cạnh. */
+  points: LngLat[]
+  /** Vị trí trong danh sách điểm uốn của các điểm uốn đang nằm trên cạnh này, cùng thứ tự với `points`. */
+  bendIdx: number[]
+}
+
+const EDGE_COVERED_M = 1
+
+/** Độ dài phải đi vòng thêm khi cạnh a–b đi qua p. */
+const detourMeters = (a: LngLat, b: LngLat, p: LngLat) =>
+  calculateDistanceMeters(a, p) + calculateDistanceMeters(p, b) - calculateDistanceMeters(a, b)
+
+/** Vị trí chiếu của p trên cạnh a–b (0 ở a, 1 ở b), tính trên mặt phẳng xấp xỉ quanh a. */
+const alongEdge = (a: LngLat, b: LngLat, p: LngLat) => {
+  const k = Math.cos((a[1] * Math.PI) / 180)
+  const dx = (b[0] - a[0]) * k
+  const dy = b[1] - a[1]
+  const len2 = dx * dx + dy * dy
+  return len2 === 0 ? 0 : ((p[0] - a[0]) * k * dx + (p[1] - a[1]) * dy) / len2
+}
+
+/**
+ * Ghép điểm uốn `bends` vào hình xem trước `line`.
+ * Cạnh uốn được là cạnh không nằm trên hình đang lưu `saved` (khúc vừa vẽ lại); chưa có cạnh nào như vậy
+ * (cột về lại chỗ cũ) thì điểm uốn ghép vào cạnh gần nhất của cả hình, để tuyến vẫn đi qua.
+ * Trả hình đã uốn và các cạnh có tay nắm (cạnh vừa vẽ lại và cạnh đang có điểm uốn).
+ */
+export const placeBends = (
+  line: LngLat[],
+  saved: LngLat[],
+  bends: LngLat[]
+): { line: LngLat[]; edges: BendEdge[] } => {
+  if (line.length < 2) return { line, edges: [] }
+  const covered = (p: LngLat) => saved.length >= 2 && snapPointToPolyline(p, saved).distMeters <= EDGE_COVERED_M
+  const changed = line.slice(1).map((b, i) => {
+    const a = line[i]
+    const mid: LngLat = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+    return !(covered(a) && covered(b) && covered(mid))
+  })
+  const anyChanged = changed.some(Boolean)
+  const candidates = line.slice(1).map((_, i) => i).filter((i) => !anyChanged || changed[i])
+
+  const onEdge: number[][] = line.slice(1).map(() => [])
+  bends.forEach((p, j) => {
+    let best = candidates[0]
+    let bestCost = Infinity
+    for (const i of candidates) {
+      const cost = detourMeters(line[i], line[i + 1], p)
+      if (cost < bestCost) {
+        bestCost = cost
+        best = i
+      }
+    }
+    onEdge[best].push(j)
+  })
+  onEdge.forEach((idx, i) =>
+    idx.sort((x, y) => alongEdge(line[i], line[i + 1], bends[x]) - alongEdge(line[i], line[i + 1], bends[y]))
+  )
+
+  const bent = line.flatMap((p, i) => (i < line.length - 1 ? [p, ...onEdge[i].map((j) => bends[j])] : [p]))
+  const edges = line.slice(1).flatMap((b, i) =>
+    changed[i] || onEdge[i].length > 0
+      ? [{ key: `e${i}`, points: [line[i], ...onEdge[i].map((j) => bends[j]), b], bendIdx: onEdge[i] }]
+      : []
+  )
+  return { line: bent, edges }
+}
+
+/** Thay các điểm uốn đang nằm trên cạnh `edge` bằng `next` (sau khi kéo, thêm hoặc nhấp đúp xoá trên cạnh đó). */
+export const replaceEdgeBends = (bends: LngLat[], edge: BendEdge, next: LngLat[]): LngLat[] => [
+  ...bends.filter((_, j) => !edge.bendIdx.includes(j)),
+  ...next,
+]
