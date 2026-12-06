@@ -1775,10 +1775,15 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
         cabinets={assetCabinets}
         allPoles={assetPoles}
         onClose={() => setIsEditingPole(false)}
-        onSave={(updated) => {
+        onSave={(updated, routeLine) => {
           if (!updated.pole_id) return
           dispatch(
-            updatePoleRequest({ poleId: updated.pole_id, data: poleUpdateRequest(updated), refreshMap: true })
+            updatePoleRequest({
+              poleId: updated.pole_id,
+              data: poleUpdateRequest(updated),
+              refreshMap: true,
+              routeLine,
+            })
           )
         }}
       />

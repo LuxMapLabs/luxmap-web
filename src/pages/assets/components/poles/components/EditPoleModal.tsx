@@ -13,16 +13,13 @@ import { useCloseAfterMutation } from '../../../../../hooks/assets/useCloseAfter
 import type { PoleListItem } from '../../../../../types/assets/poles'
 import type { SegmentListItem } from '../../../../../types/assets/segments'
 import type { CabinetListItem } from '../../../../../types/assets/cabinets'
-import {
-  calculateDistanceMeters,
-  parseLineStringWkt,
-  snapPointToPolyline,
-} from '../../../../../utils/gis-map/routeUtils'
+import { parseLineStringWkt } from '../../../../../utils/gis-map/routeUtils'
 import { orderedPolesOfSegment } from '../../../../../utils/gis-map/segmentPoleOrder'
-import { ROUTE_CORRIDOR_M } from '../../../../../utils/gis-map/poleMove'
+import { placeBends, replaceEdgeBends, type LngLat } from '../../../../../utils/gis-map/lineEdit'
 import {
-  offRoadShapeMessage,
+  isRoadShape,
   segmentLineAfter,
+  spliceNewPolesIntoRoute,
   spliceRouteAroundPole,
 } from '../../../../../utils/gis-map/segmentRoadShape'
 import {
@@ -41,7 +38,8 @@ export interface EditPoleModalProps {
   cabinets?: CabinetListItem[]
   allPoles?: PoleListItem[]
   onClose: () => void
-  onSave: (updatedPole: PoleListItem) => void
+  /** `routeLine`: hình tuyến đã uốn tay quanh cột vừa dời (không uốn thì bỏ trống, saga tự ghép). */
+  onSave: (updatedPole: PoleListItem, routeLine?: [number, number][]) => void
 }
 
 const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> = ({
@@ -94,6 +92,8 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   // Cột chưa có GPS chỉ hiện bản đồ khi người dùng chủ động bấm gắn vị trí
   const [hasPosition, setHasPosition] = useState<boolean>(Boolean(pole.location))
+  // Điểm uốn kéo tay trên khúc tuyến vừa vẽ lại quanh cột (theo cạnh, kéo cột thì khúc đó tự bỏ)
+  const [bends, setBends] = useState<LngLat[]>([])
 
   // Danh sách mạch điện từ Redux store
   const allFeeders = useSelector((state: RootState) => state.assets.feeders)
@@ -149,6 +149,7 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
     if (!segmentId) {
       return {
         roadShape: false,
+        spliced: false,
         line: [] as [number, number][],
         savedLine: [] as [number, number][],
       }
@@ -168,9 +169,21 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
       if (spliced) {
         return {
           roadShape: false,
+          spliced: true,
           line: spliced,
           savedLine: storedLine,
         }
+      }
+    }
+
+    // Đổi sang tuyến hình thật / gắn GPS mới: ghép cột vào khúc giữa hai cột kề như form thêm cột
+    const others = previous.filter((p) => p.id !== poleId)
+    if (storedLine.length >= 2 && hasPosition && poleId && isRoadShape(others, storedGeomWkt)) {
+      return {
+        roadShape: false,
+        spliced: true,
+        line: spliceNewPolesIntoRoute(storedLine, others, [{ id: poleId, coord: [lng, lat] }]) ?? storedLine,
+        savedLine: storedLine,
       }
     }
 
@@ -180,6 +193,7 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
     const preview = segmentLineAfter(previous, storedGeomWkt, current)
     return {
       roadShape: preview.roadShape,
+      spliced: false,
       line: preview.line,
       savedLine: saved.line,
     }
@@ -194,15 +208,18 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
     lat,
     storedGeomWkt,
   ])
-  const segmentCoords = segmentLine.line
   const savedSegmentCoords = segmentLine.savedLine
-
-  // Đường làm mốc đo hành lang 25 m: ưu tiên hình tuyến đang lưu, không có thì dùng tuyến nối cột hiện tại
-  const corridorLine = useMemo<[number, number][]>(() => {
-    const stored = storedGeomWkt ? parseLineStringWkt(storedGeomWkt) : []
-    if (stored.length >= 2) return stored
-    return savedSegmentCoords.length >= 2 ? savedSegmentCoords : []
-  }, [storedGeomWkt, savedSegmentCoords])
+  // Chỉ uốn được khi tuyến được ghép quanh cột; điểm uốn giữ nguyên khi kéo cột, chỉ mất khi nhấp đúp xoá
+  const placed = useMemo(
+    () =>
+      segmentLine.spliced
+        ? placeBends(segmentLine.line, segmentLine.savedLine, bends)
+        : { line: segmentLine.line, edges: [] },
+    [segmentLine, bends]
+  )
+  const segmentCoords = placed.line
+  const bendEdges = placed.edges
+  const bentRouteLine = segmentLine.spliced && bends.length > 0 ? segmentCoords : undefined
 
   // Vị trí gốc đã lưu của cột (nếu có)
   const originCoord = useMemo<[number, number] | undefined>(() => {
@@ -219,12 +236,6 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
     }
     return undefined
   }, [pole.location])
-
-  // Hình thật không chạy theo cột, và backend không đo khi sửa cột: web tự đo cột tới hình
-  const offRoadDistance = (coord: [number, number]): number | null =>
-    segmentLine.roadShape ? snapPointToPolyline(coord, segmentLine.line).distMeters : null
-  const offRoadM = hasPosition ? offRoadDistance([lng, lat]) : null
-  const isOffRoad = offRoadM !== null && offRoadM > ROUTE_CORRIDOR_M
 
   // Trích xuất các cột khác trên cùng tuyến đường (GeoJSON FeatureCollection)
   const otherPolesGeoJSON = useMemo<FeatureCollection>(() => {
@@ -360,39 +371,10 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
       return
     }
 
-    if (validatedCoords) {
-      if (!isSegmentDetailReady) {
-        setErrorMsg('Đang tải hình tuyến để kiểm tra vị trí cột, thử lại sau giây lát.')
-        return
-      }
-      const coord: [number, number] = [validatedCoords.lng, validatedCoords.lat]
-      const distance = offRoadDistance(coord)
-      // Chỉ chặn khi đặt cột vào chỗ mới (dời, đổi tuyến, gắn GPS); cột vốn đã nằm xa mà không dời thì chỉ cảnh báo
-      const unchanged =
-        segmentId === (pole.segment_id || '') &&
-        Boolean(pole.location) &&
-        calculateDistanceMeters([pole.location.lng, pole.location.lat], coord) < 0.5
-      if (distance !== null && distance > ROUTE_CORRIDOR_M && !unchanged) {
-        setErrorMsg(
-          offRoadShapeMessage([
-            externalRef.trim() || pole.external_ref || 'Cột này',
-          ])
-        )
-        return
-      }
-      // Tuyến nháp, cùng tuyến: vị trí đổi qua /location, backend đo theo hình đang lưu (đi qua chỗ cũ của cột)
-      const storedLine = storedGeomWkt ? parseLineStringWkt(storedGeomWkt) : []
-      const sameSegment = segmentId === (pole.segment_id || '') && Boolean(pole.location)
-      if (distance === null && sameSegment && !unchanged && storedLine.length >= 2) {
-        const fromStored = snapPointToPolyline(coord, storedLine).distMeters
-        if (fromStored > ROUTE_CORRIDOR_M) {
-          setErrorMsg(
-            `Vị trí mới cách hình tuyến đang lưu ${Math.round(fromStored)} m, quá ${ROUTE_CORRIDOR_M} m nên không lưu được. ` +
-              'Dời ít hơn, hoặc sửa hình tuyến trước (Sửa tuyến → "Sửa hình bằng kéo thả" hoặc lấy hình theo đường) rồi dời cột.'
-          )
-          return
-        }
-      }
+    // Hình tuyến chưa tải xong thì đường xem trước (và điểm uốn) chưa đúng
+    if (validatedCoords && !isSegmentDetailReady) {
+      setErrorMsg('Đang tải hình tuyến, thử lại sau giây lát.')
+      return
     }
 
     const selectedCab = findByIdOrRef(cabinets, (c) => c.cabinet_id, cabinetId)
@@ -419,7 +401,7 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
       updated_at: new Date().toISOString(),
     }
 
-    onSave(updated)
+    onSave(updated, bentRouteLine)
     markSent()
   }
 
@@ -657,20 +639,9 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
                       />
                     </div>
                   </div>
-                  {isOffRoad && offRoadM !== null && (
-                    <p
-                      role="alert"
-                      className="text-[11px] font-semibold text-rose-600 dark:text-rose-400"
-                    >
-                      Cột cách hình tuyến{' '}
-                      {offRoadM.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} m, quá{' '}
-                      {ROUTE_CORRIDOR_M} m: khảo sát sẽ không thấy cột này. Kéo cột về sát đường.
-                    </p>
-                  )}
                   <p className="text-[11px] text-slate-400 italic">
                     💡 Nhập tay tọa độ hoặc kéo ghim cam / click bản đồ để định vị lại. Đoạn giữa
-                    hai cột kề sẽ được thay (đỏ bỏ, xanh lá thêm); cột phải nằm trong{' '}
-                    {ROUTE_CORRIDOR_M} m quanh hình tuyến đang lưu.
+                    hai cột kề sẽ được thay (đỏ bỏ, xanh lá thêm); kéo chấm trên đoạn xanh lá để uốn.
                   </p>
                 </div>
               </>
@@ -686,8 +657,11 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
               segmentCoords={segmentCoords}
               savedSegmentCoords={savedSegmentCoords}
               previewKind={segmentLine.roadShape ? 'link' : 'route'}
-              corridorLine={corridorLine}
-              corridorMeters={ROUTE_CORRIDOR_M}
+              bendEdges={bendEdges}
+              onBendChange={(key, edgeBends) => {
+                const edge = bendEdges.find((e) => e.key === key)
+                if (edge) setBends((prev) => replaceEdgeBends(prev, edge, edgeBends))
+              }}
               originCoord={originCoord}
               otherPolesGeoJSON={otherPolesGeoJSON}
               communeId={pole.commune_id}

@@ -29,11 +29,14 @@ import {
   getCommuneBboxInfo,
 } from '../../../../../utils/gis-map/mapUtils'
 import type { OrderedPole } from '../../../../../utils/gis-map/segmentPoleOrder'
+import { parseLineStringWkt } from '../../../../../utils/gis-map/routeUtils'
+import { placeBends, replaceEdgeBends, type LngLat } from '../../../../../utils/gis-map/lineEdit'
+import { drawBendHandles } from '../../../../../utils/gis-map/bendHandles'
+import { ADDED_COLOR, REMOVED_COLOR, diffRouteLines } from './EditPoleMap'
 import {
   isRoadShape,
-  offRoadShapeMessage,
-  polesOffRoadShape,
   segmentLineAfter,
+  spliceNewPolesIntoRoute,
 } from '../../../../../utils/gis-map/segmentRoadShape'
 import { clearSegmentDetail, fetchSegmentDetailRequest } from '../../../../../feature/assets/assetSlice'
 import { fetchMapLayersRequest } from '../../../../../feature/map/mapSlice'
@@ -49,7 +52,8 @@ interface AddPoleModalProps {
   isOpen: boolean
   onClose: () => void
   onAddPole?: (data: PoleListItem) => void
-  onAddPoles: (poles: PoleListItem[]) => void
+  /** `routeLine`: hình tuyến đã uốn tay trên bản đồ (không uốn thì bỏ trống, saga tự ghép). */
+  onAddPoles: (poles: PoleListItem[], routeLine?: [number, number][]) => void
   existingPoleCount: number
   availableSegments?: SegmentListItem[]
   availableCabinets?: CabinetListItem[]
@@ -62,6 +66,19 @@ interface PoleRowDraft {
   lng: string
   note: string
   near_sensitive_poi: boolean
+}
+
+/** Vẽ đoạn sẽ bỏ (đỏ) và đoạn sẽ thêm (xanh lá) giữa tuyến đang lưu `saved` và hình xem trước `preview`. */
+const setRouteDiff = (map: maplibregl.Map, saved: LngLat[], preview: LngLat[]) => {
+  const diff = diffRouteLines(saved, preview)
+  const setLines = (id: string, coordinates: LngLat[][]) =>
+    (map.getSource(id) as maplibregl.GeoJSONSource | undefined)?.setData({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'MultiLineString', coordinates },
+    })
+  setLines('segment-route-removed', diff.removed)
+  setLines('segment-route-added', diff.added)
 }
 
 export const AddPoleModal: React.FC<AddPoleModalProps> = ({
@@ -80,6 +97,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
   const markersMapRef = useRef<Map<string, maplibregl.Marker>>(new Map())
   const cabinetMarkerRef = useRef<maplibregl.Marker | null>(null)
   const existingPolePopupRef = useRef<maplibregl.Popup | null>(null)
+  const bendMarkersRef = useRef<maplibregl.Marker[]>([])
 
   // Redux Store Data & Actions
   const dispatch = useDispatch()
@@ -116,6 +134,8 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
 
   // Bottom Section: Pole Rows State
   const [rows, setRows] = useState<PoleRowDraft[]>([])
+  // Điểm uốn kéo tay trên các khúc tuyến vừa vẽ lại (theo cạnh; kéo cột thì khúc kề cột tự bỏ điểm uốn)
+  const [bends, setBends] = useState<LngLat[]>([])
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   // Current active metadata
@@ -274,9 +294,15 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
   )
   const roadShape = useMemo(() => isRoadShape(existingRoute, storedGeomWkt), [existingRoute, storedGeomWkt])
   const buildPreviewCoords = useCallback(
-    (draft: OrderedPole[]): [number, number][] =>
-      segmentLineAfter(existingRoute, storedGeomWkt, [...existingRoute, ...draft]).line,
-    [existingRoute, storedGeomWkt]
+    (draft: OrderedPole[]): [number, number][] => {
+      if (roadShape && storedGeomWkt) {
+        // Hình thật: ghép cột mới vào khúc giữa hai cột kề như form sửa cột, phần còn lại giữ nguyên
+        const line = parseLineStringWkt(storedGeomWkt)
+        return spliceNewPolesIntoRoute(line, existingRoute, draft) ?? line
+      }
+      return segmentLineAfter(existingRoute, storedGeomWkt, [...existingRoute, ...draft]).line
+    },
+    [existingRoute, roadShape, storedGeomWkt]
   )
   const buildPreviewCoordsRef = useRef(buildPreviewCoords)
   buildPreviewCoordsRef.current = buildPreviewCoords
@@ -295,28 +321,22 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
     () => buildPreviewCoords(draftPolesOf(rows)),
     [buildPreviewCoords, rows]
   )
-  // Hình thật không chạy theo cột, và backend không đo khi thêm cột: cột mới phải nằm trong hành lang quanh hình
-  const rowsOffRoad = useMemo(
-    () =>
-      roadShape
-        ? polesOffRoadShape(
-            rows.flatMap((r, i) => {
-              const lat = parseFloat(r.lat)
-              const lng = parseFloat(r.lng)
-              if (Number.isNaN(lat) || Number.isNaN(lng)) return []
-              return [{ label: r.pole_id.trim() || `Hàng #${i + 1}`, coord: [lng, lat] as [number, number] }]
-            }),
-            segmentCoords
-          )
-        : [],
-    [roadShape, rows, segmentCoords]
-  )
+  // Điểm uốn giữ nguyên khi kéo cột, tự ghép vào khúc vừa vẽ lại; chỉ mất khi nhấp đúp xoá
+  const placed = useMemo(() => placeBends(segmentCoords, baseCoords, bends), [segmentCoords, baseCoords, bends])
+  const bentCoords = placed.line
+  const bendEdges = placed.edges
 
   // Keep refs synchronized for event callbacks
   const selectedSegmentIdRef = useRef(selectedSegmentId)
   selectedSegmentIdRef.current = selectedSegmentId
   const segmentCoordsRef = useRef<[number, number][]>([])
-  segmentCoordsRef.current = segmentCoords
+  segmentCoordsRef.current = bentCoords
+  const previewCoordsRef = useRef<[number, number][]>([])
+  previewCoordsRef.current = segmentCoords
+  const bendsRef = useRef(bends)
+  bendsRef.current = bends
+  const baseCoordsRef = useRef(baseCoords)
+  baseCoordsRef.current = baseCoords
   const rowsRef = useRef<PoleRowDraft[]>([])
   rowsRef.current = rows
   const existingPolesOnSegmentRef = useRef(existingPolesOnSegment)
@@ -328,6 +348,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
     setSelectedSegmentId(newSegmentId)
     setSelectedCabinetId('')
     setErrorMsg(null)
+    setBends([])
   }
 
   // Reset all fields to empty/null when modal opens
@@ -337,6 +358,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
       setSelectedSegmentId('')
       setSelectedCabinetId('')
       setRows([])
+      setBends([])
     }
   }, [isOpen])
 
@@ -506,7 +528,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
             properties: {},
             geometry: {
               type: 'LineString',
-              coordinates: segmentCoordsRef.current.length >= 2 ? segmentCoordsRef.current : [],
+              coordinates: baseCoordsRef.current.length >= 2 ? baseCoordsRef.current : [],
             },
           },
         })
@@ -533,6 +555,37 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
             'line-width': 4.5,
             'line-opacity': 0.95,
           },
+        })
+      }
+
+      // Đoạn sẽ bỏ (đỏ nét đứt) và đoạn sẽ thêm (xanh lá nét đứt), như form sửa cột
+      if (!map.getSource('segment-route-removed')) {
+        const diff = diffRouteLines(baseCoordsRef.current, segmentCoordsRef.current)
+        map.addSource('segment-route-removed', {
+          type: 'geojson',
+          data: { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: diff.removed } },
+        })
+        map.addLayer({
+          id: 'segment-route-removed',
+          type: 'line',
+          source: 'segment-route-removed',
+          paint: { 'line-color': REMOVED_COLOR, 'line-width': 4, 'line-dasharray': [2, 2], 'line-opacity': 0.95 },
+        })
+        map.addSource('segment-route-added', {
+          type: 'geojson',
+          data: { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: diff.added } },
+        })
+        map.addLayer({
+          id: 'segment-route-added-casing',
+          type: 'line',
+          source: 'segment-route-added',
+          paint: { 'line-color': '#ffffff', 'line-width': 5.5, 'line-dasharray': [2, 2], 'line-opacity': 0.6 },
+        })
+        map.addLayer({
+          id: 'segment-route-added',
+          type: 'line',
+          source: 'segment-route-added',
+          paint: { 'line-color': ADDED_COLOR, 'line-width': 3.5, 'line-dasharray': [2, 2], 'line-opacity': 0.95 },
         })
       }
 
@@ -641,6 +694,8 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
       }
       markersMap.forEach((marker) => marker.remove())
       markersMap.clear()
+      bendMarkersRef.current.forEach((marker) => marker.remove())
+      bendMarkersRef.current = []
       if (cabinetMarkerRef.current) {
         cabinetMarkerRef.current.remove()
         cabinetMarkerRef.current = null
@@ -702,9 +757,10 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
         properties: {},
         geometry: {
           type: 'LineString',
-          coordinates: segmentCoords.length >= 2 ? segmentCoords : [],
+          coordinates: baseCoords.length >= 2 ? baseCoords : [],
         },
       })
+      setRouteDiff(map, baseCoords, bentCoords)
     }
 
     if (map.getSource('segment-route') || map.isStyleLoaded()) {
@@ -712,7 +768,35 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
     } else {
       map.once('load', updateSource)
     }
-  }, [segmentCoords])
+  }, [baseCoords, bentCoords])
+
+  // Tay nắm uốn trên các khúc tuyến vừa vẽ lại; đang kéo thì vẽ lại đường ngay
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+
+    const draw = () => {
+      bendMarkersRef.current.forEach((m) => m.remove())
+      bendMarkersRef.current = drawBendHandles(map, bendEdges, {
+        onDrag: (key, points) => {
+          const edge = bendEdges.find((e) => e.key === key)
+          const dragged = edge ? replaceEdgeBends(bendsRef.current, edge, points.slice(1, -1)) : bendsRef.current
+          setRouteDiff(map, baseCoordsRef.current, placeBends(previewCoordsRef.current, baseCoordsRef.current, dragged).line)
+        },
+        onChange: (key, edgeBends) => {
+          lastMarkerDragEndRef.current = Date.now()
+          const edge = bendEdges.find((e) => e.key === key)
+          if (edge) setBends((prev) => replaceEdgeBends(prev, edge, edgeBends))
+        },
+      })
+    }
+
+    if (map.getSource('segment-route') || map.isStyleLoaded()) {
+      draw()
+    } else {
+      map.once('load', draw)
+    }
+  }, [bendEdges])
 
   // Chỉ zoom về tuyến khi đổi tuyến hoặc hình tuyến đang lưu đổi, không zoom mỗi lần thêm / kéo cột
   useEffect(() => {
@@ -820,15 +904,9 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
         // Kéo tự do; đường xem trước chạy theo cột ngay khi kéo
         marker.on('drag', () => {
           const raw = marker!.getLngLat()
-          const source = map.getSource('segment-route') as maplibregl.GeoJSONSource | undefined
-          const coords = buildPreviewCoordsRef.current(
-            draftPolesOf(rowsRef.current, { rowId: row.rowId, coord: [raw.lng, raw.lat] })
-          )
-          source?.setData({
-            type: 'Feature',
-            properties: {},
-            geometry: { type: 'LineString', coordinates: coords.length >= 2 ? coords : [] },
-          })
+          const draft = draftPolesOf(rowsRef.current, { rowId: row.rowId, coord: [raw.lng, raw.lat] })
+          const coords = placeBends(buildPreviewCoordsRef.current(draft), baseCoordsRef.current, bendsRef.current).line
+          setRouteDiff(map, baseCoordsRef.current, coords)
         })
 
         // Drag end: bật lại kéo bản đồ và ghi vị trí mới vào dòng
@@ -952,14 +1030,10 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
         setErrorMsg('Đang tải hình tuyến để kiểm tra vị trí cột, thử lại sau giây lát.')
         return
       }
-      if (rowsOffRoad.length > 0) {
-        setErrorMsg(offRoadShapeMessage(rowsOffRoad))
-        return
-      }
     }
 
     if (onAddPoles) {
-      onAddPoles(validatedDataList)
+      onAddPoles(validatedDataList, !noGps && bends.length > 0 ? bentCoords : undefined)
     } else if (onAddPole && validatedDataList.length > 0) {
       onAddPole(validatedDataList[0])
     }
@@ -1269,8 +1343,22 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="w-4 h-1 bg-sky-400 rounded-full"></span>
-                  <span>Hình tuyến (xem trước)</span>
+                  <span>Tuyến hiện tại</span>
                 </div>
+                <div className="flex items-center gap-2">
+                  <span className="w-4 border-t-2 border-dashed" style={{ borderColor: REMOVED_COLOR }}></span>
+                  <span>Đoạn sẽ bỏ</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="w-4 border-t-2 border-dashed" style={{ borderColor: ADDED_COLOR }}></span>
+                  <span>Đoạn sẽ thêm</span>
+                </div>
+                {bendEdges.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-white border-2 border-green-600 inline-block"></span>
+                    <span>Kéo chấm trên đoạn mới để uốn · nhấp đúp để bỏ</span>
+                  </div>
+                )}
                 {currentCabinet && (
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-sm bg-indigo-500 flex items-center justify-center text-[8px]">⚡</span>
@@ -1292,17 +1380,6 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                 <div className="absolute inset-x-3 top-3 bg-sky-600/90 text-white px-3 py-1.5 rounded-xl shadow-lg flex items-center justify-center gap-2 text-xs font-bold backdrop-blur-xs z-10 pointer-events-none animate-in fade-in">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>Tuyến chưa có đường. Click bản đồ hoặc bấm Thêm Cột để đặt cột; đường sẽ vẽ khi có từ 2 cột.</span>
-                </div>
-              ) : rowsOffRoad.length > 0 ? (
-                <div
-                  role="alert"
-                  className="absolute inset-x-3 top-3 bg-rose-600/90 text-white px-3 py-1.5 rounded-xl shadow-lg flex items-center justify-center gap-2 text-xs font-bold backdrop-blur-xs z-10 pointer-events-none"
-                >
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>
-                    {rowsOffRoad.length} cột đang đặt xa hình tuyến quá 25 m ({rowsOffRoad.slice(0, 3).join(', ')}
-                    {rowsOffRoad.length > 3 ? '…' : ''}). Kéo về sát đường.
-                  </span>
                 </div>
               ) : null}
             </div>

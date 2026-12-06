@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import {
   clipLineBetween,
   edgeMidpoints,
+  placeBends,
+  replaceEdgeBends,
   extendLine,
   insertVertex,
   moveVertex,
@@ -215,5 +217,63 @@ describe('clipLineBetween', () => {
 
   it('kẹp fromAlong và toAlong ngoài phạm vi [0, tổng chiều dài]', () => {
     expect(clipLineBetween(line4, -20, segLen * 5)).toEqual(line4)
+  })
+})
+
+describe('Điểm uốn giữ nguyên khi kéo cột, tự ghép vào khúc vừa vẽ lại', () => {
+  const saved: LngLat[] = [
+    [106.8, 10.8],
+    [106.801, 10.8],
+    [106.802, 10.8],
+    [106.803, 10.8],
+  ]
+  // Cột thứ hai dời lên bắc: hai cạnh kề cột là khúc mới
+  const preview: LngLat[] = [saved[0], [106.801, 10.8005], saved[2], saved[3]]
+  const bend: LngLat = [106.8005, 10.8004]
+
+  it('chưa có điểm uốn: chỉ các cạnh không trùng hình đang lưu có tay nắm', () => {
+    expect(placeBends(preview, saved, []).edges.map((e) => e.points)).toEqual([
+      [preview[0], preview[1]],
+      [preview[1], preview[2]],
+    ])
+    expect(placeBends(saved, saved, [])).toEqual({ line: saved, edges: [] })
+  })
+
+  it('điểm uốn ghép vào cạnh vừa vẽ lại đi vòng ít nhất', () => {
+    const { line, edges } = placeBends(preview, saved, [bend])
+    expect(line).toEqual([preview[0], bend, preview[1], preview[2], preview[3]])
+    expect(edges[0]).toEqual({ key: 'e0', points: [preview[0], bend, preview[1]], bendIdx: [0] })
+  })
+
+  it('kéo cột vượt qua cột kề: điểm uốn vẫn còn, ghép sang khúc mới quanh cột', () => {
+    // Cột sang nằm giữa cột thứ ba và thứ tư: khúc mới là hai cạnh kề vị trí mới
+    const moved: LngLat[] = [saved[0], saved[2], [106.8025, 10.8006], saved[3]]
+    const { line, edges } = placeBends(moved, saved, [bend])
+    expect(line).toContainEqual(bend)
+    expect(line).toHaveLength(moved.length + 1)
+    const withBend = edges.find((e) => e.bendIdx.length > 0)
+    expect(withBend?.points).toContainEqual(bend)
+    expect(withBend?.points[0] === moved[2] || withBend?.points[withBend.points.length - 1] === moved[2]).toBe(true)
+  })
+
+  it('nhiều điểm uốn trên một cạnh xếp theo thứ tự dọc cạnh', () => {
+    const near: LngLat = [106.8002, 10.8002]
+    const far: LngLat = [106.8008, 10.8005]
+    const { line } = placeBends(preview, saved, [far, near])
+    expect(line.slice(0, 4)).toEqual([preview[0], near, far, preview[1]])
+  })
+
+  it('cột về lại chỗ cũ: điểm uốn vẫn giữ, tuyến vẫn đi qua và còn tay nắm để kéo / xoá', () => {
+    const { line, edges } = placeBends(saved, saved, [bend])
+    expect(line).toEqual([saved[0], bend, saved[1], saved[2], saved[3]])
+    expect(edges.map((e) => e.points)).toEqual([[saved[0], bend, saved[1]]])
+  })
+
+  it('nhấp đúp xoá một điểm uốn chỉ bỏ đúng điểm đó', () => {
+    const other: LngLat = [106.8015, 10.8004]
+    const bends = [bend, other]
+    const edge = placeBends(preview, saved, bends).edges.find((e) => e.bendIdx.includes(0))
+    expect(edge).toBeDefined()
+    expect(replaceEdgeBends(bends, edge!, [])).toEqual([other])
   })
 })

@@ -25,51 +25,8 @@ import {
   projectPointOnSegment,
   snapPointToPolyline,
 } from '../../../../../utils/gis-map/routeUtils'
-
-export interface ClampToCorridorResult {
-  point: [number, number]
-  clamped: boolean
-  distMeters: number
-}
-
-/**
- * Kẹp một điểm [lng, lat] vào trong hành lang `meters` mét quanh đường `line`.
- * Nếu `line` có < 2 điểm hoặc `meters` không hợp lệ thì không giới hạn.
- */
-export function clampToCorridor(
-  point: [number, number],
-  line: [number, number][] | undefined,
-  meters: number
-): ClampToCorridorResult {
-  if (!line || line.length < 2 || !Number.isFinite(meters) || meters <= 0) {
-    return { point, clamped: false, distMeters: 0 }
-  }
-  const { snappedPoint, distMeters } = snapPointToPolyline(point, line)
-  if (distMeters <= meters) {
-    return { point, clamped: false, distMeters }
-  }
-
-  const round6 = (v: number) => Number(v.toFixed(6))
-  const projectAt = (targetMeters: number): [number, number] => {
-    const ratio = Math.max(0, targetMeters) / distMeters
-    return [
-      round6(snappedPoint[0] + (point[0] - snappedPoint[0]) * ratio),
-      round6(snappedPoint[1] + (point[1] - snappedPoint[1]) * ratio),
-    ]
-  }
-
-  let clampedPoint = projectAt(meters)
-  // Làm tròn 6 chữ số thập phân có thể nhích thêm ~0.05 m; lùi nhẹ nếu vừa vượt mép
-  if (snapPointToPolyline(clampedPoint, line).distMeters > meters) {
-    clampedPoint = projectAt(meters - 0.1)
-  }
-
-  return {
-    point: clampedPoint,
-    clamped: true,
-    distMeters,
-  }
-}
+import type { BendEdge } from '../../../../../utils/gis-map/lineEdit'
+import { drawBendHandles } from '../../../../../utils/gis-map/bendHandles'
 
 export type LngLat = [number, number]
 
@@ -80,8 +37,10 @@ export interface RouteLineDiff {
 
 const SAME_VERTEX_TOLERANCE_M = 0.5
 const EDGE_MATCH_TOLERANCE_M = 1
-const REMOVED_COLOR = '#dc2626'
-const ADDED_COLOR = '#16a34a'
+export const REMOVED_COLOR = '#dc2626'
+export const ADDED_COLOR = '#16a34a'
+/** Số tọa độ bản đồ vừa phát ra được nhớ để nhận ra effect chạy trễ. */
+const RECENT_EMITTED_MAX = 20
 
 function splitEdgeByTargetVertices(a: LngLat, b: LngLat, target: LngLat[]): LngLat[] {
   const cuts: { t: number; point: LngLat }[] = []
@@ -198,16 +157,16 @@ export interface EditPoleMapProps {
   savedSegmentCoords?: [number, number][]
   /** Loại nét đứt xem trước: 'link' (tuyến hình thật, chỉ nối cột cũ -> đích) hoặc 'route' (tuyến nối cột). */
   previewKind?: 'link' | 'route'
-  /** Đường làm mốc đo hành lang tối đa quanh tuyến. */
-  corridorLine?: [number, number][]
-  /** Bán kính hành lang tối đa (m); bỏ trống nếu không giới hạn. */
-  corridorMeters?: number
   /** Vị trí gốc đã lưu của cột [lng, lat]. */
   originCoord?: [number, number]
   otherPolesGeoJSON: FeatureCollection
   currentCabinet?: CabinetListItem | null
   onChangeCoords: (coords: { lat: number; lng: number }) => void
   communeId?: string | null
+  /** Các cạnh vừa vẽ lại uốn được (kéo chấm giữa để thêm điểm uốn). */
+  bendEdges?: BendEdge[]
+  /** Điểm uốn mới của cạnh `key` sau khi kéo / xoá. */
+  onBendChange?: (key: string, bends: [number, number][]) => void
 }
 
 function hasMovedFromOrigin(
@@ -244,19 +203,23 @@ export const EditPoleMap: React.FC<EditPoleMapProps> = ({
   segmentCoords,
   savedSegmentCoords,
   previewKind = 'route',
-  corridorLine,
-  corridorMeters,
   originCoord,
   otherPolesGeoJSON,
   currentCabinet,
   onChangeCoords,
   communeId,
+  bendEdges,
+  onBendChange,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const currentPoleMarkerRef = useRef<maplibregl.Marker | null>(null)
   const originMarkerRef = useRef<maplibregl.Marker | null>(null)
-  const isUserInteractingRef = useRef<boolean>(false)
+  // Các tọa độ do chính bản đồ vừa phát ra (kéo / click). Effect theo [lng, lat] có thể chạy trễ một nhịp
+  // (kéo nhanh, hoặc ngay sau khi thả), mang tọa độ của khung kéo trước: gặp tọa độ trong danh sách này thì không
+  // đặt lại ghim, không dời camera. Chỉ tọa độ đến từ ngoài (nhập tay) mới làm camera lướt tới.
+  const recentEmittedRef = useRef<string[]>([])
+  const isDraggingRef = useRef(false)
   const cabinetMarkerRef = useRef<maplibregl.Marker | null>(null)
   const existingPolePopupRef = useRef<maplibregl.Popup | null>(null)
 
@@ -289,12 +252,6 @@ export const EditPoleMap: React.FC<EditPoleMapProps> = ({
   const previewKindRef = useRef(previewKind)
   previewKindRef.current = previewKind
 
-  const corridorLineRef = useRef(corridorLine)
-  corridorLineRef.current = corridorLine
-
-  const corridorMetersRef = useRef(corridorMeters)
-  corridorMetersRef.current = corridorMeters
-
   const originCoordRef = useRef(originCoord)
   originCoordRef.current = originCoord
 
@@ -306,6 +263,10 @@ export const EditPoleMap: React.FC<EditPoleMapProps> = ({
 
   const onChangeCoordsRef = useRef(onChangeCoords)
   onChangeCoordsRef.current = onChangeCoords
+
+  const onBendChangeRef = useRef(onBendChange)
+  onBendChangeRef.current = onBendChange
+  const bendMarkersRef = useRef<maplibregl.Marker[]>([])
 
   // Khởi tạo MapLibre
   useEffect(() => {
@@ -387,72 +348,44 @@ export const EditPoleMap: React.FC<EditPoleMapProps> = ({
 
     currentPoleMarkerRef.current = marker
 
+    const emitCoords = (pos: { lng: number; lat: number }) => {
+      const next: [number, number] = [Number(pos.lng.toFixed(6)), Number(pos.lat.toFixed(6))]
+      recentEmittedRef.current = [...recentEmittedRef.current.slice(-(RECENT_EMITTED_MAX - 1)), `${next[0]},${next[1]}`]
+      onChangeCoordsRef.current({ lng: next[0], lat: next[1] })
+    }
+
     let lastValidPos = marker.getLngLat()
-    let corridorToastShown = false
     marker.on('dragstart', () => {
+      isDraggingRef.current = true
       lastValidPos = marker.getLngLat()
-      corridorToastShown = false
     })
     const handleMarkerDrag = () => {
-      isUserInteractingRef.current = true
       const pos = marker.getLngLat()
       if (!isPointInBounds(activeBoundsRef.current, pos.lng, pos.lat, boundaryRef.current)) return
-
-      let targetLng = Number(pos.lng.toFixed(6))
-      let targetLat = Number(pos.lat.toFixed(6))
-      const limit = corridorMetersRef.current
-      if (limit && limit > 0 && corridorLineRef.current && corridorLineRef.current.length >= 2) {
-        const res = clampToCorridor([pos.lng, pos.lat], corridorLineRef.current, limit)
-        if (res.clamped) {
-          targetLng = res.point[0]
-          targetLat = res.point[1]
-          marker.setLngLat([targetLng, targetLat])
-          if (!corridorToastShown) {
-            corridorToastShown = true
-            toast.warning(`Cột không thể cách tuyến quá ${limit} m`, { closeButton: true })
-          }
-        }
-      }
-
-      onChangeCoordsRef.current({
-        lng: targetLng,
-        lat: targetLat,
-      })
+      emitCoords(pos)
     }
 
     marker.on('drag', handleMarkerDrag)
     marker.on('dragend', () => {
+      isDraggingRef.current = false
       const endPos = marker.getLngLat()
       if (!isPointInBounds(activeBoundsRef.current, endPos.lng, endPos.lat, boundaryRef.current)) {
         marker.setLngLat(lastValidPos)
-        onChangeCoordsRef.current({
-          lng: Number(lastValidPos.lng.toFixed(6)),
-          lat: Number(lastValidPos.lat.toFixed(6)),
-        })
+        emitCoords(lastValidPos)
         toast.error(OUTSIDE_MANAGED_AREA_MESSAGE)
         return
       }
       handleMarkerDrag()
     })
 
-    // Click bản đồ để dời vị trí ghim (có kẹp hành lang quanh tuyến nếu tuyến có hình)
+    // Click bản đồ để dời vị trí ghim
     map.on('click', (e: maplibregl.MapMouseEvent) => {
       if (!isPointInBounds(activeBoundsRef.current, e.lngLat.lng, e.lngLat.lat, boundaryRef.current)) {
         toast.error(OUTSIDE_MANAGED_AREA_MESSAGE)
         return
       }
-      isUserInteractingRef.current = true
-      let newPos: [number, number] = [Number(e.lngLat.lng.toFixed(6)), Number(e.lngLat.lat.toFixed(6))]
-      const limit = corridorMetersRef.current
-      if (limit && limit > 0 && corridorLineRef.current && corridorLineRef.current.length >= 2) {
-        const res = clampToCorridor([e.lngLat.lng, e.lngLat.lat], corridorLineRef.current, limit)
-        if (res.clamped) {
-          newPos = res.point
-          toast.warning(`Cột không thể cách tuyến quá ${limit} m`, { closeButton: true })
-        }
-      }
-      marker.setLngLat(newPos)
-      onChangeCoordsRef.current({ lng: newPos[0], lat: newPos[1] })
+      marker.setLngLat([Number(e.lngLat.lng.toFixed(6)), Number(e.lngLat.lat.toFixed(6))])
+      emitCoords(e.lngLat)
     })
 
     map.on('load', () => {
@@ -687,6 +620,8 @@ export const EditPoleMap: React.FC<EditPoleMapProps> = ({
         cabinetMarkerRef.current.remove()
         cabinetMarkerRef.current = null
       }
+      bendMarkersRef.current.forEach((m) => m.remove())
+      bendMarkersRef.current = []
       map.remove()
       mapRef.current = null
     }
@@ -717,6 +652,11 @@ export const EditPoleMap: React.FC<EditPoleMapProps> = ({
       return
     }
 
+    // Đang kéo ghim, hoặc tọa độ do chính bản đồ phát ra (kể cả effect chạy trễ): ghim đã đúng chỗ, không động camera
+    if (isDraggingRef.current || recentEmittedRef.current.includes(`${lng},${lat}`)) {
+      return
+    }
+
     if (currentPoleMarkerRef.current) {
       const currentPos = currentPoleMarkerRef.current.getLngLat()
       if (
@@ -725,12 +665,6 @@ export const EditPoleMap: React.FC<EditPoleMapProps> = ({
       ) {
         currentPoleMarkerRef.current.setLngLat([lng, lat])
       }
-    }
-
-    // Nếu người dùng vừa trực tiếp kéo ghim hoặc click trên bản đồ thì không can thiệp camera hay zoom
-    if (isUserInteractingRef.current) {
-      isUserInteractingRef.current = false
-      return
     }
 
     // Nếu thay đổi từ bên ngoài (nhập tay tọa độ ở form): lướt nhẹ nhàng đến tọa độ mới nhưng GIỮ NGUYÊN mức zoom hiện tại
@@ -836,6 +770,39 @@ export const EditPoleMap: React.FC<EditPoleMapProps> = ({
       map.once('load', updatePreviewRouteLayers)
     }
   }, [previewKind, segmentCoords, resolvedSavedCoords, originCoord, lng, lat])
+
+  // 1d. Tay nắm uốn trên các cạnh vừa vẽ lại; đang kéo thì vẽ ngay các cạnh đó vào lớp nét đứt xanh
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    const edges = bendEdges ?? []
+
+    const draw = () => {
+      bendMarkersRef.current.forEach((m) => m.remove())
+      bendMarkersRef.current = drawBendHandles(map, edges, {
+        onDrag: (key, points) => {
+          const previewSource = map.getSource('edit-segment-route-preview') as
+            | maplibregl.GeoJSONSource
+            | undefined
+          previewSource?.setData({
+            type: 'Feature',
+            properties: {},
+            geometry: {
+              type: 'MultiLineString',
+              coordinates: edges.map((e) => (e.key === key ? points : e.points)),
+            },
+          })
+        },
+        onChange: (key, bends) => onBendChangeRef.current?.(key, bends),
+      })
+    }
+
+    if (map.getSource('edit-segment-route-preview') || map.isStyleLoaded()) {
+      draw()
+    } else {
+      map.once('load', draw)
+    }
+  }, [bendEdges])
 
   // 1c. Marker cột cũ cố định tại vị trí gốc (chấm trắng viền cam); ẩn khi chấm đích trùng gốc
   useEffect(() => {
@@ -959,6 +926,12 @@ export const EditPoleMap: React.FC<EditPoleMapProps> = ({
           <span className="w-4 border-t-2 border-dashed" style={{ borderColor: ADDED_COLOR }}></span>
           <span>Đoạn sẽ thêm</span>
         </div>
+        {bendEdges && bendEdges.length > 0 && (
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-white border-2" style={{ borderColor: ADDED_COLOR }}></span>
+            <span>Kéo chấm trên đoạn thêm để uốn · nhấp đúp để bỏ</span>
+          </div>
+        )}
         {currentCabinet && (
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-sm bg-indigo-500 flex items-center justify-center text-[8px]">⚡</span>
