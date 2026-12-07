@@ -2,7 +2,7 @@ import React from 'react'
 import { createPortal } from 'react-dom'
 import { X, Cpu, Clock, CheckCircle2, AlertOctagon, RefreshCw, AlertTriangle, ShieldAlert } from 'lucide-react'
 import type { JobStatusItem } from '../../../types/admin/system'
-import { formatFullDateTime, formatRelativeTime, formatFutureTime } from '../../../utils/admin-dashboard/formatters'
+import { formatFullDateTime, formatRelativeTime } from '../../../utils/admin-dashboard/formatters'
 
 interface JobDetailModalProps {
   job: JobStatusItem | null
@@ -27,21 +27,21 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/80 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
             <RefreshCw className="w-3.5 h-3.5 animate-spin text-blue-600" />
-            <span>Đang chạy trực tiếp (Running)</span>
+            <span>Đang chạy</span>
           </span>
         )
       case 'failing':
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
             <AlertOctagon className="w-3.5 h-3.5 text-rose-600" />
-            <span>Thất bại (Failing)</span>
+            <span>Lỗi</span>
           </span>
         )
       case 'stalled':
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-            <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-            <span>Kẹt tiến trình (Stalled)</span>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-200 border border-rose-300 dark:border-rose-700">
+            <AlertTriangle className="w-3.5 h-3.5 text-rose-700" />
+            <span>Kẹt, không có worker nhận</span>
           </span>
         )
       case 'ok':
@@ -49,7 +49,7 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Bình thường (Healthy)</span>
+            <span>Bình thường</span>
           </span>
         )
     }
@@ -66,15 +66,17 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white font-mono">
-                {job.name || 'Job Details'}
+                {job.name || '-'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Nhật ký kiểm toán & trạng thái thực thi tác vụ nền
+                Trạng thái tiến trình nền
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Đóng"
             className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -91,26 +93,13 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
             {renderBadge(job.state)}
           </div>
 
-          {/* Stats Grid */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="p-3.5 rounded-2xl bg-white/50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-              <span className="text-[11px] text-slate-400 block font-medium">Tổng số lần chạy</span>
-              <span className="text-xl font-black font-mono text-slate-900 dark:text-white mt-1 block">
-                {job.run_count ?? 0}
-              </span>
+          {/* Lỗi liên tiếp: chỉ hiện khi job đang lỗi, chạy thành công thì BE đưa về 0 */}
+          {(job.consecutive_failures ?? 0) > 0 && (
+            <div className="flex items-center justify-between p-3.5 rounded-2xl bg-rose-50/70 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60">
+              <span className="text-xs font-bold text-rose-700 dark:text-rose-300">Lỗi liên tiếp:</span>
+              <span className="text-sm font-black font-mono text-rose-600">{job.consecutive_failures} lần</span>
             </div>
-
-            <div className="p-3.5 rounded-2xl bg-white/50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-              <span className="text-[11px] text-slate-400 block font-medium">Lỗi liên tiếp</span>
-              <span
-                className={`text-xl font-black font-mono mt-1 block ${
-                  (job.consecutive_failures ?? 0) > 0 ? 'text-rose-600' : 'text-slate-900 dark:text-white'
-                }`}
-              >
-                {job.consecutive_failures ?? 0}
-              </span>
-            </div>
-          </div>
+          )}
 
           {/* Timestamps */}
           <div className="space-y-2.5 p-4 rounded-2xl bg-white/50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 text-xs">
@@ -131,18 +120,11 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-2.5 border-t border-slate-200/60 dark:border-slate-700/60 gap-2">
               <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5 shrink-0">
                 <Clock className="w-3.5 h-3.5 text-secondary" />
-                <span>Thời gian dự kiến chạy tiếp theo:</span>
+                <span>Lần chạy tiếp theo:</span>
               </span>
-              <div className="flex items-center gap-2 font-mono">
-                <span className="font-bold text-slate-800 dark:text-slate-200">
-                  {job.next_run_at ? formatFullDateTime(job.next_run_at) : 'Chưa xếp lịch'}
-                </span>
-                {job.next_run_at && (
-                  <span className="text-[11px] font-sans font-bold px-2 py-0.5 rounded-full bg-secondary/10 text-primary dark:bg-primary dark:text-secondary/50 border border-secondary/30 dark:border-primary">
-                    {formatFutureTime(job.next_run_at)}
-                  </span>
-                )}
-              </div>
+              <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                {job.next_run_at ? formatFullDateTime(job.next_run_at) : 'Chưa xếp lịch'}
+              </span>
             </div>
           </div>
 
@@ -177,7 +159,7 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
             className="px-4 py-2 rounded-xl bg-primary hover:bg-primary text-white font-bold text-xs transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50 shadow-xs"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            <span>Kiểm tra lại tác vụ</span>
+            <span>Làm mới trạng thái</span>
           </button>
         </div>
       </div>
