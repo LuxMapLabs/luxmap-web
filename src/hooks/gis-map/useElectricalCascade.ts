@@ -318,14 +318,28 @@ export function useElectricalCascade({
     })
   }, [effectivePoles, statusFilter, selectedSegment, searchQuery, segmentInfoMap])
 
+  // Tủ không có segment_id trên API bản đồ: tủ thuộc tuyến khi cấp điện cho ít nhất một cột của tuyến
+  // (kể cả cột chưa có GPS, lấy từ kho tài sản)
+  const cabinetIdsOnSegment = useMemo(() => {
+    const ids = new Set<string>()
+    if (selectedSegment === 'all') return ids
+    effectivePoles.forEach((f) => {
+      const p = f.properties || {}
+      if (p.segment_id === selectedSegment && p.cabinet_id) ids.add(p.cabinet_id)
+    })
+    ;(assetPoles || []).forEach((ap) => {
+      if (ap.segment_id === selectedSegment && ap.cabinet_id) ids.add(ap.cabinet_id)
+    })
+    return ids
+  }, [effectivePoles, assetPoles, selectedSegment])
+
   // Filtered Cabinets (luôn hiển thị trên bản đồ)
   const filteredCabinets = useMemo(() => {
     return cabinets.filter((cab) => {
       const p = cab.properties || {}
-      const segId = p.segment_id
 
       // 1. Filter by Segment
-      if (selectedSegment !== 'all' && segId !== selectedSegment) {
+      if (selectedSegment !== 'all' && !cabinetIdsOnSegment.has(p.cabinet_id)) {
         return false
       }
 
@@ -348,7 +362,7 @@ export function useElectricalCascade({
 
       return true
     })
-  }, [cabinets, selectedSegment, searchQuery, segmentInfoMap])
+  }, [cabinets, selectedSegment, cabinetIdsOnSegment, searchQuery, segmentInfoMap])
 
   // 1. Road Segments Centerline Data (Tuyến đường giao thông từ Backend API - nét liền to bản)
   const roadSegmentsData = useMemo(() => {
