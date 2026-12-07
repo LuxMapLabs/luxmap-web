@@ -31,7 +31,8 @@ import {
   fetchSegmentDetailRequest,
 } from '../../../feature/assets/assetSlice'
 import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
-import { WorkOrderPoleLocation } from '../../../types/workorders/orders'
+import { WorkOrderPoleLocation, WorkOrderPoleLampReport } from '../../../types/workorders/orders'
+import { summarizePoleReports } from '../../../utils/work-schedule/poleReports'
 import { formatSegmentDisplay } from '../../../utils/work-schedule/workScheduleUtils'
 import { FAULT_TYPE_LABELS_VN } from '../../../utils/citizen-report/citizenReviewFormat'
 import { iotAnomalyLabel } from '../../../constants/iot'
@@ -151,10 +152,18 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
     return phase?.report?.poleGpsLocations || []
   }, [isTargetDetail, workOrderDetail?.pole_locations, phase?.report?.poleGpsLocations])
 
-  // Phiếu GPS giữ ảnh của mọi lần nộp: mỗi cột lấy đúng ảnh đi kèm tọa độ hiện tại
+  // Cột đã có GPS chỉ báo trạng thái đèn, giữ vị trí cũ (PG-24): không nằm trong pole_locations
+  const effectivePoleLampReports: WorkOrderPoleLampReport[] = useMemo(() => {
+    if (isTargetDetail && workOrderDetail?.pole_lamp_reports) {
+      return workOrderDetail.pole_lamp_reports
+    }
+    return phase?.report?.poleLampReports || []
+  }, [isTargetDetail, workOrderDetail?.pole_lamp_reports, phase?.report?.poleLampReports])
+
+  // Phiếu GPS giữ ảnh của mọi lần nộp: mỗi cột lấy đúng ảnh đi kèm báo cáo hiện tại
   const currentPoleEvidence = useMemo(
-    () => pickCurrentPoleEvidence(backendEvidence, effectivePoleGpsLocations),
-    [backendEvidence, effectivePoleGpsLocations]
+    () => pickCurrentPoleEvidence(backendEvidence, [...effectivePoleGpsLocations, ...effectivePoleLampReports]),
+    [backendEvidence, effectivePoleGpsLocations, effectivePoleLampReports]
   )
 
   // Xác định mã tuyến đường của phiếu cập nhật GPS
@@ -444,7 +453,9 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
               }`}
             >
               <MapIcon className="w-4 h-4" />
-              <span>Tọa Độ GPS &amp; Ảnh Từng Cột ({effectivePoleGpsLocations.length})</span>
+              <span>
+                Tọa Độ GPS &amp; Ảnh Từng Cột ({effectivePoleGpsLocations.length + effectivePoleLampReports.length})
+              </span>
             </button>
           ) : (
             <>
@@ -597,47 +608,42 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                   phase.poleIds ||
                   caseItem.poleIds ||
                   []
-                const reportedGpsSet = new Set(
-                  effectivePoleGpsLocations
-                    .map((g) => g.pole_id)
-                    .filter((id): id is string => Boolean(id))
+                const { reportedCount, missingPoleIds: missingGpsPoles, lampOffPoleIds } = summarizePoleReports(
+                  assignedGpsPoles,
+                  effectivePoleGpsLocations,
+                  effectivePoleLampReports
                 )
-                const missingGpsPoles = assignedGpsPoles.filter(
-                  (pid) => !reportedGpsSet.has(pid)
-                )
-                const lampOffPoles = effectivePoleGpsLocations.filter(
-                  (g) => g.observed_lamp_state === 'off'
-                )
-                if (missingGpsPoles.length === 0 && lampOffPoles.length === 0) return null
+                if (missingGpsPoles.length === 0 && lampOffPoleIds.length === 0) return null
                 return (
                   <div className="flex flex-col gap-2">
-                    {lampOffPoles.length > 0 && (
+                    {lampOffPoleIds.length > 0 && (
                       <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2.5">
                         <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                         <div>
                           {phase.status === 'ended' ? (
                             <>
                               <strong>
-                                Đã ghi nhận {lampOffPoles.length} cột Đèn tắt (
+                                Đã ghi nhận {lampOffPoleIds.length} cột Đèn tắt (
                                 <span className="font-mono">
-                                  {lampOffPoles.map((g) => code(g.pole_id)).join(', ')}
+                                  {lampOffPoleIds.map((id) => code(id)).join(', ')}
                                 </span>
                                 ):
                               </strong>{' '}
-                              Hệ thống đã cập nhật trạng thái đèn tắt trên Bản đồ GIS và tạo sự cố{' '}
-                              <strong>Mất sáng (Đã xác nhận)</strong> chờ phân lịch sửa chữa.
+                              Nhãn mới hơn quan sát đã có thì được áp lên Bản đồ GIS và tạo sự cố{' '}
+                              <strong>Mất sáng (Đã xác nhận)</strong>, trừ cột đã có sự cố Mất sáng đang mở.
                             </>
                           ) : (
                             <>
                               <strong>
-                                Phát hiện {lampOffPoles.length} cột Đèn tắt (
+                                Phát hiện {lampOffPoleIds.length} cột Đèn tắt (
                                 <span className="font-mono">
-                                  {lampOffPoles.map((g) => code(g.pole_id)).join(', ')}
+                                  {lampOffPoleIds.map((id) => code(id)).join(', ')}
                                 </span>
                                 ):
                               </strong>{' '}
-                              Khi Quản lý bấm <strong>Duyệt &amp; Import GIS</strong>, hệ thống sẽ cập nhật trạng thái đèn tắt trên Bản đồ GIS và tự động tạo sự cố{' '}
-                              <strong>Mất sáng (Đã xác nhận)</strong> chờ phân lịch sửa chữa.
+                              Khi Quản lý bấm <strong>Duyệt &amp; Import GIS</strong>, cột có thể chuyển sang đèn tắt trên Bản đồ GIS và sinh sự cố{' '}
+                              <strong>Mất sáng (Đã xác nhận)</strong> chờ phân lịch sửa chữa. Bỏ qua cột đã có quan sát mới hơn
+                              hoặc đã có sự cố Mất sáng đang mở.
                             </>
                           )}
                         </div>
@@ -648,9 +654,9 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                         <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                         <div>
                           <strong>
-                            Đã báo cáo {effectivePoleGpsLocations.length}/{assignedGpsPoles.length} cột được giao:
+                            Đã báo cáo {reportedCount}/{assignedGpsPoles.length} cột được giao:
                           </strong>{' '}
-                          Còn <strong>{missingGpsPoles.length} cột</strong> chưa được kỹ sư gửi tọa độ GPS về (
+                          Còn <strong>{missingGpsPoles.length} cột</strong> chưa được kỹ sư báo cáo (
                           <strong className="font-mono">{missingGpsPoles.join(', ')}</strong>).
                         </div>
                       </div>
@@ -673,9 +679,9 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {effectivePoleGpsLocations.length > 0 ? (
-                      (effectivePoleGpsLocations
-                      ).map((g, idx) => {
+                    {effectivePoleGpsLocations.length > 0 || effectivePoleLampReports.length > 0 ? (
+                      <>
+                      {effectivePoleGpsLocations.map((g, idx) => {
                         const lampStatePoleIds =
                           (isTargetDetail && workOrderDetail?.lamp_state_pole_ids) ||
                           phase.lampStatePoleIds ||
@@ -887,7 +893,89 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                             </td>
                           </tr>
                         )
-                      })
+                      })}
+                      {/* PG-24: cột đã có GPS chỉ báo trạng thái đèn; khi duyệt không bị dời */}
+                      {effectivePoleLampReports.map((r, idx) => {
+                        const evidence = r.pole_id ? currentPoleEvidence.get(r.pole_id) : undefined
+                        const stored = r.pole_id ? storedLocationOf(r.pole_id) : undefined
+                        return (
+                          <tr key={`lamp-${r.pole_id || idx}`} className="hover:bg-violet-50/40">
+                            <td className="py-2.5 px-3 font-mono font-black text-slate-900">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span>{code(r.pole_id)}</span>
+                                <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 font-sans text-[10px] font-bold">
+                                  Chỉ trạng thái đèn
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-2 px-3">
+                              {evidence?.evidence_id ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setZoomImage({
+                                      evidenceId: evidence.evidence_id,
+                                      src:
+                                        evidence.original_url ||
+                                        evidence.thumbnail_url ||
+                                        workScheduleAPI.getEvidenceImageUrl(evidence.evidence_id || '', 'original'),
+                                      title: `Cột ${r.pole_id ? code(r.pole_id) : ''}`,
+                                    })
+                                  }
+                                  title="Bấm để phóng to ảnh"
+                                  className="relative w-14 h-10 rounded-lg overflow-hidden border border-slate-200 bg-slate-950 cursor-pointer block shadow-2xs"
+                                >
+                                  <EvidenceImage
+                                    evidenceId={evidence.evidence_id}
+                                    fallbackSrc={
+                                      evidence.thumbnail_url ||
+                                      evidence.original_url ||
+                                      workScheduleAPI.getEvidenceImageUrl(evidence.evidence_id, 'thumbnail')
+                                    }
+                                    alt={`Ảnh cột ${r.pole_id ? code(r.pole_id) : ''}`}
+                                    className="w-full h-full object-cover"
+                                  />
+                                </button>
+                              ) : (
+                                <span className="text-[11px] text-slate-400 italic">Chưa có ảnh</span>
+                              )}
+                            </td>
+                            <td colSpan={2} className="py-2.5 px-3">
+                              <span
+                                className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold"
+                                title="Kỹ sư không đo lại tọa độ; khi duyệt cột giữ nguyên vị trí trên Bản đồ GIS"
+                              >
+                                Giữ vị trí cũ
+                              </span>
+                              {stored && (
+                                <div className="mt-1 font-mono text-[11px] text-slate-500">
+                                  {`${stored[1].toFixed(6)}, ${stored[0].toFixed(6)}`}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-[11px] text-slate-400">-</td>
+                            <td className="py-2.5 px-3">
+                              {r.observed_lamp_state === 'off' ? (
+                                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200 text-[11px] font-bold">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                  Đèn tắt
+                                </span>
+                              ) : r.observed_lamp_state === 'on' ? (
+                                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                  Đèn sáng
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-slate-400">-</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-[11px] text-slate-500">
+                              {r.captured_at ? new Date(r.captured_at).toLocaleString('vi-VN') : '-'}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                      </>
                     ) : (
                       <tr>
                         <td colSpan={7} className="py-6 text-center text-slate-400">

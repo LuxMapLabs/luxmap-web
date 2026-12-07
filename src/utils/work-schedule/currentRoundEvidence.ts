@@ -1,4 +1,4 @@
-import type { EvidenceItem, WorkOrderPoleLocation } from '../../types/workorders/orders'
+import type { EvidenceItem, WorkOrderPoleLampReport, WorkOrderPoleLocation } from '../../types/workorders/orders'
 
 const timeOf = (value?: string | null): number => (value ? Date.parse(value) : NaN)
 
@@ -14,7 +14,8 @@ const timeOf = (value?: string | null): number => (value ? Date.parse(value) : N
  */
 export function pickCurrentPoleEvidence(
   evidence: EvidenceItem[],
-  poleLocations: WorkOrderPoleLocation[]
+  // Báo cáo chỉ trạng thái đèn (PG-24) cũng có ảnh cùng `captured_at`, nên nhận cả hai dạng
+  poleLocations: Array<WorkOrderPoleLocation | WorkOrderPoleLampReport>
 ): Map<string, EvidenceItem> {
   const result = new Map<string, EvidenceItem>()
   for (const location of poleLocations) {
