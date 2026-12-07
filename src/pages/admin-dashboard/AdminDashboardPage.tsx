@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { RefreshCw, AlertCircle } from 'lucide-react'
 import type { RootState } from '../../redux/rootReducer'
-import type { JobStatusItem } from '../../types/admin/system'
 import { fetchSystemStatusRequest } from '../../feature/adminSystem/adminSystemSlice'
 import { fetchUsersRequest } from '../../feature/users/userSlice'
 import { fetchCommunesRequest } from '../../feature/communes/communeSlice'
@@ -26,7 +25,8 @@ export const AdminDashboardPage: React.FC = () => {
   const { users } = useSelector((state: RootState) => state.adminUsers)
   const { communes } = useSelector((state: RootState) => state.adminCommunes)
 
-  const [selectedJob, setSelectedJob] = useState<JobStatusItem | null>(null)
+  // Giữ tên job, không giữ bản sao: làm mới số liệu thì popup cũng đổi theo
+  const [selectedJobName, setSelectedJobName] = useState<string | null>(null)
 
   const handleRefresh = () => {
     dispatch(fetchSystemStatusRequest())
@@ -39,6 +39,7 @@ export const AdminDashboardPage: React.FC = () => {
   }, [dispatch])
 
   const jobs = status?.jobs || []
+  const selectedJob = jobs.find((j) => j.name === selectedJobName) ?? null
   const incidentCount = getIncidentCount(jobs, status?.storage)
 
   // Chỉ hiển thị khối Survey Pipeline nếu thực sự có tiến trình trắc đạc đang chạy hoặc có dữ liệu lỗi
@@ -116,10 +117,10 @@ export const AdminDashboardPage: React.FC = () => {
               <StorageDistributionCard storage={status?.storage} />
             </div>
             <div className="glass-enter h-full" style={enterDelay(2)}>
-              <BackgroundJobsCard jobs={jobs} onSelectJob={(job) => setSelectedJob(job)} />
+              <BackgroundJobsCard jobs={jobs} onSelectJob={(job) => setSelectedJobName(job.name ?? null)} />
             </div>
             <div className="glass-enter h-full" style={enterDelay(3)}>
-              <IncidentBanner jobs={jobs} storage={status?.storage} onSelectJob={(job) => setSelectedJob(job)} />
+              <IncidentBanner jobs={jobs} storage={status?.storage} onSelectJob={(job) => setSelectedJobName(job.name ?? null)} />
             </div>
           </div>
 
@@ -148,7 +149,7 @@ export const AdminDashboardPage: React.FC = () => {
         <JobDetailModal
           job={selectedJob}
           isOpen={Boolean(selectedJob)}
-          onClose={() => setSelectedJob(null)}
+          onClose={() => setSelectedJobName(null)}
           onRefresh={handleRefresh}
           isRefreshing={isLoading}
         />

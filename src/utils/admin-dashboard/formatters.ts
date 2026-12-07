@@ -49,32 +49,6 @@ export const formatRelativeTime = (isoString?: string | null): string => {
 }
 
 /**
- * Format thời gian TƯƠNG LAI dạng tương đối (ví dụ: "Sau 5 phút nữa", "Sau 1 giờ nữa")
- * Tránh nghịch lý tương lai in thành "Vừa xong"
- */
-export const formatFutureTime = (isoString?: string | null): string => {
-  if (!isoString) return 'Không có lịch'
-
-  const date = new Date(isoString)
-  if (isNaN(date.getTime())) return 'Chưa xác định'
-
-  const now = new Date()
-  const diffInSeconds = Math.floor((date.getTime() - now.getTime()) / 1000)
-
-  if (diffInSeconds <= 0) return 'Đang đến hạn'
-  if (diffInSeconds < 60) return `Sau ${diffInSeconds} giây nữa`
-
-  const diffInMinutes = Math.floor(diffInSeconds / 60)
-  if (diffInMinutes < 60) return `Sau ${diffInMinutes} phút nữa`
-
-  const diffInHours = Math.floor(diffInMinutes / 60)
-  if (diffInHours < 24) return `Sau ${diffInHours} giờ nữa`
-
-  const diffInDays = Math.floor(diffInHours / 24)
-  return `Sau ${diffInDays} ngày nữa`
-}
-
-/**
  * Format ngày giờ hiển thị chi tiết (VD: "14:32:05 - 25/10/2026")
  */
 export const formatFullDateTime = (isoString?: string | null): string => {
