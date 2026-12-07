@@ -5,8 +5,6 @@ import {
   LayoutDashboard,
   ShieldCheck,
   Compass,
-  Cpu,
-  SlidersHorizontal,
   RadioTower,
   ChevronsLeft,
   ChevronsRight,
@@ -52,25 +50,11 @@ const NAV_ITEMS: AdminNavItem[] = [
     isActive: (p) => p.startsWith('/admin/communes'),
   },
   {
-    to: '/admin/firmware',
-    label: 'Firmware & AI',
-    title: 'Firmware & Mô hình AI',
-    icon: Cpu,
-    isActive: (p) => p.startsWith('/admin/firmware'),
-  },
-  {
     to: '/admin/iot-bridge',
     label: 'IoT Bridge',
     title: 'IoT Bridge',
     icon: RadioTower,
     isActive: (p) => p.startsWith('/admin/iot-bridge'),
-  },
-  {
-    to: '/admin/settings',
-    label: 'Cấu hình hệ thống',
-    title: 'Cấu hình hệ thống',
-    icon: SlidersHorizontal,
-    isActive: (p) => p.startsWith('/admin/settings'),
   },
 ]
 
