@@ -27,7 +27,24 @@ export interface SegmentPoleItem {
   coord: [number, number]
   status?: string
   atlas?: string
+  /**
+   * `segment`: cột cũ của tuyến; `neighbor`: cột của tuyến khác ở gần. Hai loại này vẽ chấm to có nhãn mã cột.
+   * Bỏ trống: chấm nhỏ mặc định (cột có ghim).
+   */
+  variant?: 'segment' | 'neighbor'
 }
+
+const poleFeature = (p: SegmentPoleItem) => ({
+  type: 'Feature' as const,
+  geometry: { type: 'Point' as const, coordinates: p.coord },
+  properties: {
+    id: p.id,
+    code: p.code || p.id,
+    status: p.status || 'normal',
+    atlas: p.atlas || '',
+    variant: p.variant || '',
+  },
+})
 
 /** Bản đồ lộ trình một tuyến đường cùng các cột đèn thuộc tuyến (hỗ trợ kéo thả tinh chỉnh vị trí cột khi truyền editablePoleIds). */
 export interface SegmentRouteMapProps {
@@ -652,25 +669,68 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
       // Cột đèn
       map.addSource('segment-poles', {
         type: 'geojson',
-        data: {
-          type: 'FeatureCollection',
-          features: validPoles.map((p) => ({
-            type: 'Feature' as const,
-            geometry: { type: 'Point' as const, coordinates: p.coord },
-            properties: { id: p.id, code: p.code || p.id, status: p.status || 'normal', atlas: p.atlas || '' },
-          })),
+        data: { type: 'FeatureCollection', features: validPoles.map(poleFeature) },
+      })
+      // Cột cũ của tuyến / cột tuyến khác: vòng tròn rỗng to hơn chấm ghim (14 px) và chấm mờ điểm uốn (18 px),
+      // nên vẫn thấy viền vòng khi nằm dưới các mốc đó. Biểu thức theo zoom phải nằm ngoài cùng (luật của MapLibre).
+      const RING_FILTER = ['in', ['get', 'variant'], ['literal', ['segment', 'neighbor']]] as maplibregl.FilterSpecification
+      map.addLayer({
+        id: 'segment-poles-ring-halo',
+        type: 'circle',
+        source: 'segment-poles',
+        filter: RING_FILTER,
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 9, 17, 12, 19, 13],
+          'circle-opacity': 0,
+          'circle-stroke-width': 1.5,
+          'circle-stroke-color': '#0f172a',
         },
       })
+      map.addLayer({
+        id: 'segment-poles-ring',
+        type: 'circle',
+        source: 'segment-poles',
+        filter: RING_FILTER,
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 6, 17, 9, 19, 10],
+          'circle-color': ['match', ['get', 'variant'], 'neighbor', '#e2e8f0', '#2dd4bf'],
+          'circle-opacity': 0.3,
+          'circle-stroke-width': 3,
+          'circle-stroke-color': ['match', ['get', 'variant'], 'neighbor', '#e2e8f0', '#14b8a6'],
+        },
+      })
+      // Chấm nhỏ dưới ghim cột (cột không có variant)
       map.addLayer({
         id: 'segment-poles-core',
         type: 'circle',
         source: 'segment-poles',
+        filter: ['!', RING_FILTER] as maplibregl.FilterSpecification,
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2, 16, 3],
           'circle-color': '#fde047',
           'circle-stroke-width': 1.2,
           'circle-stroke-color': '#0f172a',
           'circle-opacity': 0.9,
+        },
+      })
+      map.addLayer({
+        id: 'segment-poles-label',
+        type: 'symbol',
+        source: 'segment-poles',
+        minzoom: 16,
+        filter: RING_FILTER,
+        layout: {
+          'text-field': ['get', 'code'],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 11,
+          'text-anchor': 'top',
+          'text-offset': [0, 1.3],
+          'text-allow-overlap': true,
+        },
+        paint: {
+          'text-color': ['match', ['get', 'variant'], 'neighbor', '#e2e8f0', '#5eead4'],
+          'text-halo-color': '#0f172a',
+          'text-halo-width': 1.5,
         },
       })
 
@@ -730,14 +790,7 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
 
       const validPoles = currentPoles.filter((p) => isValidCoord(p.coord))
       const polesSource = map.getSource('segment-poles') as maplibregl.GeoJSONSource | undefined
-      polesSource?.setData({
-        type: 'FeatureCollection',
-        features: validPoles.map((p) => ({
-          type: 'Feature' as const,
-          geometry: { type: 'Point' as const, coordinates: p.coord },
-          properties: { id: p.id, code: p.code || p.id, status: p.status || 'normal', atlas: p.atlas || '' },
-        })),
-      })
+      polesSource?.setData({ type: 'FeatureCollection', features: validPoles.map(poleFeature) })
 
       const editableSet = new Set(editableIds)
       const invalidSet = new Set(invalidIds)

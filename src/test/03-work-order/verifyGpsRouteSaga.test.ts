@@ -155,4 +155,34 @@ describe('handleVerifyWorkOrder — báo cáo GPS cột', () => {
     const failure = out.find((a) => a.type === verifyWorkOrderFailure.type) as ReturnType<typeof verifyWorkOrderFailure>
     expect(failure.payload).toContain('C03')
   })
+
+  it('cột của tuyến khác quá sát cột báo cáo thì chặn như popup Xem GIS', async () => {
+    mocked(assetAPI.getPoles).mockResolvedValue({
+      total: 3,
+      items: [
+        { pole_id: 'S1', segment_id: 'SEG-1', external_ref: 'C01', location: loc(at(80, 2)) },
+        { pole_id: 'R1', segment_id: 'SEG-1', external_ref: 'C03', location: loc(at(155, 10)) },
+        { pole_id: 'N1', segment_id: 'SEG-2', external_ref: 'H01', location: loc(at(160, 6)) },
+      ],
+    })
+    const out = await run()
+    expect(mocked(assetAPI.updateSegment)).not.toHaveBeenCalled()
+    expect(mocked(workScheduleAPI.verifyWorkOrder)).not.toHaveBeenCalled()
+    const failure = out.find((a) => a.type === verifyWorkOrderFailure.type) as ReturnType<typeof verifyWorkOrderFailure>
+    expect(failure.payload).toContain('H01 (tuyến SEG-2)')
+  })
+
+  it('cột tuyến khác cách 2–5 m chỉ cảnh báo trong popup, không chặn Duyệt', async () => {
+    mocked(assetAPI.getPoles).mockResolvedValue({
+      total: 3,
+      items: [
+        { pole_id: 'S1', segment_id: 'SEG-1', external_ref: 'C01', location: loc(at(80, 2)) },
+        { pole_id: 'R1', segment_id: 'SEG-1', external_ref: 'C03', location: loc(at(155, 10)) },
+        { pole_id: 'N1', segment_id: 'SEG-2', external_ref: 'H01', location: loc(at(163, 5)) },
+      ],
+    })
+    const out = await run()
+    expect(mocked(workScheduleAPI.verifyWorkOrder)).toHaveBeenCalledTimes(1)
+    expect(out).toContainEqual(verifyWorkOrderSuccess())
+  })
 })
