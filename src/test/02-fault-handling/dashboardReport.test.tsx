@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore, type Action } from '@reduxjs/toolkit'
@@ -35,6 +35,7 @@ import {
 } from '../../pages/dashboard/components/report/DashboardReportTemplate'
 import { DashboardReportModal } from '../../pages/dashboard/components/report/DashboardReportModal'
 import type { ReportEmailResult } from '../../types/statistics/report-email'
+import type { SegmentListItem } from '../../types/assets/segments'
 
 const mocked = <T extends (...args: never[]) => unknown>(fn: T) => fn as unknown as ReturnType<typeof vi.fn>
 
@@ -235,7 +236,20 @@ describe('reportEmailErrorMessage', () => {
 })
 
 describe('DashboardReportModal', () => {
-  const renderModal = () => {
+  const segment = (segment_id: string, segment_name: string): SegmentListItem => ({
+    segment_id,
+    segment_name,
+    road_class: 'inter_village',
+    length_m: 0,
+    commune_id: 'COM-001',
+    commune_name: 'Xã Tân Phú',
+    data_source: 'field',
+    pole_count: 0,
+    has_geometry: true,
+    updated_at: null,
+  })
+
+  const renderModal = (props: { onSegmentChange?: (id: string) => void; dataLoading?: boolean } = {}) => {
     const store = makeStore()
     render(
       <Provider store={store}>
@@ -245,11 +259,47 @@ describe('DashboardReportModal', () => {
           data={baseData()}
           communeId="COM-001"
           segmentId="SEG-001"
+          segments={[segment('SEG-001', 'Tuyến A'), segment('SEG-002', 'Tuyến B')]}
+          onSegmentChange={props.onSegmentChange ?? vi.fn()}
+          dataLoading={props.dataLoading}
         />
       </Provider>
     )
     return store
   }
+
+  // Giờ trên PDF và tên file lấy lúc bấm, nên cố định đồng hồ trùng giờ mẫu (14:30 giờ Việt Nam)
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-05T07:30:00Z'))
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('giờ xuất trên PDF là lúc bấm, không phải lúc mở hộp thoại', async () => {
+    mocked(reportPdf.renderBlocksToPdfBlob).mockResolvedValue(pdf)
+    renderModal()
+    vi.setSystemTime(new Date('2026-12-05T08:05:00Z'))
+    fireEvent.click(screen.getByRole('button', { name: /Tải PDF/ }))
+    await waitFor(() =>
+      expect(reportPdf.downloadBlob).toHaveBeenCalledWith(pdf, 'bao-cao-dashboard-COM-001-20261205-1505.pdf')
+    )
+    const captured = mocked(reportPdf.renderBlocksToPdfBlob).mock.calls[0][0] as HTMLElement
+    expect(captured.textContent).toContain('15:05 05/12/2026')
+  })
+
+  it('chọn tuyến báo cáo đổi bộ lọc tuyến của dashboard', () => {
+    const onSegmentChange = vi.fn()
+    renderModal({ onSegmentChange })
+    expect(screen.getByLabelText('Tuyến báo cáo')).toHaveValue('SEG-001')
+    fireEvent.change(screen.getByLabelText('Tuyến báo cáo'), { target: { value: 'all' } })
+    expect(onSegmentChange).toHaveBeenCalledWith('all')
+  })
+
+  it('khoá tải và gửi khi số liệu tuyến vừa chọn chưa tải xong', () => {
+    renderModal({ dataLoading: true })
+    expect(screen.getByRole('button', { name: /Tải PDF/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Gửi email/ })).toBeDisabled()
+  })
 
   it('Tải PDF dựng file từ bản ẩn rồi tải về, không gọi API', async () => {
     mocked(reportPdf.renderBlocksToPdfBlob).mockResolvedValue(pdf)
@@ -261,12 +311,13 @@ describe('DashboardReportModal', () => {
     expect(store.getState().dashboard.reportEmailSending).toBeNull()
   })
 
-  it('Gửi cấp trên gửi PDF, tuyến đang lọc và lời nhắn qua Redux', async () => {
+  it('mặc định gửi cấp trên: gửi PDF, tuyến đang lọc và lời nhắn qua Redux', async () => {
     mocked(reportPdf.renderBlocksToPdfBlob).mockResolvedValue(pdf)
     const store = renderModal()
     const dispatchSpy = vi.spyOn(store, 'dispatch')
+    expect(screen.getByRole('radio', { name: /Cấp trên của xã/ })).toBeChecked()
     fireEvent.change(screen.getByLabelText(/Lời nhắn kèm email/), { target: { value: 'Kính gửi' } })
-    fireEvent.click(screen.getByRole('button', { name: /Gửi cấp trên/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Gửi email/ }))
 
     await waitFor(() =>
       expect(dispatchSpy).toHaveBeenCalledWith(
@@ -286,7 +337,8 @@ describe('DashboardReportModal', () => {
     const big = new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: 'application/pdf' })
     mocked(reportPdf.renderBlocksToPdfBlob).mockResolvedValue(big)
     const store = renderModal()
-    fireEvent.click(screen.getByRole('button', { name: /Gửi vào email của tôi/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /Email của tôi/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Gửi email/ }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/vượt quá 5 MB/)))
     expect(store.getState().dashboard.reportEmailSending).toBeNull()
   })
