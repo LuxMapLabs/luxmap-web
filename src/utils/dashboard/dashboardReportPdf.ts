@@ -59,19 +59,16 @@ export async function renderBlocksToPdfBlob(container: HTMLElement): Promise<Blo
   return pdf.output('blob')
 }
 
-/** Giờ Việt Nam (UTC+7, không đổi giờ theo mùa) dạng yyyyMMdd-HHmm, khớp cách backend đặt tên file. */
-function vietnamStamp(date: Date): string {
+/** Ngày theo giờ Việt Nam (UTC+7, không đổi giờ theo mùa) dạng yyyyMMdd. Tên file không ghi giờ. */
+function vietnamDateStamp(date: Date): string {
   const vn = new Date(date.getTime() + 7 * 60 * 60 * 1000)
   const pad = (n: number) => String(n).padStart(2, '0')
-  return (
-    `${vn.getUTCFullYear()}${pad(vn.getUTCMonth() + 1)}${pad(vn.getUTCDate())}` +
-    `-${pad(vn.getUTCHours())}${pad(vn.getUTCMinutes())}`
-  )
+  return `${vn.getUTCFullYear()}${pad(vn.getUTCMonth() + 1)}${pad(vn.getUTCDate())}`
 }
 
 export function dashboardReportFileName(communeId: string, date: Date): string {
   const commune = communeId ? `-${communeId}` : ''
-  return `bao-cao-dashboard${commune}-${vietnamStamp(date)}.pdf`
+  return `bao-cao-dashboard${commune}-${vietnamDateStamp(date)}.pdf`
 }
 
 export function downloadBlob(blob: Blob, fileName: string): void {

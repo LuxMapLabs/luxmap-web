@@ -92,12 +92,12 @@ const axiosError = (status: number, code?: string, headers: Record<string, strin
 beforeEach(() => vi.clearAllMocks())
 
 describe('dashboardReportFileName', () => {
-  it('đặt tên theo mã xã và giờ Việt Nam (UTC+7), khớp cách backend đặt tên', () => {
+  it('đặt tên theo mã xã và ngày Việt Nam (UTC+7), không ghi giờ', () => {
     expect(dashboardReportFileName('COM-001', new Date('2026-12-05T07:30:00Z'))).toBe(
-      'bao-cao-dashboard-COM-001-20261205-1430.pdf'
+      'bao-cao-dashboard-COM-001-20261205.pdf'
     )
     // 18:00 UTC đã sang ngày hôm sau ở Việt Nam
-    expect(dashboardReportFileName('', new Date('2026-12-05T18:05:00Z'))).toBe('bao-cao-dashboard-20261206-0105.pdf')
+    expect(dashboardReportFileName('', new Date('2026-12-05T18:05:00Z'))).toBe('bao-cao-dashboard-20261206.pdf')
   })
 })
 
@@ -281,7 +281,7 @@ describe('DashboardReportModal', () => {
     vi.setSystemTime(new Date('2026-12-05T08:05:00Z'))
     fireEvent.click(screen.getByRole('button', { name: /Tải PDF/ }))
     await waitFor(() =>
-      expect(reportPdf.downloadBlob).toHaveBeenCalledWith(pdf, 'bao-cao-dashboard-COM-001-20261205-1505.pdf')
+      expect(reportPdf.downloadBlob).toHaveBeenCalledWith(pdf, 'bao-cao-dashboard-COM-001-20261205.pdf')
     )
     const captured = mocked(reportPdf.renderBlocksToPdfBlob).mock.calls[0][0] as HTMLElement
     expect(captured.textContent).toContain('15:05 05/12/2026')
@@ -306,7 +306,7 @@ describe('DashboardReportModal', () => {
     const store = renderModal()
     fireEvent.click(screen.getByRole('button', { name: /Tải PDF/ }))
     await waitFor(() =>
-      expect(reportPdf.downloadBlob).toHaveBeenCalledWith(pdf, 'bao-cao-dashboard-COM-001-20261205-1430.pdf')
+      expect(reportPdf.downloadBlob).toHaveBeenCalledWith(pdf, 'bao-cao-dashboard-COM-001-20261205.pdf')
     )
     expect(store.getState().dashboard.reportEmailSending).toBeNull()
   })
@@ -323,7 +323,7 @@ describe('DashboardReportModal', () => {
       expect(dispatchSpy).toHaveBeenCalledWith(
         sendReportEmailRequest({
           file: pdf,
-          fileName: 'bao-cao-dashboard-COM-001-20261205-1430.pdf',
+          fileName: 'bao-cao-dashboard-COM-001-20261205.pdf',
           target: 'superiors',
           segmentId: 'SEG-001',
           note: 'Kính gửi',
