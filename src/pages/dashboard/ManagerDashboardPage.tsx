@@ -680,6 +680,9 @@ export const ManagerDashboardPage: React.FC = () => {
         data={reportData}
         communeId={currentUser?.commune_ids?.[0] || ''}
         segmentId={selectedSegment === 'all' ? null : selectedSegment}
+        segments={segmentsList}
+        onSegmentChange={setSelectedSegment}
+        dataLoading={citizenScreeningLoading && !citizenScreening}
       />
     </div>
   )
