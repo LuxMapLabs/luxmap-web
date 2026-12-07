@@ -25,6 +25,7 @@ import type { CabinetListItemPagedResult } from '../../types/assets/cabinets'
 import type { FeederListItemPagedResult } from '../../types/assets/feeders'
 import {
   fetchBridgeRequest,
+  pollBridgeRequest,
   fetchServersSuccess,
   fetchServersFailure,
   fetchNodesSuccess,
@@ -103,6 +104,28 @@ function* handleFetchBridge() {
     call(handleFetchServers),
     call(handleFetchNodes),
     call(handleFetchCommunes),
+  ])
+}
+
+// Hỏi định kỳ: lỗi mạng thoáng qua không hiện lỗi, giữ dữ liệu cũ tới lần sau
+function* handlePollBridge() {
+  yield all([
+    call(function* () {
+      try {
+        const servers: IotServerStatus[] = yield call(iotAPI.getServers)
+        yield put(fetchServersSuccess(servers))
+      } catch {
+        // bỏ qua
+      }
+    }),
+    call(function* () {
+      try {
+        const result: IotNodeStatusPagedResult = yield call(iotAPI.getNodes, PAGE_SIZE_200)
+        yield put(fetchNodesSuccess(result.items || []))
+      } catch {
+        // bỏ qua
+      }
+    }),
   ])
 }
 
@@ -323,6 +346,7 @@ function* handleRevokeServerCredential(action: PayloadAction<string>) {
 export function* iotBridgeSaga() {
   yield all([
     takeLatest(fetchBridgeRequest.type, handleFetchBridge),
+    takeLatest(pollBridgeRequest.type, handlePollBridge),
     takeLatest(fetchNodeAssetsRequest.type, handleFetchNodeAssets),
     takeEvery(registerServerRequest.type, handleRegisterServer),
     takeEvery(updateServerLocationRequest.type, handleUpdateServerLocation),
