@@ -3,6 +3,7 @@ import type { CabinetPropertiesFeature, CabinetTopologyEdgePropertiesFeature } f
 import type { PolePropertiesFeature, PoleMapDetail } from '../../types/map/poles'
 import type { SegmentPropertiesFeature } from '../../types/map/segments'
 import type { CommunePropertiesFeature } from '../../types/map/communes'
+import type { PoleAssetPhotoItem } from '../../types/assets/poles'
 
 export interface MapState {
   poles: PolePropertiesFeature[]
@@ -30,6 +31,8 @@ export interface MapState {
   poleDetail: PoleMapDetail | null
   isLoadingPoleDetail: boolean
   poleDetailError: string | null
+  isUploadingPolePhoto: boolean
+  hidingPolePhotoId: string | null
 }
 
 const initialState: MapState = {
@@ -54,6 +57,8 @@ const initialState: MapState = {
   poleDetail: null,
   isLoadingPoleDetail: false,
   poleDetailError: null,
+  isUploadingPolePhoto: false,
+  hidingPolePhotoId: null,
 }
 
 export interface FetchMapLayersSuccessPayload {
@@ -148,6 +153,35 @@ const mapSlice = createSlice({
       state.isLoadingPoleDetail = false
       state.poleDetailError = null
     },
+
+    // 4. Upload ảnh tài sản của cột
+    uploadPolePhotoRequest: (state, _action: PayloadAction<{ poleId: string; file: File }>) => {
+      state.isUploadingPolePhoto = true
+    },
+    uploadPolePhotoSuccess: (state, action: PayloadAction<{ poleId: string; photo: PoleAssetPhotoItem }>) => {
+      const detail = state.poleDetail
+      if (!detail || detail.pole_id !== action.payload.poleId) return
+      const photos = detail.asset_photos || []
+      // Backend trả lại ảnh cũ khi gửi trùng client_op_id, không thêm trùng vào danh sách
+      if (photos.some((p) => p.photo_id === action.payload.photo.photo_id)) return
+      detail.asset_photos = [...photos, action.payload.photo]
+    },
+    uploadPolePhotoDone: (state) => {
+      state.isUploadingPolePhoto = false
+    },
+
+    // 5. Gỡ (ẩn mềm) ảnh tài sản của cột
+    hidePolePhotoRequest: (state, action: PayloadAction<{ poleId: string; photoId: string }>) => {
+      state.hidingPolePhotoId = action.payload.photoId
+    },
+    hidePolePhotoSuccess: (state, action: PayloadAction<{ poleId: string; photoId: string }>) => {
+      const detail = state.poleDetail
+      if (!detail || detail.pole_id !== action.payload.poleId) return
+      detail.asset_photos = (detail.asset_photos || []).filter((p) => p.photo_id !== action.payload.photoId)
+    },
+    hidePolePhotoDone: (state) => {
+      state.hidingPolePhotoId = null
+    },
   },
 })
 
@@ -166,6 +200,12 @@ export const {
   fetchPoleDetailSuccess,
   fetchPoleDetailFailure,
   clearPoleDetail,
+  uploadPolePhotoRequest,
+  uploadPolePhotoSuccess,
+  uploadPolePhotoDone,
+  hidePolePhotoRequest,
+  hidePolePhotoSuccess,
+  hidePolePhotoDone,
 } = mapSlice.actions
 
 export default mapSlice.reducer
