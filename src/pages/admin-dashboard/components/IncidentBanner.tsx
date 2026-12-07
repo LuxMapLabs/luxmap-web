@@ -27,7 +27,6 @@ export const IncidentBanner: React.FC<IncidentBannerProps> = ({ jobs, storage, o
       tone: 'danger',
       title: 'Ổ cứng máy chủ sắp đầy',
       detail: 'Dung lượng khả dụng dưới ngưỡng an toàn. Cần dọn dẹp hoặc mở rộng.',
-      to: '/admin/settings',
     })
   }
 
@@ -85,11 +84,11 @@ export const IncidentBanner: React.FC<IncidentBannerProps> = ({ jobs, storage, o
                 <Link to={item.to} className="glass-btn">
                   Xử lý
                 </Link>
-              ) : (
+              ) : item.job ? (
                 <button type="button" className="glass-btn" onClick={() => item.job && onSelectJob?.(item.job)}>
                   Xem
                 </button>
-              )}
+              ) : null}
             </li>
           ))}
         </ul>
