@@ -12,6 +12,8 @@ import type {
 import type { PolePropertiesFeatureCollection, PoleMapDetail } from '../../types/map/poles'
 import type { SegmentPropertiesFeatureCollection } from '../../types/map/segments'
 import type { CommunePropertiesFeatureCollection } from '../../types/map/communes'
+import type { PoleAssetPhotoItem } from '../../types/assets/poles'
+import { toast } from 'sonner'
 import {
   fetchCommuneBoundariesRequest,
   fetchCommuneBoundariesSuccess,
@@ -25,6 +27,12 @@ import {
   fetchPoleDetailRequest,
   fetchPoleDetailSuccess,
   fetchPoleDetailFailure,
+  uploadPolePhotoRequest,
+  uploadPolePhotoSuccess,
+  uploadPolePhotoDone,
+  hidePolePhotoRequest,
+  hidePolePhotoSuccess,
+  hidePolePhotoDone,
 } from './mapSlice'
 
 /**
@@ -149,6 +157,81 @@ function* handleFetchPoleDetail(action: PayloadAction<string>) {
   }
 }
 
+const uploadPolePhotoErrorMessage = (status?: number, code?: string): string => {
+  if (code === 'ASSET_PHOTO_LIMIT_REACHED') return 'Cột đã đủ 10 ảnh, không thể tải thêm.'
+  if (status === 413) return 'Ảnh vượt quá dung lượng cho phép (tối đa 16 MB).'
+  if (code === 'UNSUPPORTED_IMAGE_FORMAT' || status === 415) return 'Chỉ chấp nhận ảnh định dạng JPEG.'
+  if (status === 400) return 'Ảnh không hợp lệ hoặc quá lớn (tối đa 40 triệu điểm ảnh).'
+  if (status === 403) return 'Bạn không có quyền tải ảnh cho cột này.'
+  if (status === 404) return 'Không tìm thấy cột đèn.'
+  if (status === 503) return 'Kho lưu trữ ảnh đang tạm thời không khả dụng. Vui lòng thử lại sau.'
+  return 'Không thể tải ảnh cột lên. Vui lòng thử lại.'
+}
+
+/**
+ * client_op_id phải là UUID hợp lệ (backend kiểm bằng Guid.TryParse).
+ * crypto.randomUUID chỉ có trên HTTPS / localhost; trang chạy HTTP thường thì tự dựng UUID v4 từ getRandomValues.
+ */
+export const newClientOpId = (): string => {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+/**
+ * Worker saga tải một ảnh tài sản lên gallery của cột, xong thì thêm ngay vào chi tiết cột đang mở
+ */
+function* handleUploadPolePhoto(action: PayloadAction<{ poleId: string; file: File }>) {
+  const { poleId, file } = action.payload
+  try {
+    const photo: PoleAssetPhotoItem = yield call(mapAPI.uploadPolePhoto, poleId, file, newClientOpId())
+    yield put(uploadPolePhotoSuccess({ poleId, photo }))
+    // Panel ưu tiên ảnh khung khảo sát: có khung thì ảnh vừa tải không thay ảnh đang hiện, báo rõ để khỏi tưởng lỗi
+    const detail: PoleMapDetail | null = yield select((state: RootState) => state.map.poleDetail)
+    const hasSurveyFrame = detail?.pole_id === poleId && (detail.recent_frames?.length ?? 0) > 0
+    toast.success(
+      hasSurveyFrame
+        ? 'Đã thêm ảnh vào hồ sơ cột. Panel vẫn hiện ảnh khảo sát vì được ưu tiên.'
+        : 'Đã tải ảnh cột lên'
+    )
+  } catch (error: unknown) {
+    const response = (error as { response?: { status?: number; data?: { error?: { code?: string } } } })?.response
+    toast.error(uploadPolePhotoErrorMessage(response?.status, response?.data?.error?.code))
+  } finally {
+    yield put(uploadPolePhotoDone())
+  }
+}
+
+/**
+ * Worker saga gỡ (ẩn mềm) một ảnh tài sản của cột rồi bỏ nó khỏi chi tiết cột đang mở
+ */
+function* handleHidePolePhoto(action: PayloadAction<{ poleId: string; photoId: string }>) {
+  const { poleId, photoId } = action.payload
+  try {
+    yield call(mapAPI.hidePolePhoto, poleId, photoId)
+    yield put(hidePolePhotoSuccess({ poleId, photoId }))
+    toast.success('Đã gỡ ảnh khỏi hồ sơ cột')
+  } catch (error: unknown) {
+    const response = (error as { response?: { status?: number; data?: { error?: { code?: string } } } })?.response
+    if (response?.status === 404 && response.data?.error?.code === 'ASSET_PHOTO_NOT_FOUND') {
+      // Ảnh đã không còn trên máy chủ (người khác gỡ trước): bỏ khỏi danh sách cho khớp
+      yield put(hidePolePhotoSuccess({ poleId, photoId }))
+      toast.info('Ảnh này đã được gỡ trước đó')
+    } else if (response?.status === 403) {
+      toast.error('Bạn không có quyền gỡ ảnh của cột này.')
+    } else if (response?.status === 404) {
+      toast.error('Không tìm thấy cột đèn.')
+    } else {
+      toast.error('Không thể gỡ ảnh. Vui lòng thử lại.')
+    }
+  } finally {
+    yield put(hidePolePhotoDone())
+  }
+}
+
 /**
  * Worker saga tải ranh giới các địa bàn của tài khoản; lỗi thì coi như chưa có ranh giới (dùng khung bbox)
  */
@@ -166,4 +249,6 @@ export default function* mapSaga() {
   yield takeLatest(fetchMapLayersRequest.type, handleFetchMapLayers)
   yield takeLatest(fetchCabinetTopologyRequest.type, handleFetchCabinetTopology)
   yield takeLatest(fetchPoleDetailRequest.type, handleFetchPoleDetail)
+  yield takeLatest(uploadPolePhotoRequest.type, handleUploadPolePhoto)
+  yield takeLatest(hidePolePhotoRequest.type, handleHidePolePhoto)
 }

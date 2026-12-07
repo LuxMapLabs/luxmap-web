@@ -20,13 +20,21 @@ import {
   ChevronRight,
   Pencil,
   PlugZap,
+  Upload,
+  Loader2,
 } from 'lucide-react'
 
 import type { SegmentInfo, PoleFeature } from '../GisMapPage'
 import cabinetSvg from '../../../assets/icons/cabinet.svg'
 import { useDispatch, useSelector } from 'react-redux'
 import type { RootState, AppDispatch } from '../../../redux/store'
-import { fetchPoleDetailRequest, clearPoleDetail } from '../../../feature/map/mapSlice'
+import {
+  fetchPoleDetailRequest,
+  clearPoleDetail,
+  uploadPolePhotoRequest,
+  hidePolePhotoRequest,
+} from '../../../feature/map/mapSlice'
+import { PolePhotoGalleryModal, MAX_POLE_PHOTOS } from './PolePhotoGalleryModal'
 import {
   FeederHistoryModal,
   type FeederHistoryTab,
@@ -225,13 +233,15 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
   } | null>(null)
   // Ảnh gốc của ảnh tài sản chỉ được tải khi người dùng mở lightbox
   const [wantsAssetOriginal, setWantsAssetOriginal] = useState(false)
+  // Modal xem toàn bộ ảnh tài sản của cột (và gỡ ảnh với Quản lý)
+  const [isPhotoGalleryOpen, setIsPhotoGalleryOpen] = useState(false)
   // Ảnh dọc hiện nguyên khung (object-contain) để không bị cắt mất bóng đèn ở đầu cột
   const [isPortraitPhoto, setIsPortraitPhoto] = useState(false)
 
   // Maintenance Status
   const poleId = selectedPole?.properties?.pole_id || ''
   const dispatch = useDispatch<AppDispatch>()
-  const { poleDetail } = useSelector((state: RootState) => state.map)
+  const { poleDetail, isUploadingPolePhoto, hidingPolePhotoId } = useSelector((state: RootState) => state.map)
   const {
     feeders: assetFeeders,
     poles: assetPoles,
@@ -443,16 +453,50 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
     setIsHistoryOpen(hasIssue)
   }, [selectedPole?.properties?.pole_id, hasIssue])
 
-  // Ảnh khung quét ưu tiên; cột chưa được quét thì dùng ảnh tài sản (cần token nên tải qua blob)
+  // Ảnh khung quét ưu tiên; cột chưa được quét thì dùng ảnh tài sản (cần token nên tải qua blob).
+  // Backend trả asset_photos theo thứ tự cũ nhất trước nên lấy phần tử cuối để hiện ảnh mới nhất.
   const frameThumbUrl = poleDetail?.recent_frames?.[0]?.thumbnail_url || null
-  const assetPhoto = frameThumbUrl ? undefined : poleDetail?.asset_photos?.[0]
+  const assetPhotos = poleDetail?.asset_photos || []
+  const assetPhoto = frameThumbUrl ? undefined : assetPhotos[assetPhotos.length - 1]
   const assetThumb = useAuthImage(assetPhoto?.thumbnail_url)
   const assetOriginal = useAuthImage(assetPhoto?.original_url, wantsAssetOriginal)
   const polePhotoUrl = frameThumbUrl || assetThumb.url
 
   React.useEffect(() => {
     setWantsAssetOriginal(false)
+    setIsPhotoGalleryOpen(false)
   }, [selectedPole?.properties?.pole_id])
+
+  // Upload ảnh tài sản (POST /assets/poles/{id}/photos): chỉ JPEG, tối đa 16 MB
+  const polePhotoInputRef = useRef<HTMLInputElement>(null)
+  const canUploadPolePhoto = canEditAssets && !!detailOfThisPole
+  // Ảnh đã gỡ không tính vào giới hạn; đủ 10 ảnh thì phải gỡ bớt mới tải thêm được
+  const thisPolePhotos = detailOfThisPole?.asset_photos || []
+  const isPolePhotoFull = thisPolePhotos.length >= MAX_POLE_PHOTOS
+  const polePhotoFullHint = `Đã đủ ${MAX_POLE_PHOTOS} ảnh, gỡ bớt để tải thêm`
+  const openPolePhotoPicker = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    if (isPolePhotoFull) {
+      toast.error(`${polePhotoFullHint}.`)
+      return
+    }
+    polePhotoInputRef.current?.click()
+  }
+  const handlePolePhotoSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    // Xoá giá trị để chọn lại cùng một file vẫn kích hoạt onChange
+    e.target.value = ''
+    if (!file || !poleId) return
+    if (file.type !== 'image/jpeg') {
+      toast.error('Chỉ chấp nhận ảnh định dạng JPEG.')
+      return
+    }
+    if (file.size > 16 * 1024 * 1024) {
+      toast.error('Ảnh vượt quá dung lượng cho phép (tối đa 16 MB).')
+      return
+    }
+    dispatch(uploadPolePhotoRequest({ poleId, file }))
+  }
 
   // Dàn đèn do tủ phụ trách được xác định qua topology edges từ Redux Store
   const { cabinetTopologyEdges } = useSelector((state: RootState) => state.map)
@@ -741,6 +785,16 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
               {/* Cascade Fault Alert Banner */}
 
               {/* 1. Actual Pole Photo */}
+              {canUploadPolePhoto && (
+                <input
+                  ref={polePhotoInputRef}
+                  type="file"
+                  accept="image/jpeg"
+                  className="hidden"
+                  data-testid="pole-photo-input"
+                  onChange={handlePolePhotoSelected}
+                />
+              )}
               {polePhotoUrl ? (
                 <div
                   onClick={() => {
@@ -760,6 +814,22 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                     }
                     className={`w-full h-full ${isPortraitPhoto ? 'object-contain' : 'object-cover group-hover:scale-105'} transition-transform duration-200`}
                   />
+                  {canUploadPolePhoto && (
+                    <button
+                      type="button"
+                      onClick={openPolePhotoPicker}
+                      disabled={isUploadingPolePhoto || isPolePhotoFull}
+                      title={isPolePhotoFull ? polePhotoFullHint : undefined}
+                      className="absolute top-2 right-2 z-10 flex items-center gap-1 px-2 py-1 rounded-md bg-black/50 hover:bg-blue-600 text-white text-[11px] font-medium transition disabled:opacity-70 disabled:cursor-not-allowed"
+                    >
+                      {isUploadingPolePhoto ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      <span>Tải ảnh</span>
+                    </button>
+                  )}
                   <div className="absolute inset-0 bg-linear-to-t from-black/50 via-transparent to-transparent flex items-end justify-between p-2.5 text-white">
                     <span className="text-[11px] font-medium drop-shadow-sm font-mono">
                       {selectedPole.properties.external_ref || selectedPole.properties.pole_id}
@@ -775,6 +845,39 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                 <div className="h-28 rounded-xl border border-dashed border-slate-200 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-800/40 flex flex-col items-center justify-center p-3 text-center text-slate-400 dark:text-slate-500 text-xs">
                   <CameraOff className="w-6 h-6 mb-1 text-slate-300 dark:text-slate-600" />
                   <span>Chưa có ảnh cột đèn</span>
+                  {canUploadPolePhoto && (
+                    <button
+                      type="button"
+                      onClick={openPolePhotoPicker}
+                      disabled={isUploadingPolePhoto || isPolePhotoFull}
+                      title={isPolePhotoFull ? polePhotoFullHint : undefined}
+                      className="mt-2 flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-blue-500 hover:text-blue-600 text-[11px] font-medium transition disabled:opacity-70 disabled:cursor-not-allowed"
+                    >
+                      {isUploadingPolePhoto ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      <span>Tải ảnh lên</span>
+                    </button>
+                  )}
+                </div>
+              )}
+              {thisPolePhotos.length > 0 && (
+                <div className="-mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                  <span>
+                    Ảnh cột: {thisPolePhotos.length}/{MAX_POLE_PHOTOS}
+                    {canUploadPolePhoto && isPolePhotoFull && (
+                      <span className="ml-1 text-amber-600 dark:text-amber-400">· {polePhotoFullHint}</span>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsPhotoGalleryOpen(true)}
+                    className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                  >
+                    Xem tất cả
+                  </button>
                 </div>
               )}
 
@@ -1739,6 +1842,18 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {selectedPole && (
+        <PolePhotoGalleryModal
+          isOpen={isPhotoGalleryOpen}
+          poleLabel={selectedPole.properties.external_ref || selectedPole.properties.pole_id || '-'}
+          photos={thisPolePhotos}
+          canHide={canEditAssets}
+          hidingPhotoId={hidingPolePhotoId}
+          onHide={(photoId) => poleId && dispatch(hidePolePhotoRequest({ poleId, photoId }))}
+          onClose={() => setIsPhotoGalleryOpen(false)}
+        />
       )}
 
       {/* Tháo bộ đèn: cùng form với tab Quản lý tài sản; xong thì tải lại chi tiết cột và lớp bản đồ */}

@@ -9,6 +9,7 @@ import type {
 } from '../../types/map/poles'
 import type { SegmentPropertiesFeatureCollection } from '../../types/map/segments'
 import type { CommunePropertiesFeatureCollection } from '../../types/map/communes'
+import type { PoleAssetPhotoItem } from '../../types/assets/poles'
 
 export interface MapPolesQueryParams {
   bbox: string
@@ -91,6 +92,31 @@ export const mapAPI = {
       responseType: 'blob',
     })
     return response.data
+  },
+
+  /**
+   * Tải một ảnh tài sản (JPEG, tối đa 16 MB) lên gallery của cột
+   * POST /api/v1/assets/poles/{pole_id}/photos
+   */
+  uploadPolePhoto: async (poleId: string, file: File, clientOpId: string): Promise<PoleAssetPhotoItem> => {
+    const form = new FormData()
+    form.append('photo', file)
+    form.append('client_op_id', clientOpId)
+    // apiClient mặc định là application/json nên phải khai báo multipart để giữ nguyên FormData
+    const response = await apiClient.post<PoleAssetPhotoItem>(
+      `/assets/poles/${encodeURIComponent(poleId)}/photos`,
+      form,
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    )
+    return response.data
+  },
+
+  /**
+   * Gỡ (ẩn mềm) một ảnh tài sản khỏi gallery của cột; ảnh đã gỡ không còn tính vào giới hạn 10 ảnh
+   * DELETE /api/v1/assets/poles/{pole_id}/photos/{photo_id}
+   */
+  hidePolePhoto: async (poleId: string, photoId: string): Promise<void> => {
+    await apiClient.delete(`/assets/poles/${encodeURIComponent(poleId)}/photos/${encodeURIComponent(photoId)}`)
   },
 }
 
