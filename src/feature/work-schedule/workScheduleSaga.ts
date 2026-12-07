@@ -42,7 +42,9 @@ import {
   checkGpsRoute,
   gpsIssueMessage,
   isBlockingIssue,
+  nearbyOtherSegmentPoles,
   routeLine,
+  withSegmentLabel,
   type GpsRouteNode,
   type LngLat,
 } from '../../utils/work-schedule/gpsReportRoute'
@@ -609,11 +611,20 @@ export function* handleVerifyWorkOrder(
         return { id, engineerCoord, coord }
       })
 
+      const storedLine = parseLineStringWkt(segDetail.geom_wkt)
+      // Cột tuyến khác ở gần: cùng cách chọn với popup Xem GIS để Duyệt thẳng cũng chặn giống popup
+      const neighborPoles = nearbyOtherSegmentPoles({
+        assetPoles,
+        segmentId: targetSegmentId,
+        excludeIds: reportedIds,
+        anchors: reported.map((r) => r.engineerCoord),
+        line: storedLine,
+      })
       const nodes =
         savedRoute && savedRoute.length >= 2
           ? savedRoute
           : buildInitialRoute(
-              parseLineStringWkt(segDetail.geom_wkt),
+              storedLine,
               otherPoles,
               reported.map((r) => {
                 const loc = assetPoles.find((p) => p.pole_id === r.id)?.location
@@ -629,10 +640,15 @@ export function* handleVerifyWorkOrder(
         route: line,
         reported,
         corridorPoles: segmentPoles,
-        clearancePoles: otherPoles,
+        clearancePoles: [...otherPoles, ...neighborPoles],
       }).filter(isBlockingIssue)
       if (blocking.length > 0) {
-        const label = (id: string) => assetPoles.find((p) => p.pole_id === id)?.external_ref || id
+        const segments = state.assets?.segments ?? []
+        const label = (id: string) => {
+          const poleCode = assetPoles.find((p) => p.pole_id === id)?.external_ref || id
+          const neighbor = neighborPoles.find((p) => p.id === id)
+          return neighbor ? withSegmentLabel(poleCode, neighbor.segmentId, segments) : poleCode
+        }
         const msg = `${gpsIssueMessage(blocking[0], label)}. Mở "Xem GIS" để chỉnh lại trước khi Duyệt.`
         yield put(verifyWorkOrderFailure(msg))
         toast.error(msg)
