@@ -5,8 +5,6 @@ import {
   LayoutDashboard,
   ShieldCheck,
   Compass,
-  Cpu,
-  SlidersHorizontal,
   RadioTower,
   ChevronsLeft,
   ChevronsRight,
@@ -27,8 +25,6 @@ interface AdminNavItem {
   title: string
   icon: LucideIcon
   isActive: (path: string) => boolean
-  /** Ẩn khỏi menu, trang vẫn mở được qua đường dẫn */
-  hidden?: boolean
 }
 
 const NAV_ITEMS: AdminNavItem[] = [
@@ -54,27 +50,11 @@ const NAV_ITEMS: AdminNavItem[] = [
     isActive: (p) => p.startsWith('/admin/communes'),
   },
   {
-    to: '/admin/firmware',
-    label: 'Firmware & AI',
-    title: 'Firmware & Mô hình AI',
-    icon: Cpu,
-    isActive: (p) => p.startsWith('/admin/firmware'),
-    hidden: true,
-  },
-  {
     to: '/admin/iot-bridge',
     label: 'IoT Bridge',
     title: 'IoT Bridge',
     icon: RadioTower,
     isActive: (p) => p.startsWith('/admin/iot-bridge'),
-  },
-  {
-    to: '/admin/settings',
-    label: 'Cấu hình hệ thống',
-    title: 'Cấu hình hệ thống',
-    icon: SlidersHorizontal,
-    isActive: (p) => p.startsWith('/admin/settings'),
-    hidden: true,
   },
 ]
 
@@ -151,7 +131,7 @@ export const AdminLayout: React.FC = () => {
         {!collapsed && <p className="px-6 pb-1.5 text-[11px] font-bold text-slate-500">Quản trị</p>}
 
         <nav className={`flex-1 pb-4 space-y-1 overflow-y-auto overflow-x-hidden custom-scrollbar ${collapsed ? 'px-3' : 'px-3.5'}`}>
-          {NAV_ITEMS.filter((item) => !item.hidden).map((item) => {
+          {NAV_ITEMS.map((item) => {
             const active = item.isActive(location.pathname)
             const Icon = item.icon
             return (
