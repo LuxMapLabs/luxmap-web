@@ -264,6 +264,12 @@ describe('RecurringSurveyModal', () => {
 
     await screen.findByRole('button', { name: 'Tuyến 1 – Thứ Hai', pressed: true })
 
+    // Bấm ô đã chọn: giữ nguyên ô và mở phần cài đặt để sửa kỹ sư / ghi chú
+    expect(screen.queryByLabelText(/Kỹ sư phụ trách/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Tuyến 1 – Thứ Hai' }))
+    expect(pressed('SEG-001')).toEqual(['Tuyến 1 – Thứ Hai'])
+    expect(screen.getByLabelText(/Kỹ sư phụ trách/)).toBeInTheDocument()
+
     fireEvent.click(screen.getByRole('button', { name: 'Tuyến 1 – Thứ Tư' }))
     expect(pressed('SEG-001')).toEqual(['Tuyến 1 – Thứ Hai', 'Tuyến 1 – Thứ Tư'])
     // Ô mới hiện ngay ngày phiếu đầu tiên, không cần lưu
@@ -271,7 +277,7 @@ describe('RecurringSurveyModal', () => {
       within(screen.getByRole('button', { name: 'Tuyến 1 – Thứ Tư' })).getByText(/^từ \d{2}\/\d{2}$/)
     ).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tuyến 1 – Thứ Hai' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ Thứ Hai – Tuyến 1' }))
     expect(pressed('SEG-001')).toEqual(['Tuyến 1 – Thứ Tư'])
 
     fireEvent.click(screen.getByRole('button', { name: 'Tuyến 2 – Thứ Sáu' }))
@@ -294,6 +300,24 @@ describe('RecurringSurveyModal', () => {
       })
     }
     expect(api.patchRecurringSurveySchedule).not.toHaveBeenCalled()
+  })
+
+  it('locks the grid and settings while saving so edits are not overwritten', async () => {
+    let finishCreate: (value: unknown) => void = () => {}
+    api.createRecurringSurveySchedule.mockReturnValue(new Promise((resolve) => (finishCreate = resolve)))
+    renderModal()
+    await screen.findByRole('button', { name: 'Tuyến 1 – Thứ Hai', pressed: true })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tuyến 2 – Thứ Năm' }))
+    fireEvent.click(screen.getByRole('button', { name: /Lưu 1 thay đổi/ }))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Tuyến 1 – Thứ Ba' })).toBeDisabled())
+    expect(screen.getByLabelText(/Kỹ sư phụ trách/)).toBeDisabled()
+    expect(screen.getByLabelText('Ghi chú')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Bỏ Thứ Năm – Tuyến 2' })).toBeDisabled()
+
+    finishCreate(item({ schedule_id: 'SRS-002', segment_id: 'SEG-002', day_of_week: 4 }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Tuyến 1 – Thứ Ba' })).toBeEnabled())
   })
 
   it('shows a 409 on the exact cell and keeps the user choice for that row', async () => {
