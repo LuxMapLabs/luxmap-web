@@ -115,6 +115,7 @@ const EditSegmentModalContent: React.FC<EditSegmentModalContentProps> = ({
   const prevPoleIdsRef = useRef<string[]>(initial.ordered.map((p) => p.id))
 
   const [segmentName, setSegmentName] = useState(segment.segment_name || '')
+  const [externalRef, setExternalRef] = useState(segment.external_ref || '')
   const [roadClass, setRoadClass] = useState<RoadClass>(
     (segment.road_class as RoadClass) || 'inter_commune'
   )
@@ -298,6 +299,7 @@ const EditSegmentModalContent: React.FC<EditSegmentModalContentProps> = ({
     onSave(
       {
         ...rest,
+        external_ref: externalRef.trim() || null,
         segment_name: segmentName.trim() || null,
         road_class: roadClass,
         ...(route ? { length_m: route.lengthM } : {}),
@@ -379,6 +381,20 @@ const EditSegmentModalContent: React.FC<EditSegmentModalContentProps> = ({
                 value={segmentName}
                 onChange={(e) => setSegmentName(e.target.value)}
                 className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="edit-segment-external-ref" className="font-bold text-slate-700 dark:text-slate-300">
+                Mã tuyến đường (tùy chọn):
+              </label>
+              <input
+                id="edit-segment-external-ref"
+                type="text"
+                value={externalRef}
+                onChange={(e) => setExternalRef(e.target.value)}
+                placeholder="VD: LB-SEG-01"
+                className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
               />
             </div>
 

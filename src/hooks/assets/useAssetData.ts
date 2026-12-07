@@ -262,7 +262,7 @@ export function useAssetData() {
   // --- Segment Handlers (Redux-Saga First) ---
   const handleAddSegment = async (data: SegmentListItem, poleIds: string[]) => {
     const createReq: CreateSegmentRequest = {
-      external_ref: data.external_ref || data.segment_id || null,
+      external_ref: data.external_ref || null,
       segment_name: data.segment_name || null,
       road_class: data.road_class || 'inter_commune',
       // Chỉ tuyến đã có hình mới có chiều dài

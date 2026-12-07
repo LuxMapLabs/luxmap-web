@@ -64,6 +64,7 @@ export const AddSegmentModal: React.FC<AddSegmentModalProps> = ({
 
   const segmentId = nextCode
   const [segmentName, setSegmentName] = useState('')
+  const [externalRef, setExternalRef] = useState('')
   const [roadClass, setRoadClass] = useState<RoadClass>('inter_commune')
   const [submitError, setSubmitError] = useState<string | null>(null)
 
@@ -157,6 +158,7 @@ export const AddSegmentModal: React.FC<AddSegmentModalProps> = ({
     onAddSegment(
       {
         segment_id: segmentId.trim() || nextCode,
+        external_ref: externalRef.trim() || null,
         segment_name: segmentName.trim() || `Tuyến đường ${segmentId}`,
         road_class: roadClass,
         ...(route ? { length_m: route.lengthM } : {}),
@@ -283,6 +285,21 @@ export const AddSegmentModal: React.FC<AddSegmentModalProps> = ({
                 onChange={(e) => setSegmentName(e.target.value)}
                 placeholder="VD: Tuyến D - Đường Bờ Kênh..."
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-600"
+              />
+            </div>
+
+            {/* Mã tuyến đường */}
+            <div className="space-y-1">
+              <label htmlFor="add-segment-external-ref" className="block font-bold text-slate-700 dark:text-slate-300">
+                Mã tuyến đường (tùy chọn):
+              </label>
+              <input
+                id="add-segment-external-ref"
+                type="text"
+                value={externalRef}
+                onChange={(e) => setExternalRef(e.target.value)}
+                placeholder="VD: LB-SEG-01"
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-mono text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-600"
               />
             </div>
 
