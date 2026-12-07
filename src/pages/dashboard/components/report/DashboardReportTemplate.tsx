@@ -128,6 +128,46 @@ const KpiRow: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>{children}</div>
 )
 
+/** Chỉ tô màu số cảnh báo khi khác 0, để số 0 không làm rối mắt */
+const alertColor = (value: number, color: string): string => (value > 0 ? color : C.text)
+
+interface StatRow {
+  label: string
+  value: React.ReactNode
+  color?: string
+  sub?: string
+  strong?: boolean
+}
+
+/** Một nhóm số liệu dạng danh sách nhãn - số, dễ đọc khi in hơn dãy ô nhỏ */
+const StatList: React.FC<{ title: string; rows: StatRow[] }> = ({ title, rows }) => (
+  <div style={{ flex: 1, minWidth: 0 }}>
+    <div style={{ fontSize: 12, fontWeight: 700, color: C.text, margin: '2px 0 4px' }}>{title}</div>
+    {rows.map((row, index) => (
+      <div
+        key={row.label}
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'baseline',
+          gap: 8,
+          padding: '4px 0',
+          borderTop: index === 0 ? `1.5px solid ${C.text}` : `1px solid ${C.border}`,
+          fontSize: 11,
+        }}
+      >
+        <span style={{ color: row.strong ? C.text : C.muted, fontWeight: row.strong ? 700 : 400 }}>
+          {row.label}
+          {row.sub && <span style={{ color: C.muted, fontWeight: 400 }}> ({row.sub})</span>}
+        </span>
+        <span style={{ fontWeight: 700, color: row.color ?? C.text, fontSize: row.strong ? 13 : 11 }}>
+          {row.value}
+        </span>
+      </div>
+    ))}
+  </div>
+)
+
 const Empty: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <p style={{ fontSize: 11, color: C.muted, margin: '4px 0 8px' }}>{children}</p>
 )
@@ -196,7 +236,7 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
                 label={part.label}
                 value={lighting[part.key]}
                 sub={pct(lighting[part.key], lighting.totalPoles)}
-                color={part.key === 'unknown' ? C.muted : part.color}
+                color={part.key === 'unknown' ? C.muted : alertColor(lighting[part.key], part.color)}
               />
             ))}
           </KpiRow>
@@ -264,33 +304,36 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
         {/* 3. Sự cố, bảo hành, IoT */}
         <div data-pdf-block style={block}>
           <h2 style={sectionTitle}>3. Sự cố và vận hành</h2>
-          <KpiRow>
-            <Kpi label="Sự cố đang theo dõi" value={faults.total} />
-            <Kpi label="Mất sáng" value={faults.blackout} color={C.out} />
-            <Kpi label="Sáng yếu" value={faults.dim} color={C.dim} />
-            <Kpi label="Thiết bị IoT" value={faults.offline} />
-            <Kpi label="Chưa phân lịch" value={faults.unassigned} />
-            <Kpi label="Cột chưa có GPS" value={data.unlocatedPoleCount} />
-          </KpiRow>
-          <div style={{ display: 'flex', gap: 12 }}>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, margin: '4px 0 6px' }}>Bảo hành bóng đèn</div>
-              <KpiRow>
-                <Kpi label="Cần theo dõi" value={warranty.total} />
-                <Kpi label="Đã hết hạn" value={warranty.expired} color={C.out} />
-                <Kpi label="Sắp hết (≤ 30 ngày)" value={warranty.expiring} color={C.dim} />
-              </KpiRow>
-            </div>
-            <div style={{ flex: 1.3 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, margin: '4px 0 6px' }}>Thiết bị IoT tại tủ điện</div>
-              <KpiRow>
-                <Kpi label="Tổng thiết bị" value={iot.total} />
-                <Kpi label="Bình thường" value={iot.normal} color={C.normal} />
-                <Kpi label="Có cảnh báo" value={iot.anomaly} color={C.out} />
-                <Kpi label="Quá hạn" value={iot.stale} color={C.dim} />
-                <Kpi label="Chưa có dữ liệu" value={iot.nodata} color={C.muted} />
-              </KpiRow>
-            </div>
+          <div style={{ display: 'flex', gap: 20 }}>
+            <StatList
+              title="Sự cố"
+              rows={[
+                { label: 'Đang theo dõi', value: faults.total, strong: true },
+                { label: 'Mất sáng', value: faults.blackout, color: alertColor(faults.blackout, C.out) },
+                { label: 'Sáng yếu', value: faults.dim, color: alertColor(faults.dim, C.dim) },
+                { label: 'Thiết bị IoT', value: faults.offline },
+                { label: 'Chưa phân lịch', value: faults.unassigned },
+                { label: 'Cột chưa có GPS', value: data.unlocatedPoleCount },
+              ]}
+            />
+            <StatList
+              title="Bảo hành bóng đèn"
+              rows={[
+                { label: 'Cần theo dõi', value: warranty.total, strong: true },
+                { label: 'Đã hết hạn', value: warranty.expired, color: alertColor(warranty.expired, C.out) },
+                { label: 'Sắp hết (≤ 30 ngày)', value: warranty.expiring, color: alertColor(warranty.expiring, C.dim) },
+              ]}
+            />
+            <StatList
+              title="Thiết bị IoT tại tủ điện"
+              rows={[
+                { label: 'Tổng thiết bị', value: iot.total, strong: true },
+                { label: 'Bình thường', value: iot.normal },
+                { label: 'Có cảnh báo', value: iot.anomaly, color: alertColor(iot.anomaly, C.out) },
+                { label: 'Quá hạn', value: iot.stale, color: alertColor(iot.stale, C.dim) },
+                { label: 'Chưa có dữ liệu', value: iot.nodata },
+              ]}
+            />
           </div>
         </div>
 
@@ -350,25 +393,39 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
                 Từ {formatNightOf(citizen.from)} đến {formatNightOf(citizen.to)} · Nguồn dữ liệu:{' '}
                 {DATA_SOURCE_LABELS_VN[source.data_source] || source.data_source}. Kết luận CV chỉ là gợi ý cho Quản lý.
               </p>
-              <KpiRow>
-                <Kpi label="Báo cáo" value={source.reports} sub={`${source.submissions} lượt gửi`} />
-                <Kpi label="Chờ duyệt" value={source.by_status.pending} />
-                <Kpi label="Đã chấp nhận" value={source.by_status.accepted} />
-                <Kpi label="Đã gộp" value={source.by_status.merged} />
-                <Kpi label="Từ chối" value={source.by_status.rejected} />
-              </KpiRow>
-              <KpiRow>
-                <Kpi label="CV thấy đèn tắt" value={source.by_verdict.cv_off} color={C.out} />
-                <Kpi label="CV thấy đèn sáng" value={source.by_verdict.cv_on} color={C.normal} />
-                <Kpi label="Không kết luận" value={source.by_verdict.inconclusive} />
-                <Kpi label="Chưa phân tích" value={source.by_verdict.not_analyzed} />
-                <Kpi label="Không có ảnh" value={source.by_verdict.no_photo} />
-                <Kpi
-                  label="CV khớp kết luận"
-                  value={formatRate(source.agreement.decided > 0 ? source.agreement.agreement_rate : null)}
-                  sub={`${source.agreement.decided} báo cáo đã quyết`}
+              <div style={{ display: 'flex', gap: 20 }}>
+                <StatList
+                  title="Tình trạng duyệt"
+                  rows={[
+                    {
+                      label: 'Báo cáo nhận được',
+                      value: source.reports,
+                      sub: `${source.submissions} lượt gửi`,
+                      strong: true,
+                    },
+                    { label: 'Chờ duyệt', value: source.by_status.pending },
+                    { label: 'Đã chấp nhận', value: source.by_status.accepted },
+                    { label: 'Đã gộp', value: source.by_status.merged },
+                    { label: 'Từ chối', value: source.by_status.rejected },
+                  ]}
                 />
-              </KpiRow>
+                <StatList
+                  title="Kết luận CV trên ảnh"
+                  rows={[
+                    {
+                      label: 'CV khớp kết luận',
+                      value: formatRate(source.agreement.decided > 0 ? source.agreement.agreement_rate : null),
+                      sub: `${source.agreement.decided} báo cáo đã quyết`,
+                      strong: true,
+                    },
+                    { label: 'CV thấy đèn tắt', value: source.by_verdict.cv_off },
+                    { label: 'CV thấy đèn sáng', value: source.by_verdict.cv_on },
+                    { label: 'Không kết luận', value: source.by_verdict.inconclusive },
+                    { label: 'Chưa phân tích', value: source.by_verdict.not_analyzed },
+                    { label: 'Không có ảnh', value: source.by_verdict.no_photo },
+                  ]}
+                />
+              </div>
             </>
           )}
           <p style={{ fontSize: 10, color: C.muted, marginTop: 12 }}>
