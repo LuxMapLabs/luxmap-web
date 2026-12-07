@@ -104,6 +104,8 @@ const iotBridgeSlice = createSlice({
       state.nodesError = null
       state.communesStatus = 'loading'
     },
+    // Hỏi lại trạng thái server / node định kỳ: không đổi trạng thái tải, lỗi thì giữ dữ liệu cũ
+    pollBridgeRequest: () => {},
     fetchServersSuccess: (state, action: PayloadAction<IotServerStatus[]>) => {
       state.serversStatus = 'ready'
       state.servers = action.payload
@@ -336,6 +338,7 @@ const iotBridgeSlice = createSlice({
 
 export const {
   fetchBridgeRequest,
+  pollBridgeRequest,
   fetchServersSuccess,
   fetchServersFailure,
   fetchNodesSuccess,

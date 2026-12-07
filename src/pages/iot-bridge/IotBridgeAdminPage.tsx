@@ -9,6 +9,7 @@ import {
   exportNodesRequest,
   fetchBridgeRequest,
   fetchNodeAssetsRequest,
+  pollBridgeRequest,
   resetNodeDelete,
   resetNodeDetach,
   resetServerDelete,
@@ -43,6 +44,8 @@ const SERVER_STATUS_DESCRIPTIONS: Record<string, string> = {
   unreachable: 'Backend không gọi được tới địa chỉ của bridge.',
   unconfigured: 'Server chưa được cấu hình đủ để kết nối.',
 }
+
+const BRIDGE_POLL_MS = 5_000
 
 const DOT_TONE_CLASS: Record<IotTone, string> = {
   ok: 'bg-emerald-500',
@@ -99,6 +102,14 @@ export const IotBridgeAdminPage: React.FC = () => {
       dispatch(fetchNodeAssetsRequest())
     }
   }, [dispatch, canManage])
+
+  // Cập nhật trạng thái server / node và giờ nhận gần nhất mỗi 5 giây, bỏ qua khi tab đang ẩn
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!document.hidden) dispatch(pollBridgeRequest())
+    }, BRIDGE_POLL_MS)
+    return () => window.clearInterval(timer)
+  }, [dispatch])
 
   useEffect(() => {
     if (detachSubmittedRef.current && nodeDetach === 'succeeded') {
