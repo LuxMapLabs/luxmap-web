@@ -139,6 +139,26 @@ describe('DashboardReportTemplate', () => {
     expect(screen.getByText('Chưa tải được số liệu báo cáo QR tại thời điểm xuất.')).toBeInTheDocument()
   })
 
+  it('sự cố IoT hiện tủ và mạch, không đổ ghi chú kỹ thuật vào báo cáo', () => {
+    const iotFault = {
+      fault_id: 'FAULT-0010',
+      origin_node_id: 'NODE-035',
+      cabinet_id: 'CAB-016',
+      feeder_id: 'FDR-014',
+      fault_type: 'node_offline',
+      severity: 'medium',
+      note: 'telemetry_stale lúc 2026-12-05T11:32:00Z',
+    } as DashboardReportData['urgentFaults'][number]
+    render(
+      <Provider store={makeStore()}>
+        <DashboardReportTemplate data={baseData({ urgentFaults: [iotFault] })} />
+      </Provider>
+    )
+    expect(screen.getByText('NODE-035 • CAB-016')).toBeInTheDocument()
+    expect(screen.getByText('Mạch FDR-014')).toBeInTheDocument()
+    expect(screen.queryByText(/telemetry_stale/)).not.toBeInTheDocument()
+  })
+
   it('chia bảng tuyến thành khối 20 dòng để PDF không cắt ngang trang', () => {
     const segments = Array.from({ length: 45 }, (_, i) => ({
       id: `SEG-${i}`,

@@ -40,13 +40,13 @@ export const URGENT_FAULTS_IN_REPORT = 10
 const C = {
   text: '#0f172a',
   muted: '#64748b',
-  border: '#e2e8f0',
-  soft: '#f8fafc',
-  head: '#f1f5f9',
-  brand: '#0f766e',
-  normal: '#10b981',
-  dim: '#f59e0b',
-  out: '#ef4444',
+  faint: '#94a3b8',
+  border: '#e5e7eb',
+  soft: '#f5f8fc',
+  brand: '#0b72d9',
+  normal: '#16a34a',
+  dim: '#d97706',
+  out: '#dc2626',
   unknown: '#cbd5e1',
 }
 
@@ -56,6 +56,10 @@ const LIGHTING_PARTS = [
   { key: 'out', label: 'Mất sáng', color: C.out },
   { key: 'unknown', label: 'Chưa quét', color: C.unknown },
 ] as const
+
+type LightingCounts = Record<(typeof LIGHTING_PARTS)[number]['key'], number>
+
+const SEVERITY_COLORS: Record<string, string> = { critical: C.out, high: C.out, medium: C.dim, low: C.muted }
 
 const dateTimeVN = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh',
@@ -75,61 +79,91 @@ const chunk = <T,>(items: T[], size: number): T[][] => {
   return out
 }
 
-const block: React.CSSProperties = { padding: '4px 0', background: '#ffffff' }
+/** Câu tóm tắt cho người đọc báo cáo; chỉ diễn đạt lại số đã có, không suy thêm */
+const buildHighlights = (data: DashboardReportData, segmentLabel: (s: DashboardReportSegmentRow) => string) => {
+  const { lighting, faults, warranty, iot, urgentFaults } = data
+  const items: { color: string; text: string }[] = []
+
+  if (lighting.out > 0) {
+    const worst = data.segments.filter((s) => s.out > 0).sort((a, b) => b.out - a.out)
+    const names = worst.slice(0, 3).map((s) => `${segmentLabel(s)} (${s.out})`)
+    const where = names.length ? `, tại ${names.join(', ')}${worst.length > 3 ? '…' : ''}` : ''
+    items.push({ color: C.out, text: `${lighting.out} cột mất sáng${where}.` })
+  }
+  if (lighting.dim > 0) items.push({ color: C.dim, text: `${lighting.dim} cột sáng yếu.` })
+  if (faults.unassigned > 0) {
+    const severe = urgentFaults.filter((f) => f.severity === 'critical' || f.severity === 'high').length
+    // urgentFaults đã xếp theo mức độ và bị cắt ở 10: đầy cả 10 thì còn có thể nhiều hơn
+    const atLeast = severe === URGENT_FAULTS_IN_REPORT && faults.unassigned > severe ? 'ít nhất ' : ''
+    const severeText = severe > 0 ? `, trong đó ${atLeast}${severe} sự cố mức cao trở lên` : ''
+    items.push({
+      color: C.out,
+      text: `${faults.unassigned}/${faults.total} sự cố đang theo dõi chưa phân lịch xử lý${severeText}.`,
+    })
+  }
+  if (lighting.unknown > 0) {
+    items.push({ color: C.faint, text: `${lighting.unknown} cột chưa quét, chưa kết luận được tình trạng.` })
+  }
+  if (warranty.expired > 0) items.push({ color: C.dim, text: `${warranty.expired} bóng đèn đã hết bảo hành.` })
+  if (iot.anomaly + iot.stale > 0) {
+    items.push({
+      color: C.dim,
+      text: `${iot.anomaly + iot.stale}/${iot.total} thiết bị IoT có cảnh báo hoặc quá hạn gửi dữ liệu.`,
+    })
+  }
+  return items
+}
+
+const block: React.CSSProperties = { padding: '2px 0 14px', background: '#ffffff' }
 const sectionTitle: React.CSSProperties = {
   fontSize: 14,
   fontWeight: 700,
   color: C.text,
   margin: '0 0 8px',
-  paddingBottom: 4,
-  borderBottom: `2px solid ${C.brand}`,
 }
 const th: React.CSSProperties = {
-  background: C.head,
-  color: C.text,
-  fontWeight: 700,
-  fontSize: 11,
+  color: C.muted,
+  fontWeight: 600,
+  fontSize: 10,
   textAlign: 'left',
-  padding: '6px 8px',
-  border: `1px solid ${C.border}`,
+  padding: '0 8px 6px',
+  borderBottom: `1.5px solid ${C.text}`,
+  verticalAlign: 'bottom',
 }
 const td: React.CSSProperties = {
   fontSize: 11,
   color: C.text,
-  padding: '5px 8px',
-  border: `1px solid ${C.border}`,
-  verticalAlign: 'top',
+  padding: '6px 8px',
+  borderBottom: `1px solid ${C.border}`,
+  verticalAlign: 'middle',
 }
+const thNum: React.CSSProperties = { ...th, textAlign: 'right' }
 const num: React.CSSProperties = { ...td, textAlign: 'right' }
-
-const Kpi: React.FC<{ label: string; value: React.ReactNode; sub?: string; color?: string }> = ({
-  label,
-  value,
-  sub,
-  color = C.text,
-}) => (
-  <div
-    style={{
-      flex: 1,
-      minWidth: 0,
-      border: `1px solid ${C.border}`,
-      background: C.soft,
-      borderRadius: 8,
-      padding: '8px 10px',
-    }}
-  >
-    <div style={{ fontSize: 10, color: C.muted, fontWeight: 600 }}>{label}</div>
-    <div style={{ fontSize: 20, fontWeight: 800, color, lineHeight: 1.2, marginTop: 2 }}>{value}</div>
-    {sub && <div style={{ fontSize: 10, color: C.muted, marginTop: 1 }}>{sub}</div>}
-  </div>
-)
-
-const KpiRow: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>{children}</div>
-)
 
 /** Chỉ tô màu số cảnh báo khi khác 0, để số 0 không làm rối mắt */
 const alertColor = (value: number, color: string): string => (value > 0 ? color : C.text)
+
+/** Ô số trong bảng: 0 làm mờ, khác 0 mà là cảnh báo thì tô màu và in đậm */
+const countCell = (value: number, color?: string): React.CSSProperties => ({
+  ...num,
+  color: value === 0 ? C.faint : (color ?? C.text),
+  fontWeight: value > 0 && color ? 700 : 400,
+})
+
+const LightingBar: React.FC<{ counts: LightingCounts; total: number; height: number }> = ({
+  counts,
+  total,
+  height,
+}) => (
+  <div style={{ display: 'flex', height, borderRadius: height / 2, overflow: 'hidden', background: C.border }}>
+    {total > 0 &&
+      LIGHTING_PARTS.map((part) =>
+        counts[part.key] > 0 ? (
+          <div key={part.key} style={{ width: `${(counts[part.key] / total) * 100}%`, background: part.color }} />
+        ) : null
+      )}
+  </div>
+)
 
 interface StatRow {
   label: string
@@ -142,8 +176,12 @@ interface StatRow {
 /** Một nhóm số liệu dạng danh sách nhãn - số, dễ đọc khi in hơn dãy ô nhỏ */
 const StatList: React.FC<{ title: string; rows: StatRow[] }> = ({ title, rows }) => (
   <div style={{ flex: 1, minWidth: 0 }}>
-    <div style={{ fontSize: 12, fontWeight: 700, color: C.text, margin: '2px 0 4px' }}>{title}</div>
-    {rows.map((row, index) => (
+    <div
+      style={{ fontSize: 11, fontWeight: 700, color: C.brand, paddingBottom: 5, borderBottom: `1.5px solid ${C.text}` }}
+    >
+      {title}
+    </div>
+    {rows.map((row) => (
       <div
         key={row.label}
         style={{
@@ -151,8 +189,8 @@ const StatList: React.FC<{ title: string; rows: StatRow[] }> = ({ title, rows })
           justifyContent: 'space-between',
           alignItems: 'baseline',
           gap: 8,
-          padding: '4px 0',
-          borderTop: index === 0 ? `1.5px solid ${C.text}` : `1px solid ${C.border}`,
+          padding: '5px 0',
+          borderBottom: `1px solid ${C.border}`,
           fontSize: 11,
         }}
       >
@@ -180,8 +218,20 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
   ({ data }, ref) => {
     const code = usePoleCode()
     const { lighting, faults, warranty, iot, citizen } = data
-    const segmentChunks = chunk(data.segments, SEGMENT_ROWS_PER_BLOCK)
     const source = citizen?.source ?? null
+
+    // Tuyến trùng tên thì ghi thêm mã để người đọc phân biệt được
+    const duplicated = new Set(
+      data.segments.map((s) => s.name).filter((name, i, names) => names.indexOf(name) !== i)
+    )
+    const segmentLabel = (s: DashboardReportSegmentRow) =>
+      duplicated.has(s.name) ? `${s.name} (${s.id})` : s.name || '-'
+    // Tuyến có vấn đề lên đầu
+    const segmentChunks = chunk(
+      [...data.segments].sort((a, b) => b.out - a.out || b.dim - a.dim || b.unknown - a.unknown),
+      SEGMENT_ROWS_PER_BLOCK
+    )
+    const highlights = buildHighlights(data, segmentLabel)
 
     return (
       <div
@@ -196,64 +246,73 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
           lineHeight: 1.4,
         }}
       >
-        {/* 1. Đầu trang + tình trạng chiếu sáng */}
+        {/* 1. Đầu trang + tóm tắt + tình trạng chiếu sáng */}
         <div data-pdf-block style={block}>
-          <div style={{ borderBottom: `3px solid ${C.brand}`, paddingBottom: 10, marginBottom: 12 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: C.brand, letterSpacing: 1 }}>LUXMAP</div>
-            <h1 style={{ fontSize: 20, fontWeight: 800, margin: '2px 0 6px', color: C.text }}>
-              BÁO CÁO TÌNH TRẠNG CHIẾU SÁNG
-            </h1>
-            <table style={{ fontSize: 11, color: C.text, borderCollapse: 'collapse' }}>
-              <tbody>
-                <tr>
-                  <td style={{ padding: '1px 12px 1px 0', color: C.muted }}>Địa bàn</td>
-                  <td style={{ padding: '1px 0', fontWeight: 600 }}>{data.communeName || '-'}</td>
-                </tr>
-                <tr>
-                  <td style={{ padding: '1px 12px 1px 0', color: C.muted }}>Phạm vi</td>
-                  <td style={{ padding: '1px 0', fontWeight: 600 }}>{data.scopeLabel}</td>
-                </tr>
-                <tr>
-                  <td style={{ padding: '1px 12px 1px 0', color: C.muted }}>Người lập</td>
-                  <td style={{ padding: '1px 0', fontWeight: 600 }}>{data.preparedBy || '-'}</td>
-                </tr>
-                <tr>
-                  <td style={{ padding: '1px 12px 1px 0', color: C.muted }}>Thời điểm xuất</td>
-                  <td style={{ padding: '1px 0', fontWeight: 600 }}>
-                    {dateTimeVN.format(data.generatedAt)} (giờ Việt Nam)
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+            <span style={{ fontSize: 13, fontWeight: 800, color: C.brand }}>LuxMap</span>
+            <span style={{ fontSize: 10, color: C.muted }}>
+              Xuất lúc {dateTimeVN.format(data.generatedAt)} (giờ Việt Nam)
+            </span>
+          </div>
+          <div style={{ height: 3, background: C.brand, margin: '8px 0 14px' }} />
+          <h1 style={{ fontSize: 22, fontWeight: 800, margin: '0 0 4px', color: C.text }}>
+            BÁO CÁO TÌNH TRẠNG CHIẾU SÁNG
+          </h1>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, fontSize: 11, marginBottom: 14 }}>
+            {[
+              ['Địa bàn', data.communeName || '-'],
+              ['Phạm vi', data.scopeLabel],
+              ['Người lập', data.preparedBy || '-'],
+            ].map(([label, value]) => (
+              <div key={label} style={{ display: 'flex', gap: 5 }}>
+                <span style={{ color: C.muted }}>{label}:</span>
+                <span style={{ fontWeight: 700 }}>{value}</span>
+              </div>
+            ))}
           </div>
 
-          <h2 style={sectionTitle}>1. Tình trạng chiếu sáng</h2>
-          <KpiRow>
-            <Kpi label="Tổng số cột" value={lighting.totalPoles} />
-            {LIGHTING_PARTS.map((part) => (
-              <Kpi
-                key={part.key}
-                label={part.label}
-                value={lighting[part.key]}
-                sub={pct(lighting[part.key], lighting.totalPoles)}
-                color={part.key === 'unknown' ? C.muted : alertColor(lighting[part.key], part.color)}
-              />
-            ))}
-          </KpiRow>
-          {lighting.totalPoles > 0 ? (
-            <div style={{ display: 'flex', height: 12, borderRadius: 6, overflow: 'hidden', background: C.head }}>
-              {LIGHTING_PARTS.map((part) =>
-                lighting[part.key] > 0 ? (
-                  <div
-                    key={part.key}
-                    style={{
-                      width: `${(lighting[part.key] / lighting.totalPoles) * 100}%`,
-                      background: part.color,
-                    }}
-                  />
-                ) : null
+          <div style={{ display: 'flex', background: C.soft, borderRadius: 10, padding: '14px 18px', gap: 20 }}>
+            <div style={{ width: 180, borderRight: `1px solid ${C.unknown}` }}>
+              <div style={{ fontSize: 36, fontWeight: 800, color: C.brand, lineHeight: 1.15 }}>
+                {pct(lighting.normal, lighting.totalPoles)}
+              </div>
+              <div style={{ fontSize: 12, fontWeight: 700, marginTop: 4 }}>cột sáng bình thường</div>
+              <div style={{ fontSize: 11, color: C.muted }}>
+                {lighting.normal} trên {lighting.totalPoles} cột
+              </div>
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>Điểm cần chú ý</div>
+              {highlights.length === 0 ? (
+                <div style={{ fontSize: 11, color: C.muted }}>Không có mục nào cần chú ý.</div>
+              ) : (
+                highlights.map((item) => (
+                  <div key={item.text} style={{ display: 'flex', gap: 8, fontSize: 11, marginBottom: 4 }}>
+                    <div
+                      style={{ width: 6, height: 6, borderRadius: 3, background: item.color, marginTop: 5, flexShrink: 0 }}
+                    />
+                    <div>{item.text}</div>
+                  </div>
+                ))
               )}
             </div>
+          </div>
+
+          <h2 style={{ ...sectionTitle, margin: '18px 0 8px' }}>1. Tình trạng chiếu sáng</h2>
+          {lighting.totalPoles > 0 ? (
+            <>
+              <LightingBar counts={lighting} total={lighting.totalPoles} height={14} />
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 11 }}>
+                {LIGHTING_PARTS.map((part) => (
+                  <div key={part.key} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <div style={{ width: 9, height: 9, borderRadius: 2, background: part.color }} />
+                    <span style={{ color: C.muted }}>{part.label}</span>
+                    <span style={{ fontWeight: 700 }}>{lighting[part.key]}</span>
+                    <span style={{ color: C.muted }}>({pct(lighting[part.key], lighting.totalPoles)})</span>
+                  </div>
+                ))}
+              </div>
+            </>
           ) : (
             <Empty>Chưa có dữ liệu cột đèn trên phạm vi đang chọn.</Empty>
           )}
@@ -275,24 +334,28 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
                 <thead>
                   <tr>
                     <th style={th}>Tuyến</th>
-                    <th style={{ ...th, textAlign: 'right' }}>Số cột</th>
-                    <th style={{ ...th, textAlign: 'right' }}>Bình thường</th>
-                    <th style={{ ...th, textAlign: 'right' }}>Sáng yếu</th>
-                    <th style={{ ...th, textAlign: 'right' }}>Mất sáng</th>
-                    <th style={{ ...th, textAlign: 'right' }}>Chưa quét</th>
-                    <th style={{ ...th, textAlign: 'right' }}>Tỉ lệ bình thường</th>
+                    <th style={thNum}>Số cột</th>
+                    <th style={{ ...th, width: 110 }}>Phân bố</th>
+                    <th style={thNum}>Bình thường</th>
+                    <th style={thNum}>Sáng yếu</th>
+                    <th style={thNum}>Mất sáng</th>
+                    <th style={thNum}>Chưa quét</th>
+                    <th style={thNum}>Tỉ lệ bình thường</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((seg) => (
                     <tr key={seg.id}>
-                      <td style={td}>{seg.name || '-'}</td>
+                      <td style={td}>{segmentLabel(seg)}</td>
                       <td style={num}>{seg.poleCount}</td>
-                      <td style={num}>{seg.normal}</td>
-                      <td style={num}>{seg.dim}</td>
-                      <td style={{ ...num, color: seg.out > 0 ? C.out : C.text }}>{seg.out}</td>
-                      <td style={num}>{seg.unknown}</td>
-                      <td style={num}>{pct(seg.normal, seg.poleCount)}</td>
+                      <td style={td}>
+                        <LightingBar counts={seg} total={seg.poleCount} height={7} />
+                      </td>
+                      <td style={countCell(seg.normal)}>{seg.normal}</td>
+                      <td style={countCell(seg.dim, C.dim)}>{seg.dim}</td>
+                      <td style={countCell(seg.out, C.out)}>{seg.out}</td>
+                      <td style={countCell(seg.unknown)}>{seg.unknown}</td>
+                      <td style={{ ...num, fontWeight: 700 }}>{pct(seg.normal, seg.poleCount)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -304,7 +367,7 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
         {/* 3. Sự cố, bảo hành, IoT */}
         <div data-pdf-block style={block}>
           <h2 style={sectionTitle}>3. Sự cố và vận hành</h2>
-          <div style={{ display: 'flex', gap: 20 }}>
+          <div style={{ display: 'flex', gap: 24 }}>
             <StatList
               title="Sự cố"
               rows={[
@@ -351,25 +414,32 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
-                  <th style={{ ...th, width: 28, textAlign: 'right' }}>#</th>
-                  <th style={th}>Vị trí</th>
-                  <th style={th}>Tuyến / ghi chú</th>
-                  <th style={th}>Loại</th>
+                  <th style={{ ...thNum, width: 24 }}>#</th>
                   <th style={th}>Mức độ</th>
-                  <th style={th}>Phát hiện</th>
+                  <th style={th}>Loại sự cố</th>
+                  <th style={th}>Vị trí</th>
+                  <th style={thNum}>Phát hiện</th>
                 </tr>
               </thead>
               <tbody>
                 {data.urgentFaults.map((fault, index) => {
                   const display = getUrgentFaultDisplay(fault, data.segmentNameMap, code)
+                  // Không dùng ghi chú sự cố: ghi chú IoT là nhật ký kỹ thuật dài, không dành cho cấp trên
+                  const place =
+                    (fault.segment_id && (data.segmentNameMap[fault.segment_id] || fault.segment_id)) ||
+                    (fault.feeder_id ? `Mạch ${fault.feeder_id}` : '')
                   return (
                     <tr key={fault.fault_id || index}>
-                      <td style={num}>{index + 1}</td>
-                      <td style={td}>{display.primaryText}</td>
-                      <td style={td}>{display.secondaryText}</td>
+                      <td style={{ ...num, color: C.muted }}>{index + 1}</td>
+                      <td style={{ ...td, fontWeight: 700, color: SEVERITY_COLORS[fault.severity ?? ''] ?? C.text }}>
+                        {severityLabel(fault.severity)}
+                      </td>
                       <td style={td}>{display.typeLabel}</td>
-                      <td style={td}>{severityLabel(fault.severity)}</td>
-                      <td style={td}>{formatNightOf(fault.detected_at)}</td>
+                      <td style={td}>
+                        <div style={{ fontWeight: 700 }}>{display.primaryText}</div>
+                        {place && <div style={{ fontSize: 10, color: C.muted }}>{place}</div>}
+                      </td>
+                      <td style={num}>{formatNightOf(fault.detected_at)}</td>
                     </tr>
                   )
                 })}
@@ -393,7 +463,7 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
                 Từ {formatNightOf(citizen.from)} đến {formatNightOf(citizen.to)} · Nguồn dữ liệu:{' '}
                 {DATA_SOURCE_LABELS_VN[source.data_source] || source.data_source}. Kết luận CV chỉ là gợi ý cho Quản lý.
               </p>
-              <div style={{ display: 'flex', gap: 20 }}>
+              <div style={{ display: 'flex', gap: 24 }}>
                 <StatList
                   title="Tình trạng duyệt"
                   rows={[

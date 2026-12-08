@@ -23,37 +23,56 @@ export async function renderBlocksToPdfBlob(container: HTMLElement): Promise<Blo
   const pageBottom = PAGE_HEIGHT_MM - MARGIN_MM
   let y = MARGIN_MM
 
-  for (const block of blocks) {
-    const canvas = await html2canvas(block, {
-      scale: 2,
-      useCORS: true,
-      logging: false,
-      backgroundColor: '#ffffff',
-    })
-    if (canvas.width === 0 || canvas.height === 0) continue
+  // html2canvas đo đường chân chữ bằng một ảnh 1x1 chèn vào body; preflight của Tailwind đặt
+  // img { display: block } làm phép đo sai, mọi chữ trên PDF bị tụt xuống.
+  const metricsFix = document.createElement('style')
+  metricsFix.textContent = 'body > div > img[width="1"][height="1"] { display: inline !important; }'
+  document.head.appendChild(metricsFix)
 
-    const height = (canvas.height * printWidth) / canvas.width
-    const image = canvas.toDataURL('image/jpeg', 0.9)
+  try {
+    for (const block of blocks) {
+      const canvas = await html2canvas(block, {
+        scale: 2,
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#ffffff',
+      })
+      if (canvas.width === 0 || canvas.height === 0) continue
 
-    if (y > MARGIN_MM && y + height > pageBottom) {
-      pdf.addPage()
-      y = MARGIN_MM
+      const height = (canvas.height * printWidth) / canvas.width
+      const image = canvas.toDataURL('image/jpeg', 0.9)
+
+      if (y > MARGIN_MM && y + height > pageBottom) {
+        pdf.addPage()
+        y = MARGIN_MM
+      }
+
+      if (height <= usableHeight) {
+        pdf.addImage(image, 'JPEG', MARGIN_MM, y, printWidth, height)
+        y += height + BLOCK_GAP_MM
+        continue
+      }
+
+      // Khối dài hơn một trang: cắt qua nhiều trang, khối kế tiếp bắt đầu trang mới
+      let offset = 0
+      while (offset < height) {
+        pdf.addImage(image, 'JPEG', MARGIN_MM, MARGIN_MM - offset, printWidth, height)
+        offset += usableHeight
+        if (offset < height) pdf.addPage()
+      }
+      y = pageBottom
     }
+  } finally {
+    metricsFix.remove()
+  }
 
-    if (height <= usableHeight) {
-      pdf.addImage(image, 'JPEG', MARGIN_MM, y, printWidth, height)
-      y += height + BLOCK_GAP_MM
-      continue
-    }
-
-    // Khối dài hơn một trang: cắt qua nhiều trang, khối kế tiếp bắt đầu trang mới
-    let offset = 0
-    while (offset < height) {
-      pdf.addImage(image, 'JPEG', MARGIN_MM, MARGIN_MM - offset, printWidth, height)
-      offset += usableHeight
-      if (offset < height) pdf.addPage()
-    }
-    y = pageBottom
+  // Chân trang chỉ dùng ký tự ASCII: font mặc định của jsPDF không có dấu tiếng Việt
+  const pageCount = pdf.getNumberOfPages()
+  pdf.setFontSize(8)
+  pdf.setTextColor(148, 163, 184)
+  for (let page = 1; page <= pageCount; page += 1) {
+    pdf.setPage(page)
+    pdf.text(`${page}/${pageCount}`, PAGE_WIDTH_MM - MARGIN_MM, PAGE_HEIGHT_MM - 4, { align: 'right' })
   }
 
   return pdf.output('blob')
