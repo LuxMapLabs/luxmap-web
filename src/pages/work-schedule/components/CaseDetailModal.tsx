@@ -35,7 +35,8 @@ import {
   type ScheduleCase,
 } from '../../../feature/work-schedule/workScheduleSlice'
 import { WO_STATUS_LABELS_VN } from '../../../constants/enums'
-import type { WorkOrderAssignee, WorkOrderPoleLocation } from '../../../types/workorders/orders'
+import type { WorkOrderAssignee, WorkOrderPoleLampReport, WorkOrderPoleLocation } from '../../../types/workorders/orders'
+import { summarizePoleReports } from '../../../utils/work-schedule/poleReports'
 import { surveyFaultPoleIds, buildSurveyConflicts } from '../../../utils/work-schedule/surveyPreview'
 import { pickCurrentPoleEvidence } from '../../../utils/work-schedule/currentRoundEvidence'
 import { useWaitUntilIdle } from '../../../hooks/work-schedule/useWaitUntilIdle'
@@ -313,10 +314,16 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
     isCurrentPhaseDetail && workOrderDetail?.pole_locations
       ? workOrderDetail.pole_locations
       : currentPhase?.report?.poleGpsLocations || []
-  // Phiếu GPS giữ ảnh của mọi lần nộp: chỉ xem trước ảnh đi kèm tọa độ hiện tại của từng cột
+  // Cột đã có GPS chỉ báo trạng thái đèn, giữ vị trí cũ (PG-24): không nằm trong pole_locations
+  const effectivePoleLampReports: WorkOrderPoleLampReport[] =
+    isCurrentPhaseDetail && workOrderDetail?.pole_lamp_reports
+      ? workOrderDetail.pole_lamp_reports
+      : currentPhase?.report?.poleLampReports || []
+  const allPoleReports = [...effectivePoleGpsLocations, ...effectivePoleLampReports]
+  // Phiếu GPS giữ ảnh của mọi lần nộp: chỉ xem trước ảnh đi kèm báo cáo hiện tại của từng cột
   const gpsPreviewEvidence =
-    effectivePoleGpsLocations.length > 0
-      ? Array.from(pickCurrentPoleEvidence(previewEvidence, effectivePoleGpsLocations).values())
+    allPoleReports.length > 0
+      ? Array.from(pickCurrentPoleEvidence(previewEvidence, allPoleReports).values())
       : previewEvidence
 
   const handleDownloadAttachment = async (attachmentId: string, fileName: string) => {
@@ -1221,7 +1228,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                             <MapIcon className="w-4 h-4 text-white" />
                           </span>
                           <span className="tracking-tight">
-                            Xem Báo Cáo Tọa Độ GPS Chi Tiết ({effectivePoleGpsLocations.length} cột)
+                            Xem Báo Cáo Tọa Độ GPS Chi Tiết ({allPoleReports.length} cột)
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5 text-[11px] font-bold bg-white/20 px-2 py-0.5 rounded-full">
@@ -1244,19 +1251,15 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                             []
                           ).filter((id): id is string => Boolean(id))
                         )
-                        const reportedGpsSet = new Set(
-                          effectivePoleGpsLocations
-                            .map((g) => g.pole_id)
-                            .filter((id): id is string => Boolean(id))
-                        )
-                        const missingGpsPoles = assignedGpsPoles.filter(
-                          (pid) => !reportedGpsSet.has(pid)
-                        )
+                        const {
+                          reportedCount,
+                          locationCount,
+                          lampOnlyCount,
+                          missingPoleIds: missingGpsPoles,
+                          lampOffPoleIds,
+                        } = summarizePoleReports(assignedGpsPoles, effectivePoleGpsLocations, effectivePoleLampReports)
                         const highAccuracyErrorPoles = effectivePoleGpsLocations.filter(
                           (g) => typeof g.accuracy_m === 'number' && g.accuracy_m > 10
-                        )
-                        const lampOffPoles = effectivePoleGpsLocations.filter(
-                          (g) => g.observed_lamp_state === 'off'
                         )
 
                         return (
@@ -1266,17 +1269,22 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                 <div className="flex items-center gap-2 min-w-0 flex-wrap">
                                   <span className="w-2.5 h-2.5 rounded-full bg-violet-600 animate-pulse shrink-0" />
                                   <span className="font-bold text-violet-950 shrink-0">
-                                    Dữ liệu GPS đã thu thập:
+                                    Đã báo cáo:
                                   </span>
                                   <span className="font-extrabold text-violet-800 font-mono">
-                                    {effectivePoleGpsLocations.length > 0
-                                      ? `${effectivePoleGpsLocations.length}${
+                                    {reportedCount > 0
+                                      ? `${reportedCount}${
                                           assignedGpsPoles.length > 0
                                             ? `/${assignedGpsPoles.length}`
                                             : ''
                                         } cột`
-                                      : 'Chưa có tọa độ chi tiết'}
+                                      : 'Chưa có báo cáo chi tiết'}
                                   </span>
+                                  {lampOnlyCount > 0 && (
+                                    <span className="text-[11px] text-violet-700 font-semibold">
+                                      ({locationCount} có tọa độ · {lampOnlyCount} chỉ trạng thái đèn)
+                                    </span>
+                                  )}
                                 </div>
                                 <span
                                   className={`text-[11px] font-semibold px-2 py-0.5 rounded-md shrink-0 ${
@@ -1295,7 +1303,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                 </span>
                               </div>
 
-                              {effectivePoleGpsLocations.length > 0 && (
+                              {allPoleReports.length > 0 && (
                                 <div className="flex flex-wrap gap-1.5 pt-1 border-t border-violet-200/70">
                                   {effectivePoleGpsLocations.map((g, idx) => {
                                     const poleId = code(g.pole_id)
@@ -1333,31 +1341,53 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                       </div>
                                     )
                                   })}
+                                  {/* PG-24: cột đã có GPS chỉ báo trạng thái đèn, giữ vị trí cũ */}
+                                  {effectivePoleLampReports.map((r, idx) => (
+                                    <div
+                                      key={`lamp-${r.pole_id || idx}`}
+                                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-violet-200/90 text-[11px] shadow-2xs"
+                                    >
+                                      <span className="font-mono font-extrabold text-slate-900">{code(r.pole_id)}</span>
+                                      <span className="text-slate-500">(giữ vị trí cũ)</span>
+                                      {r.observed_lamp_state === 'off' ? (
+                                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 font-bold text-[10px]">
+                                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                          Đèn tắt
+                                        </span>
+                                      ) : r.observed_lamp_state === 'on' ? (
+                                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[10px]">
+                                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                          Đèn sáng
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                  ))}
                                 </div>
                               )}
                             </div>
 
-                            {lampOffPoles.length > 0 && (
+                            {lampOffPoleIds.length > 0 && (
                               <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 flex items-start gap-2">
                                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                                 <span>
                                   {currentPhase.status === 'ended' ? (
                                     <>
-                                      <strong>Đã ghi nhận {lampOffPoles.length} cột Đèn tắt (</strong>
+                                      <strong>Đã ghi nhận {lampOffPoleIds.length} cột Đèn tắt (</strong>
                                       <strong className="font-mono">
-                                        {lampOffPoles.map((g) => code(g.pole_id)).join(', ')}
+                                        {lampOffPoleIds.map((id) => code(id)).join(', ')}
                                       </strong>
-                                      <strong>):</strong> Hệ thống đã cập nhật trạng thái đèn tắt trên Bản đồ GIS và tạo sự cố{' '}
-                                      <strong>Mất sáng (Đã xác nhận)</strong> chờ phân lịch sửa chữa.
+                                      <strong>):</strong> Nhãn mới hơn quan sát đã có thì được áp lên Bản đồ GIS và tạo sự cố{' '}
+                                      <strong>Mất sáng (Đã xác nhận)</strong>, trừ cột đã có sự cố Mất sáng đang mở.
                                     </>
                                   ) : (
                                     <>
-                                      <strong>Phát hiện {lampOffPoles.length} cột Đèn tắt (</strong>
+                                      <strong>Phát hiện {lampOffPoleIds.length} cột Đèn tắt (</strong>
                                       <strong className="font-mono">
-                                        {lampOffPoles.map((g) => code(g.pole_id)).join(', ')}
+                                        {lampOffPoleIds.map((id) => code(id)).join(', ')}
                                       </strong>
-                                      <strong>):</strong> Khi bấm <strong>Duyệt &amp; Import GIS</strong>, hệ thống sẽ cập nhật trạng thái đèn tắt trên Bản đồ GIS và tự động tạo sự cố{' '}
-                                      <strong>Mất sáng (Đã xác nhận)</strong> chờ phân lịch sửa chữa.
+                                      <strong>):</strong> Khi bấm <strong>Duyệt &amp; Import GIS</strong>, cột có thể chuyển sang đèn tắt trên Bản đồ GIS và sinh sự cố{' '}
+                                      <strong>Mất sáng (Đã xác nhận)</strong> chờ phân lịch sửa chữa. Bỏ qua cột đã có quan sát mới hơn
+                                      hoặc đã có sự cố Mất sáng đang mở.
                                     </>
                                   )}
                                 </span>
@@ -1369,7 +1399,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                                 <span>
                                   <strong>Báo cáo thiếu {missingGpsPoles.length} cột được giao:</strong>{' '}
-                                  Kỹ sư chưa gửi tọa độ GPS cho cột{' '}
+                                  Kỹ sư chưa báo cáo cột{' '}
                                   <strong className="font-mono">{missingGpsPoles.join(', ')}</strong>.
                                 </span>
                               </div>

@@ -193,6 +193,8 @@ export function mapWorkOrdersToScheduleCases(
     else if (woStatus === 'verified') status = 'ended'
 
     const rawGpsLocations = raw.pole_locations && raw.pole_locations.length > 0 ? raw.pole_locations : undefined
+    const rawLampReports =
+      raw.pole_lamp_reports && raw.pole_lamp_reports.length > 0 ? raw.pole_lamp_reports : undefined
     const rawAttachments = raw.attachments && raw.attachments.length > 0 ? raw.attachments : undefined
 
     const phase: SchedulePhase = {
@@ -230,7 +232,7 @@ export function mapWorkOrdersToScheduleCases(
             }
           : undefined,
       report:
-        raw.report_note || woStatus === 'done' || woStatus === 'verified' || Boolean(rawGpsLocations)
+        raw.report_note || woStatus === 'done' || woStatus === 'verified' || Boolean(rawGpsLocations) || Boolean(rawLampReports)
           ? {
               submittedAt: raw.completed_at || raw.created_at || `${phaseDate} 17:00`,
               summary: raw.report_note || 'Báo cáo kỹ thuật hiện trường',
@@ -240,6 +242,7 @@ export function mapWorkOrdersToScheduleCases(
               videoUrl: raw.video_url || undefined,
               aiDetections: raw.ai_detections || undefined,
               poleGpsLocations: rawGpsLocations,
+              poleLampReports: rawLampReports,
             }
           : undefined,
     }

@@ -331,8 +331,10 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
 
   return (
     <>
+      {/* Bám mép trên, không căn giữa: cảnh báo hiện / ẩn khi đang kéo cột làm popup đổi chiều cao,
+          căn giữa thì cả bản đồ bị đẩy lên xuống dưới con trỏ */}
       <div
-        className="fixed inset-0 z-70 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-150"
+        className="fixed inset-0 z-70 flex items-start justify-center p-3 sm:p-5 sm:pt-[4vh] bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-150"
         onClick={requestClose}
       >
         <div
@@ -395,24 +397,6 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
               </div>
             )}
 
-            {isTangled && (
-              <div className="px-3 py-2 rounded-2xl bg-amber-50 border border-amber-300 text-[11px] text-amber-900 leading-relaxed flex items-center gap-3 flex-wrap shrink-0">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
-                <span className="flex-1 min-w-48">
-                  Hình tuyến đang đi lùi hoặc chồng lên chính nó ({meters(routeLengthM(nodes))}). Làm gọn sẽ bỏ các điểm uốn cũ, giữ
-                  hai đầu mút xa nhất của tuyến và nối qua các cột kỹ sư gửi theo đường ngắn nhất.
-                </span>
-                <button
-                  type="button"
-                  onClick={handleTidyRoute}
-                  className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition active:scale-95"
-                >
-                  <WandSparkles className="w-3.5 h-3.5" />
-                  <span>Làm gọn tuyến theo cột</span>
-                </button>
-              </div>
-            )}
-
             {/* Bản đồ */}
             <div className="relative w-full h-[350px] shrink-0 rounded-2xl overflow-hidden border border-slate-300 shadow-xs bg-slate-900">
               {isLoading ? (
@@ -460,6 +444,25 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Đặt dưới bản đồ: hiện / ẩn giữa lúc kéo cột cũng không đẩy bản đồ */}
+            {isTangled && (
+              <div className="px-3 py-2 rounded-2xl bg-amber-50 border border-amber-300 text-[11px] text-amber-900 leading-relaxed flex items-center gap-3 flex-wrap shrink-0">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+                <span className="flex-1 min-w-48">
+                  Hình tuyến đang đi lùi hoặc chồng lên chính nó ({meters(routeLengthM(nodes))}). Làm gọn sẽ bỏ các điểm uốn cũ, giữ
+                  hai đầu mút xa nhất của tuyến và nối qua các cột kỹ sư gửi theo đường ngắn nhất.
+                </span>
+                <button
+                  type="button"
+                  onClick={handleTidyRoute}
+                  className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition active:scale-95"
+                >
+                  <WandSparkles className="w-3.5 h-3.5" />
+                  <span>Làm gọn tuyến theo cột</span>
+                </button>
+              </div>
+            )}
 
             {!isLoading && (
               <div className="flex items-center gap-x-4 gap-y-1 flex-wrap text-[11px] text-slate-600 font-semibold shrink-0">

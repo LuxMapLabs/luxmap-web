@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
-import type { WorkOrderItem, WorkOrderDetail, WorkOrderAssignee, WorkOrderItemPagedResult, CreateWorkOrderRequest, PatchWorkOrderRequest, FollowUpWorkOrderRequest, WorkOrderAttachmentItem, WorkOrderPoleLocation, EvidenceItem, WorkOrderPole, PolePhotoItem, PolePhotoDecisionRequest, AutoDispatchPreview, AutoDispatchRequest } from '../../types/workorders/orders'
+import type { WorkOrderItem, WorkOrderDetail, WorkOrderAssignee, WorkOrderItemPagedResult, CreateWorkOrderRequest, PatchWorkOrderRequest, FollowUpWorkOrderRequest, WorkOrderAttachmentItem, WorkOrderPoleLocation, WorkOrderPoleLampReport, EvidenceItem, WorkOrderPole, PolePhotoItem, PolePhotoDecisionRequest, AutoDispatchPreview, AutoDispatchRequest } from '../../types/workorders/orders'
 import type { SetPoleLocationRequest } from '../../types/assets/poles'
 import type { FaultItem } from '../../types/faults/faults'
 import type { SurveyRecurringItem } from '../../types/survey-schedules/recurring'
@@ -37,7 +37,7 @@ export interface SchedulePhase {
   workOrderId?: string
   segmentId?: string
   poleIds?: string[] // Danh sách các cột đèn cụ thể cần kiểm tra / sửa chữa / cập nhật GPS
-  lampStatePoleIds?: string[] // Danh sách cột chưa có GPS lúc tạo lịch (cho phép ghi nhận trạng thái đèn)
+  lampStatePoleIds?: string[] // Danh sách cột được ghi trạng thái đèn (từ PG-23: mọi cột của phiếu)
   qrPdfFiles?: WorkOrderAttachmentItem[] // File PDF chứa mã QR quản lý gửi xuống cho kỹ sư
   cancellationRequest?: {
     status: 'none' | 'pending' | 'rejected'
@@ -56,6 +56,7 @@ export interface SchedulePhase {
     suggestedMaterialsNote?: string // Kỹ sư tự do nhập ghi chú đề xuất
     usedMaterialsNote?: string      // Kỹ sư nhập / Quản lý tự do chỉnh sửa
     poleGpsLocations?: WorkOrderPoleLocation[] // Tọa độ GPS các cột kỹ sư gửi lên
+    poleLampReports?: WorkOrderPoleLampReport[] // Cột đã có GPS chỉ báo trạng thái đèn, giữ vị trí cũ (PG-24)
     aiDetections?: Array<{
       poleId: string
       issue: string
@@ -370,7 +371,8 @@ function mergeDetailIntoCases(state: WorkScheduleState, detail: WorkOrderDetail)
             detail.report_note ||
             detail.wo_status === 'done' ||
             detail.wo_status === 'verified' ||
-            Boolean(detail.pole_locations && detail.pole_locations.length > 0)
+            Boolean(detail.pole_locations && detail.pole_locations.length > 0) ||
+            Boolean(detail.pole_lamp_reports && detail.pole_lamp_reports.length > 0)
           ) {
             p.report = {
               ...(p.report || {
@@ -387,6 +389,9 @@ function mergeDetailIntoCases(state: WorkScheduleState, detail: WorkOrderDetail)
                 detail.pole_locations && detail.pole_locations.length > 0
                   ? detail.pole_locations
                   : p.report?.poleGpsLocations,
+              // Lần nộp sau thay toàn bộ báo cáo (PG-19): mảng rỗng là "không còn", không giữ bản cũ,
+              // nếu không một cột vừa đổi sang gửi tọa độ sẽ hiện hai lần. Chỉ giữ khi backend chưa có khoá này.
+              poleLampReports: detail.pole_lamp_reports ?? p.report?.poleLampReports,
             }
           }
         }

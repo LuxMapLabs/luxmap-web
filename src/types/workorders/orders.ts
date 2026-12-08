@@ -411,6 +411,8 @@ export interface WorkOrderDetail {
     faults: WorkOrderFaultDetail[]
     pole_locations?: WorkOrderPoleLocation[]
     lamp_state_pole_ids?: string[]
+    gps_optional_pole_ids?: string[]
+    pole_lamp_reports?: WorkOrderPoleLampReport[]
     attachments?: WorkOrderAttachmentItem[]
 }
 
@@ -493,6 +495,12 @@ export interface WorkOrderPole {
     fixture_count?: number
     work_order_fault_ids: string[]
     note?: string | null
+}
+
+export interface WorkOrderPoleLampReport {
+    pole_id?: string | null
+    captured_at?: string | null
+    observed_lamp_state?: ObservedLampState
 }
 
 export interface WorkOrderPoleLocation {
