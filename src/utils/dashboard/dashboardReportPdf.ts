@@ -66,6 +66,15 @@ export async function renderBlocksToPdfBlob(container: HTMLElement): Promise<Blo
     metricsFix.remove()
   }
 
+  // Chân trang chỉ dùng ký tự ASCII: font mặc định của jsPDF không có dấu tiếng Việt
+  const pageCount = pdf.getNumberOfPages()
+  pdf.setFontSize(8)
+  pdf.setTextColor(148, 163, 184)
+  for (let page = 1; page <= pageCount; page += 1) {
+    pdf.setPage(page)
+    pdf.text(`${page}/${pageCount}`, PAGE_WIDTH_MM - MARGIN_MM, PAGE_HEIGHT_MM - 4, { align: 'right' })
+  }
+
   return pdf.output('blob')
 }
 
