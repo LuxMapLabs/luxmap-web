@@ -1,5 +1,61 @@
 import type { FaultItem } from '../../types/faults/faults'
 import type { IotDiagnosticSummaryItem } from '../../types/iot/diagnostics'
+import { SEVERITY_LABELS_VN } from '../citizen-report/citizenReviewFormat'
+
+/** Màu theo mức độ nghiêm trọng: tiêu chí sắp xếp số 1 của thẻ "Cần xử lý ngay". */
+const SEVERITY_STYLES: Record<NonNullable<FaultItem['severity']>, { bar: string; icon: string; badge: string }> = {
+  critical: {
+    bar: 'bg-red-600',
+    icon: 'bg-red-100 text-red-700',
+    badge: 'bg-red-600 text-white border-red-600',
+  },
+  high: {
+    bar: 'bg-orange-500',
+    icon: 'bg-orange-50 text-orange-600',
+    badge: 'bg-orange-50 text-orange-700 border-orange-200/70',
+  },
+  medium: {
+    bar: 'bg-amber-400',
+    icon: 'bg-amber-50 text-amber-600',
+    badge: 'bg-amber-50 text-amber-700 border-amber-200/70',
+  },
+  low: {
+    bar: 'bg-slate-300',
+    icon: 'bg-slate-100 text-slate-500',
+    badge: 'bg-slate-100 text-slate-600 border-slate-200',
+  },
+}
+
+const UNRATED_SEVERITY_STYLE = {
+  bar: 'bg-slate-200',
+  icon: 'bg-slate-100 text-slate-400',
+  badge: 'bg-white text-slate-500 border-slate-200',
+}
+
+/** Nhãn và màu mức độ nghiêm trọng; chưa có mức độ thì nhãn là '-'. */
+export function getSeverityDisplay(severity?: FaultItem['severity']) {
+  // Giá trị lạ ngoài enum (dữ liệu cũ) cũng rơi về kiểu "chưa đánh giá" thay vì badge rỗng
+  const style = severity ? SEVERITY_STYLES[severity] : undefined
+  if (!severity || !style) return { label: '-', ...UNRATED_SEVERITY_STYLE }
+  return { label: SEVERITY_LABELS_VN[severity], ...style }
+}
+
+/** Chờ từ lúc này trở lên thì thẻ "Cần xử lý ngay" tô đậm thời gian chờ. */
+const LONG_WAIT_MS = 3 * 24 * 60 * 60 * 1000
+
+/** Thời gian sự cố đã chờ kể từ `detected_at` (tiêu chí sắp xếp số 2); thiếu hoặc sai mốc thì trả null. */
+export function getWaitingDisplay(detectedAt: string | null | undefined, now: number) {
+  if (!detectedAt) return null
+  const at = Date.parse(detectedAt)
+  if (!Number.isFinite(at)) return null
+  const ms = Math.max(0, now - at)
+  const minutes = Math.floor(ms / 60_000)
+  const hours = Math.floor(minutes / 60)
+  const days = Math.floor(hours / 24)
+  const text =
+    days > 0 ? `Chờ ${days} ngày` : hours > 0 ? `Chờ ${hours} giờ` : minutes > 0 ? `Chờ ${minutes} phút` : 'Vừa phát hiện'
+  return { text, isLong: ms >= LONG_WAIT_MS }
+}
 
 /** Nhóm trạng thái thiết bị IoT trên dashboard (thẻ IoT và báo cáo PDF dùng chung). */
 export type IotNodeGroupKey = 'normal' | 'anomaly' | 'stale' | 'nodata'
