@@ -21,6 +21,13 @@ export interface SegmentDetailState {
   isSettled: boolean
 }
 
+export interface IotNodeDetailState {
+  nodeId: string | null
+  data: IotNodeItem | null
+  isLoading: boolean
+  error: string | null
+}
+
 export interface AssetState {
   // Asset Collections from Backend API
   poles: PoleListItem[]
@@ -38,6 +45,9 @@ export interface AssetState {
 
   // Chi tiết tuyến đang mở ở form sửa (lấy đường nối gốc để biết đúng thứ tự cột)
   segmentDetail?: SegmentDetailState
+
+  // Bản ghi tài sản của node IoT đang mở chi tiết (sổ tài sản + bảo dưỡng; /iot/nodes không có các trường này)
+  iotNodeDetail?: IotNodeDetailState
 
   // Mutation State (Create / Update / Retire)
   isMutating: boolean
@@ -72,6 +82,7 @@ const initialState: AssetState = {
   isLoadingPoleCodes: false,
 
   segmentDetail: { segmentId: null, geomWkt: null, isLoading: false, isSettled: false },
+  iotNodeDetail: { nodeId: null, data: null, isLoading: false, error: null },
 
   isMutating: false,
   mutationError: null,
@@ -286,6 +297,27 @@ const assetSlice = createSlice({
     clearSegmentDetail: (state) => {
       state.segmentDetail = { segmentId: null, geomWkt: null, isLoading: false, isSettled: false }
     },
+    fetchIotNodeDetailRequest: (state, action: PayloadAction<string>) => {
+      // Tải lại cùng node (sau khi sửa) thì giữ số cũ đến khi có số mới
+      const sameNode = state.iotNodeDetail?.nodeId === action.payload
+      state.iotNodeDetail = {
+        nodeId: action.payload,
+        data: sameNode ? state.iotNodeDetail?.data ?? null : null,
+        isLoading: true,
+        error: null,
+      }
+    },
+    fetchIotNodeDetailSuccess: (state, action: PayloadAction<IotNodeItem>) => {
+      if (state.iotNodeDetail?.nodeId !== action.payload.node_id) return
+      state.iotNodeDetail = { nodeId: action.payload.node_id, data: action.payload, isLoading: false, error: null }
+    },
+    fetchIotNodeDetailFailure: (state, action: PayloadAction<{ nodeId: string; error: string }>) => {
+      if (state.iotNodeDetail?.nodeId !== action.payload.nodeId) return
+      state.iotNodeDetail = { nodeId: action.payload.nodeId, data: null, isLoading: false, error: action.payload.error }
+    },
+    clearIotNodeDetail: (state) => {
+      state.iotNodeDetail = { nodeId: null, data: null, isLoading: false, error: null }
+    },
     createSegmentRequest: (state, action: PayloadAction<CreateSegmentRequest>) => {
       void action
       state.isMutating = true
@@ -444,6 +476,10 @@ export const {
   fetchSegmentDetailSuccess,
   fetchSegmentDetailFailure,
   clearSegmentDetail,
+  fetchIotNodeDetailRequest,
+  fetchIotNodeDetailSuccess,
+  fetchIotNodeDetailFailure,
+  clearIotNodeDetail,
   createSegmentRequest,
   updateSegmentRequest,
   deleteSegmentRequest,

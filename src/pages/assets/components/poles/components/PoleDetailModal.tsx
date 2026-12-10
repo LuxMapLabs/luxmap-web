@@ -1,7 +1,7 @@
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React from 'react'
 import { createPortal } from 'react-dom'
-import { X, MapPin, Lightbulb, AlertTriangle, Bookmark, QrCode, Boxes, ChevronRight } from 'lucide-react'
+import { X, MapPin, Lightbulb, AlertTriangle, Bookmark, QrCode, Boxes, ChevronRight, Wrench } from 'lucide-react'
 import { StatusBadge } from '../../../../../components/StatusBadge'
 import type { PoleListItem } from '../../../../../types/assets/poles'
 import type { SegmentListItem } from '../../../../../types/assets/segments'
@@ -10,6 +10,7 @@ import type { FeederListItem } from '../../../../../types/assets/feeders'
 import type { FixtureStatus } from '../../../../../types/common/enums'
 import { formatFriendlyCommuneName } from '../../../../../utils/assets/communeUtils'
 import { findByIdOrRef, cabinetOfPole } from '../../../../../utils/assets/findByIdOrRef'
+import { POLE_MAINTENANCE_SOURCE_LABEL, formatYmdVn } from '../../../../../utils/assets/assetRegister'
 
 interface PoleDetailModalProps {
   isOpen: boolean
@@ -180,6 +181,42 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
                   <span>Khu vực nhạy cảm (gần trường học / bệnh viện / ngã tư)</span>
                 </div>
               )}
+            </div>
+          </div>
+
+          {/* Sổ tài sản của thân cột & mốc bảo dưỡng gần nhất (sửa chữa hoặc ghi sổ, lấy mốc muộn hơn) */}
+          <div className="p-4 bg-cyan-50/40 dark:bg-cyan-950/10 rounded-2xl border border-cyan-200/70 dark:border-cyan-900/50 space-y-1.5 text-xs">
+            <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <Wrench className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+              <span>Quản lý & bảo dưỡng</span>
+            </div>
+            <div className="text-slate-600 dark:text-slate-300 space-y-1">
+              <div>
+                <strong className="text-slate-800 dark:text-slate-200">Ngày dựng cột:</strong> {formatYmdVn(pole.install_date)}
+              </div>
+              <div>
+                <strong className="text-slate-800 dark:text-slate-200">Đơn vị quản lý:</strong> {pole.managing_unit || '-'}
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <strong className="text-slate-800 dark:text-slate-200">Bảo dưỡng gần nhất:</strong>
+                {pole.last_maintained_at ? (
+                  <>
+                    <span>{new Date(pole.last_maintained_at).toLocaleDateString('vi-VN')}</span>
+                    {pole.last_maintenance_source && (
+                      <span className="px-2 py-0.5 rounded-full bg-cyan-100 dark:bg-cyan-900/40 text-cyan-800 dark:text-cyan-200 text-[10px] font-bold">
+                        {POLE_MAINTENANCE_SOURCE_LABEL[pole.last_maintenance_source]}
+                      </span>
+                    )}
+                    {pole.last_maintenance_work_order_id && (
+                      <span className="font-mono text-[11px] text-slate-500">
+                        Phiếu {pole.last_maintenance_work_order_id}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-slate-400">Chưa có</span>
+                )}
+              </div>
             </div>
           </div>
 

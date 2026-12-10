@@ -30,6 +30,15 @@ import { DEFAULT_MAP_CENTER } from '../../../../../utils/gis-map/mapUtils'
 import { CabinetSearchSelect } from '../../common/CabinetSearchSelect'
 import { EditPoleMap } from './EditPoleMap'
 import { findByIdOrRef } from '../../../../../utils/assets/findByIdOrRef'
+import { AssetRegisterFields } from '../../common/AssetRegisterFields'
+import {
+  parseAssetRegister,
+  toAssetRegisterDraft,
+  type AssetRegisterDraft,
+  type AssetRegisterField,
+} from '../../../../../utils/assets/assetRegister'
+
+const POLE_REGISTER_FIELDS: AssetRegisterField[] = ['install_date', 'managing_unit']
 
 export interface EditPoleModalProps {
   isOpen: boolean
@@ -85,6 +94,7 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
   const [selectedFeederId, setSelectedFeederId] = useState(pole.feeder_id || '')
   const [nearSensitivePoi, setNearSensitivePoi] = useState(Boolean(pole.near_sensitive_poi))
   const [noteText, setNoteText] = useState(pole.note || '')
+  const [register, setRegister] = useState<AssetRegisterDraft>(() => toAssetRegisterDraft(pole))
   const [lat, setLat] = useState<number>(initialLat)
   const [lng, setLng] = useState<number>(initialLng)
   const [latStr, setLatStr] = useState<string>(initialLat.toFixed(6))
@@ -107,6 +117,7 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
       setSelectedFeederId(pole.feeder_id || '')
       setNearSensitivePoi(Boolean(pole.near_sensitive_poi))
       setNoteText(pole.note || '')
+      setRegister(toAssetRegisterDraft(pole))
 
       if (
         typeof pole.location?.lat === 'number' &&
@@ -377,6 +388,12 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
       return
     }
 
+    const parsedRegister = parseAssetRegister(register)
+    if (parsedRegister.error !== null) {
+      setErrorMsg(parsedRegister.error)
+      return
+    }
+
     const selectedCab = findByIdOrRef(cabinets, (c) => c.cabinet_id, cabinetId)
 
     const effectiveFeederId =
@@ -394,6 +411,8 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
       cabinet_name: selectedCab?.cabinet_name || null,
       near_sensitive_poi: nearSensitivePoi,
       note: noteText.trim() ? noteText.trim() : null,
+      install_date: parsedRegister.values.install_date,
+      managing_unit: parsedRegister.values.managing_unit,
       // Kiểu sinh từ BE chưa cho location null, nhưng cột chưa có GPS thì BE trả null
       location: validatedCoords
         ? { lat: validatedCoords.lat, lng: validatedCoords.lng }
@@ -549,6 +568,17 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
                 Gần khu vực nhạy cảm (Trường học, bệnh viện, ngã tư lớn)
               </label>
             </div>
+
+            {/* Sổ tài sản của thân cột (khác ngày lắp bóng) */}
+            <AssetRegisterFields
+              fields={POLE_REGISTER_FIELDS}
+              value={register}
+              onChange={(field, value) => setRegister((prev) => ({ ...prev, [field]: value }))}
+              idPrefix={`edit-pole-${pole.pole_id || 'new'}`}
+              installDateLabel="Ngày dựng cột"
+              labelClassName="block mb-1 font-bold text-slate-700 dark:text-slate-300"
+              inputClassName="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+            />
 
             {/* Dòng 3: Ghi chú */}
             <div className="space-y-1">

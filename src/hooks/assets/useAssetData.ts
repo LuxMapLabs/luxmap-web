@@ -145,6 +145,8 @@ export function useAssetData() {
         near_sensitive_poi: !!item.near_sensitive_poi,
         data_source: item.data_source || 'field',
         note: item.note ?? null,
+        install_date: item.install_date,
+        managing_unit: item.managing_unit,
       }
 
       // Bộ đèn chỉ tạo khi có công suất thật; thiếu số bóng, ngày lắp thì để trống, không tự điền
@@ -215,6 +217,10 @@ export function useAssetData() {
       commune_id: item.commune_id || userCommuneId || null,
       geom_wkt: item.location ? `POINT(${item.location.lng} ${item.location.lat})` : null,
       data_source: item.data_source || 'field',
+      install_date: item.install_date,
+      managing_unit: item.managing_unit,
+      rated_capacity_kva: item.rated_capacity_kva,
+      maintenance_interval_months: item.maintenance_interval_months,
     }))
 
     dispatch(createCabinetsBulkRequest(bulkPayload))
@@ -233,6 +239,11 @@ export function useAssetData() {
         ? `POINT(${updated.location.lng} ${updated.location.lat})`
         : null,
       data_source: updated.data_source || 'field',
+      // Sổ tài sản: undefined thì JSON bỏ khoá (BE giữ nguyên), null thì BE xoá giá trị
+      install_date: updated.install_date,
+      managing_unit: updated.managing_unit,
+      rated_capacity_kva: updated.rated_capacity_kva,
+      maintenance_interval_months: updated.maintenance_interval_months,
     }
 
     dispatch(updateCabinetRequest({ cabinetId: updated.cabinet_id, data: updateReq }))

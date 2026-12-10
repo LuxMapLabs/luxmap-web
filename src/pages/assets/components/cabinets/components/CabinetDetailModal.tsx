@@ -5,6 +5,7 @@ import { X, Zap, MapPin, Cpu } from 'lucide-react'
 import type { CabinetListItem } from '../../../../../types/assets/cabinets'
 import type { FeederListItem } from '../../../../../types/assets/feeders'
 import { formatFriendlyCommuneName } from '../../../../../utils/assets/communeUtils'
+import { AssetMaintenanceSummary } from '../../common/AssetMaintenanceSummary'
 
 interface CabinetDetailModalProps {
   cabinet: CabinetListItem | null
@@ -77,6 +78,18 @@ export const CabinetDetailModal: React.FC<CabinetDetailModalProps> = ({
               <div className="text-base font-black text-slate-900 dark:text-slate-100 mt-1">{iotNodeIds.length} thiết bị</div>
             </div>
           </div>
+
+          <AssetMaintenanceSummary
+            installDate={cabinet.install_date}
+            managingUnit={cabinet.managing_unit}
+            ratedCapacityKva={cabinet.rated_capacity_kva}
+            showManagingUnit
+            showCapacity
+            intervalMonths={cabinet.maintenance_interval_months}
+            lastMaintainedAt={cabinet.last_maintained_at}
+            nextMaintenanceDue={cabinet.next_maintenance_due}
+            status={cabinet.maintenance_status}
+          />
 
           <div className="p-4 bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 rounded-2xl space-y-2">
             <div className="flex items-center justify-between gap-3">

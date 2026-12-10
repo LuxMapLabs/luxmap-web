@@ -37,6 +37,7 @@ import type { CreateFixtureRequest } from '../../types/assets/fixtures'
 import type {
   CreateIotNodeRequest,
   IotNodeCredential,
+  IotNodeItem,
 } from '../../types/assets/iot-nodes'
 import {
   styleAssetWorkbook,
@@ -75,6 +76,9 @@ import {
   fetchSegmentDetailRequest,
   fetchSegmentDetailSuccess,
   fetchSegmentDetailFailure,
+  fetchIotNodeDetailRequest,
+  fetchIotNodeDetailSuccess,
+  fetchIotNodeDetailFailure,
   createSegmentRequest,
   updateSegmentRequest,
   deleteSegmentRequest,
@@ -817,6 +821,19 @@ function* handleFetchSegmentDetail(action: PayloadAction<string>) {
   }
 }
 
+// Lỗi hiện ngay trong khối bảo dưỡng của popup node, không bật toast
+function* handleFetchIotNodeDetail(action: PayloadAction<string>) {
+  const nodeId = action.payload
+  try {
+    const detail = (yield call(assetAPI.getIotNodeDetail, nodeId)) as IotNodeItem
+    yield put(fetchIotNodeDetailSuccess(detail))
+  } catch (error: unknown) {
+    yield put(
+      fetchIotNodeDetailFailure({ nodeId, error: getErrorMessage(error, 'Không tải được thông tin bảo dưỡng của node') })
+    )
+  }
+}
+
 function* handleCreateSegment(action: PayloadAction<CreateSegmentRequest>) {
   try {
     const data = action.payload
@@ -964,6 +981,8 @@ function* handleUpdateIotNode(action: PayloadAction<UpdateIotNodePayload>) {
     yield put(mutationSuccess())
     toast.success(`Đã cập nhật thiết bị IoT "${nodeId}" thành công!`)
     yield put(fetchAssetsRequest())
+    // Popup chi tiết node đang mở cần hạn bảo dưỡng mới do BE tính lại
+    yield put(fetchIotNodeDetailRequest(nodeId))
   } catch (error: unknown) {
     const errorMsg = getErrorMessage(error, 'Không thể cập nhật thiết bị IoT')
     yield put(mutationFailure(errorMsg))
@@ -1044,6 +1063,7 @@ export default function* assetSaga() {
   yield takeLatest(updateFeederRequest.type, handleUpdateFeeder)
   yield takeLatest(deleteFeederRequest.type, handleDeleteFeeder)
   yield takeLatest(fetchSegmentDetailRequest.type, handleFetchSegmentDetail)
+  yield takeLatest(fetchIotNodeDetailRequest.type, handleFetchIotNodeDetail)
   yield takeLatest(createSegmentRequest.type, handleCreateSegment)
   yield takeLatest(updateSegmentRequest.type, handleUpdateSegment)
   yield takeLatest(deleteSegmentRequest.type, handleDeleteSegment)

@@ -9,4 +9,7 @@ export const poleUpdateRequest = (updated: PoleListItem): UpdatePoleRequest => (
   near_sensitive_poi: !!updated.near_sensitive_poi,
   data_source: updated.data_source || 'field',
   note: updated.note ?? null,
+  // Sổ tài sản: undefined thì JSON bỏ khoá (BE giữ nguyên), null thì BE xoá giá trị
+  install_date: updated.install_date,
+  managing_unit: updated.managing_unit,
 })

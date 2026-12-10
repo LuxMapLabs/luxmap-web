@@ -28,6 +28,7 @@ import {
   FeederHistoryModal,
   type FeederHistoryTab,
 } from '../../../../../components/FeederHistoryModal'
+import { IotNodeMaintenanceSection } from './IotNodeMaintenanceSection'
 
 export type NodeDetailTab = 'overview'
 
@@ -89,6 +90,8 @@ export const IotNodeDetailModal: React.FC<{
   feederLabel?: string | null
   node?: IotNodeStatus | null
   cabinet?: { name?: string | null; code?: string | null } | null
+  /** Quản lý: hiện và cho sửa ngày lắp đặt, chu kỳ bảo dưỡng (bản ghi tài sản của node) */
+  showMaintenance?: boolean
 }> = ({
   nodeId,
   onClose,
@@ -97,6 +100,7 @@ export const IotNodeDetailModal: React.FC<{
   feederLabel = null,
   node = null,
   cabinet = null,
+  showMaintenance = false,
 }) => {
   const dispatch = useDispatch<AppDispatch>()
   const [feederHistory, setFeederHistory] = useState<FeederHistoryTab | null>(null)
@@ -283,6 +287,8 @@ export const IotNodeDetailModal: React.FC<{
                 </div>
               </div>
             </Section>
+
+            {showMaintenance && <IotNodeMaintenanceSection nodeId={nodeId} />}
 
             <Section title="Hiệu chuẩn" icon={<Gauge className="w-3.5 h-3.5 text-teal-600" />}>
               {sourceLoading ? (

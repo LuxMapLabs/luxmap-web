@@ -13,7 +13,10 @@ import assetReducer, {
   setIotNodeRelayRequest,
   issueIotNodeCredentialRequest,
 } from '../../feature/assets/assetSlice'
+import assetSaga from '../../feature/assets/assetSaga'
+import assetAPI from '../../feature/assets/assetAPI'
 import type { CabinetListItem } from '../../types/assets/cabinets'
+import type { IotNodeItem } from '../../types/assets/iot-nodes'
 import type { FeederListItem } from '../../types/assets/feeders'
 
 vi.mock('../../hooks/useShowCommune', () => ({ useShowCommune: () => false }))
@@ -27,12 +30,21 @@ vi.mock('../../feature/iot/iotAPI', () => ({
   },
 }))
 
+// Khối bảo dưỡng đọc bản ghi tài sản của node (/assets/iot-nodes/{id}) và sửa qua PUT cùng đường dẫn
+vi.mock('../../feature/assets/assetAPI', () => ({
+  default: {
+    getIotNodeDetail: vi.fn(),
+    updateIotNode: vi.fn(),
+  },
+}))
+
 const api = vi.mocked(iotAPI)
+const assetsApi = vi.mocked(assetAPI)
 
 const renderTab = (ui: React.ReactElement) =>
   renderWithSagaStore(ui, {
-    reducers: { iotMonitor: iotMonitorReducer },
-    sagas: [iotMonitorSaga],
+    reducers: { iotMonitor: iotMonitorReducer, assets: assetReducer },
+    sagas: [iotMonitorSaga, assetSaga],
   })
 
 describe('IotNodesTab (GET /iot/nodes)', () => {
@@ -72,7 +84,26 @@ describe('IotNodesTab (GET /iot/nodes)', () => {
     api.getServers.mockResolvedValue([])
     api.getElectrical.mockResolvedValue({ node_id: 'IOT-NODE-001', status: 'online' as const })
     api.getDiagnostics.mockResolvedValue({ node_id: 'IOT-NODE-001', anomalies: [] })
+    assetsApi.getIotNodeDetail.mockResolvedValue(nodeRecord)
+    assetsApi.updateIotNode.mockResolvedValue(undefined)
   })
+
+  const nodeRecord = {
+    node_id: 'IOT-NODE-001',
+    cabinet_id: 'CAB-001',
+    commune_id: 'COM-001',
+    node_role: 'segment_controller',
+    data_source: 'field',
+    supports_remote_control: true,
+    has_credential: true,
+    relays: [],
+    updated_at: '2026-11-13T02:00:00Z',
+    install_date: '2025-01-10',
+    maintenance_interval_months: 6,
+    last_maintained_at: '2026-06-01T03:00:00Z',
+    next_maintenance_due: '2026-12-01',
+    maintenance_status: 'overdue',
+  } as IotNodeItem
 
   it('lists the nodes from /iot/nodes with bridge status, server and the attached feeder', async () => {
     renderTab(<IotNodesTab cabinets={cabinets} feeders={feeders} />)
@@ -113,7 +144,7 @@ describe('IotNodesTab (GET /iot/nodes)', () => {
     expect(await screen.findByText('Bạn không có quyền.')).toBeInTheDocument()
   })
 
-  it('is view-only for the manager: each row offers only a read-only detail, no create / edit / delete', async () => {
+  it('manager cannot create / edit / delete nodes; the detail only edits the maintenance fields', async () => {
     renderTab(<IotNodesTab cabinets={cabinets} feeders={feeders} />)
     const row1 = (await screen.findByText('IOT-NODE-001')).closest('tr')!
 
@@ -124,7 +155,52 @@ describe('IotNodesTab (GET /iot/nodes)', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Chi tiết node IOT-NODE-001' })
     await waitFor(() => expect(api.getElectrical).toHaveBeenCalledWith('IOT-NODE-001'))
+    expect(assetsApi.getIotNodeDetail).toHaveBeenCalledWith('IOT-NODE-001')
+
+    // Khối bảo dưỡng đọc từ bản ghi tài sản
+    expect(await within(dialog).findByText('Quá hạn')).toBeInTheDocument()
+    expect(within(dialog).getByText('10/01/2025')).toBeInTheDocument()
+    expect(within(dialog).getByText('6 tháng')).toBeInTheDocument()
+    expect(within(dialog).getByText('01/12/2026')).toBeInTheDocument()
+
+    // Chưa bấm Sửa thì không có ô nhập; nút Sửa duy nhất là của khối bảo dưỡng
     expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument()
+    expect(within(dialog).getAllByRole('button', { name: /Sửa/ })).toHaveLength(1)
+  })
+
+  it('saves install date and interval, keeping the node data source and remote-control flag', async () => {
+    renderTab(<IotNodesTab cabinets={cabinets} feeders={feeders} />)
+    const row1 = (await screen.findByText('IOT-NODE-001')).closest('tr')!
+    fireEvent.click(within(row1).getByRole('button', { name: /Chi tiết/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Chi tiết node IOT-NODE-001' })
+
+    fireEvent.click(await within(dialog).findByRole('button', { name: /Sửa/ }))
+    fireEvent.change(within(dialog).getByLabelText('Ngày lắp đặt'), { target: { value: '' } })
+    fireEvent.change(within(dialog).getByLabelText('Chu kỳ bảo dưỡng (tháng)'), { target: { value: '12' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }))
+
+    await waitFor(() =>
+      expect(assetsApi.updateIotNode).toHaveBeenCalledWith('IOT-NODE-001', {
+        data_source: 'field',
+        supports_remote_control: true,
+        install_date: null,
+        maintenance_interval_months: 12,
+      })
+    )
+  })
+
+  it('blocks an interval outside 1..120 months', async () => {
+    renderTab(<IotNodesTab cabinets={cabinets} feeders={feeders} />)
+    const row1 = (await screen.findByText('IOT-NODE-001')).closest('tr')!
+    fireEvent.click(within(row1).getByRole('button', { name: /Chi tiết/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Chi tiết node IOT-NODE-001' })
+
+    fireEvent.click(await within(dialog).findByRole('button', { name: /Sửa/ }))
+    fireEvent.change(within(dialog).getByLabelText('Chu kỳ bảo dưỡng (tháng)'), { target: { value: '200' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }))
+
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(/1 đến 120 tháng/)
+    expect(assetsApi.updateIotNode).not.toHaveBeenCalled()
   })
 })
 
