@@ -6,7 +6,7 @@ import { OpsTabs } from '../../../components/ops/OpsTabs'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import type { WarrantyItem } from '../../../types/statistics/warranty'
 import { formatDate } from '../../../utils/dateUtils'
-import { filterWarrantyItems, paginate } from '../../../utils/dashboard/warrantyList'
+import { filterWarrantyItems, paginate, WARRANTY_EXPIRING_WITHIN_DAYS } from '../../../utils/dashboard/warrantyList'
 
 interface WarrantyTableCardProps {
   items: WarrantyItem[]
@@ -51,7 +51,7 @@ export const WarrantyTableCard: React.FC<WarrantyTableCardProps> = ({
     <OpsCard
       index={4}
       title="Bảo hành sắp hết và quá hạn"
-      description="Chỉ hiển thị bóng hết hạn hoặc sắp hết trong vòng 1 tháng"
+      description={`Chỉ hiển thị bóng hết hạn hoặc sắp hết trong vòng ${WARRANTY_EXPIRING_WITHIN_DAYS} ngày`}
       flush
     >
       <div className="flex flex-wrap items-center justify-between gap-3 px-6 pb-4 pt-4">
@@ -61,7 +61,7 @@ export const WarrantyTableCard: React.FC<WarrantyTableCardProps> = ({
           items={[
             { key: 'all', label: 'Tất cả', count: totalCount },
             { key: 'expired', label: 'Quá hạn', count: expiredCount },
-            { key: 'expiring', label: 'Sắp hết ≤ 30 ngày', count: expiringCount },
+            { key: 'expiring', label: `Sắp hết ≤ ${WARRANTY_EXPIRING_WITHIN_DAYS} ngày`, count: expiringCount },
           ]}
         />
         <div className="relative w-full sm:w-72">

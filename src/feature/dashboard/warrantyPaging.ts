@@ -1,4 +1,5 @@
 import type { WarrantyList } from '../../types/statistics/warranty'
+import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 
 /** Backend cắt page_size ở 200 */
 export const WARRANTY_PAGE_SIZE = 200
@@ -24,7 +25,7 @@ export async function fetchAllWarranty(
   }
   return {
     today: last?.today ?? null,
-    expiring_within_days: last?.expiring_within_days ?? 30,
+    expiring_within_days: last?.expiring_within_days ?? WARRANTY_EXPIRING_WITHIN_DAYS,
     page: 1,
     page_size: items.length,
     total: items.length,

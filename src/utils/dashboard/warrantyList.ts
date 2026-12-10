@@ -1,5 +1,11 @@
 import type { WarrantyItem } from '../../types/statistics/warranty'
 
+/**
+ * Ngưỡng "sắp hết hạn" bảo hành (within_days), dùng chung cho mọi màn hình và khớp mặc định của backend.
+ * Nhóm chốt 90 ngày (10/12/2026); đổi ở đây thì mọi thẻ, nhãn và bộ lọc đổi theo.
+ */
+export const WARRANTY_EXPIRING_WITHIN_DAYS = 90
+
 /** Số hàng mỗi trang của thẻ Bảo hành */
 export const WARRANTY_ROWS_PER_PAGE = 10
 

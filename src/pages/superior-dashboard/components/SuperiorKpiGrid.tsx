@@ -1,6 +1,7 @@
 import React from 'react'
 import { Lightbulb, Clock, AlertTriangle, ShieldCheck } from 'lucide-react'
 import { useCountUp } from '../../../hooks/useCountUp'
+import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../../utils/dashboard/warrantyList'
 
 export interface SuperiorKpiData {
   // KPI 1: Chiếu sáng đạt chuẩn
@@ -223,7 +224,7 @@ export const SuperiorKpiGrid: React.FC<SuperiorKpiGridProps> = ({
       {/* KPI 4: Cảnh báo bảo hành thiết bị */}
       <button type="button" onClick={onClickWarranty} style={{ '--i': 3 } as React.CSSProperties} className={CARD}>
         <div className="flex items-start justify-between gap-2">
-          <span className="text-[13px] font-semibold text-slate-500">Cảnh báo bảo hành (≤ 90 ngày)</span>
+          <span className="text-[13px] font-semibold text-slate-500">Cảnh báo bảo hành (≤ {WARRANTY_EXPIRING_WITHIN_DAYS} ngày)</span>
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FDF0E4] text-[#D9895A]">
             <ShieldCheck className="w-[18px] h-[18px]" />
           </span>

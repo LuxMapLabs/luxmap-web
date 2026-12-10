@@ -13,6 +13,7 @@ export type { WarrantyItem }
 import type { SegmentListItem, SegmentListItemPagedResult } from '../../types/assets/segments'
 import type { PoleListItem, PoleListItemPagedResult } from '../../types/assets/poles'
 import type { WorkOrderItemPagedResult } from '../../types/workorders/orders'
+import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 
 // --- CÁC HÀM GỌI API BACKEND THỰC TẾ ---
 
@@ -91,7 +92,7 @@ export async function fetchRepairTimelinessStatistics(params: {
 }
 
 /**
- * 3. Thống kê và danh sách bóng đèn bảo hành (Lọc: Quá hạn hoặc Sắp hết hạn trong vòng 1 tháng / 30 ngày)
+ * 3. Thống kê và danh sách bóng đèn bảo hành (Lọc: Quá hạn hoặc Sắp hết hạn trong WARRANTY_EXPIRING_WITHIN_DAYS ngày)
  * GET /api/v1/statistics/warranty
  */
 export async function fetchWarrantyStatistics(params: {
@@ -104,7 +105,7 @@ export async function fetchWarrantyStatistics(params: {
 }): Promise<WarrantyList> {
   try {
     const cleanParams: Record<string, any> = {
-      within_days: params.within_days || 30, // Mặc định 1 tháng (30 ngày)
+      within_days: params.within_days || WARRANTY_EXPIRING_WITHIN_DAYS, // Ngưỡng dùng chung, khớp mặc định backend
       status: params.status || 'expired,expiring', // Chỉ lấy đã quá hạn hoặc sắp hết hạn
       page_size: params.page_size || 100,
     }
@@ -113,12 +114,12 @@ export async function fetchWarrantyStatistics(params: {
     if (params.page) cleanParams.page = params.page
 
     const res = await apiClient.get<WarrantyList>('/statistics/warranty', { params: cleanParams })
-    // Người gọi tự chọn status thì nhận nguyên danh sách; bộ lọc 30 ngày chỉ áp cho chế độ mặc định
+    // Người gọi tự chọn status thì nhận nguyên danh sách; bộ lọc ngưỡng ngày chỉ áp cho chế độ mặc định
     if (params.status) return res.data
     if (res.data && res.data.items) {
-      // Đảm bảo lọc chuẩn: Chỉ giữ lại bóng đã hết hạn (days_remaining < 0) hoặc sắp hết hạn trong 30 ngày (0 <= days_remaining <= 30)
+      // Đảm bảo lọc chuẩn: Chỉ giữ lại bóng đã hết hạn (days_remaining < 0) hoặc sắp hết hạn trong ngưỡng (0 <= days_remaining <= WARRANTY_EXPIRING_WITHIN_DAYS)
       const validFilteredItems = res.data.items.filter(
-        (i) => i.days_remaining != null && i.days_remaining <= 30
+        (i) => i.days_remaining != null && i.days_remaining <= WARRANTY_EXPIRING_WITHIN_DAYS
       )
       return {
         ...res.data,
@@ -126,10 +127,10 @@ export async function fetchWarrantyStatistics(params: {
         items: validFilteredItems,
       }
     }
-    return { today: new Date().toISOString().split('T')[0], expiring_within_days: 30, page: 1, page_size: 50, total: 0, items: [] }
+    return { today: new Date().toISOString().split('T')[0], expiring_within_days: WARRANTY_EXPIRING_WITHIN_DAYS, page: 1, page_size: 50, total: 0, items: [] }
   } catch (error) {
     console.warn('[DashboardAPI] Fetch warranty failed:', error)
-    return { today: new Date().toISOString().split('T')[0], expiring_within_days: 30, page: 1, page_size: 50, total: 0, items: [] }
+    return { today: new Date().toISOString().split('T')[0], expiring_within_days: WARRANTY_EXPIRING_WITHIN_DAYS, page: 1, page_size: 50, total: 0, items: [] }
   }
 }
 
