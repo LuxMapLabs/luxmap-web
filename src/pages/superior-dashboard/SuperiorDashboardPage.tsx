@@ -369,6 +369,8 @@ export const SuperiorDashboardPage: React.FC = () => {
     const repairRow = woRows.find((r) => String(r.task_kind).toLowerCase() === 'repair')
     const inspectionRow = woRows.find((r) => String(r.task_kind).toLowerCase() === 'inspection')
     const surveyRow = woRows.find((r) => String(r.task_kind).toLowerCase() === 'survey')
+    // Lọc theo tuyến thì backend không tính phiếu bảo dưỡng (phiếu không có tuyến) nên cột này về 0
+    const maintenanceRow = woRows.find((r) => String(r.task_kind).toLowerCase() === 'maintenance')
 
     const woByKindData = [
       {
@@ -388,6 +390,12 @@ export const SuperiorDashboardPage: React.FC = () => {
         completed: (surveyRow?.done || 0) + (surveyRow?.verified || 0),
         inProgress: (surveyRow?.in_progress || 0) + (surveyRow?.assigned || 0),
         pending: (surveyRow?.open || 0),
+      },
+      {
+        kind: 'Bảo dưỡng',
+        completed: (maintenanceRow?.done || 0) + (maintenanceRow?.verified || 0),
+        inProgress: (maintenanceRow?.in_progress || 0) + (maintenanceRow?.assigned || 0),
+        pending: (maintenanceRow?.open || 0),
       },
     ]
 
