@@ -8,7 +8,7 @@ export interface RepairTimelinessRow {
     on_time: number
     late: number
     no_due_date: number
-    on_time_rate: number
+    on_time_rate: number | null
     open_overdue: number
 }
 

@@ -9,7 +9,7 @@ export interface SegmentProperties {
     segment_id: string | null
     segment_name: string | null
     road_class: RoadClass
-    length_m: number
+    length_m: number | null
     pole_count: number
     controller_node_ids: string[]
     has_active_segment_fault: boolean

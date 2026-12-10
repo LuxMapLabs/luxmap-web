@@ -18,7 +18,7 @@ export interface SettingsResponse {
 }
 
 export interface UpdateSettingRequest {
-    value?: number
+    value?: number | null
     note?: string | null
 }
 

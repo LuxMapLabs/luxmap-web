@@ -90,7 +90,7 @@ export interface PoleLocationResponse {
     pole_id?: string | null
     lat?: number
     lng?: number
-    moved_m?: number
+    moved_m?: number | null
     updated_at?: string | null
     updated_by?: string | null
     updated_by_name?: string | null
@@ -110,8 +110,8 @@ export interface SetPoleFeederRequest {
 }
 
 export interface SetPoleLocationRequest {
-    lat?: number
-    lng?: number
+    lat?: number | null
+    lng?: number | null
 }
 
 export interface SetPoleNoteRequest {

@@ -6,7 +6,7 @@ import type { DataSource, FeederControlMode, MaintenanceStatus, NodeRole } from 
 
 export interface CreateIotNodeRequest {
     install_date?: string | null
-    maintenance_interval_months?: number
+    maintenance_interval_months?: number | null
     cabinet_id: string | null
     data_source: DataSource
     supports_remote_control?: boolean
@@ -20,7 +20,7 @@ export interface IotNodeCredential {
 
 export interface IotNodeItem {
     install_date?: string | null
-    maintenance_interval_months?: number
+    maintenance_interval_months?: number | null
     last_maintained_at?: string | null
     next_maintenance_due?: string | null
     maintenance_status?: MaintenanceStatus
@@ -57,7 +57,7 @@ export interface SetRelayRequest {
 
 export interface UpdateIotNodeRequest {
     install_date?: string | null
-    maintenance_interval_months?: number
+    maintenance_interval_months?: number | null
     data_source: DataSource
     supports_remote_control?: boolean
 }

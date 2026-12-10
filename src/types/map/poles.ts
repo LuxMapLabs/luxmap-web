@@ -10,7 +10,7 @@ export interface PoleMapBaseline {
     baseline_value?: number
     baseline_window_nights?: number
     dim_threshold_ratio?: number
-    out_threshold_ratio?: number
+    out_threshold_ratio?: number | null
     computed_at?: string | null
     direction: string | null
 }
@@ -42,9 +42,9 @@ export interface PoleMapDetail {
 }
 
 export interface PoleMapFixture {
-    rated_lifetime_hours?: number
-    total_on_hours?: number
-    remaining_lifetime_hours?: number
+    rated_lifetime_hours?: number | null
+    total_on_hours?: number | null
+    remaining_lifetime_hours?: number | null
     runtime_tracked_from?: string | null
     runtime_updated_at?: string | null
     power_state?: FeederPowerState
@@ -64,18 +64,18 @@ export interface PoleMapFrame {
     sweep_id: string | null
     captured_at?: string | null
     thumbnail_url: string | null
-    distance_m?: number
-    heading_deg?: number
+    distance_m?: number | null
+    heading_deg?: number | null
 }
 
 export interface PoleMapHistoryPoint {
     observed_at?: string | null
     sweep_id: string | null
-    normalized_luminance?: number
-    baseline_ratio?: number
+    normalized_luminance?: number | null
+    baseline_ratio?: number | null
     classified_as?: FixtureStatus
-    dim_threshold_ratio?: number
-    peak_lux?: number
+    dim_threshold_ratio?: number | null
+    peak_lux?: number | null
     reason_codes: string[]
 }
 
@@ -95,7 +95,7 @@ export interface PoleMapOpenFault {
     fault_type?: FaultType
     severity?: Severity
     fault_status?: FaultStatus
-    priority_score?: number
+    priority_score?: number | null
 }
 
 export interface PoleMapRuntimePoint {
@@ -119,16 +119,16 @@ export interface PoleMapStationaryPoint {
     photo_id: string | null
     measured_at?: string | null
     lux_value?: number
-    baseline_ratio?: number
+    baseline_ratio?: number | null
     classified_as?: FixtureStatus
     dim_threshold_ratio?: number
-    expected_ratio?: number
+    expected_ratio?: number | null
     reason_codes: string[]
 }
 
 export interface PoleMapStatus {
     fixture_status?: FixtureStatus
-    status_confidence?: number
+    status_confidence?: number | null
     determined_at?: string | null
     source_channel?: SourceChannel
 }
@@ -138,11 +138,11 @@ export interface PoleProperties {
     pole_id: string | null
     segment_id: string | null
     fixture_status: FixtureStatus
-    status_confidence?: number
+    status_confidence?: number | null
     power_source?: PowerSource
     fixture_type?: FixtureType
-    lamp_watt?: number
-    lamp_count?: number
+    lamp_watt?: number | null
+    lamp_count?: number | null
     fixture_count?: number
     install_date?: string | null
     warranty_expiry?: string | null

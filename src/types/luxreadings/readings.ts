@@ -20,12 +20,12 @@ export interface CreateLuxReadingRequest {
 
 export interface LuxEvaluationResponse {
     classified_as?: string | null
-    baseline_ratio?: number
-    baseline_value?: number
-    baseline_member_count?: number
+    baseline_ratio?: number | null
+    baseline_value?: number | null
+    baseline_member_count?: number | null
     dim_threshold_ratio?: number
     dim_evaluation_eligible?: boolean
-    expected_ratio?: number
+    expected_ratio?: number | null
     reason_codes?: string[]
     evaluated_at?: string | null
 }
@@ -34,15 +34,15 @@ export interface LuxProtocolRequest {
     samples: number[]
     sensor_height_m: number
     module_id: string | null
-    module_firmware_version_id?: number
-    optical_filter_transmittance?: number
+    module_firmware_version_id?: number | null
+    optical_filter_transmittance?: number | null
 }
 
 export interface LuxProtocolResponse {
     sensor_height_m?: number
     module_id?: string | null
-    module_firmware_version_id?: number
-    optical_filter_transmittance?: number
+    module_firmware_version_id?: number | null
+    optical_filter_transmittance?: number | null
     window_spread?: number
     sample_count?: number
 }

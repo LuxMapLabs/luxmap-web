@@ -10,9 +10,9 @@ export interface CitizenScreeningAgreement {
     cv_off_rejected: number
     cv_on_upheld: number
     cv_on_rejected: number
-    agreement_rate: number
-    cv_off_upheld_rate: number
-    cv_on_rejected_rate: number
+    agreement_rate: number | null
+    cv_off_upheld_rate: number | null
+    cv_on_rejected_rate: number | null
 }
 
 export interface CitizenScreeningClaim {

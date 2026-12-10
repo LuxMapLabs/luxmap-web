@@ -76,7 +76,8 @@ beforeEach(() => {
   vi.mocked(settingsAPI.updateSetting).mockImplementation(async (key, data) => ({
     ...(key === 'dim_threshold_ratio' ? makeDim() : makeIot()),
     key,
-    value: data.value,
+    // Yêu cầu cho phép null (đặt lại mặc định), còn bản ghi trả về luôn có số
+    value: data.value ?? undefined,
     updated_at: '2026-11-29T10:00:00.000Z',
   }))
 })

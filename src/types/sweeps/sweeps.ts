@@ -11,8 +11,8 @@ export interface ClipManifest {
 }
 
 export interface CoverageGap {
-    from_m?: number
-    to_m?: number
+    from_m?: number | null
+    to_m?: number | null
     geometry?: Geometry
 }
 
@@ -30,8 +30,8 @@ export interface CreateSweepRequest {
 export interface PassCoverage {
     pass_no?: number
     direction?: string | null
-    from_m?: number
-    to_m?: number
+    from_m?: number | null
+    to_m?: number | null
 }
 
 export interface ReviewSweepRequest {
@@ -39,13 +39,13 @@ export interface ReviewSweepRequest {
     run_id?: number
     decision?: string | null
     note?: string | null
-    expected_version?: number
+    expected_version?: number | null
 }
 
 export interface ReviewSweepResponse {
     sweep_id?: string | null
     status?: SweepStatus
-    accepted_run_id?: number
+    accepted_run_id?: number | null
     reviewed_by?: string | null
     reviewed_at?: string | null
     note?: string | null
@@ -54,7 +54,7 @@ export interface ReviewSweepResponse {
 
 export interface SegmentCoverage {
     segment_id?: string | null
-    length_m?: number
+    length_m?: number | null
     covered_ratio?: number
     passes?: PassCoverage[]
     gaps?: CoverageGap[]
@@ -84,24 +84,24 @@ export interface SurveyRawResponse {
 }
 
 export interface SurveyResultItem {
-    observation_id?: number
+    observation_id?: number | null
     pole_id?: string | null
     run_id?: number
-    pass_id?: number
+    pass_id?: number | null
     direction?: string | null
     evaluated_at?: string | null
     cv_state?: string | null
-    cv_confidence?: number
-    peak_lux?: number
-    baseline_id?: number
-    baseline_value?: number
-    baseline_ratio?: number
+    cv_confidence?: number | null
+    peak_lux?: number | null
+    baseline_id?: number | null
+    baseline_value?: number | null
+    baseline_ratio?: number | null
     classified_as?: FixtureStatus
     dim_evaluation_eligible?: boolean
     reason_codes?: string[]
     quality_flags?: string[]
     frame_id?: string | null
-    association_confidence?: number
+    association_confidence?: number | null
     published_as?: FixtureStatus
     is_representative?: boolean
 }
@@ -116,7 +116,7 @@ export interface SurveyResultItemPagedResult {
 export interface SweepCoverageResponse {
     sweep_id?: string | null
     run_id?: number
-    coverage_pct?: number
+    coverage_pct?: number | null
     segments?: SegmentCoverage[]
 }
 
@@ -127,7 +127,7 @@ export interface SweepDetailResponse {
     ended_at?: string | null
     segment_ids?: string[]
     frame_count?: number
-    coverage_pct?: number
+    coverage_pct?: number | null
     processing_status?: SweepProcessingStatus
     status?: SweepStatus
     data_source?: DataSource
@@ -152,7 +152,7 @@ export interface SweepResponse {
     ended_at?: string | null
     segment_ids?: string[]
     frame_count?: number
-    coverage_pct?: number
+    coverage_pct?: number | null
     processing_status?: SweepProcessingStatus
     status?: SweepStatus
     data_source?: DataSource
@@ -177,9 +177,9 @@ export interface SweepRunSummary {
     error_code?: string | null
     started_at?: string | null
     finished_at?: string | null
-    coverage_pct?: number
-    detection_coverage_pct?: number
-    dim_coverage_pct?: number
+    coverage_pct?: number | null
+    detection_coverage_pct?: number | null
+    dim_coverage_pct?: number | null
     coverage_reason?: string | null
 }
 

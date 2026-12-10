@@ -8,7 +8,7 @@ import type { Geometry } from '../common/base'
 
 export interface CabinetFeederState {
     feeder_id: string | null
-    relay_no?: number
+    relay_no?: number | null
     control_mode?: FeederControlMode
     mode_reported_at?: string | null
     power_state?: FeederPowerState

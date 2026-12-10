@@ -40,7 +40,7 @@ export interface InvitationResponse {
 export interface ProblemDetails {
     type?: string | null
     title?: string | null
-    status?: number
+    status?: number | null
     detail?: string | null
     instance?: string | null
 }

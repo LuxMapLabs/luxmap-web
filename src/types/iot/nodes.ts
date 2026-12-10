@@ -9,18 +9,18 @@ export interface ElectricalWindowAssessment {
     status?: string | null
     samples?: number
     required_samples?: number
-    voltage_avg?: number
-    current_ma_avg?: number
-    power_mw_avg?: number
+    voltage_avg?: number | null
+    current_ma_avg?: number | null
+    power_mw_avg?: number | null
     current_evaluation_available?: boolean
 }
 
 export interface IotAnomaly {
     code?: string | null
-    observed?: number
-    reference?: number
-    deviation_percent?: number
-    limit?: number
+    observed?: number | null
+    reference?: number | null
+    deviation_percent?: number | null
+    limit?: number | null
     metric?: string | null
     unit?: string | null
 }
@@ -69,7 +69,7 @@ export interface IotDiagnosticResult {
     sensor_health_key?: string | null
     firmware_version?: string | null
     calibration_version?: string | null
-    measurement_sequence?: number
+    measurement_sequence?: number | null
     sensor_health?: IotSensorHealth
 }
 

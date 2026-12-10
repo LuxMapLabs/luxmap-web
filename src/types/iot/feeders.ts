@@ -69,7 +69,7 @@ export interface IotDiagnosticResult {
     sensor_health_key?: string | null
     firmware_version?: string | null
     calibration_version?: string | null
-    measurement_sequence?: number
+    measurement_sequence?: number | null
     sensor_health?: IotSensorHealth
 }
 
