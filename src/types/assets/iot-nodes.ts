@@ -2,9 +2,11 @@
  * Auto-generated Types for: assets/iot-nodes
  * Sinh tự động từ endpoint Backend
  */
-import type { DataSource, FeederControlMode, NodeRole } from '../common/enums'
+import type { DataSource, FeederControlMode, MaintenanceStatus, NodeRole } from '../common/enums'
 
 export interface CreateIotNodeRequest {
+    install_date?: string | null
+    maintenance_interval_months?: number
     cabinet_id: string | null
     data_source: DataSource
     supports_remote_control?: boolean
@@ -17,6 +19,11 @@ export interface IotNodeCredential {
 }
 
 export interface IotNodeItem {
+    install_date?: string | null
+    maintenance_interval_months?: number
+    last_maintained_at?: string | null
+    next_maintenance_due?: string | null
+    maintenance_status?: MaintenanceStatus
     node_id: string | null
     cabinet_id: string | null
     commune_id: string | null
@@ -49,6 +56,8 @@ export interface SetRelayRequest {
 }
 
 export interface UpdateIotNodeRequest {
+    install_date?: string | null
+    maintenance_interval_months?: number
     data_source: DataSource
     supports_remote_control?: boolean
 }

@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
-import type { WorkOrderItem, WorkOrderDetail, WorkOrderAssignee, WorkOrderItemPagedResult, CreateWorkOrderRequest, PatchWorkOrderRequest, FollowUpWorkOrderRequest, WorkOrderAttachmentItem, WorkOrderPoleLocation, WorkOrderPoleLampReport, EvidenceItem, WorkOrderPole, PolePhotoItem, PolePhotoDecisionRequest, AutoDispatchPreview, AutoDispatchRequest } from '../../types/workorders/orders'
+import type { WorkOrderItem, WorkOrderDetail, WorkOrderAssignee, WorkOrderItemPagedResult, CreateWorkOrderRequest, PatchWorkOrderRequest, FollowUpWorkOrderRequest, WorkOrderAttachmentItem, WorkOrderPoleLocation, WorkOrderPoleLampReport, EvidenceItem, WorkOrderPole, PolePhotoItem, PolePhotoDecisionRequest, AutoDispatchPreview, AutoDispatchRequest, MaintenanceTarget } from '../../types/workorders/orders'
 import type { SetPoleLocationRequest } from '../../types/assets/poles'
 import type { FaultItem } from '../../types/faults/faults'
 import type { SurveyRecurringItem } from '../../types/survey-schedules/recurring'
@@ -39,6 +39,7 @@ export interface SchedulePhase {
   poleIds?: string[] // Danh sách các cột đèn cụ thể cần kiểm tra / sửa chữa / cập nhật GPS
   lampStatePoleIds?: string[] // Danh sách cột được ghi trạng thái đèn (từ PG-23: mọi cột của phiếu)
   qrPdfFiles?: WorkOrderAttachmentItem[] // File PDF chứa mã QR quản lý gửi xuống cho kỹ sư
+  assetTargets?: MaintenanceTarget[] // Tủ điện / IoT node của phiếu bảo dưỡng, giữ đúng thứ tự backend trả
   cancellationRequest?: {
     status: 'none' | 'pending' | 'rejected'
     reason: string

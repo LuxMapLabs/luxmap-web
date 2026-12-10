@@ -57,6 +57,7 @@ import { DatePicker } from '../../../components/DatePicker'
 import { formatDate, parseDate } from '../../../utils/dateUtils'
 import {
   formatSegmentDisplay,
+  maintenanceTargetSummary,
   segmentLabelFromIds,
   segmentLabelWithRefs,
 } from '../../../utils/work-schedule/workScheduleUtils'
@@ -489,6 +490,20 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                 </div>
               </div>
             </div>
+          ) : currentPhase?.phaseType === 'maintenance' ? (
+            <div className="p-3.5 rounded-2xl bg-cyan-50 border border-cyan-200 flex items-center gap-3">
+              <span className="w-9 h-9 rounded-xl bg-cyan-600 text-white flex items-center justify-center shrink-0">
+                <Zap className="w-4 h-4" />
+              </span>
+              <div>
+                <div className="text-xs font-extrabold text-cyan-950">
+                  Giai đoạn độc lập: Bảo dưỡng tủ điện &amp; IoT node
+                </div>
+                <div className="text-[11px] text-cyan-700 mt-0.5">
+                  Không nối với Khảo sát / Kiểm tra / Sửa chữa và không tạo được phiếu tiếp theo. Kỹ sư hoàn thành lần đầu thì hệ thống ghi nhật ký bảo dưỡng cho từng tài sản.
+                </div>
+              </div>
+            </div>
           ) : (
             <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-4">
             <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-3">
@@ -854,6 +869,20 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
               {/* Thẻ thông tin cơ bản của bước (Bố cục 2x2: Tuyến đường hoặc Tủ điện khi là phiếu IoT) */}
               <div className="grid grid-cols-2 gap-3">
                 {(() => {
+                  // Phiếu bảo dưỡng không có tuyến: ô này tóm tắt tủ / node, danh sách đầy đủ ở khối bên dưới
+                  if (currentPhase.phaseType === 'maintenance') {
+                    return (
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                        <div className="text-[10px] font-bold text-slate-500 uppercase flex items-center gap-1">
+                          <Zap className="w-3 h-3 text-cyan-600" />
+                          Tài sản bảo dưỡng
+                        </div>
+                        <div className="text-xs font-bold text-slate-800 mt-1 font-mono">
+                          {maintenanceTargetSummary(currentPhase.assetTargets)}
+                        </div>
+                      </div>
+                    )
+                  }
                   const detailForCurrentPhase =
                     workOrderDetail && workOrderDetail.work_order_id === currentPhase.workOrderId
                       ? workOrderDetail
@@ -1017,8 +1046,34 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                 </div>
               </div>
 
+              {/* Tủ điện / IoT node của phiếu bảo dưỡng, đúng thứ tự Quản lý chọn */}
+              {currentPhase.phaseType === 'maintenance' && (
+                <div className="p-3.5 bg-cyan-50/70 border border-cyan-200/90 rounded-2xl flex flex-col gap-2">
+                  <span className="text-xs font-black text-cyan-950 flex items-center gap-1.5">
+                    <Zap className="w-3.5 h-3.5 text-cyan-600" />
+                    Tài sản cần bảo dưỡng ({currentPhase.assetTargets?.length || 0}):
+                  </span>
+                  <div className="flex flex-wrap gap-2 max-h-28 overflow-y-auto pr-1">
+                    {(currentPhase.assetTargets || []).map((t) => (
+                      <span
+                        key={`${t.asset_kind}-${t.asset_id}`}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-cyan-300 text-cyan-950 text-xs font-bold rounded-xl shadow-2xs"
+                      >
+                        <span className="text-[10px] font-semibold text-cyan-700">
+                          {t.asset_kind === 'cabinet' ? 'Tủ điện' : 'IoT node'}
+                        </span>
+                        <span className="font-mono font-black">{t.asset_id || '-'}</span>
+                      </span>
+                    ))}
+                    {(currentPhase.assetTargets?.length || 0) === 0 && (
+                      <span className="text-xs text-cyan-700 italic">Chưa có thông tin tài sản</span>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Cột đèn tác nghiệp (dành riêng cho Kiểm tra hoặc Sửa chữa) */}
-              {currentPhase.phaseType !== 'survey' && (() => {
+              {currentPhase.phaseType !== 'survey' && currentPhase.phaseType !== 'maintenance' && (() => {
                 const detail = workOrderDetail
                 const detailPoles =
                   detail && detail.work_order_id === currentPhase.workOrderId && detail.faults
@@ -1900,14 +1955,19 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                     )}
 
                     {/* Vật tư thực tế đã thay tại hiện trường (ở bước Sửa chữa: Báo cáo gốc từ Kỹ sư) */}
-                    {currentPhase.phaseType === 'repair' && (
+                    {(currentPhase.phaseType === 'repair' || currentPhase.phaseType === 'maintenance') && (
                       <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl flex flex-col gap-1 text-xs">
                         <span className="font-extrabold text-emerald-950 flex items-center gap-1.5">
                           <Wrench className="w-3.5 h-3.5 text-emerald-700" />
-                          Vật tư Kỹ sư thực tế đã thay tại hiện trường:
+                          {currentPhase.phaseType === 'maintenance'
+                            ? 'Vật tư Kỹ sư đã sử dụng khi bảo dưỡng:'
+                            : 'Vật tư Kỹ sư thực tế đã thay tại hiện trường:'}
                         </span>
                         <p className="text-slate-800 font-medium">
-                          {editedMaterialsNote || 'Kỹ sư không ghi nhận vật tư thay thế'}
+                          {editedMaterialsNote ||
+                            (currentPhase.phaseType === 'maintenance'
+                              ? 'Kỹ sư không ghi nhận vật tư sử dụng'
+                              : 'Kỹ sư không ghi nhận vật tư thay thế')}
                         </p>
                       </div>
                     )}
@@ -2239,6 +2299,43 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                         </div>
                       )
                     })()}
+                </>
+              )}
+
+              {/* Giai đoạn độc lập: Bảo dưỡng tủ điện & IoT node (không có phiếu tiếp theo) */}
+              {currentPhase.phaseType === 'maintenance' && (
+                <>
+                  {isActivePhase && hasReport && !isCurrentPhaseVerified && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReturnReason('')
+                          setIsReturnModalOpen(true)
+                        }}
+                        className="flex items-center gap-1 px-3.5 py-2 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition cursor-pointer active:scale-95"
+                        title="Yêu cầu kỹ sư hiện trường bổ sung báo cáo bảo dưỡng"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Yêu cầu làm lại</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onEndNormally(caseItem.code, 'Quản lý đã nghiệm thu đạt báo cáo bảo dưỡng.')}
+                        className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-cyan-600 hover:bg-cyan-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95"
+                        title="Duyệt báo cáo bảo dưỡng và đóng phiếu"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Duyệt báo cáo bảo dưỡng</span>
+                      </button>
+                    </>
+                  )}
+
+                  {isCurrentPhaseVerified && (
+                    <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-200">
+                      ✓ Đã nghiệm thu bảo dưỡng
+                    </span>
+                  )}
                 </>
               )}
 

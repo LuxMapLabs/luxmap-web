@@ -1,4 +1,4 @@
-import type { WorkOrderItem, WorkOrderDetail, WorkOrderAssignee } from '../../types/workorders/orders'
+import type { WorkOrderItem, WorkOrderDetail, WorkOrderAssignee, MaintenanceTarget } from '../../types/workorders/orders'
 import type { TaskKind } from '../../types/common/enums'
 import type { ScheduleCase, SchedulePhase } from '../../feature/work-schedule/workScheduleSlice'
 
@@ -93,6 +93,22 @@ export function formatSegmentDisplay(
   return '-'
 }
 
+/**
+ * Tóm tắt tài sản của phiếu bảo dưỡng để hiện ở ô tuyến (phiếu bảo dưỡng không có tuyến).
+ * Ví dụ: "Tủ CAB-001 · 2 node", "3 tủ", "Node NODE-007". Không có tài sản thì '-'.
+ */
+export function maintenanceTargetSummary(targets?: MaintenanceTarget[] | null): string {
+  const list = targets || []
+  const cabinetIds = list.filter((t) => t.asset_kind === 'cabinet').map((t) => t.asset_id || '')
+  const nodeIds = list.filter((t) => t.asset_kind === 'iot_node').map((t) => t.asset_id || '')
+  const parts: string[] = []
+  if (cabinetIds.length === 1) parts.push(`Tủ ${cabinetIds[0] || '-'}`)
+  else if (cabinetIds.length > 1) parts.push(`${cabinetIds.length} tủ`)
+  if (nodeIds.length === 1) parts.push(`Node ${nodeIds[0] || '-'}`)
+  else if (nodeIds.length > 1) parts.push(`${nodeIds.length} node`)
+  return parts.length > 0 ? parts.join(' · ') : '-'
+}
+
 
 /**
  * Tiện ích chuyển đổi danh sách lệnh công tác (WorkOrderItem[]) từ Backend API
@@ -136,10 +152,14 @@ export function mapWorkOrdersToScheduleCases(
     const workOrderId = raw.work_order_id || ''
     const caseKey = raw.case_id || workOrderId
     const title = raw.title || 'Lệnh công tác'
+    const rawKind = String(raw.task_kind || 'inspection').toLowerCase()
+    const isMaintenance = rawKind === 'maintenance'
     const segmentLabel =
       raw.segment_name || segmentLabelFromIds([raw.segment_id, ...(raw.segment_ids ?? [])], segmentNames)
-    const segment = formatSegmentDisplay(segmentLabel, title, segmentNames)
-    const rawKind = String(raw.task_kind || 'inspection').toLowerCase()
+    // Phiếu bảo dưỡng không có tuyến: ô tuyến hiện tóm tắt tủ / node thay vì dò tên tuyến từ tiêu đề
+    const segment = isMaintenance
+      ? maintenanceTargetSummary(raw.asset_targets)
+      : formatSegmentDisplay(segmentLabel, title, segmentNames)
     const woStatus = String(raw.wo_status || 'open').toLowerCase()
     const assignedTo = raw.assigned_to || ''
     const assigneeName =
@@ -173,20 +193,24 @@ export function mapWorkOrdersToScheduleCases(
     const isPoleGpsUpdate = rawKind === 'pole_gps_update'
     const isRepair = rawKind.includes('repair')
     const isSurvey = rawKind.includes('survey')
-    const phaseType: TaskKind = isPoleGpsUpdate
-      ? 'pole_gps_update'
-      : isRepair
-        ? 'repair'
-        : isSurvey
-          ? 'survey'
-          : 'inspection'
-    const phaseName = isPoleGpsUpdate
-      ? 'Cập nhật vị trí cột'
-      : isRepair
-        ? '3. Sửa chữa'
-        : isSurvey
-          ? '1. Khảo sát'
-          : '2. Kiểm tra'
+    const phaseType: TaskKind = isMaintenance
+      ? 'maintenance'
+      : isPoleGpsUpdate
+        ? 'pole_gps_update'
+        : isRepair
+          ? 'repair'
+          : isSurvey
+            ? 'survey'
+            : 'inspection'
+    const phaseName = isMaintenance
+      ? 'Bảo dưỡng'
+      : isPoleGpsUpdate
+        ? 'Cập nhật vị trí cột'
+        : isRepair
+          ? '3. Sửa chữa'
+          : isSurvey
+            ? '1. Khảo sát'
+            : '2. Kiểm tra'
 
     let status: 'pending' | 'reported' | 'ended' = 'pending'
     if (woStatus === 'done') status = 'reported'
@@ -214,6 +238,7 @@ export function mapWorkOrdersToScheduleCases(
       lampStatePoleIds: raw.lamp_state_pole_ids || undefined,
       segmentId: raw.segment_id || undefined,
       qrPdfFiles: rawAttachments,
+      assetTargets: raw.asset_targets && raw.asset_targets.length > 0 ? raw.asset_targets : undefined,
       returnReason:
         woStatus !== 'done' && woStatus !== 'verified' && raw.review_note
           ? raw.review_note

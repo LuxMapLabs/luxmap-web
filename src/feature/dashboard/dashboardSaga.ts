@@ -25,6 +25,7 @@ import type { IotServerStatus } from '../../types/iot/servers'
 import type { CitizenScreeningStatistics } from '../../types/statistics/citizen-screening'
 import { screeningWindow } from '../../utils/dashboard/citizenScreening'
 import iotAPI from '../iot/iotAPI'
+import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 import {
   fetchDashboardDataRequest,
   fetchDashboardDataSuccess,
@@ -72,7 +73,7 @@ function buildSegmentFeederMap(poles: PoleListItem[]): Record<string, string[]> 
 }
 
 /**
- * Worker Saga tải toàn bộ dữ liệu Dashboard (Tuyến đường, Bảo hành <= 30 ngày, Danh sách sự cố, Tổng hợp IoT)
+ * Worker Saga tải toàn bộ dữ liệu Dashboard (Tuyến đường, Bảo hành trong ngưỡng sắp hết hạn, Danh sách sự cố, Tổng hợp IoT)
  */
 function* handleFetchDashboardData() {
   try {
@@ -99,7 +100,7 @@ function* handleFetchDashboardData() {
     ] = yield all([
       call(fetchSegmentsList),
       call(fetchAllWarranty, (paging: { page: number; page_size: number }) =>
-        fetchWarrantyStatistics({ within_days: 30, status: 'expired,expiring', ...paging })
+        fetchWarrantyStatistics({ within_days: WARRANTY_EXPIRING_WITHIN_DAYS, status: 'expired,expiring', ...paging })
       ),
       call(fetchFaultsList, {
         sort: '-detected_at',
@@ -115,7 +116,7 @@ function* handleFetchDashboardData() {
     ])
 
     const validWarrantyItems = (warrantyRes?.items || []).filter(
-      (i) => i.days_remaining != null && i.days_remaining <= 30
+      (i) => i.days_remaining != null && i.days_remaining <= WARRANTY_EXPIRING_WITHIN_DAYS
     )
 
     const finalWarranty: WarrantyList = {

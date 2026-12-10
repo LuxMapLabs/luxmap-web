@@ -32,6 +32,7 @@ export interface SegmentListItem {
     data_source: DataSource
     pole_count: number
     has_geometry: boolean
+    distance_m?: number
     updated_at: string | null
     updated_by?: string | null
     updated_by_name?: string | null

@@ -17,6 +17,7 @@ import {
   type WorkOrderChartData,
   type DetailTab,
 } from './components/SuperiorSubCharts'
+import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 
 export const SuperiorDashboardPage: React.FC = () => {
   const dispatch = useDispatch()
@@ -224,10 +225,10 @@ export const SuperiorDashboardPage: React.FC = () => {
       (w) => w.warranty_status === 'expired' || (w.days_remaining != null && w.days_remaining < 0)
     )
     const expiringItems = filteredWItems.filter(
-      (w) => w.warranty_status === 'expiring' || (w.days_remaining != null && w.days_remaining >= 0 && w.days_remaining <= 90)
+      (w) => w.warranty_status === 'expiring' || (w.days_remaining != null && w.days_remaining >= 0 && w.days_remaining <= WARRANTY_EXPIRING_WITHIN_DAYS)
     )
     const activeItems = filteredWItems.filter(
-      (w) => w.warranty_status === 'active' || (w.days_remaining != null && w.days_remaining > 90)
+      (w) => w.warranty_status === 'active' || (w.days_remaining != null && w.days_remaining > WARRANTY_EXPIRING_WITHIN_DAYS)
     )
     const alertCount = expiredItems.length + expiringItems.length
 
@@ -330,10 +331,10 @@ export const SuperiorDashboardPage: React.FC = () => {
       (w) => w.warranty_status === 'expired' || (w.days_remaining != null && w.days_remaining < 0)
     ).length
     const expiring = filteredWItems.filter(
-      (w) => w.warranty_status === 'expiring' || (w.days_remaining != null && w.days_remaining >= 0 && w.days_remaining <= 90)
+      (w) => w.warranty_status === 'expiring' || (w.days_remaining != null && w.days_remaining >= 0 && w.days_remaining <= WARRANTY_EXPIRING_WITHIN_DAYS)
     ).length
     const active = filteredWItems.filter(
-      (w) => w.warranty_status === 'active' || (w.days_remaining != null && w.days_remaining > 90)
+      (w) => w.warranty_status === 'active' || (w.days_remaining != null && w.days_remaining > WARRANTY_EXPIRING_WITHIN_DAYS)
     ).length
     const unknown = Math.max(0, kpiData.totalPoles - active - expiring - expired)
 
@@ -347,7 +348,7 @@ export const SuperiorDashboardPage: React.FC = () => {
     return {
       statusData: [
         { name: 'Còn hạn (>90 ngày)', value: active, color: '#7CCBA2' },
-        { name: 'Sắp hết (≤90 ngày)', value: expiring, color: '#F2C46B' },
+        { name: `Sắp hết (≤${WARRANTY_EXPIRING_WITHIN_DAYS} ngày)`, value: expiring, color: '#F2C46B' },
         { name: 'Đã hết bảo hành', value: expired, color: '#EE8B8B' },
         { name: 'Chưa rõ / Chưa lắp', value: unknown, color: '#cbd5e1' },
       ],
@@ -369,6 +370,8 @@ export const SuperiorDashboardPage: React.FC = () => {
     const repairRow = woRows.find((r) => String(r.task_kind).toLowerCase() === 'repair')
     const inspectionRow = woRows.find((r) => String(r.task_kind).toLowerCase() === 'inspection')
     const surveyRow = woRows.find((r) => String(r.task_kind).toLowerCase() === 'survey')
+    // Lọc theo tuyến thì backend không tính phiếu bảo dưỡng (phiếu không có tuyến) nên cột này về 0
+    const maintenanceRow = woRows.find((r) => String(r.task_kind).toLowerCase() === 'maintenance')
 
     const woByKindData = [
       {
@@ -388,6 +391,12 @@ export const SuperiorDashboardPage: React.FC = () => {
         completed: (surveyRow?.done || 0) + (surveyRow?.verified || 0),
         inProgress: (surveyRow?.in_progress || 0) + (surveyRow?.assigned || 0),
         pending: (surveyRow?.open || 0),
+      },
+      {
+        kind: 'Bảo dưỡng',
+        completed: (maintenanceRow?.done || 0) + (maintenanceRow?.verified || 0),
+        inProgress: (maintenanceRow?.in_progress || 0) + (maintenanceRow?.assigned || 0),
+        pending: (maintenanceRow?.open || 0),
       },
     ]
 

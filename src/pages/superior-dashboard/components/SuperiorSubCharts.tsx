@@ -13,6 +13,7 @@ import {
   CartesianGrid,
 } from 'recharts'
 import { useChartMotion } from './chartMotion'
+import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../../utils/dashboard/warrantyList'
 
 export interface FaultChannelData {
   channelData: { name: string; value: number; color: string }[]
@@ -255,8 +256,8 @@ export const SuperiorSubCharts: React.FC<SuperiorSubChartsProps> = ({
             )}
           </div>
           <div className="grid grid-cols-3 gap-2 border-t border-[#E4EFF8] pt-3">
-            <Stat value={warrantyData.activeCount} label="Còn hạn (>90 ngày)" color="#3FA57A" />
-            <Stat value={warrantyData.expiringCount} label="Sắp hết (≤90 ngày)" color="#C98A1B" />
+            <Stat value={warrantyData.activeCount} label={`Còn hạn (>${WARRANTY_EXPIRING_WITHIN_DAYS} ngày)`} color="#3FA57A" />
+            <Stat value={warrantyData.expiringCount} label={`Sắp hết (≤${WARRANTY_EXPIRING_WITHIN_DAYS} ngày)`} color="#C98A1B" />
             <Stat value={warrantyData.expiredCount} label="Đã hết bảo hành" color="#D95F5F" />
           </div>
         </div>

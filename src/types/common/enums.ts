@@ -45,6 +45,10 @@ export type LightingAckResult = 'applied' | 'failed'
 
 export type LightingCommandStatus = 'pending' | 'delivered' | 'applied' | 'failed' | 'expired' | 'superseded'
 
+export type MaintenanceAssetKind = 'cabinet' | 'iot_node' | 'pole'
+
+export type MaintenanceStatus = 'unknown' | 'upcoming' | 'due' | 'overdue'
+
 export type NodeRole = 'segment_controller'
 
 export type NodeStatus = 'online' | 'offline' | 'never_reported'
@@ -56,6 +60,8 @@ export type NotificationType = 'work_order_cancellation_requested' | 'work_order
 export type ObservedLampState = 'on' | 'off'
 
 export type PhotosDroppedReason = 'over_quota' | 'over_budget'
+
+export type PoleMaintenanceSource = 'repair' | 'maintenance'
 
 export type PowerSource = 'grid'
 
@@ -79,7 +85,7 @@ export type SweepProcessingStatus = 'not_started' | 'queued' | 'processing' | 's
 
 export type SweepStatus = 'uploading' | 'queued' | 'processing' | 'awaiting_review' | 'accepted' | 'returned' | 'failed'
 
-export type TaskKind = 'inspection' | 'repair' | 'survey' | 'pole_gps_update'
+export type TaskKind = 'inspection' | 'repair' | 'survey' | 'pole_gps_update' | 'maintenance'
 
 export type TopologySource = 'verified' | 'inferred'
 

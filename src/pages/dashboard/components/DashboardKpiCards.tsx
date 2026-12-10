@@ -1,6 +1,7 @@
 import React from 'react'
 import { Lightbulb, AlertTriangle, ZapOff, ShieldAlert, type LucideIcon } from 'lucide-react'
 import { useCountUp } from '../../../hooks/useCountUp'
+import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../../utils/dashboard/warrantyList'
 
 interface DashboardKpiCardsProps {
   fixtureKpis: {
@@ -152,7 +153,7 @@ export const DashboardKpiCards: React.FC<DashboardKpiCardsProps> = ({
       <KpiCard
         index={3}
         icon={ShieldAlert}
-        label="Bảo hành cần xử lý (≤ 1 tháng)"
+        label={`Bảo hành cần xử lý (≤ ${WARRANTY_EXPIRING_WITHIN_DAYS} ngày)`}
         value={warrantyKpis.itemsCount}
         hint={`${warrantyKpis.expiredCount} quá hạn`}
         tone="warn"

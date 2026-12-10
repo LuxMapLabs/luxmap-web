@@ -1548,7 +1548,12 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
               <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col gap-3">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                   <h4 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                    {isIotReport ? (
+                    {phase.phaseType === 'maintenance' ? (
+                      <>
+                        <Cpu className="w-4 h-4 text-cyan-600" />
+                        Tủ Điện &amp; IoT Node Của Phiếu Bảo Dưỡng ({phase.assetTargets?.length || 0})
+                      </>
+                    ) : isIotReport ? (
                       <>
                         <Cpu className="w-4 h-4 text-indigo-600" />
                         Danh Sách Mạch (Feeder) &amp; Node IoT Ghi Nhận Từ Kỹ Sư Hiện Trường
@@ -1572,8 +1577,29 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                   </h4>
                 </div>
 
-                {/* Nhánh 1: Giai đoạn Khảo sát (Survey) */}
-                {phase.phaseType === 'survey' && polePhotos.length > 0 ? (
+                {/* Phiếu bảo dưỡng: chỉ có danh sách tủ / node, không có cột đèn hay sự cố */}
+                {phase.phaseType === 'maintenance' ? (
+                  (phase.assetTargets?.length || 0) > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {(phase.assetTargets || []).map((t) => (
+                        <span
+                          key={`${t.asset_kind}-${t.asset_id}`}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-cyan-50 border border-cyan-200 text-cyan-950 text-xs font-bold rounded-xl"
+                        >
+                          <span className="text-[10px] font-semibold text-cyan-700">
+                            {t.asset_kind === 'cabinet' ? 'Tủ điện' : 'IoT node'}
+                          </span>
+                          <span className="font-mono font-black">{t.asset_id || '-'}</span>
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+                      Chưa có thông tin tài sản của phiếu bảo dưỡng này.
+                    </div>
+                  )
+                ) : /* Nhánh 1: Giai đoạn Khảo sát (Survey) */
+                phase.phaseType === 'survey' && polePhotos.length > 0 ? (
                   <div className="flex flex-col gap-2">
                     {polePhotos.map((photo, idx) => {
                       const effectiveState = photo.final_cv_state || photo.cv_state
@@ -2026,10 +2052,15 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                   <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col gap-2">
                     <span className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
                       <Wrench className="w-3.5 h-3.5 text-emerald-600" />
-                      Vật tư Kỹ sư thực tế đã thay tại hiện trường
+                      {phase.phaseType === 'maintenance'
+                        ? 'Vật tư Kỹ sư đã sử dụng khi bảo dưỡng'
+                        : 'Vật tư Kỹ sư thực tế đã thay tại hiện trường'}
                     </span>
                     <div className="text-xs font-bold text-emerald-950 leading-relaxed bg-emerald-50/70 p-2.5 rounded-xl border border-emerald-200">
-                      {effectiveUsedMaterials || 'Kỹ sư không ghi nhận vật tư thay thế'}
+                      {effectiveUsedMaterials ||
+                        (phase.phaseType === 'maintenance'
+                          ? 'Kỹ sư không ghi nhận vật tư sử dụng'
+                          : 'Kỹ sư không ghi nhận vật tư thay thế')}
                     </div>
                     <p className="text-[11px] text-slate-400">
                       Báo cáo vật tư thực tế do Kỹ sư hiện trường nhập khi hoàn tất sửa chữa.

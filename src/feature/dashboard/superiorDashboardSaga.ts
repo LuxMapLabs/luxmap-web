@@ -11,6 +11,7 @@ import {
   fetchWorkOrderStatistics,
   downloadStatisticsCsv,
 } from './dashboardAPI'
+import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 import {
   fetchSuperiorDashboardRequest,
   fetchSuperiorDashboardSuccess,
@@ -61,7 +62,7 @@ export function* handleFetchSuperiorDashboard(action: PayloadAction<SuperiorDash
       call(fetchRepairTimelinessStatistics, { commune_id: communeId, ...segmentParam, from, to }),
       call(fetchWarrantyStatistics, {
         commune_id: communeId,
-        within_days: 90,
+        within_days: WARRANTY_EXPIRING_WITHIN_DAYS,
         status: 'active,expiring,expired,unknown',
         page_size: 200,
       }),
@@ -99,7 +100,7 @@ export function* handleExportSuperiorCsv(action: PayloadAction<SuperiorCsvExport
     toast.loading(`Đang tải báo cáo ${index + 1}/${types.length}...`, { id: toastId })
     const params: Record<string, string | number> = { commune_id: communeId }
     if (segmentId) params.segment_id = segmentId
-    if (type === 'warranty') params.within_days = 90
+    if (type === 'warranty') params.within_days = WARRANTY_EXPIRING_WITHIN_DAYS
     if (type === 'repair-timeliness' || type === 'citizen-feedback' || type === 'work-orders') {
       const range = periodRange(periodDays)
       params.from = range.from

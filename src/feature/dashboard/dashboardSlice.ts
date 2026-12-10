@@ -8,6 +8,7 @@ import type { IotDiagnosticSummaryItem } from '../../types/iot/diagnostics'
 import type { IotServerStatus } from '../../types/iot/servers'
 import type { CitizenScreeningStatistics } from '../../types/statistics/citizen-screening'
 import type { ReportEmailResult } from '../../types/statistics/report-email'
+import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 
 export type ReportEmailTarget = 'superiors' | 'self'
 
@@ -63,7 +64,7 @@ const initialState: DashboardState = {
   segmentsList: [],
   warrantyList: {
     today: new Date().toISOString().split('T')[0],
-    expiring_within_days: 30,
+    expiring_within_days: WARRANTY_EXPIRING_WITHIN_DAYS,
     page: 1,
     page_size: 100,
     total: 0,

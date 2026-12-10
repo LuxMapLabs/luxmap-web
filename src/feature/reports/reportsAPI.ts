@@ -14,6 +14,7 @@ const TASK_KIND_NAMES: Record<string, string> = {
   repair: 'Sửa chữa',
   inspection: 'Kiểm tra',
   survey: 'Khảo sát',
+  maintenance: 'Bảo dưỡng',
 }
 
 // Giải quyết nhãn Tuyến đường hoặc Tủ điện IoT từ chi tiết lệnh công tác

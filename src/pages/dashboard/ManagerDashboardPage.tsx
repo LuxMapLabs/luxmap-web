@@ -28,6 +28,7 @@ import {
   type DashboardReportData,
 } from './components/report/DashboardReportTemplate'
 import { defaultSourceOf, sourceOf } from '../../utils/dashboard/citizenScreening'
+import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 
 export const CITIZEN_SCREENING_REFRESH_MS = 60_000
 
@@ -277,7 +278,7 @@ export const ManagerDashboardPage: React.FC = () => {
     }
   }, [dynamicSegments, selectedSegment])
 
-  // 3. KPI Bảo hành (Điều kiện: Đã hết hạn hoặc sắp hết trong vòng 1 tháng / <= 30 ngày)
+  // 3. KPI Bảo hành (Điều kiện: Đã hết hạn hoặc sắp hết trong ngưỡng WARRANTY_EXPIRING_WITHIN_DAYS ngày)
   const warrantyKpis = useMemo(() => {
     const items = warrantyList.items || []
     const filtered =
@@ -286,7 +287,7 @@ export const ManagerDashboardPage: React.FC = () => {
         : items.filter((i) => i.segment_id === selectedSegment)
 
     const expiringCount = filtered.filter(
-      (i) => i.days_remaining != null && i.days_remaining >= 0 && i.days_remaining <= 30
+      (i) => i.days_remaining != null && i.days_remaining >= 0 && i.days_remaining <= WARRANTY_EXPIRING_WITHIN_DAYS
     ).length
     const expiredCount = filtered.filter(
       (i) => i.days_remaining != null && i.days_remaining < 0
@@ -341,7 +342,7 @@ export const ManagerDashboardPage: React.FC = () => {
     if (warrantyTab === 'expired') {
       items = items.filter((i) => i.days_remaining != null && i.days_remaining < 0)
     } else if (warrantyTab === 'expiring') {
-      items = items.filter((i) => i.days_remaining != null && i.days_remaining >= 0 && i.days_remaining <= 30)
+      items = items.filter((i) => i.days_remaining != null && i.days_remaining >= 0 && i.days_remaining <= WARRANTY_EXPIRING_WITHIN_DAYS)
     }
     return items
   }, [warrantyKpis.items, warrantyTab])

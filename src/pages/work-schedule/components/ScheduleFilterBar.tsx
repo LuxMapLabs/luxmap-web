@@ -73,6 +73,7 @@ export const ScheduleFilterBar: React.FC<ScheduleFilterBarProps> = ({
     let inspection = 0
     let repair = 0
     let poleGpsUpdate = 0
+    let maintenance = 0
 
     ;(cases || []).forEach((c) => {
       ;(c?.phases || []).forEach((p) => {
@@ -85,6 +86,7 @@ export const ScheduleFilterBar: React.FC<ScheduleFilterBarProps> = ({
           else if (p.phaseType === 'inspection') inspection++
           else if (p.phaseType === 'repair') repair++
           else if (p.phaseType === 'pole_gps_update') poleGpsUpdate++
+          else if (p.phaseType === 'maintenance') maintenance++
 
           if (p.cancellationRequest?.status === 'pending') {
             pendingCancel++
@@ -111,6 +113,7 @@ export const ScheduleFilterBar: React.FC<ScheduleFilterBarProps> = ({
       inspection,
       repair,
       poleGpsUpdate,
+      maintenance,
       total: pendingCancel + pendingReport + inProgress + ended,
     }
   }, [cases])
@@ -329,6 +332,14 @@ export const ScheduleFilterBar: React.FC<ScheduleFilterBarProps> = ({
               subLabel: 'Giai đoạn độc lập: Gắn QR & cập nhật GPS cột',
               dotColor: 'bg-violet-500',
               badge: metrics.poleGpsUpdate,
+            },
+            {
+              value: 'maintenance',
+              label: 'Bảo dưỡng',
+              nativeLabel: '🔧 Bảo dưỡng',
+              subLabel: 'Giai đoạn độc lập: Bảo dưỡng tủ điện & IoT node',
+              dotColor: 'bg-cyan-500',
+              badge: metrics.maintenance,
             },
             {
               value: 'ended',

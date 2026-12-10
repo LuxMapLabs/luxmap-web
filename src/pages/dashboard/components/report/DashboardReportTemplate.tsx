@@ -5,6 +5,7 @@ import { usePoleCode } from '../../../../hooks/assets/usePoleCode'
 import { getUrgentFaultDisplay } from '../../../../utils/dashboard/dashboardDisplay'
 import { formatNightOf, severityLabel } from '../../../../utils/citizen-report/citizenReviewFormat'
 import { DATA_SOURCE_LABELS_VN, formatRate } from '../../../../utils/dashboard/citizenScreening'
+import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../../../utils/dashboard/warrantyList'
 
 export interface DashboardReportSegmentRow {
   id: string
@@ -384,7 +385,7 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
               rows={[
                 { label: 'Cần theo dõi', value: warranty.total, strong: true },
                 { label: 'Đã hết hạn', value: warranty.expired, color: alertColor(warranty.expired, C.out) },
-                { label: 'Sắp hết (≤ 30 ngày)', value: warranty.expiring, color: alertColor(warranty.expiring, C.dim) },
+                { label: `Sắp hết (≤ ${WARRANTY_EXPIRING_WITHIN_DAYS} ngày)`, value: warranty.expiring, color: alertColor(warranty.expiring, C.dim) },
               ]}
             />
             <StatList
