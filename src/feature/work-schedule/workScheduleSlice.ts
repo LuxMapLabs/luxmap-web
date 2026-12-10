@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
-import type { WorkOrderItem, WorkOrderDetail, WorkOrderAssignee, WorkOrderItemPagedResult, CreateWorkOrderRequest, PatchWorkOrderRequest, FollowUpWorkOrderRequest, WorkOrderAttachmentItem, WorkOrderPoleLocation, WorkOrderPoleLampReport, EvidenceItem, WorkOrderPole, PolePhotoItem, PolePhotoDecisionRequest, AutoDispatchPreview, AutoDispatchRequest, MaintenanceTarget } from '../../types/workorders/orders'
+import type { WorkOrderItem, WorkOrderDetail, WorkOrderAssignee, WorkOrderItemPagedResult, CreateWorkOrderRequest, PatchWorkOrderRequest, FollowUpWorkOrderRequest, WorkOrderAttachmentItem, WorkOrderPoleLocation, WorkOrderPoleLampReport, EvidenceItem, WorkOrderPole, PolePhotoItem, PolePhotoDecisionRequest, AutoDispatchPreview, AutoDispatchRequest, MaintenanceTarget, WorkOrderAssetItem } from '../../types/workorders/orders'
 import type { SetPoleLocationRequest } from '../../types/assets/poles'
 import type { FaultItem } from '../../types/faults/faults'
 import type { SurveyRecurringItem } from '../../types/survey-schedules/recurring'
@@ -139,6 +139,10 @@ export interface WorkScheduleState {
     evidence: EvidenceItem[]
     poles: WorkOrderPole[]
     polePhotos: PolePhotoItem[]
+    /** Tủ điện / IoT node của phiếu bảo dưỡng (GET /work-orders/{id}/assets), theo position */
+    assets: WorkOrderAssetItem[]
+    /** true khi tải danh sách tài sản lỗi: popup quay về hiện mã tài sản từ asset_targets */
+    assetsFailed: boolean
     isLoading: boolean
     error: string | null
     decidingPhotoId: string | null
@@ -155,6 +159,9 @@ export interface WorkScheduleState {
     evidence: EvidenceItem[]
     /** Sự cố trên các tuyến liên quan, dùng để dò cột đang nằm trong phiếu khác */
     conflictFaults: FaultItem[]
+    /** Tủ điện / IoT node của phiếu bảo dưỡng (GET /work-orders/{id}/assets), theo position */
+    assets: WorkOrderAssetItem[]
+    assetsFailed: boolean
     isLoading: boolean
     error: string | null
     isResolvingConflict: boolean
@@ -216,9 +223,18 @@ export interface AutoDispatchFetchRequest {
   withContext: boolean
 }
 
+export interface FieldReportDataRequest {
+  workOrderId: string
+  isSurvey: boolean
+  /** Phiếu bảo dưỡng: tải danh sách tủ / node thay cho danh sách cột */
+  isMaintenance?: boolean
+}
+
 export interface CasePreviewRequest {
   workOrderId: string
   isSurvey: boolean
+  /** Phiếu bảo dưỡng: tải danh sách tủ / node thay cho danh sách cột */
+  isMaintenance?: boolean
   /** Mã tuyến lấy từ chi tiết lệnh, bổ sung vào tuyến của các cột khi dò trùng phiếu */
   extraSegmentIds: string[]
 }
@@ -264,6 +280,8 @@ const initialState: WorkScheduleState = {
     evidence: [],
     poles: [],
     polePhotos: [],
+    assets: [],
+    assetsFailed: false,
     isLoading: false,
     error: null,
     decidingPhotoId: null,
@@ -276,6 +294,8 @@ const initialState: WorkScheduleState = {
     polePhotos: [],
     evidence: [],
     conflictFaults: [],
+    assets: [],
+    assetsFailed: false,
     isLoading: false,
     error: null,
     isResolvingConflict: false,
@@ -773,13 +793,15 @@ export const workScheduleSlice = createSlice({
     // -------------------------------------------------------------
     fetchFieldReportDataRequest(
       state,
-      action: PayloadAction<{ workOrderId: string; isSurvey: boolean }>
+      action: PayloadAction<FieldReportDataRequest>
     ) {
       state.fieldReport = {
         workOrderId: action.payload.workOrderId,
         evidence: [],
         poles: [],
         polePhotos: [],
+        assets: [],
+        assetsFailed: false,
         isLoading: true,
         error: null,
         decidingPhotoId: null,
@@ -793,12 +815,16 @@ export const workScheduleSlice = createSlice({
         evidence: EvidenceItem[]
         poles: WorkOrderPole[]
         polePhotos: PolePhotoItem[]
+        assets: WorkOrderAssetItem[]
+        assetsFailed: boolean
       }>
     ) {
       if (state.fieldReport.workOrderId !== action.payload.workOrderId) return
       state.fieldReport.evidence = action.payload.evidence
       state.fieldReport.poles = action.payload.poles
       state.fieldReport.polePhotos = action.payload.polePhotos
+      state.fieldReport.assets = action.payload.assets
+      state.fieldReport.assetsFailed = action.payload.assetsFailed
       state.fieldReport.isLoading = false
       state.fieldReport.error = null
       state.fieldReport.loadId += 1
@@ -839,6 +865,8 @@ export const workScheduleSlice = createSlice({
         polePhotos: sameOrder ? state.casePreview.polePhotos : [],
         evidence: sameOrder ? state.casePreview.evidence : [],
         conflictFaults: sameOrder ? state.casePreview.conflictFaults : [],
+        assets: sameOrder ? state.casePreview.assets : [],
+        assetsFailed: false,
         isLoading: true,
         error: null,
       }
@@ -851,6 +879,8 @@ export const workScheduleSlice = createSlice({
         polePhotos: PolePhotoItem[]
         evidence: EvidenceItem[]
         conflictFaults: FaultItem[]
+        assets: WorkOrderAssetItem[]
+        assetsFailed: boolean
       }>
     ) {
       if (state.casePreview.workOrderId !== action.payload.workOrderId) return
@@ -858,6 +888,8 @@ export const workScheduleSlice = createSlice({
       state.casePreview.polePhotos = action.payload.polePhotos
       state.casePreview.evidence = action.payload.evidence
       state.casePreview.conflictFaults = action.payload.conflictFaults
+      state.casePreview.assets = action.payload.assets
+      state.casePreview.assetsFailed = action.payload.assetsFailed
       state.casePreview.isLoading = false
       state.casePreview.error = null
     },
@@ -867,6 +899,7 @@ export const workScheduleSlice = createSlice({
       state.casePreview.polePhotos = []
       state.casePreview.evidence = []
       state.casePreview.conflictFaults = []
+      state.casePreview.assets = []
       state.casePreview.isLoading = false
       state.casePreview.error = action.payload.error
     },

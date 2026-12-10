@@ -107,8 +107,10 @@ import {
   type SetIotNodeRelayPayload,
   type IssueIotNodeCredentialPayload,
 } from './assetSlice'
+import { NODE_IN_MAINTENANCE_BACKEND_MESSAGE, NODE_IN_MAINTENANCE_MESSAGE } from '../../utils/iot/apiError'
 
 const BACKEND_ERROR_TRANSLATIONS: Record<string, string> = {
+  [NODE_IN_MAINTENANCE_BACKEND_MESSAGE]: NODE_IN_MAINTENANCE_MESSAGE,
   'Upload a .xlsx workbook.': 'Chỉ nhận tệp Excel .xlsx. Vui lòng chọn đúng tệp và nạp lại.',
   'That road segment still has poles, faults or fault clusters pointing at it, so it cannot be deleted.':
     'Tuyến đường này vẫn còn cột đèn, sự cố hoặc cụm sự cố liên kết, không thể xóa.',

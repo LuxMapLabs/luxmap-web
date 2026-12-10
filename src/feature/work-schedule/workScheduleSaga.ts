@@ -13,6 +13,7 @@ import type {
   FollowUpWorkOrderRequest,
   EvidenceItem,
   WorkOrderPolePagedResult,
+  WorkOrderAssetItemPagedResult,
   PolePhotoItemPagedResult,
   PolePhotoItem,
   PolePhotoDecisionRequest,
@@ -121,6 +122,7 @@ import {
   approveCancellationReassignRequest,
   approveCancellationReassignFinished,
   type CasePreviewRequest,
+  type FieldReportDataRequest,
   type AutoDispatchFetchRequest,
 } from './workScheduleSlice'
 import { ALL_FAULT_DATA_SOURCES, WO_STATUS_LABELS_VN } from '../../constants/enums'
@@ -946,11 +948,27 @@ export function* handleCheckWorkOrderFreshness(action: PayloadAction<string>) {
  * Tải dữ liệu popup Báo cáo hiện trường: ảnh nghiệm thu, danh sách cột, và ảnh/clip khảo sát (chỉ ca khảo sát).
  * takeLatest hủy lượt tải cũ khi Quản lý mở nhanh sang báo cáo khác.
  */
-function* handleFetchFieldReportData(
-  action: PayloadAction<{ workOrderId: string; isSurvey: boolean }>
-) {
-  const { workOrderId, isSurvey } = action.payload
+export function* handleFetchFieldReportData(action: PayloadAction<FieldReportDataRequest>) {
+  const { workOrderId, isSurvey, isMaintenance } = action.payload
   try {
+    if (isMaintenance) {
+      // Phiếu bảo dưỡng không có cột: chỉ cần ảnh quan sát và danh sách tủ / node
+      const [evidence, assetsRes]: [EvidenceItem[], WorkOrderAssetItemPagedResult | null] = yield all([
+        call([workScheduleAPI, workScheduleAPI.getAllWorkOrderEvidence], workOrderId),
+        call(callOrNull<WorkOrderAssetItemPagedResult>, () => workScheduleAPI.getWorkOrderAssets(workOrderId)),
+      ])
+      yield put(
+        fetchFieldReportDataSuccess({
+          workOrderId,
+          evidence: evidence || [],
+          poles: [],
+          polePhotos: [],
+          assets: assetsRes?.items || [],
+          assetsFailed: assetsRes === null,
+        })
+      )
+      return
+    }
     const [evidence, polesRes, photosRes]: [
       EvidenceItem[],
       WorkOrderPolePagedResult,
@@ -968,6 +986,8 @@ function* handleFetchFieldReportData(
         evidence: evidence || [],
         poles: polesRes?.items || [],
         polePhotos: photosRes?.items || [],
+        assets: [],
+        assetsFailed: false,
       })
     )
   } catch (error: unknown) {
@@ -991,10 +1011,28 @@ function* callOrNull<T>(fn: () => Promise<T>) {
  * Ca khảo sát: cột + ảnh/clip kỹ sư gửi + (nếu có cột sự cố) sự cố trên các tuyến để dò cột đang nằm trong phiếu khác.
  * Ca khác: cột của tuyến + ảnh bằng chứng.
  */
-function* handleFetchCasePreview(action: PayloadAction<CasePreviewRequest>) {
-  const { workOrderId, isSurvey, extraSegmentIds } = action.payload
+export function* handleFetchCasePreview(action: PayloadAction<CasePreviewRequest>) {
+  const { workOrderId, isSurvey, isMaintenance, extraSegmentIds } = action.payload
   try {
-    if (isSurvey) {
+    if (isMaintenance) {
+      // Phiếu bảo dưỡng không có cột: tải danh sách tủ / node thay cho /poles
+      const [assetsRes, evidenceRes]: [WorkOrderAssetItemPagedResult | null, EvidenceItemPagedResult | null] =
+        yield all([
+          call(callOrNull<WorkOrderAssetItemPagedResult>, () => workScheduleAPI.getWorkOrderAssets(workOrderId)),
+          call(callOrNull<EvidenceItemPagedResult>, () => workScheduleAPI.getWorkOrderEvidence(workOrderId)),
+        ])
+      yield put(
+        fetchCasePreviewSuccess({
+          workOrderId,
+          poles: [],
+          polePhotos: [],
+          evidence: evidenceRes?.items || [],
+          conflictFaults: [],
+          assets: assetsRes?.items || [],
+          assetsFailed: assetsRes === null,
+        })
+      )
+    } else if (isSurvey) {
       const [polesRes, photosRes]: [WorkOrderPolePagedResult, PolePhotoItemPagedResult] = yield all([
         call([workScheduleAPI, workScheduleAPI.getWorkOrderPoles], workOrderId),
         call([workScheduleAPI, workScheduleAPI.getWorkOrderPolePhotos], workOrderId),
@@ -1019,7 +1057,17 @@ function* handleFetchCasePreview(action: PayloadAction<CasePreviewRequest>) {
             : results.flatMap((r) => r?.items || [])
         }
       }
-      yield put(fetchCasePreviewSuccess({ workOrderId, poles, polePhotos, evidence: [], conflictFaults }))
+      yield put(
+        fetchCasePreviewSuccess({
+          workOrderId,
+          poles,
+          polePhotos,
+          evidence: [],
+          conflictFaults,
+          assets: [],
+          assetsFailed: false,
+        })
+      )
     } else {
       const [polesRes, evidenceRes]: [WorkOrderPolePagedResult | null, EvidenceItemPagedResult | null] =
         yield all([
@@ -1035,6 +1083,8 @@ function* handleFetchCasePreview(action: PayloadAction<CasePreviewRequest>) {
           polePhotos: [],
           evidence: evidenceRes?.items || [],
           conflictFaults: [],
+          assets: [],
+          assetsFailed: false,
         })
       )
     }
