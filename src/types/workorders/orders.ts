@@ -2,13 +2,15 @@
  * Auto-generated Types for: workorders/orders
  * Sinh tự động từ endpoint Backend
  */
-import type { AgendaFlag, CancellationRequestStatus, DataSource, EvidenceKind, FaultStatus, FaultType, FixtureStatus, FixtureType, InspectionOutcome, ObservedLampState, SchedulingSuggestionKind, SchedulingSuggestionState, Severity, TaskKind, WorkOrderStatus } from '../common/enums'
+import type { AgendaFlag, CancellationRequestStatus, DataSource, EvidenceKind, FaultStatus, FaultType, FixtureStatus, FixtureType, InspectionOutcome, MaintenanceStatus, ObservedLampState, SchedulingSuggestionKind, SchedulingSuggestionState, Severity, TaskKind, WorkOrderStatus } from '../common/enums'
+import type { AssetLocation } from '../common/base'
 
 export interface AgendaWorkOrder {
     work_order_id: string | null
     title: string | null
     commune_id: string | null
     task_kind?: TaskKind
+    asset_targets?: MaintenanceTarget[]
     segment_id?: string | null
     cluster_id?: string | null
     parent_work_order_id?: string | null
@@ -83,6 +85,7 @@ export interface CreateWorkOrderRequest {
     segment_id?: string | null
     segment_ids?: string[]
     pole_ids?: string[]
+    asset_targets?: MaintenanceTarget[]
     assigned_to?: string | null
     due_date?: string | null
     scheduled_date?: string | null
@@ -167,6 +170,11 @@ export interface FollowUpWorkOrderRequest {
     scheduled_date?: string | null
     note?: string | null
     materials_note?: string | null
+}
+
+export interface MaintenanceTarget {
+    asset_kind: 'cabinet' | 'iot_node'
+    asset_id: string | null
 }
 
 export interface PatchWorkOrderRequest {
@@ -348,6 +356,31 @@ export interface WorkOrderAgendaGroup {
     work_orders: AgendaWorkOrder[]
 }
 
+export interface WorkOrderAssetItem {
+    asset_kind?: 'cabinet' | 'iot_node'
+    asset_id: string | null
+    commune_id: string | null
+    data_source?: DataSource | null
+    cabinet_id?: string | null
+    cabinet_name?: string | null
+    location?: AssetLocation | null
+    install_date?: string | null
+    maintenance_interval_months?: number
+    last_maintained_at?: string | null
+    next_maintenance_due?: string | null
+    maintenance_status?: MaintenanceStatus
+    deleted_at?: string | null
+    work_order_id?: string | null
+    position?: number
+}
+
+export interface WorkOrderAssetItemPagedResult {
+    page?: number
+    page_size?: number
+    total?: number
+    items?: WorkOrderAssetItem[]
+}
+
 export interface WorkOrderAssignee {
     user_id?: string | null
     full_name?: string | null
@@ -373,6 +406,7 @@ export interface WorkOrderDetail {
     title: string | null
     commune_id: string | null
     task_kind?: TaskKind
+    asset_targets?: MaintenanceTarget[]
     segment_id?: string | null
     cluster_id?: string | null
     parent_work_order_id?: string | null
@@ -399,6 +433,7 @@ export interface WorkOrderDetail {
     completed_at?: string | null
     closed_at?: string | null
     segment_ids?: string[]
+    maintenance_ids?: string[]
     note?: string | null
     review_note?: string | null
     report_note?: string | null
@@ -437,6 +472,7 @@ export interface WorkOrderItem {
     title: string | null
     commune_id: string | null
     task_kind?: TaskKind
+    asset_targets?: MaintenanceTarget[]
     segment_id?: string | null
     cluster_id?: string | null
     parent_work_order_id?: string | null

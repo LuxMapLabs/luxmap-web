@@ -22,6 +22,7 @@ export interface ImportRowError {
 
 export interface WorkbookImportResult {
     committed?: boolean
+    dry_run?: boolean
     segments?: WorkbookKindCounts
     cabinets?: WorkbookKindCounts
     feeders?: WorkbookKindCounts
@@ -39,6 +40,7 @@ export interface WorkbookKindCounts {
     inserted?: number
     updated?: number
     unchanged?: number
+    deleted?: number
 }
 
 export interface WorkbookRowError {

@@ -2,7 +2,7 @@
  * Auto-generated Types for: assets/cabinets
  * Sinh tự động từ endpoint Backend
  */
-import type { DataSource } from '../common/enums'
+import type { DataSource, MaintenanceStatus } from '../common/enums'
 import type { AssetLocation } from '../common/base'
 
 export interface AssetPhotoCover {
@@ -39,6 +39,14 @@ export interface CabinetDetail {
 }
 
 export interface CabinetListItem {
+    install_date?: string | null
+    managing_unit?: string | null
+    rated_capacity_kva?: number
+    maintenance_interval_months?: number
+    last_maintained_at?: string | null
+    next_maintenance_due?: string | null
+    maintenance_status?: MaintenanceStatus
+    feeder_count?: number
     photo_count?: number
     cover_photo?: AssetPhotoCover
     cabinet_id: string | null
@@ -64,6 +72,10 @@ export interface CabinetListItemPagedResult {
 }
 
 export interface CreateCabinetRequest {
+    install_date?: string | null
+    managing_unit?: string | null
+    rated_capacity_kva?: number
+    maintenance_interval_months?: number
     external_ref?: string | null
     cabinet_name: string | null
     commune_id: string | null
@@ -72,6 +84,10 @@ export interface CreateCabinetRequest {
 }
 
 export interface UpdateCabinetRequest {
+    install_date?: string | null
+    managing_unit?: string | null
+    rated_capacity_kva?: number
+    maintenance_interval_months?: number
     external_ref?: string | null
     cabinet_name: string | null
     geom_wkt: string | null

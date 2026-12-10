@@ -4,7 +4,7 @@
  */
 import type { FaultItem } from '../faults/faults'
 import type { SegmentPropertiesFeatureCollection } from '../map/segments'
-import type { WorkOrderDetail } from '../workorders/orders'
+import type { WorkOrderAssetItem, WorkOrderDetail } from '../workorders/orders'
 import type { FeederPowerState, FixtureStatus, FixtureType, PowerSource, WarrantyStatus } from '../common/enums'
 import type { Geometry } from '../common/base'
 
@@ -15,6 +15,7 @@ export interface SyncBundle {
     poles: SyncPolePropertiesFeatureCollection
     open_faults: FaultItem[]
     work_orders: WorkOrderDetail[]
+    maintenance_assets?: WorkOrderAssetItem[]
 }
 
 export interface SyncPoleProperties {

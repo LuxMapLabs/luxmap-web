@@ -16,6 +16,9 @@ export interface PoleMapBaseline {
 }
 
 export interface PoleMapDetail {
+    last_maintained_at?: string | null
+    last_maintenance_work_order_id?: string | null
+    last_maintenance_source?: 'repair' | 'maintenance' | null
     power_state?: FeederPowerState
     asset_photos?: PoleAssetPhotoItem[]
     pole_id: string | null

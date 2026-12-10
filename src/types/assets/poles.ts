@@ -8,6 +8,8 @@ import type { ActiveFixture } from './fixtures'
 import type { AssetPhotoCover } from './cabinets'
 
 export interface CreatePoleRequest {
+    install_date?: string | null
+    managing_unit?: string | null
     external_ref?: string | null
     segment_id?: string | null
     feeder_id?: string | null
@@ -49,6 +51,11 @@ export interface PoleDetail {
 }
 
 export interface PoleListItem {
+    install_date?: string | null
+    managing_unit?: string | null
+    last_maintained_at?: string | null
+    last_maintenance_work_order_id?: string | null
+    last_maintenance_source?: 'repair' | 'maintenance' | null
     photo_count?: number
     cover_photo?: AssetPhotoCover
     pole_id: string | null
@@ -112,6 +119,8 @@ export interface SetPoleNoteRequest {
 }
 
 export interface UpdatePoleRequest {
+    install_date?: string | null
+    managing_unit?: string | null
     external_ref?: string | null
     segment_id: string | null
     feeder_id?: string | null
