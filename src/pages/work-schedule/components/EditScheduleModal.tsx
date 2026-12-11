@@ -72,6 +72,7 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
   const isIotOrder =
     !hasSegment &&
     (currentPhase.phaseType === 'inspection' || currentPhase.phaseType === 'repair')
+  const isMaintenance = currentPhase.phaseType === 'maintenance'
   const detailFaults =
     workOrderDetail && workOrderDetail.work_order_id === (currentPhase.workOrderId || caseItem.code)
       ? workOrderDetail.faults || []
@@ -214,8 +215,12 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
           ) : (
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                Tuyến đường phụ trách
+                {isMaintenance ? (
+                  <Wrench className="w-3.5 h-3.5 text-cyan-600" />
+                ) : (
+                  <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                )}
+                {isMaintenance ? 'Tài sản bảo dưỡng' : 'Tuyến đường phụ trách'}
               </label>
               <input
                 type="text"
@@ -317,7 +322,9 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
                 value={materialsNote}
                 onChange={(e) => setMaterialsNote(e.target.value)}
                 placeholder={
-                  isIotOrder
+                  isMaintenance
+                    ? 'Ví dụ: chổi vệ sinh, đồng hồ đo điện...'
+                    : isIotOrder
                     ? 'Ví dụ: Kiểm tra nguồn tủ, cầu chì, cảm biến dòng/áp, kết nối Node IoT...'
                     : 'Ví dụ: Cần mang theo thang nâng 12m, 02 bóng LED 100W, đồng hồ đo Lux...'
                 }

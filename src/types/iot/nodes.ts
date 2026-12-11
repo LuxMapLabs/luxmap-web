@@ -157,6 +157,7 @@ export interface IotSensorHealth {
 }
 
 export interface RegisterNodeRequest {
+    warranty_expiry?: string | null
     server_id: string | null
     feeder_id: string | null
     device_id: string | null

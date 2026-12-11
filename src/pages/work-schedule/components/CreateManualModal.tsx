@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import {
   X,
   Calendar,
+  CalendarCheck,
   MapPin,
   User,
   FileText,
@@ -18,13 +19,15 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { RootState } from '../../../redux/rootReducer'
-import { fetchAssetsRequest } from '../../../feature/assets/assetSlice'
+import { fetchAssetsRequest, fetchMaintenancePerformersRequest } from '../../../feature/assets/assetSlice'
 import type { TaskKind } from '../../../types/common/enums'
-import type { WorkOrderAssignee } from '../../../types/workorders/orders'
+import type { MaintenanceTarget, WorkOrderAssignee } from '../../../types/workorders/orders'
 import { PoleSelector } from './PoleSelector'
 import { FaultSelector } from './FaultSelector'
 import { GpsPoleSelector } from './GpsPoleSelector'
 import { IotFaultSelector } from './IotFaultSelector'
+import { MaintenanceAssetSelector } from './MaintenanceAssetSelector'
+import { maintenanceTargetKey } from '../../../utils/assets/maintenanceWorkOrder'
 import { extractSegmentId } from '../../../utils/work-schedule/poleUtils'
 import { OpsSelect } from '../../../components/ops/OpsSelect'
 import { LateNightScheduleWarning } from './LateNightScheduleWarning'
@@ -36,6 +39,7 @@ const PHASE_ICONS: Partial<Record<TaskKind, React.ReactNode>> = {
   inspection: <ClipboardCheck className="w-3.5 h-3.5" />,
   repair: <Wrench className="w-3.5 h-3.5" />,
   pole_gps_update: <MapPinned className="w-3.5 h-3.5" />,
+  maintenance: <CalendarCheck className="w-3.5 h-3.5" />,
 }
 
 interface IotWorkOrderTarget {
@@ -58,6 +62,7 @@ interface CreateManualModalProps {
   initialTitle?: string
   initialNotes?: string
   initialIotTarget?: IotWorkOrderTarget
+  initialMaintenanceTargets?: MaintenanceTarget[]
   onClose: () => void
   onSubmit: (payload: {
     title: string
@@ -71,6 +76,7 @@ interface CreateManualModalProps {
     poleIds?: string[]
     faultIds?: string[]
     qrPdfRawFiles?: File[]
+    maintenanceTargets?: MaintenanceTarget[]
   }) => void
 }
 
@@ -102,6 +108,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
   initialTitle,
   initialNotes,
   initialIotTarget,
+  initialMaintenanceTargets,
   onClose,
   onSubmit,
 }) => {
@@ -112,8 +119,12 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
     cabinets: storeCabinets,
     isLoadingAssets,
     loadAssetsError,
+    maintenanceTargets: maintenanceAssets,
+    maintenancePerformers,
   } = useSelector((state: RootState) => state.assets)
   const segmentNames = useSelector((state: RootState) => state.workSchedule.segmentNames)
+  // Form chỉ đóng khi máy chủ báo xong: khoá nút trong lúc gửi để bấm hai lần không tạo hai phiếu
+  const isSubmitting = useSelector((state: RootState) => state.workSchedule.isSubmitting)
 
   const [initPhase, setInitPhase] = useState<TaskKind>(initialPhase || 'survey')
   const [targetMode, setTargetMode] = useState<'segment' | 'iot_cabinet'>('segment')
@@ -122,6 +133,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
   const [segment, setSegment] = useState('')
   const [selectedPoleIds, setSelectedPoleIds] = useState<string[]>(initialPoleIds || [])
   const [selectedFaultIds, setSelectedFaultIds] = useState<string[]>(initialFaultIds || [])
+  const [selectedTargets, setSelectedTargets] = useState<MaintenanceTarget[]>(initialMaintenanceTargets || [])
   const [assigneeId, setAssigneeId] = useState((assignees || [])[0]?.user_id || '')
   const [date, setDate] = useState(defaultDate || getTodayStr())
   const [notes, setNotes] = useState(initialNotes || '')
@@ -148,8 +160,15 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
   }, [storeSegments, segmentNames])
 
   // Tải danh sách tuyến đường & cột từ Redux Saga khi mở modal
+  // Mỗi lần mở chỉ tải một lần: xã chưa có tuyến hoặc tải lỗi thì danh sách vẫn rỗng, tải lại mãi sẽ gọi API liên tục
+  const assetsRequestedRef = React.useRef(false)
   useEffect(() => {
-    if (isOpen && storeSegments.length === 0 && !isLoadingAssets) {
+    if (!isOpen) {
+      assetsRequestedRef.current = false
+      return
+    }
+    if (storeSegments.length === 0 && !isLoadingAssets && !assetsRequestedRef.current) {
+      assetsRequestedRef.current = true
       dispatch(fetchAssetsRequest())
     }
   }, [isOpen, storeSegments.length, isLoadingAssets, dispatch])
@@ -174,12 +193,34 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
     })
   }, [isOpen, segmentsList, initialSegmentId])
 
-  // Đồng bộ kỹ sư khi danh sách assignees tải xong từ API
+  // Phiếu bảo dưỡng: xã suy từ tài sản đã chọn, kỹ sư lấy theo đúng xã đó
+  const isMaintenance = initPhase === 'maintenance'
+  const maintenanceCommuneId = useMemo(() => {
+    if (selectedTargets.length === 0) return null
+    const firstKey = maintenanceTargetKey(selectedTargets[0])
+    return maintenanceAssets?.items.find((i) => maintenanceTargetKey(i) === firstKey)?.commune_id ?? null
+  }, [selectedTargets, maintenanceAssets?.items])
+
   useEffect(() => {
-    if (!assigneeId && assignees && assignees.length > 0) {
-      setAssigneeId(assignees[0].user_id || '')
+    if (isOpen && isMaintenance && maintenanceCommuneId) {
+      dispatch(fetchMaintenancePerformersRequest(maintenanceCommuneId))
     }
-  }, [assignees, assigneeId])
+  }, [isOpen, isMaintenance, maintenanceCommuneId, dispatch])
+
+  const performersReady = maintenanceCommuneId !== null && maintenancePerformers?.communeId === maintenanceCommuneId
+  const isLoadingPerformers = isMaintenance && performersReady && Boolean(maintenancePerformers?.isLoading)
+  const performersError = isMaintenance && performersReady ? maintenancePerformers?.error ?? null : null
+  const engineers = useMemo(
+    () => (isMaintenance ? (performersReady ? maintenancePerformers?.items ?? [] : []) : assignees || []),
+    [isMaintenance, performersReady, maintenancePerformers?.items, assignees]
+  )
+
+  // Đồng bộ kỹ sư khi danh sách tải xong, hoặc khi người đang chọn không thuộc danh sách của loại phiếu hiện tại
+  useEffect(() => {
+    if (engineers.length > 0 && !engineers.some((a) => a.user_id === assigneeId)) {
+      setAssigneeId(engineers[0].user_id || '')
+    }
+  }, [engineers, assigneeId])
 
   // Đồng bộ ngày và dữ liệu prefill (hoặc reset form sạch) khi mở modal
   useEffect(() => {
@@ -196,6 +237,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
       setMaterialsNote('')
       setSelectedPoleIds(initialPoleIds && initialPoleIds.length > 0 ? initialPoleIds : [])
       setSelectedFaultIds(initialFaultIds && initialFaultIds.length > 0 ? initialFaultIds : [])
+      setSelectedTargets(initialMaintenanceTargets || [])
       qrPdfCacheRef.current = null
       prevPhaseRef.current = nextPhase
       isPrefillAppliedRef.current = true
@@ -211,6 +253,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
     initialPoleIds,
     initialFaultIds,
     initialSegmentId,
+    initialMaintenanceTargets,
   ])
 
   // Reset khi người dùng chủ động đổi tuyến đường hoặc giai đoạn (bỏ qua khi prefill hoặc lần nạp tuyến đầu tiên)
@@ -296,6 +339,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
   // - Kiểm tra: Bắt buộc phải chọn ít nhất 01 cột có sự cố
   // - Cập nhật vị trí cột: Bắt buộc chọn tuyến và ít nhất 01 cột (tem QR tự tạo khi bấm Tạo sự vụ)
   // - Khảo sát: Cho phép tạo bình thường vì đi rà quét tìm lỗi mới trên toàn tuyến
+  // - Bảo dưỡng: Không cần tuyến, bắt buộc có tài sản và kỹ sư thuộc xã của tài sản
   const isPrefilledIotTarget = Boolean(
     initialIotTarget && selectedFaultIds.length > 0 && selectedPoleIds.length === 0
   )
@@ -306,8 +350,10 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
   const isIotCabinetFault = isPrefilledIotTarget || isManualIotMode
 
   const isSubmitDisabled =
+    isSubmitting ||
     isGeneratingQrPdf ||
-    (!isIotCabinetFault && !segment) ||
+    (!isIotCabinetFault && !isMaintenance && !segment) ||
+    (isMaintenance && (selectedTargets.length === 0 || !engineers.some((a) => a.user_id === assigneeId))) ||
     (isManualIotMode && selectedFaultIds.length === 0) ||
     (initPhase === 'repair' && selectedFaultIds.length === 0) ||
     (initPhase === 'inspection' && !isIotCabinetFault && selectedPoleIds.length === 0) ||
@@ -351,7 +397,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
       if (!qrLabelsPdf) return
     }
 
-    const selectedAssignee = assignees.find((a) => a.user_id === assigneeId)
+    const selectedAssignee = engineers.find((a) => a.user_id === assigneeId)
     const assigneeName = selectedAssignee?.full_name ? selectedAssignee.full_name.split(' (')[0] : 'Kỹ sư hiện trường'
 
     // Xây dựng tiêu đề và ghi chú thông minh
@@ -397,7 +443,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
           effectiveTitle = `Sửa chữa sự cố trên ${segmentShortName}`
         }
       }
-    } else {
+    } else if (!isMaintenance) {
       if (!effectiveTitle) {
         effectiveTitle = `Khảo sát đêm tuyến ${segmentShortName}`
       }
@@ -405,16 +451,17 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
 
     onSubmit({
       title: effectiveTitle,
-      segment: isIotCabinetFault ? '' : segment,
+      segment: isIotCabinetFault || isMaintenance ? '' : segment,
       initPhase,
       assigneeId,
       assigneeName,
       date,
       notes: effectiveNotes,
-      materialsNote: initPhase === 'repair' && materialsNote.trim() ? materialsNote.trim() : undefined,
+      materialsNote: (initPhase === 'repair' || isMaintenance) && materialsNote.trim() ? materialsNote.trim() : undefined,
       poleIds: isIotCabinetFault ? [] : selectedPoleIds,
       faultIds: selectedFaultIds,
       qrPdfRawFiles: qrLabelsPdf ? [qrLabelsPdf] : undefined,
+      maintenanceTargets: isMaintenance ? selectedTargets : undefined,
     })
   }
 
@@ -431,7 +478,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
               Tạo sự vụ mới
             </h3>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
-              Phân công nhiệm vụ khảo sát, kiểm tra hoặc sửa chữa
+              Phân công nhiệm vụ khảo sát, kiểm tra, sửa chữa hoặc bảo dưỡng
             </p>
           </div>
 
@@ -455,7 +502,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                 onChange={(val) => setInitPhase(val as TaskKind)}
                 icon={PHASE_ICONS[initPhase] || <ScanLine className="w-3.5 h-3.5" />}
                 headerLabel="Giai đoạn khởi động"
-                headerBadge="4 loại"
+                headerBadge="5 loại"
                 ariaLabel="Khởi động tại giai đoạn"
                 className="w-full"
                 triggerClassName="w-full min-h-[42px] px-3 py-2"
@@ -498,6 +545,15 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                     icon: PHASE_ICONS.pole_gps_update,
                     iconClassName: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400',
                   },
+                  {
+                    value: 'maintenance',
+                    label: 'Bảo dưỡng',
+                    nativeLabel: 'Bảo dưỡng (Độc lập)',
+                    subLabel: 'Bảo dưỡng định kỳ tủ điện & IoT node',
+                    badge: 'Độc lập',
+                    icon: PHASE_ICONS.maintenance,
+                    iconClassName: 'bg-cyan-50 text-cyan-600 dark:bg-cyan-950/50 dark:text-cyan-400',
+                  },
                 ]}
               />
             </div>
@@ -511,7 +567,11 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Ví dụ: Sự cố mất sáng đoạn qua trụ sở UBND xã"
+                  placeholder={
+                    isMaintenance
+                      ? 'Ví dụ: Bảo dưỡng định kỳ tủ điện Tỉnh Lộ 8'
+                      : 'Ví dụ: Sự cố mất sáng đoạn qua trụ sở UBND xã'
+                  }
                   className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -558,8 +618,14 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
               </div>
             )}
 
-            {/* Đối tượng kiểm tra IoT (Tủ điện / Node) hoặc Tuyến đường + Cột */}
-            {isPrefilledIotTarget && (initPhase === 'inspection' || initPhase === 'repair') ? (
+            {/* Đối tượng kiểm tra IoT (Tủ điện / Node) hoặc Tuyến đường + Cột; bảo dưỡng thì chọn tủ điện / IoT node */}
+            {isMaintenance ? (
+              <MaintenanceAssetSelector
+                selected={selectedTargets}
+                communeId={maintenanceCommuneId}
+                onChange={setSelectedTargets}
+              />
+            ) : isPrefilledIotTarget && (initPhase === 'inspection' || initPhase === 'repair') ? (
               <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-2 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-indigo-900 flex items-center gap-1.5">
@@ -735,16 +801,26 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                 onChange={(val) => setAssigneeId(val)}
                 icon={<User className="w-3.5 h-3.5" />}
                 headerLabel="Kỹ sư hiện trường"
-                headerBadge={`${assignees.length} kỹ sư`}
+                headerBadge={`${engineers.length} kỹ sư`}
                 ariaLabel="Kỹ sư hiện trường phụ trách"
                 className="w-full"
                 triggerClassName="w-full min-h-[42px] px-3 py-2"
                 popoverClassName="w-full"
                 showTriggerBadge={false}
                 options={
-                  assignees.length === 0
-                    ? [{ value: '', label: 'Chưa có kỹ sư thuộc địa bàn này' }]
-                    : assignees.map((a) => ({
+                  engineers.length === 0
+                    ? [
+                        {
+                          value: '',
+                          label:
+                            isMaintenance && selectedTargets.length === 0
+                              ? 'Chọn tài sản trước để lấy kỹ sư của xã'
+                              : isLoadingPerformers
+                                ? 'Đang tải danh sách kỹ sư...'
+                                : 'Chưa có kỹ sư thuộc địa bàn này',
+                        },
+                      ]
+                    : engineers.map((a) => ({
                         value: a.user_id || '',
                         label: a.full_name || a.user_id || '',
                         nativeLabel: a.full_name || a.user_id || '',
@@ -752,6 +828,18 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                       }))
                 }
               />
+              {performersError && maintenanceCommuneId && (
+                <p role="alert" className="text-[11px] font-semibold text-rose-600">
+                  {performersError}{' '}
+                  <button
+                    type="button"
+                    onClick={() => dispatch(fetchMaintenancePerformersRequest(maintenanceCommuneId))}
+                    className="underline cursor-pointer"
+                  >
+                    Tải lại
+                  </button>
+                </p>
+              )}
             </div>
 
             {/* Ngày thực hiện - Không khóa, luôn cho phép chọn trực tiếp */}
@@ -824,8 +912,8 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
               </div>
             )}
 
-            {/* Ghi chú vật tư & thiết bị mang theo (dành cho giai đoạn Sửa chữa) */}
-            {initPhase === 'repair' && (
+            {/* Ghi chú vật tư & thiết bị mang theo (dành cho Sửa chữa và Bảo dưỡng) */}
+            {(initPhase === 'repair' || isMaintenance) && (
               <div className="flex flex-col gap-1.5">
                 <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                   <Wrench className="w-3.5 h-3.5 text-emerald-600" />
@@ -835,7 +923,9 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                   rows={2}
                   value={materialsNote}
                   onChange={(e) => setMaterialsNote(e.target.value)}
-                  placeholder="Ví dụ: 02 bóng LED 100W, 01 aptomat 16A..."
+                  placeholder={
+                    isMaintenance ? 'Ví dụ: chổi vệ sinh, đồng hồ đo điện...' : 'Ví dụ: 02 bóng LED 100W, 01 aptomat 16A...'
+                  }
                   className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
                 />
               </div>
@@ -875,7 +965,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                   : 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer active:scale-98'
               }`}
             >
-              {isGeneratingQrPdf ? 'Đang tạo tem QR...' : '+ Tạo sự vụ'}
+              {isGeneratingQrPdf ? 'Đang tạo tem QR...' : isSubmitting ? 'Đang tạo sự vụ...' : '+ Tạo sự vụ'}
             </button>
           </div>
         </form>

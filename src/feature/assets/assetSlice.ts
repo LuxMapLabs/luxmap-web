@@ -59,6 +59,13 @@ export interface MaintenanceDueState {
   isCountLoading: boolean
 }
 
+/** Mọi tủ điện + IoT node chọn được cho phiếu bảo dưỡng (form Tạo sự vụ) */
+export interface MaintenanceTargetsState {
+  items: MaintenanceDueItem[]
+  isLoading: boolean
+  error: string | null
+}
+
 export const MAINTENANCE_HISTORY_PAGE_SIZE = 10
 
 export interface MaintenanceHistoryQuery {
@@ -110,6 +117,7 @@ export interface AssetState {
   // Lịch sử bảo dưỡng của tài sản đang mở chi tiết, và người thực hiện cho form ghi nhận
   maintenanceHistory?: MaintenanceHistoryState
   maintenancePerformers?: MaintenancePerformersState
+  maintenanceTargets?: MaintenanceTargetsState
 
   // Mutation State (Create / Update / Retire)
   isMutating: boolean
@@ -156,6 +164,7 @@ const initialState: AssetState = {
   },
   maintenanceHistory: { query: null, items: [], total: 0, isLoading: false, error: null },
   maintenancePerformers: { communeId: null, items: [], isLoading: false, error: null },
+  maintenanceTargets: { items: [], isLoading: false, error: null },
 
   isMutating: false,
   mutationError: null,
@@ -449,6 +458,15 @@ const assetSlice = createSlice({
         error: action.payload,
       }
     },
+    fetchMaintenanceTargetsRequest: (state) => {
+      state.maintenanceTargets = { items: state.maintenanceTargets?.items ?? [], isLoading: true, error: null }
+    },
+    fetchMaintenanceTargetsSuccess: (state, action: PayloadAction<MaintenanceDueItem[]>) => {
+      state.maintenanceTargets = { items: action.payload, isLoading: false, error: null }
+    },
+    fetchMaintenanceTargetsFailure: (state, action: PayloadAction<string>) => {
+      state.maintenanceTargets = { items: [], isLoading: false, error: action.payload }
+    },
     createMaintenanceRequest: (state, action: PayloadAction<CreateAssetMaintenanceRequest>) => {
       void action
       state.isMutating = true
@@ -606,6 +624,9 @@ export const {
   fetchMaintenancePerformersRequest,
   fetchMaintenancePerformersSuccess,
   fetchMaintenancePerformersFailure,
+  fetchMaintenanceTargetsRequest,
+  fetchMaintenanceTargetsSuccess,
+  fetchMaintenanceTargetsFailure,
   createMaintenanceRequest,
   fetchMaintenanceDueRequest,
   fetchMaintenanceDueSuccess,

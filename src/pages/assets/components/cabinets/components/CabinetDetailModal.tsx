@@ -98,6 +98,7 @@ export const CabinetDetailModal: React.FC<CabinetDetailModalProps> = ({
               assetId={cabinet.cabinet_id}
               assetLabel={cabinet.cabinet_name || cabinet.external_ref || '-'}
               communeId={cabinet.commune_id}
+              activeWorkOrderId={cabinet.active_maintenance_work_order_id}
             />
           )}
 

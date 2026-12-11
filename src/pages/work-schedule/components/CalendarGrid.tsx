@@ -357,7 +357,11 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                       {/* Thông tin phụ: Tuyến đường / Cột */}
                       {caseItem.segment && (
                         <div className="text-[10px] text-slate-500 font-medium truncate mt-0.5">
-                          📍 {caseItem.segment.split('-')[0]?.trim() || caseItem.segment}
+                          {/* Tên tuyến rút gọn trước dấu "-"; phiếu bảo dưỡng là mã tài sản (CAB-008) nên giữ nguyên */}
+                          📍{' '}
+                          {phase.phaseType === 'maintenance'
+                            ? caseItem.segment
+                            : caseItem.segment.split('-')[0]?.trim() || caseItem.segment}
                           {phase.poleIds && phase.poleIds.length > 0
                             ? ` • ${phase.poleIds.length} cột`
                             : ''}

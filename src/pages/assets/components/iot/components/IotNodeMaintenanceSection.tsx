@@ -119,6 +119,7 @@ export const IotNodeMaintenanceSection: React.FC<{ nodeId: string }> = ({ nodeId
           assetId={nodeId}
           assetLabel={nodeId}
           communeId={detail.commune_id}
+          activeWorkOrderId={detail.active_maintenance_work_order_id}
         />
       </div>
     )

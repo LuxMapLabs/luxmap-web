@@ -91,6 +91,8 @@ export type TopologySource = 'verified' | 'inferred'
 
 export type UserRole = 'superior' | 'manager' | 'field_engineer' | 'system_admin'
 
+export type WarrantyAssetKind = 'fixture' | 'cabinet' | 'iot_node'
+
 export type WarrantyStatus = 'active' | 'expiring' | 'expired' | 'unknown'
 
 export type WorkOrderStatus = 'open' | 'assigned' | 'in_progress' | 'done' | 'verified' | 'cancelled'

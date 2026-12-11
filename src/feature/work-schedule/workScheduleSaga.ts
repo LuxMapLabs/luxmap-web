@@ -32,7 +32,7 @@ import type { RootState } from '../../redux/rootReducer'
 import { fetchDashboardDataRequest } from '../dashboard/dashboardSlice'
 import type { SegmentListItem, SegmentDetail } from '../../types/assets/segments'
 import type { SetPoleLocationRequest, PoleListItem, PoleListItemPagedResult } from '../../types/assets/poles'
-import { fetchAssetsRequest } from '../assets/assetSlice'
+import { fetchAssetsRequest, fetchMaintenanceTargetsRequest } from '../assets/assetSlice'
 import assetAPI from '../assets/assetAPI'
 import { fetchMapLayersRequest } from '../map/mapSlice'
 import { isSameLine, orderedPolesOfSegment } from '../../utils/gis-map/segmentPoleOrder'
@@ -248,6 +248,15 @@ export function extractApiErrorMessage(err: unknown, fallbackMessage: string): s
       return 'Sự cố được chọn đang được xử lý trong một phiếu công tác khác.'
     }
 
+    if (code === 'ASSET_ALREADY_IN_MAINTENANCE') {
+      const assetId = typeof details?.asset_id === 'string' ? details.asset_id : ''
+      const woId = typeof details?.work_order_id === 'string' ? details.work_order_id : ''
+      if (assetId && woId) {
+        return `Tài sản ${assetId} đang có phiếu bảo dưỡng ${woId}. Hãy chọn lại tài sản rồi tạo phiếu.`
+      }
+      return 'Có tài sản đang nằm trong phiếu bảo dưỡng khác. Hãy chọn lại tài sản rồi tạo phiếu.'
+    }
+
     if (code === 'VALIDATION_FAILED') {
       const field = typeof details?.field === 'string' ? details.field : ''
       const fieldMessages: Record<string, string> = {
@@ -261,6 +270,7 @@ export function extractApiErrorMessage(err: unknown, fallbackMessage: string): s
         lat: 'Vĩ độ (Lat) của cột đèn không hợp lệ (phải nằm trong khoảng -90 đến 90).',
         lng: 'Kinh độ (Lng) của cột đèn không hợp lệ (phải nằm trong khoảng -180 đến 180).',
         fault_ids: 'Danh sách sự cố được chọn không hợp lệ.',
+        asset_targets: 'Danh sách tài sản bảo dưỡng không hợp lệ (từ 1 đến 200 tủ điện hoặc IoT node cùng xã).',
         fault_outcomes: 'Kết quả kiểm tra sự cố không hợp lệ.',
         note: 'Nội dung ghi chú không hợp lệ (từ 1 đến 500 ký tự).',
       }
@@ -296,7 +306,7 @@ export function extractApiErrorMessage(err: unknown, fallbackMessage: string): s
       POLE_PHOTO_TARGET_CHANGED: 'Thông tin cột đèn của báo cáo đã thay đổi trên hệ thống.',
       CROSS_COMMUNE_REFERENCE: 'Dữ liệu được chọn không thuộc cùng địa bàn xã/phường.',
       WORK_ORDER_NOT_FOUND: 'Không tìm thấy phiếu công tác hoặc bạn không có quyền truy cập.',
-      ASSET_NOT_FOUND: 'Không tìm thấy tuyến đường hoặc cột đèn trong hệ thống.',
+      ASSET_NOT_FOUND: 'Không tìm thấy tài sản được chọn trong hệ thống.',
       POLE_NOT_FOUND: 'Không tìm thấy cột đèn trong hệ thống.',
       POLE_NOT_IN_WORK_ORDER: 'Cột đèn không nằm trong danh sách của phiếu công tác này.',
       WORK_ORDER_NOT_IN_PROGRESS: 'Phiếu công tác chưa ở trạng thái đang thực hiện.',
@@ -431,7 +441,7 @@ function* handleFetchAssignees(action: PayloadAction<string | undefined>) {
 /**
  * Worker saga tạo mới lệnh công tác
  */
-function* handleCreateWorkOrder(
+export function* handleCreateWorkOrder(
   action: PayloadAction<{ request: CreateWorkOrderRequest; attachmentFiles?: File[] }>
 ) {
   try {
@@ -462,10 +472,14 @@ function* handleCreateWorkOrder(
     if (requestPayload.task_kind === 'pole_gps_update' && requestPayload.segment_id) {
       yield put(fetchBusyGpsPolesRequest(requestPayload.segment_id))
     }
+    // Popup tủ ở trang Tài sản đọc phiếu đang giữ tủ từ danh sách tài sản
+    if (requestPayload.task_kind === 'maintenance') yield put(fetchAssetsRequest())
   } catch (error: any) {
     const errorMsg = extractApiErrorMessage(error, 'Không thể tạo lệnh công tác trên máy chủ')
     yield put(createWorkOrderFailure(errorMsg))
     toast.error(errorMsg)
+    // Tài sản có thể vừa vào phiếu khác hoặc bị xoá: tải lại để form khoá đúng các dòng đó
+    if (action.payload.request.task_kind === 'maintenance') yield put(fetchMaintenanceTargetsRequest())
     // WSR-2: sự cố QR chưa qua kiểm tra; trang Lịch gợi ý tạo phiếu kiểm tra cho đúng các sự cố này
     const apiError = getApiErrorPayload(error)
     const faultIds = apiError?.details?.fault_ids

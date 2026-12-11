@@ -39,7 +39,7 @@ import type {
   IotNodeCredential,
   IotNodeItem,
 } from '../../types/assets/iot-nodes'
-import type { MaintenanceDueItemPagedResult } from '../../types/assets/maintenance-due'
+import type { MaintenanceDueItem, MaintenanceDueItemPagedResult } from '../../types/assets/maintenance-due'
 import type { AssetMaintenanceItemPagedResult, CreateAssetMaintenanceRequest } from '../../types/assets/maintenance'
 import type { WorkOrderAssignee, WorkOrderAssigneePagedResult } from '../../types/workorders/orders'
 import { workScheduleAPI } from '../work-schedule/workScheduleAPI'
@@ -55,6 +55,9 @@ import {
   fetchMaintenancePerformersRequest,
   fetchMaintenancePerformersSuccess,
   fetchMaintenancePerformersFailure,
+  fetchMaintenanceTargetsRequest,
+  fetchMaintenanceTargetsSuccess,
+  fetchMaintenanceTargetsFailure,
   createMaintenanceRequest,
   MAINTENANCE_HISTORY_PAGE_SIZE,
   DEFAULT_MAINTENANCE_DUE_FILTER,
@@ -874,6 +877,12 @@ export function maintenanceDueParams(filter: MaintenanceDueFilter) {
 export function* handleFetchMaintenanceDue(action: PayloadAction<MaintenanceDueFilter>) {
   try {
     const result = (yield call(assetAPI.getMaintenanceDue, maintenanceDueParams(action.payload))) as MaintenanceDueItemPagedResult
+    // Trang đang xem không còn dòng nào (tài sản vừa đổi trạng thái): lùi về trang cuối còn dữ liệu
+    const lastPage = Math.max(1, Math.ceil((result.total ?? 0) / MAINTENANCE_DUE_PAGE_SIZE))
+    if (action.payload.page > lastPage) {
+      yield put(fetchMaintenanceDueRequest({ ...action.payload, page: lastPage }))
+      return
+    }
     yield put(fetchMaintenanceDueSuccess({ items: result.items || [], total: result.total ?? 0 }))
   } catch (error: unknown) {
     yield put(fetchMaintenanceDueFailure(getErrorMessage(error, 'Không tải được danh sách bảo dưỡng')))
@@ -928,6 +937,26 @@ export function* handleFetchMaintenancePerformers(action: PayloadAction<string>)
     yield put(fetchMaintenancePerformersSuccess(all))
   } catch (error: unknown) {
     yield put(fetchMaintenancePerformersFailure(getErrorMessage(error, 'Không tải được danh sách kỹ sư')))
+  }
+}
+
+// Form Tạo sự vụ: đọc hết tủ điện + IoT node (đủ 4 trạng thái), kèm phiếu bảo dưỡng đang giữ từng tài sản
+export function* handleFetchMaintenanceTargets() {
+  try {
+    const all: MaintenanceDueItem[] = []
+    for (let page = 1; ; page++) {
+      const result = (yield call(assetAPI.getMaintenanceDue, {
+        status: 'overdue,due,upcoming,unknown',
+        page,
+        page_size: 200,
+      })) as MaintenanceDueItemPagedResult
+      const items = result.items || []
+      all.push(...items)
+      if (items.length === 0 || all.length >= (result.total ?? 0)) break
+    }
+    yield put(fetchMaintenanceTargetsSuccess(all))
+  } catch (error: unknown) {
+    yield put(fetchMaintenanceTargetsFailure(getErrorMessage(error, 'Không tải được danh sách tài sản cần bảo dưỡng')))
   }
 }
 
@@ -1194,6 +1223,7 @@ export default function* assetSaga() {
   yield takeLatest(fetchMaintenanceDueCountRequest.type, handleFetchMaintenanceDueCount)
   yield takeLatest(fetchMaintenanceHistoryRequest.type, handleFetchMaintenanceHistory)
   yield takeLatest(fetchMaintenancePerformersRequest.type, handleFetchMaintenancePerformers)
+  yield takeLatest(fetchMaintenanceTargetsRequest.type, handleFetchMaintenanceTargets)
   yield takeLeading(createMaintenanceRequest.type, handleCreateMaintenance)
   yield takeLatest(createSegmentRequest.type, handleCreateSegment)
   yield takeLatest(updateSegmentRequest.type, handleUpdateSegment)
