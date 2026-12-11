@@ -97,7 +97,7 @@ function changeOf(item: ReviewedImportItem, decisions: Decisions): Change {
   return item.status === 'UNCHANGED' ? 'unchanged' : 'changed'
 }
 
-/** Những dòng sẽ không được nhập vì tủ, mạch hoặc cột cha bị bỏ cả nhánh. */
+/** Những dòng sẽ không được nhập: dòng chọn "Không thêm", và đèn của cột mới không được thêm. */
 export function skippedKeys(data: ImportPreviewData, decisions: Decisions): Set<string> {
   const items = data.preview.items ?? []
   const skipped = new Set(
@@ -105,20 +105,11 @@ export function skippedKeys(data: ImportPreviewData, decisions: Decisions): Set<
       .filter((i) => decisions[i.conflict_id ?? ''] === 'SKIP_BRANCH')
       .map((i) => assetKey(i.asset_type, i.asset_code))
   )
-  const { feederCabinet, poleFeeder, poleSegment, lampPole } = data.file
-  const parents = [
-    ['feeder', 'cabinet', feederCabinet],
-    ['pole', 'feeder', poleFeeder],
-    ['pole', 'segment', poleSegment],
-    ['fixture', 'pole', lampPole],
-  ] as const
-  // Duyệt từ trên xuống nên việc bỏ lan hết xuống nhánh
-  for (const [type, parentType, parentOf] of parents) {
-    for (const item of items) {
-      const code = item.asset_code ?? ''
-      if (item.asset_type !== type || !isNew(item)) continue
-      if (skipped.has(assetKey(parentType, parentOf[code]))) skipped.add(assetKey(type, code))
-    }
+  for (const item of items) {
+    const code = item.asset_code ?? ''
+    if (item.asset_type !== 'fixture' || !isNew(item)) continue
+    if (skipped.has(assetKey('pole', data.file.lampPole[code])))
+      skipped.add(assetKey('fixture', code))
   }
   return skipped
 }
@@ -261,10 +252,12 @@ export function buildFeederLines(
   const items = new Map(
     (data.preview.items ?? []).map((item) => [assetKey(item.asset_type, item.asset_code), item])
   )
-  // Liên kết trong tệp chỉ được dùng khi người nhập không chọn giữ dữ liệu cũ
-  const fromFile = (key: string) => {
+  const skipped = skippedKeys(data, decisions)
+  // Liên kết trong tệp chỉ được dùng khi dòng được ghi và tài sản cha không bị bỏ
+  const fromFile = (key: string, parentType: string, parent: string | undefined) => {
     const item = items.get(key)
-    return Boolean(item) && decisions[item?.conflict_id ?? ''] !== 'KEEP_EXISTING'
+    if (!item || skipped.has(key) || skipped.has(assetKey(parentType, parent))) return undefined
+    return decisions[item.conflict_id ?? ''] === 'KEEP_EXISTING' ? undefined : parent
   }
 
   const side = (
@@ -298,10 +291,10 @@ export function buildFeederLines(
     after: side(
       'after',
       (pole) =>
-        (fromFile(assetKey('pole', pole)) ? data.file.poleFeeder[pole] : undefined) ??
+        fromFile(assetKey('pole', pole), 'feeder', data.file.poleFeeder[pole]) ??
         existingFeeder[pole],
       (feeder) =>
-        (fromFile(assetKey('feeder', feeder)) ? data.file.feederCabinet[feeder] : undefined) ??
+        fromFile(assetKey('feeder', feeder), 'cabinet', data.file.feederCabinet[feeder]) ??
         existingCabinet[feeder],
       (feeder) => {
         const item = items.get(assetKey('feeder', feeder))
@@ -338,6 +331,8 @@ export function emptyRoutes(data: ImportPreviewData, decisions: Decisions): Empt
       const poleCode = pole.asset_code ?? ''
       const target = data.file.poleSegment[poleCode]
       if (!target || skipped.has(assetKey('pole', poleCode))) continue
+      // Tuyến đích không được thêm thì cột đang có giữ tuyến hiện tại
+      if (skipped.has(assetKey('segment', target))) continue
       if (decisions[pole.conflict_id ?? ''] === 'KEEP_EXISTING') continue
       const current = data.existingPoles.find((p) => p.external_ref === poleCode)
       const onThisRoute = Boolean(existing) && current?.segment_id === existing?.segment_id
@@ -362,18 +357,19 @@ export interface LinkWarning {
 }
 
 /**
- * Tài sản mới sẽ thiếu liên kết sau khi nhập: tủ chưa có mạch, mạch chưa thuộc tủ,
- * cột chưa thuộc mạch hoặc tuyến. Chỉ cảnh báo, không chặn lưu.
+ * Liên kết sẽ thiếu sau khi nhập: tủ mới chưa có mạch, mạch mới chưa thuộc tủ, cột mới chưa thuộc
+ * mạch hoặc tuyến, và tài sản đang có phải giữ liên kết cũ vì cha mới không được thêm.
+ * Chỉ cảnh báo, không chặn lưu.
  */
 export function linkWarnings(data: ImportPreviewData, decisions: Decisions): LinkWarning[] {
   const { feederCabinet, poleFeeder, poleSegment } = data.file
   const skipped = skippedKeys(data, decisions)
   const items = (data.preview.items ?? []).filter(
-    (item) => isNew(item) && !skipped.has(assetKey(item.asset_type, item.asset_code))
+    (item) => !skipped.has(assetKey(item.asset_type, item.asset_code))
   )
   const kept = (type: string, code: string) => !skipped.has(assetKey(type, code))
 
-  // Tủ đã có mạch: mạch trong tệp trỏ tới tủ, hoặc mạch đang có trên hệ thống
+  // Tủ đã có mạch: mạch được ghi trong tệp trỏ tới tủ, hoặc mạch đang có trên hệ thống
   const cabinetCodeById = new Map(data.existingCabinets.map((c) => [c.cabinet_id, c.external_ref]))
   const cabinetsWithFeeder = new Set<string>()
   for (const [feeder, cabinet] of Object.entries(feederCabinet))
@@ -385,62 +381,38 @@ export function linkWarnings(data: ImportPreviewData, decisions: Decisions): Lin
 
   return items.flatMap((item): LinkWarning[] => {
     const code = item.asset_code ?? ''
-    const key = assetKey(item.asset_type, code)
+    const type = item.asset_type ?? ''
+    const key = assetKey(type, code)
     const warn = (text: string) => [{ key, text }]
-    if (item.asset_type === 'cabinet' && !cabinetsWithFeeder.has(code))
-      return warn(`Tủ ${code} chưa có mạch nào.`)
-    if (item.asset_type === 'feeder' && !feederCabinet[code])
-      return warn(`Mạch ${code} chưa thuộc tủ nào.`)
-    if (item.asset_type === 'pole')
-      return [
-        ...(poleFeeder[code] ? [] : warn(`Cột ${code} chưa thuộc mạch nào.`)),
-        ...(poleSegment[code] ? [] : warn(`Cột ${code} chưa thuộc tuyến nào.`)),
-      ]
-    return []
-  })
-}
+    const links: [string, string, string | undefined][] =
+      type === 'feeder'
+        ? [['cabinet', 'tủ', feederCabinet[code]]]
+        : type === 'pole'
+          ? [
+              ['feeder', 'mạch', poleFeeder[code]],
+              ['segment', 'tuyến', poleSegment[code]],
+            ]
+          : []
+    const name = type === 'feeder' ? 'Mạch' : 'Cột'
 
-const PARENT_NAMES: Record<string, string> = {
-  segment: 'tuyến',
-  cabinet: 'tủ',
-  feeder: 'mạch',
-  pole: 'cột',
-}
-
-/** Tài sản cha nào đã chọn "Không thêm" nên kéo theo tài sản này, ví dụ "tủ LB-TU-02". */
-export function skipCause(
-  data: ImportPreviewData,
-  decisions: Decisions,
-  type: string,
-  code: string
-): string | null {
-  const { feederCabinet, poleFeeder, poleSegment, lampPole } = data.file
-  const roots = new Set(
-    (data.preview.items ?? [])
-      .filter((i) => decisions[i.conflict_id ?? ''] === 'SKIP_BRANCH')
-      .map((i) => assetKey(i.asset_type, i.asset_code))
-  )
-  const parentsOf = (t: string, c: string): [string, string | undefined][] => {
-    if (t === 'fixture') return [['pole', lampPole[c]]]
-    if (t === 'pole')
-      return [
-        ['feeder', poleFeeder[c]],
-        ['segment', poleSegment[c]],
-      ]
-    if (t === 'feeder') return [['cabinet', feederCabinet[c]]]
-    return []
-  }
-  const find = (t: string, c: string): string | null => {
-    for (const [parentType, parentCode] of parentsOf(t, c)) {
-      if (!parentCode) continue
-      if (roots.has(assetKey(parentType, parentCode)))
-        return `${PARENT_NAMES[parentType]} ${parentCode}`
-      const deeper = find(parentType, parentCode)
-      if (deeper) return deeper
+    if (!isNew(item)) {
+      if (decisions[item.conflict_id ?? ''] !== 'USE_IMPORTED') return []
+      return links.flatMap(([parentType, parentName, parent]) =>
+        parent && !kept(parentType, parent)
+          ? warn(
+              `${name} ${code} giữ ${parentName} hiện tại vì ${parentName} ${parent} không được thêm.`
+            )
+          : []
+      )
     }
-    return null
-  }
-  return find(type, code)
+    if (type === 'cabinet' && !cabinetsWithFeeder.has(code))
+      return warn(`Tủ ${code} chưa có mạch nào.`)
+    return links.flatMap(([parentType, parentName, parent]) =>
+      parent && kept(parentType, parent)
+        ? []
+        : warn(`${name} ${code} chưa thuộc ${parentName} nào.`)
+    )
+  })
 }
 
 /** Điểm để bản đồ bay tới khi bấm một thay đổi trong danh sách. */
