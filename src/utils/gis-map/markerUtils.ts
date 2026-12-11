@@ -119,6 +119,53 @@ export function poleMarkerSignature(
   ])
 }
 
+/** Khối cầu của marker cột, dùng chung cho bản đồ GIS và bản đồ xem trước khi nhập tệp. */
+export function poleSphereSvg({
+  id,
+  size,
+  sphere,
+  stroke,
+  strokeWidth = 1.3,
+}: {
+  id: string
+  size: number
+  sphere: { highlight: string; body: string; deep: string; shadow: string }
+  stroke?: string
+  strokeWidth?: number
+}): string {
+  const { highlight: cHighlight, body: cBody, deep: cDeep, shadow: cShadow } = sphere
+  return `
+    <!-- Rich 3D Glass Sphere Marker SVG -->
+    <svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="position: relative; z-index: 2; filter: drop-shadow(0 2.5px 3.5px rgba(0,0,0,0.4)); pointer-events: none;">
+      <defs>
+        <!-- 3D Spherical Volume Gradient (Light Source from Top-Left) -->
+        <radialGradient id="sphere-${id}" cx="32%" cy="28%" r="75%">
+          <stop offset="0%" stop-color="${cHighlight}" />
+          <stop offset="35%" stop-color="${cBody}" />
+          <stop offset="75%" stop-color="${cDeep}" />
+          <stop offset="100%" stop-color="${cShadow}" />
+        </radialGradient>
+        <!-- 3D Bevel Rim Gradient (Brighter on top, subtle at bottom) -->
+        <linearGradient id="rim-${id}" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+          <stop offset="100%" stop-color="#ffffff" stop-opacity="0.25" />
+        </linearGradient>
+        <!-- Top Gloss Sheen (Smooth Glass Dome Reflection) -->
+        <linearGradient id="gloss-${id}" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.6" />
+          <stop offset="100%" stop-color="#ffffff" stop-opacity="0.04" />
+        </linearGradient>
+      </defs>
+
+      <!-- 1. 3D Sphere Base with 3D Light-Reflecting Bevel Rim -->
+      <circle cx="12" cy="12" r="9.5" fill="url(#sphere-${id})" stroke="${stroke ?? `url(#rim-${id})`}" stroke-width="${strokeWidth}" />
+
+      <!-- 2. Curved Top Glass Sheen (Độ cong vòm kính phản quang 3D) -->
+      <ellipse cx="12" cy="7" rx="5" ry="2.2" fill="url(#gloss-${id})" />
+    </svg>
+  `
+}
+
 interface CreatePoleMarkerParams {
   feature: PoleFeature
   isSelected: boolean
@@ -149,7 +196,7 @@ export function createPoleMarkerElement({
   const poleId = p.pole_id || Math.random().toString(36).substring(2, 6)
 
   // Màu khối cầu theo trạng thái hiển thị (fixture_status + power_state của mạch, xem poleLampState)
-  const { highlight: cHighlight, body: cBody, deep: cDeep, shadow: cShadow, glow } = POLE_LAMP_UI[lamp].sphere
+  const { glow } = POLE_LAMP_UI[lamp].sphere
   const glowCol = isManagedBySelectedCabinet && (lamp === 'on' || lamp === 'normal') ? 'rgba(16, 185, 129, 0.7)' : glow
 
   const isPulsing = lamp === 'out' || isSelected || isManagedBySelectedCabinet
@@ -185,34 +232,13 @@ export function createPoleMarkerElement({
     <!-- Subtle Ambient Glow -->
     <div style="position: absolute; inset: ${isManagedBySelectedCabinet ? '-5px' : '-3px'}; border-radius: 9999px; background: ${glowCol}; filter: blur(${isManagedBySelectedCabinet ? '3.5px' : '2.5px'}); ${isPulsing ? 'animation: pulse 1.8s infinite;' : ''}; pointer-events: none;"></div>
 
-    <!-- Rich 3D Glass Sphere Marker SVG -->
-    <svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="position: relative; z-index: 2; filter: drop-shadow(0 2.5px 3.5px rgba(0,0,0,0.4)); pointer-events: none;">
-      <defs>
-        <!-- 3D Spherical Volume Gradient (Light Source from Top-Left) -->
-        <radialGradient id="sphere-${poleId}" cx="32%" cy="28%" r="75%">
-          <stop offset="0%" stop-color="${cHighlight}" />
-          <stop offset="35%" stop-color="${cBody}" />
-          <stop offset="75%" stop-color="${cDeep}" />
-          <stop offset="100%" stop-color="${cShadow}" />
-        </radialGradient>
-        <!-- 3D Bevel Rim Gradient (Brighter on top, subtle at bottom) -->
-        <linearGradient id="rim-${poleId}" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
-          <stop offset="100%" stop-color="#ffffff" stop-opacity="0.25" />
-        </linearGradient>
-        <!-- Top Gloss Sheen (Smooth Glass Dome Reflection) -->
-        <linearGradient id="gloss-${poleId}" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.6" />
-          <stop offset="100%" stop-color="#ffffff" stop-opacity="0.04" />
-        </linearGradient>
-      </defs>
-
-      <!-- 1. 3D Sphere Base with 3D Light-Reflecting Bevel Rim -->
-      <circle cx="12" cy="12" r="9.5" fill="url(#sphere-${poleId})" stroke="${isManagedBySelectedCabinet ? '#ffffff' : `url(#rim-${poleId})`}" stroke-width="${isManagedBySelectedCabinet ? '2' : '1.3'}" />
-
-      <!-- 2. Curved Top Glass Sheen (Độ cong vòm kính phản quang 3D) -->
-      <ellipse cx="12" cy="7" rx="5" ry="2.2" fill="url(#gloss-${poleId})" />
-    </svg>
+    ${poleSphereSvg({
+      id: String(poleId),
+      size,
+      sphere: POLE_LAMP_UI[lamp].sphere,
+      stroke: isManagedBySelectedCabinet ? '#ffffff' : undefined,
+      strokeWidth: isManagedBySelectedCabinet ? 2 : 1.3,
+    })}
 
     <!-- POI Indicator -->
     ${

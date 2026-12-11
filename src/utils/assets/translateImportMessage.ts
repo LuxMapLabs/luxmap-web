@@ -2,6 +2,14 @@ type TranslationRule = [RegExp, (m: RegExpMatchArray) => string]
 
 const TRANSLATION_RULES: TranslationRule[] = [
   // 1 & 2: Required
+  [
+    /^That position is outside the boundary of commune '(.*)' \(.*\)\.$/,
+    (m) => `Vị trí nằm ngoài ranh giới ${m[1]}. Sửa lại toạ độ trong tệp.`,
+  ],
+  [
+    /^Commune '(.*)' \(.*\) has no boundary yet.*$/,
+    (m) => `${m[1]} chưa có ranh giới. Nhờ quản trị viên khai báo rồi nhập lại.`,
+  ],
   [/^Required, but the cell is empty\.$/, () => 'Ô bắt buộc đang trống.'],
   [/^Geometry is required\.$/, () => 'Ô bắt buộc đang trống.'],
 

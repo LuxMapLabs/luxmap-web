@@ -1,0 +1,451 @@
+import type { ImportPreviewData } from '../../../../feature/assetImport/importSlice'
+import type { ReviewedImportConflict, ReviewedImportItem } from '../../../../types/assets/import'
+import { parsePointWkt, type LngLat } from '../../../../utils/assets/importPositions'
+
+export type Decisions = Record<string, string>
+export type Change = 'new' | 'changed' | 'kept' | 'unchanged'
+
+export const FIELD_LABELS: Record<string, string> = {
+  external_ref: 'Mã',
+  segment_name: 'Tên tuyến',
+  road_class: 'Cấp đường',
+  length_m: 'Chiều dài (m)',
+  geom_wkt: 'Vị trí',
+  cabinet_name: 'Tên tủ',
+  feeder_name: 'Tên mạch',
+  cabinet_external_ref: 'Mã tủ',
+  segment_external_ref: 'Mã tuyến',
+  feeder_external_ref: 'Mã mạch',
+  pole_external_ref: 'Mã cột',
+  note: 'Ghi chú',
+  near_sensitive_poi: 'Gần điểm nhạy cảm',
+  lamp_code: 'Mã đèn',
+  lamp_model: 'Model đèn',
+  lamp_watt: 'Công suất (W)',
+  install_date: 'Ngày lắp',
+  warranty_expiry: 'Hết bảo hành',
+  lamp_count: 'Số bóng',
+  removed_date: 'Ngày tháo',
+  managing_unit: 'Đơn vị quản lý',
+  rated_capacity_kva: 'Công suất định mức (kVA)',
+  maintenance_interval_months: 'Chu kỳ bảo trì (tháng)',
+  rated_lifetime_hours: 'Tuổi thọ danh định (giờ)',
+  initial_status: 'Trạng thái ban đầu',
+  cabinet_source: 'Độ tin cậy liên kết tủ',
+  feeder_source: 'Độ tin cậy liên kết mạch',
+  fixture_type: 'Loại đèn',
+  power_source: 'Nguồn điện',
+}
+
+export const assetKey = (type: string | null | undefined, code: string | null | undefined) =>
+  `${type}:${code}`
+
+/** Xung đột nằm dưới một nhánh đã chọn "Bỏ cả nhánh" thì không cần quyết định. */
+export function isSkippedByBranch(conflict: ReviewedImportConflict, decisions: Decisions): boolean {
+  return (conflict.dependencies ?? []).some((id) => decisions[id] === 'SKIP_BRANCH')
+}
+
+const NEW_NAMES: Record<string, string> = {
+  segment: 'tuyến',
+  cabinet: 'tủ',
+  feeder: 'mạch',
+  pole: 'cột',
+}
+const KEEP_ACTIONS = ['KEEP_EXISTING', 'SKIP_BRANCH']
+
+/** Gán mã chỉ ghi mã và model vào đèn đang lắp, nên chỉ dùng được khi không còn gì khác. */
+function onlyAddsCode({ existing_data, incoming_data }: ReviewedImportConflict) {
+  return Object.entries(incoming_data ?? {}).every(
+    ([field, value]) =>
+      ['lamp_code', 'lamp_model'].includes(field) ||
+      !value ||
+      !(field in (existing_data ?? {})) ||
+      existing_data?.[field] === value
+  )
+}
+
+/** Người nhập chỉ chọn giữ cũ hoặc dùng mới; lệnh cụ thể gửi cho BE được chọn ở đây. */
+export function choicesOf(conflict: ReviewedImportConflict) {
+  const actions = conflict.available_actions ?? []
+  const keep = actions.find((action) => KEEP_ACTIONS.includes(action))
+  const others = actions.filter((action) => !KEEP_ACTIONS.includes(action))
+  const preferred = onlyAddsCode(conflict) ? 'ASSIGN_CODE_TO_EXISTING' : 'REPLACE_LAMP'
+  const use = others.includes(preferred) ? preferred : others[0]
+  return [
+    ...(keep
+      ? [{ action: keep, label: keep === 'SKIP_BRANCH' ? 'Không thêm' : 'Giữ dữ liệu cũ' }]
+      : []),
+    ...(use
+      ? [
+          {
+            action: use,
+            label:
+              use === 'MERGE_BRANCH'
+                ? `Thêm ${NEW_NAMES[conflict.asset_type ?? ''] ?? 'mới'}`
+                : 'Dùng dữ liệu mới',
+          },
+        ]
+      : []),
+  ]
+}
+
+const isNew = (item: ReviewedImportItem) => item.status === 'NEW' || item.status === 'NEW_CHILD'
+
+function changeOf(item: ReviewedImportItem, decisions: Decisions): Change {
+  if (decisions[item.conflict_id ?? ''] === 'KEEP_EXISTING') return 'kept'
+  if (isNew(item)) return 'new'
+  return item.status === 'UNCHANGED' ? 'unchanged' : 'changed'
+}
+
+/** Những dòng sẽ không được nhập vì tủ, mạch hoặc cột cha bị bỏ cả nhánh. */
+export function skippedKeys(data: ImportPreviewData, decisions: Decisions): Set<string> {
+  const items = data.preview.items ?? []
+  const skipped = new Set(
+    items
+      .filter((i) => decisions[i.conflict_id ?? ''] === 'SKIP_BRANCH')
+      .map((i) => assetKey(i.asset_type, i.asset_code))
+  )
+  const { feederCabinet, poleFeeder, poleSegment, lampPole } = data.file
+  const parents = [
+    ['feeder', 'cabinet', feederCabinet],
+    ['pole', 'feeder', poleFeeder],
+    ['pole', 'segment', poleSegment],
+    ['fixture', 'pole', lampPole],
+  ] as const
+  // Duyệt từ trên xuống nên việc bỏ lan hết xuống nhánh
+  for (const [type, parentType, parentOf] of parents) {
+    for (const item of items) {
+      const code = item.asset_code ?? ''
+      if (item.asset_type !== type || !isNew(item)) continue
+      if (skipped.has(assetKey(parentType, parentOf[code]))) skipped.add(assetKey(type, code))
+    }
+  }
+  return skipped
+}
+
+export interface AssetPoint {
+  code: string
+  change: Change
+  before: LngLat | null
+  after: LngLat | null
+}
+
+interface Existing {
+  code: string
+  position: LngLat | null
+}
+
+const toPosition = (location: { lat?: number | null; lng?: number | null } | null | undefined) =>
+  location?.lng != null && location.lat != null ? ([location.lng, location.lat] as LngLat) : null
+
+function buildPoints(
+  data: ImportPreviewData,
+  decisions: Decisions,
+  type: 'pole' | 'cabinet',
+  existing: Existing[],
+  filePositions: Record<string, LngLat>
+): AssetPoint[] {
+  const conflicts = new Map((data.preview.conflicts ?? []).map((c) => [c.conflict_id, c]))
+  const items = new Map(
+    (data.preview.items ?? [])
+      .filter((item) => item.asset_type === type)
+      .map((item) => [item.asset_code ?? '', item])
+  )
+  const skipped = skippedKeys(data, decisions)
+
+  const points: AssetPoint[] = existing.map(({ code, position }) => {
+    const item = items.get(code)
+    items.delete(code)
+    if (!item) return { code, change: 'unchanged', before: position, after: position }
+    const change = changeOf(item, decisions)
+    const incoming =
+      parsePointWkt(conflicts.get(item.conflict_id ?? '')?.incoming_data?.geom_wkt) ??
+      filePositions[code]
+    return {
+      code,
+      change,
+      before: position,
+      after: change === 'kept' ? position : (incoming ?? position),
+    }
+  })
+
+  // Còn lại trong items là tài sản chưa có trên hệ thống
+  for (const code of items.keys()) {
+    if (skipped.has(assetKey(type, code))) continue
+    points.push({ code, change: 'new', before: null, after: filePositions[code] ?? null })
+  }
+  return points
+}
+
+export const buildPolePoints = (data: ImportPreviewData, decisions: Decisions) =>
+  buildPoints(
+    data,
+    decisions,
+    'pole',
+    data.existingPoles.map((p) => ({
+      code: p.external_ref ?? p.pole_id ?? '',
+      position: toPosition(p.location),
+    })),
+    data.file.poles
+  )
+
+export const buildCabinetPoints = (data: ImportPreviewData, decisions: Decisions) =>
+  buildPoints(
+    data,
+    decisions,
+    'cabinet',
+    data.existingCabinets.map((c) => ({
+      code: c.external_ref ?? c.cabinet_id ?? '',
+      position: toPosition(c.location),
+    })),
+    data.file.cabinets
+  )
+
+export interface DiffLine {
+  kind: 'road' | 'feeder'
+  change: Change
+  line: LngLat[]
+}
+
+export interface DiffLines {
+  before: DiffLine[]
+  after: DiffLine[]
+}
+
+/** Đường tuyến trước và sau khi nhập, theo đúng lựa chọn đang đánh dấu. */
+export function buildSegmentLines(data: ImportPreviewData, decisions: Decisions): DiffLines {
+  const items = new Map(
+    (data.preview.items ?? [])
+      .filter((item) => item.asset_type === 'segment')
+      .map((item) => [item.asset_code ?? '', item])
+  )
+  const road = (change: Change, line: LngLat[]): DiffLine => ({ kind: 'road', change, line })
+  const before = data.existingSegments.map(({ line }) => road('unchanged', line))
+  const after = data.existingSegments.map(({ code, line }) => {
+    const item = items.get(code)
+    items.delete(code)
+    if (!item) return road('unchanged', line)
+    const change = changeOf(item, decisions)
+    return road(change, change === 'kept' ? line : (data.file.segments[code] ?? line))
+  })
+  const skipped = skippedKeys(data, decisions)
+  for (const [code, item] of items) {
+    const line = data.file.segments[code]
+    if (line && isNew(item) && !skipped.has(assetKey('segment', code)))
+      after.push(road('new', line))
+  }
+  return { before, after }
+}
+
+const distance = (a: LngLat, b: LngLat) => Math.hypot(a[0] - b[0], a[1] - b[1])
+
+/** Đường mạch: từ tủ lần lượt qua các cột của mạch, gần trước xa sau. */
+export function buildFeederLines(
+  data: ImportPreviewData,
+  decisions: Decisions,
+  poles: AssetPoint[],
+  cabinets: AssetPoint[]
+): DiffLines {
+  const feederCode = new Map(data.existingFeeders.map((f) => [f.feeder_id, f.external_ref ?? '']))
+  const cabinetCode = new Map(
+    data.existingCabinets.map((c) => [c.cabinet_id, c.external_ref ?? c.cabinet_id ?? ''])
+  )
+  const existingCabinet: Record<string, string> = {}
+  for (const f of data.existingFeeders) {
+    existingCabinet[f.external_ref ?? ''] = cabinetCode.get(f.cabinet?.cabinet_id ?? null) ?? ''
+  }
+  const existingFeeder: Record<string, string> = {}
+  for (const p of data.existingPoles) {
+    existingFeeder[p.external_ref ?? p.pole_id ?? ''] = feederCode.get(p.feeder_id ?? null) ?? ''
+  }
+  const items = new Map(
+    (data.preview.items ?? []).map((item) => [assetKey(item.asset_type, item.asset_code), item])
+  )
+  // Liên kết trong tệp chỉ được dùng khi người nhập không chọn giữ dữ liệu cũ
+  const fromFile = (key: string) => {
+    const item = items.get(key)
+    return Boolean(item) && decisions[item?.conflict_id ?? ''] !== 'KEEP_EXISTING'
+  }
+
+  const side = (
+    position: 'before' | 'after',
+    feederOf: (pole: string) => string | undefined,
+    cabinetOf: (feeder: string) => string | undefined,
+    changeFor: (feeder: string) => Change
+  ) => {
+    const groups = new Map<string, LngLat[]>()
+    for (const pole of poles) {
+      const point = pole[position]
+      const feeder = feederOf(pole.code)
+      if (!point || !feeder) continue
+      groups.set(feeder, [...(groups.get(feeder) ?? []), point])
+    }
+    return [...groups].flatMap(([feeder, points]): DiffLine[] => {
+      const start = cabinets.find((c) => c.code === cabinetOf(feeder))?.[position]
+      if (!start) return []
+      points.sort((a, b) => distance(start, a) - distance(start, b))
+      return [{ kind: 'feeder', change: changeFor(feeder), line: [start, ...points] }]
+    })
+  }
+
+  return {
+    before: side(
+      'before',
+      (pole) => existingFeeder[pole],
+      (feeder) => existingCabinet[feeder],
+      () => 'unchanged'
+    ),
+    after: side(
+      'after',
+      (pole) =>
+        (fromFile(assetKey('pole', pole)) ? data.file.poleFeeder[pole] : undefined) ??
+        existingFeeder[pole],
+      (feeder) =>
+        (fromFile(assetKey('feeder', feeder)) ? data.file.feederCabinet[feeder] : undefined) ??
+        existingCabinet[feeder],
+      (feeder) => {
+        const item = items.get(assetKey('feeder', feeder))
+        return item ? changeOf(item, decisions) : 'unchanged'
+      }
+    ),
+  }
+}
+
+export interface EmptyRoute {
+  code: string
+  /** null: tuyến mới, chưa có trên hệ thống. */
+  segmentId: string | null
+  /** delete: hỏi xoá tuyến đang có; note: chỉ nhắc; new: tuyến mới trong tệp chưa có cột. */
+  action: 'delete' | 'note' | 'new'
+}
+
+/** Các tuyến trong tệp mà sau khi nhập không có cột nào. */
+export function emptyRoutes(data: ImportPreviewData, decisions: Decisions): EmptyRoute[] {
+  const items = data.preview.items ?? []
+  const skipped = skippedKeys(data, decisions)
+  const poleItems = items.filter((item) => item.asset_type === 'pole')
+
+  return items.flatMap((item): EmptyRoute[] => {
+    const code = item.asset_code ?? ''
+    // Tuyến mới đã chọn không thêm thì khỏi cảnh báo
+    if (item.asset_type !== 'segment' || skipped.has(assetKey('segment', code))) return []
+    const existing = data.segmentList.find((s) => s.external_ref === code)
+    // Tuyến đang có mà không tải được danh sách thì không đoán
+    if (!existing && !isNew(item)) return []
+
+    let count = existing?.pole_count ?? 0
+    for (const pole of poleItems) {
+      const poleCode = pole.asset_code ?? ''
+      const target = data.file.poleSegment[poleCode]
+      if (!target || skipped.has(assetKey('pole', poleCode))) continue
+      if (decisions[pole.conflict_id ?? ''] === 'KEEP_EXISTING') continue
+      const current = data.existingPoles.find((p) => p.external_ref === poleCode)
+      const onThisRoute = Boolean(existing) && current?.segment_id === existing?.segment_id
+      if (target === code && !onThisRoute) count += 1
+      if (target !== code && onThisRoute) count -= 1
+    }
+    if (count > 0) return []
+
+    const segmentId = existing?.segment_id ?? null
+    if (segmentId) {
+      const action = existing?.pole_count === 0 ? 'delete' : 'note'
+      return [{ code, segmentId, action }]
+    }
+    return [{ code, segmentId, action: 'new' }]
+  })
+}
+
+const PARENT_NAMES: Record<string, string> = {
+  segment: 'tuyến',
+  cabinet: 'tủ',
+  feeder: 'mạch',
+  pole: 'cột',
+}
+
+/** Tài sản cha nào đã chọn "Không thêm" nên kéo theo tài sản này, ví dụ "tủ LB-TU-02". */
+export function skipCause(
+  data: ImportPreviewData,
+  decisions: Decisions,
+  type: string,
+  code: string
+): string | null {
+  const { feederCabinet, poleFeeder, poleSegment, lampPole } = data.file
+  const roots = new Set(
+    (data.preview.items ?? [])
+      .filter((i) => decisions[i.conflict_id ?? ''] === 'SKIP_BRANCH')
+      .map((i) => assetKey(i.asset_type, i.asset_code))
+  )
+  const parentsOf = (t: string, c: string): [string, string | undefined][] => {
+    if (t === 'fixture') return [['pole', lampPole[c]]]
+    if (t === 'pole')
+      return [
+        ['feeder', poleFeeder[c]],
+        ['segment', poleSegment[c]],
+      ]
+    if (t === 'feeder') return [['cabinet', feederCabinet[c]]]
+    return []
+  }
+  const find = (t: string, c: string): string | null => {
+    for (const [parentType, parentCode] of parentsOf(t, c)) {
+      if (!parentCode) continue
+      if (roots.has(assetKey(parentType, parentCode)))
+        return `${PARENT_NAMES[parentType]} ${parentCode}`
+      const deeper = find(parentType, parentCode)
+      if (deeper) return deeper
+    }
+    return null
+  }
+  return find(type, code)
+}
+
+/** Điểm để bản đồ bay tới khi bấm một thay đổi trong danh sách. */
+export function focusPosition(
+  data: ImportPreviewData,
+  key: string,
+  poles: AssetPoint[],
+  cabinets: AssetPoint[]
+): LngLat | null {
+  const split = key.indexOf(':')
+  const type = key.slice(0, split)
+  const code = key.slice(split + 1)
+  const at = (points: AssetPoint[], target: string | null | undefined) => {
+    const point = points.find((p) => p.code === target)
+    return point?.after ?? point?.before ?? null
+  }
+  if (type === 'pole') return at(poles, code)
+  if (type === 'cabinet') return at(cabinets, code)
+  if (type === 'fixture') return at(poles, data.file.lampPole[code])
+  if (type === 'feeder') {
+    const cabinetId = data.existingFeeders.find((f) => f.external_ref === code)?.cabinet?.cabinet_id
+    const existing = data.existingCabinets.find((c) => c.cabinet_id === cabinetId)?.external_ref
+    return at(cabinets, data.file.feederCabinet[code] ?? existing)
+  }
+  const line =
+    data.file.segments[code] ?? data.existingSegments.find((s) => s.code === code)?.line ?? []
+  return line[Math.floor(line.length / 2)] ?? null
+}
+
+function metersBetween([lng1, lat1]: LngLat, [lng2, lat2]: LngLat): number {
+  const rad = Math.PI / 180
+  const x = (lng2 - lng1) * rad * Math.cos(((lat1 + lat2) / 2) * rad)
+  const y = (lat2 - lat1) * rad
+  return Math.hypot(x, y) * 6371000
+}
+
+/** Đổi WKT sang chữ người nhập đọc được: "vĩ độ, kinh độ" hoặc số điểm và chiều dài đường. */
+export function formatGeometry(wkt: string): string {
+  const point = parsePointWkt(wkt)
+  if (point) return `${point[1].toFixed(6)}, ${point[0].toFixed(6)}`
+  const line = /^\s*LINESTRING\s*\((.*)\)\s*$/i.exec(wkt)
+  if (!line) return wkt
+  const points = line[1].split(',').map((pair) => pair.trim().split(/\s+/).map(Number) as LngLat)
+  const length = points.slice(1).reduce((sum, p, i) => sum + metersBetween(points[i], p), 0)
+  return `đường ${points.length} điểm, dài ${Math.round(length)} m`
+}
+
+/** Số mét một điểm bị dời đi, null nếu không phải hai điểm. */
+export function movedMeters(before: string | null | undefined, after: string | null | undefined) {
+  const from = parsePointWkt(before)
+  const to = parsePointWkt(after)
+  return from && to ? Math.round(metersBetween(from, to)) : null
+}
