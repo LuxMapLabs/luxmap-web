@@ -20,6 +20,7 @@ import reportsReducer from '../feature/reports/reportsSlice'
 import iotBridgeReducer from '../feature/iot/iotBridgeSlice'
 import iotMonitorReducer from '../feature/iot/iotMonitorSlice'
 import faultReducer from '../feature/faults/faultSlice'
+import assetImportReducer from '../feature/assetImport/importSlice'
 
 const rootReducer = combineReducers({
     auth: authReducer,
@@ -43,6 +44,7 @@ const rootReducer = combineReducers({
     iotBridge: iotBridgeReducer,
     iotMonitor: iotMonitorReducer,
     faults: faultReducer,
+    assetImport: assetImportReducer,
 })
 
 export type RootState = ReturnType<typeof rootReducer>

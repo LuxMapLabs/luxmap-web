@@ -20,7 +20,7 @@ import { SegmentsTab } from './components/segments/SegmentsTab'
 import { FeedersTab } from './components/feeders/FeedersTab'
 import { IotNodesTab } from './components/iot/IotNodesTab'
 import { MaintenanceDueTab } from './components/maintenance/MaintenanceDueTab'
-import { ImportAssetModal } from './components/ImportAssetModal'
+import { ImportReviewModal } from './components/import/ImportReviewModal'
 import { AssetTabs } from './components/common/AssetTabs'
 import { useAssetData } from '../../hooks/assets/useAssetData'
 
@@ -294,7 +294,7 @@ export const AssetManagementPage: React.FC = () => {
       </div>
 
       {/* Global Import Modal */}
-      <ImportAssetModal
+      <ImportReviewModal
         isOpen={isImportModalOpen}
         onClose={() => dispatch(closeImportModal())}
         onImportSuccess={handleImportSuccess}

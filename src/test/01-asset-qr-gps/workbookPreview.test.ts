@@ -69,8 +69,8 @@ describe('workbookPreview (Task 7a)', { timeout: 30000 }, () => {
         rows: [['POLE-01', 'TUYEN-01', '', '', 'POINT(106.7015 10.7768)', 'false', '']],
       },
       'Bóng đèn': {
-        headers: ['pole_external_ref', 'fixture_type', 'power_source', 'lamp_watt', 'install_date', 'lamp_count', 'removed_date', 'warranty_expiry', 'note'],
-        rows: [['POLE-01', 'led_road_lamp', 'grid', 100, '2024-05-20', 1, '', '', '']],
+        headers: ['pole_external_ref', 'lamp_code', 'fixture_type', 'power_source', 'lamp_watt', 'install_date', 'removed_date', 'warranty_expiry', 'note'],
+        rows: [['POLE-01', 'POLE-01-D', 'led_road_lamp', 'grid', 100, '2024-05-20', '', '', '']],
       },
     })
 
