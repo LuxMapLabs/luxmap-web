@@ -877,6 +877,12 @@ export function maintenanceDueParams(filter: MaintenanceDueFilter) {
 export function* handleFetchMaintenanceDue(action: PayloadAction<MaintenanceDueFilter>) {
   try {
     const result = (yield call(assetAPI.getMaintenanceDue, maintenanceDueParams(action.payload))) as MaintenanceDueItemPagedResult
+    // Trang đang xem không còn dòng nào (tài sản vừa đổi trạng thái): lùi về trang cuối còn dữ liệu
+    const lastPage = Math.max(1, Math.ceil((result.total ?? 0) / MAINTENANCE_DUE_PAGE_SIZE))
+    if (action.payload.page > lastPage) {
+      yield put(fetchMaintenanceDueRequest({ ...action.payload, page: lastPage }))
+      return
+    }
     yield put(fetchMaintenanceDueSuccess({ items: result.items || [], total: result.total ?? 0 }))
   } catch (error: unknown) {
     yield put(fetchMaintenanceDueFailure(getErrorMessage(error, 'Không tải được danh sách bảo dưỡng')))

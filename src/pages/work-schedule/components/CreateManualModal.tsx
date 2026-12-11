@@ -123,6 +123,8 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
     maintenancePerformers,
   } = useSelector((state: RootState) => state.assets)
   const segmentNames = useSelector((state: RootState) => state.workSchedule.segmentNames)
+  // Form chỉ đóng khi máy chủ báo xong: khoá nút trong lúc gửi để bấm hai lần không tạo hai phiếu
+  const isSubmitting = useSelector((state: RootState) => state.workSchedule.isSubmitting)
 
   const [initPhase, setInitPhase] = useState<TaskKind>(initialPhase || 'survey')
   const [targetMode, setTargetMode] = useState<'segment' | 'iot_cabinet'>('segment')
@@ -348,6 +350,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
   const isIotCabinetFault = isPrefilledIotTarget || isManualIotMode
 
   const isSubmitDisabled =
+    isSubmitting ||
     isGeneratingQrPdf ||
     (!isIotCabinetFault && !isMaintenance && !segment) ||
     (isMaintenance && (selectedTargets.length === 0 || !engineers.some((a) => a.user_id === assigneeId))) ||
@@ -962,7 +965,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                   : 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer active:scale-98'
               }`}
             >
-              {isGeneratingQrPdf ? 'Đang tạo tem QR...' : '+ Tạo sự vụ'}
+              {isGeneratingQrPdf ? 'Đang tạo tem QR...' : isSubmitting ? 'Đang tạo sự vụ...' : '+ Tạo sự vụ'}
             </button>
           </div>
         </form>

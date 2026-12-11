@@ -2056,7 +2056,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                           : 'Kỹ sư không ghi nhận vật tư thay thế')}
                     </div>
                     <p className="text-[11px] text-slate-400">
-                      Báo cáo vật tư thực tế do Kỹ sư hiện trường nhập khi hoàn tất sửa chữa.
+                      Báo cáo vật tư thực tế do Kỹ sư hiện trường nhập khi hoàn tất{' '}
+                      {phase.phaseType === 'maintenance' ? 'bảo dưỡng' : 'sửa chữa'}.
                     </p>
                   </div>
                 </div>

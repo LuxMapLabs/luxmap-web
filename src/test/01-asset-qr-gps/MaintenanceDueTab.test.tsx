@@ -120,6 +120,26 @@ describe('MaintenanceDueTab', () => {
     expect(screen.getAllByText('Đến hạn').length).toBeGreaterThanOrEqual(2)
   })
 
+  it('trang đang xem hết dòng thì lùi về trang cuối còn dữ liệu', async () => {
+    let total = 51
+    api.getMaintenanceDue.mockImplementation(async (params) => {
+      const page = params.page ?? 1
+      const items = page === 1 ? [overdueCabinet] : total > 50 ? [dueNode] : []
+      return { page, page_size: 50, total, items }
+    })
+    renderTab()
+    await within(await screen.findByRole('table')).findByText('Tủ A - Tỉnh Lộ 8')
+    const buttons = screen.getAllByRole('button')
+    fireEvent.click(buttons[buttons.length - 1]) // nút sang trang sau
+    await screen.findByText('NODE-007')
+
+    total = 50
+    fireEvent.click(screen.getByTitle('Tải lại'))
+    await waitFor(() => expect(screen.queryByText('NODE-007')).toBeNull())
+    expect(within(await screen.findByRole('table')).getByText('Tủ A - Tỉnh Lộ 8')).toBeTruthy()
+    expect(api.getMaintenanceDue).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }))
+  })
+
   it('bật thêm trạng thái "Chưa rõ" thì tải lại từ trang 1', async () => {
     api.getMaintenanceDue.mockResolvedValue({ page: 1, page_size: 50, total: 0, items: [] })
     renderTab()

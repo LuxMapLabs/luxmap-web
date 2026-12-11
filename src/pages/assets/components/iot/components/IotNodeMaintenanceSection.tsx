@@ -103,7 +103,6 @@ export const IotNodeMaintenanceSection: React.FC<{ nodeId: string }> = ({ nodeId
           lastMaintainedAt={detail.last_maintained_at}
           nextMaintenanceDue={detail.next_maintenance_due}
           status={detail.maintenance_status}
-          activeWorkOrderId={detail.active_maintenance_work_order_id}
           action={
             <button
               type="button"

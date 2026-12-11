@@ -90,7 +90,6 @@ export const CabinetDetailModal: React.FC<CabinetDetailModalProps> = ({
             lastMaintainedAt={cabinet.last_maintained_at}
             nextMaintenanceDue={cabinet.next_maintenance_due}
             status={cabinet.maintenance_status}
-            activeWorkOrderId={cabinet.active_maintenance_work_order_id}
           />
 
           {cabinet.cabinet_id && (

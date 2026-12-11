@@ -72,6 +72,34 @@ const prefill = {
 const submitButton = () => screen.getByRole('button', { name: '+ Tạo sự vụ' }) as HTMLButtonElement
 const createCalls = () => http.post.mock.calls.filter(([url]) => url === '/work-orders')
 
+/** Lịch tháng này có một phiếu bảo dưỡng tủ CAB-008 ở trạng thái cho trước */
+const mockMaintenanceOrder = (woStatus: string) => {
+  const original = http.get.getMockImplementation()!
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  http.get.mockImplementation(async (url: string, config?: { params?: Record<string, unknown> }) =>
+    url === '/work-orders'
+      ? {
+          data: {
+            total: 1,
+            items: [
+              {
+                work_order_id: 'WO-0076',
+                case_id: 'WO-0076',
+                task_kind: 'maintenance',
+                title: 'Bảo dưỡng định kỳ',
+                wo_status: woStatus,
+                scheduled_date: today,
+                due_date: today,
+                asset_targets: [{ asset_kind: 'cabinet', asset_id: 'CAB-008' }],
+              },
+            ],
+          },
+        }
+      : original(url, config)
+  )
+}
+
 describe('maintenancePickBlock', () => {
   it('khoá tài sản đang có phiếu hoặc khác xã', () => {
     expect(maintenancePickBlock(busy, null)).toBe('Đang có phiếu WO-0123')
@@ -124,6 +152,21 @@ describe('Tạo phiếu bảo dưỡng từ Lịch làm việc', () => {
     await waitFor(() => expect(screen.queryByText('Tạo sự vụ mới')).toBeNull())
   })
 
+  it('đang gửi thì khoá nút: bấm hai lần chỉ tạo một phiếu', async () => {
+    let finish: (value: unknown) => void = () => {}
+    http.post.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+    renderPage(prefill)
+    await waitFor(() => expect(submitButton().disabled).toBe(false))
+    fireEvent.click(submitButton())
+
+    const sending = (await screen.findByRole('button', { name: 'Đang tạo sự vụ...' })) as HTMLButtonElement
+    expect(sending.disabled).toBe(true)
+    fireEvent.click(sending)
+    finish({ data: { work_order_id: 'WO-0200' } })
+    await waitFor(() => expect(screen.queryByText('Tạo sự vụ mới')).toBeNull())
+    expect(createCalls().length).toBe(1)
+  })
+
   it('BE báo tài sản vừa có phiếu khác: giữ form và nội dung, bỏ đúng tài sản đó', async () => {
     renderPage(prefill)
     await waitFor(() => expect(submitButton().disabled).toBe(false))
@@ -166,29 +209,7 @@ describe('Tạo phiếu bảo dưỡng từ Lịch làm việc', () => {
   })
 
   it('thẻ trên lịch hiện đủ mã tài sản; popup phiếu đã báo cáo ẩn nút sửa / huỷ', async () => {
-    const original = http.get.getMockImplementation()!
-    const now = new Date()
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-    http.get.mockImplementation(async (url: string, config?: { params?: Record<string, unknown> }) =>
-      url === '/work-orders'
-        ? {
-            data: {
-              total: 1,
-              items: [
-                {
-                  work_order_id: 'WO-0076',
-                  case_id: 'WO-0076',
-                  task_kind: 'maintenance',
-                  title: 'Bảo dưỡng định kỳ',
-                  wo_status: 'done',
-                  scheduled_date: today,
-                  asset_targets: [{ asset_kind: 'cabinet', asset_id: 'CAB-008' }],
-                },
-              ],
-            },
-          }
-        : original(url, config)
-    )
+    mockMaintenanceOrder('done')
     renderPage()
     fireEvent.click(await screen.findByText(/Tủ CAB-008/))
 
@@ -198,6 +219,17 @@ describe('Tạo phiếu bảo dưỡng từ Lịch làm việc', () => {
     expect(screen.queryByRole('button', { name: 'Hủy lịch' })).toBeNull()
     const close = screen.getByRole('button', { name: 'Đóng' })
     expect(approve.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('form chỉnh sửa lịch ghi đúng "Tài sản bảo dưỡng", không phải tuyến đường', async () => {
+    mockMaintenanceOrder('assigned')
+    renderPage()
+    fireEvent.click(await screen.findByText(/Tủ CAB-008/))
+    fireEvent.click(await screen.findByRole('button', { name: 'Chỉnh sửa lịch' }))
+
+    await screen.findByText('Chỉnh Sửa Lịch Công Tác')
+    expect(screen.getByDisplayValue('Tủ CAB-008')).toBeTruthy()
+    expect(screen.queryByText('Tuyến đường phụ trách')).toBeNull()
   })
 
   it('xã chưa có tuyến đường: vẫn tạo được phiếu, không tải lại tài sản liên tục', async () => {
