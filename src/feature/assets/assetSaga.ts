@@ -45,7 +45,6 @@ import type { WorkOrderAssignee, WorkOrderAssigneePagedResult } from '../../type
 import { workScheduleAPI } from '../work-schedule/workScheduleAPI'
 import { maintenanceLogErrorMessage } from '../../utils/assets/maintenanceLog'
 import {
-  styleAssetWorkbook,
   saveWorkbookFile,
 } from '../../utils/assets/workbookStyler'
 import {
@@ -303,23 +302,13 @@ function getLocalISODate(): string {
   return `${year}-${month}-${day}`
 }
 
-function* styleOrRaw(raw: ArrayBuffer, kind: 'template' | 'export') {
-  try {
-    const styled: ArrayBuffer = (yield call(styleAssetWorkbook, raw, kind)) as ArrayBuffer
-    return styled
-  } catch (err: unknown) {
-    console.error('Không thể tân trang workbook, sử dụng dữ liệu thô:', err)
-    return raw
-  }
-}
-
 /**
  * Worker saga xuất file Excel sổ cái tài sản từ Backend API
  */
 function* handleExportWorkbook() {
   try {
-    const exported: ArrayBuffer = (yield call(assetAPI.exportWorkbook)) as ArrayBuffer
-    const file: ArrayBuffer = yield* styleOrRaw(exported, 'export')
+    // BE đã trình bày sẵn tệp xuất, lưu đúng như nhận được
+    const file: ArrayBuffer = (yield call(assetAPI.exportWorkbook)) as ArrayBuffer
     const fileName = `Tai-san-${getLocalISODate()}.xlsx`
     yield call(saveWorkbookFile, file, fileName)
     yield put(exportWorkbookSuccess())
@@ -340,8 +329,8 @@ function* handleExportWorkbook() {
  */
 function* handleDownloadTemplate() {
   try {
-    const raw: ArrayBuffer = (yield call(assetAPI.getTemplateWorkbook)) as ArrayBuffer
-    const file: ArrayBuffer = yield* styleOrRaw(raw, 'template')
+    // Tệp mẫu đã được trình bày sẵn, tải về đúng như vậy
+    const file: ArrayBuffer = (yield call(assetAPI.getTemplateWorkbook)) as ArrayBuffer
     const fileName = 'Mau-nap-tai-san.xlsx'
     yield call(saveWorkbookFile, file, fileName)
     yield put(downloadTemplateSuccess())

@@ -1,6 +1,7 @@
 import type { WorkbookRowError } from '../../types/assets/import'
 import {
   ASSET_SHEETS,
+  assetHeaderKey,
   CODE_MEANINGS,
   normalizeSpreadsheetMlPrefix,
 } from './workbookStyler'
@@ -128,7 +129,7 @@ export async function previewAssetWorkbook(
 
     for (let c = 1; c <= maxCol; c++) {
       const headerCell = ws.getRow(1).getCell(c)
-      const headerText = String(headerCell.text ?? '').trim()
+      const headerText = assetHeaderKey(assetSheetName, String(headerCell.text ?? '').trim())
       const hasData = colHasData(c)
 
       if (headerText === '') {
