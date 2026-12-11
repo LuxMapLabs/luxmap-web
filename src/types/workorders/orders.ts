@@ -29,7 +29,7 @@ export interface AgendaWorkOrder {
     created_by_name?: string | null
     verified_by?: string | null
     verified_by_name?: string | null
-    priority_score?: number
+    priority_score?: number | null
     created_at?: string | null
     updated_at?: string | null
     due_date?: string | null
@@ -186,9 +186,9 @@ export interface PatchWorkOrderRequest {
 
 export interface PoleLocationReport {
     pole_id?: string | null
-    lat?: number
-    lng?: number
-    accuracy_m?: number
+    lat?: number | null
+    lng?: number | null
+    accuracy_m?: number | null
     captured_at?: string | null
     observed_lamp_state?: ObservedLampState
 }
@@ -210,7 +210,7 @@ export interface PolePhotoItem {
     uploaded_at?: string | null
     ai_status?: 'available' | 'unavailable'
     cv_state?: 'on' | 'off' | 'inconclusive'
-    confidence?: number
+    confidence?: number | null
     model_version?: string | null
     artifact_version?: string | null
     analyzed_at?: string | null
@@ -228,10 +228,10 @@ export interface PolePhotoItem {
     original_url?: string | null
     video?: PolePhotoVideoItem
     lux_id?: string | null
-    lux_value?: number
+    lux_value?: number | null
     lux_measured_at?: string | null
     lux_classified_as?: string | null
-    lux_baseline_ratio?: number
+    lux_baseline_ratio?: number | null
     lux_reason_codes?: string[]
 }
 
@@ -255,9 +255,9 @@ export interface PolePhotoVideoItem {
     on_frames?: number
     off_frames?: number
     daylight_frames?: number
-    confidence_min?: number
-    confidence_median?: number
-    confidence_max?: number
+    confidence_min?: number | null
+    confidence_median?: number | null
+    confidence_max?: number | null
     median_luma?: number
     hdr?: boolean
     reason_code?: string | null
@@ -269,7 +269,7 @@ export interface PolePhotoVideoItem {
 export interface ProblemDetails {
     type?: string | null
     title?: string | null
-    status?: number
+    status?: number | null
     detail?: string | null
     instance?: string | null
 }
@@ -352,7 +352,7 @@ export interface WorkOrderAgendaGroup {
     segment_name?: string | null
     commune_id: string | null
     location?: WorkOrderLocation
-    distance_m?: number
+    distance_m?: number | null
     work_orders: AgendaWorkOrder[]
 }
 
@@ -365,7 +365,7 @@ export interface WorkOrderAssetItem {
     cabinet_name?: string | null
     location?: AssetLocation | null
     install_date?: string | null
-    maintenance_interval_months?: number
+    maintenance_interval_months?: number | null
     last_maintained_at?: string | null
     next_maintenance_due?: string | null
     maintenance_status?: MaintenanceStatus
@@ -425,7 +425,7 @@ export interface WorkOrderDetail {
     created_by_name?: string | null
     verified_by?: string | null
     verified_by_name?: string | null
-    priority_score?: number
+    priority_score?: number | null
     created_at?: string | null
     updated_at?: string | null
     due_date?: string | null
@@ -491,7 +491,7 @@ export interface WorkOrderItem {
     created_by_name?: string | null
     verified_by?: string | null
     verified_by_name?: string | null
-    priority_score?: number
+    priority_score?: number | null
     created_at?: string | null
     updated_at?: string | null
     due_date?: string | null
@@ -518,16 +518,16 @@ export interface WorkOrderPole {
     segment_id: string | null
     segment_external_ref: string | null
     segment_name: string | null
-    position?: number
+    position?: number | null
     location: WorkOrderLocation
     fixture_status?: FixtureStatus
-    status_confidence?: number
+    status_confidence?: number | null
     last_seen_at?: string | null
     open_fault_count?: number
     near_sensitive_poi?: boolean
     fixture_type?: FixtureType
-    lamp_watt?: number
-    lamp_count?: number
+    lamp_watt?: number | null
+    lamp_count?: number | null
     fixture_count?: number
     work_order_fault_ids: string[]
     note?: string | null
@@ -543,7 +543,7 @@ export interface WorkOrderPoleLocation {
     pole_id?: string | null
     lat?: number
     lng?: number
-    accuracy_m?: number
+    accuracy_m?: number | null
     captured_at?: string | null
     observed_lamp_state?: ObservedLampState
 }

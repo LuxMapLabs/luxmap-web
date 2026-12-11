@@ -37,8 +37,8 @@ export interface FaultItem {
     severity?: Severity
     source_channel?: SourceChannel
     data_source?: DataSource
-    priority_score?: number
-    status_confidence?: number
+    priority_score?: number | null
+    status_confidence?: number | null
     cluster_id?: string | null
     detected_at?: string | null
     updated_at?: string | null
@@ -88,8 +88,8 @@ export interface ReportFaultRequest {
 }
 
 export interface ReportLocation {
-    lat?: number
-    lng?: number
+    lat?: number | null
+    lng?: number | null
 }
 
 export interface ReportedFault {
@@ -103,8 +103,8 @@ export interface ReportedFault {
     severity?: Severity
     source_channel?: SourceChannel
     data_source?: DataSource
-    priority_score?: number
-    status_confidence?: number
+    priority_score?: number | null
+    status_confidence?: number | null
     cluster_id?: string | null
     detected_at?: string | null
     updated_at?: string | null

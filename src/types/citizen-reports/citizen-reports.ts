@@ -5,7 +5,7 @@
 import type { CitizenPhotoHint, CitizenReportKind, CitizenReportStatus, DataSource, FaultStatus, FaultType, FixtureStatus, PhotosDroppedReason, Severity, SourceChannel } from '../common/enums'
 
 export interface AcceptCitizenReportRequest {
-    submission_count?: number
+    submission_count?: number | null
     fault_type?: FaultType | null
     severity?: Severity | null
     note?: string | null
@@ -13,7 +13,7 @@ export interface AcceptCitizenReportRequest {
 
 export interface CitizenPhotoAiHint {
     label: CitizenPhotoHint
-    confidence: number
+    confidence: number | null
     artifact_version: string | null
     checked_at: string | null
 }
@@ -23,7 +23,7 @@ export interface CitizenPhotoItem {
     position: number
     thumbnail_url: string | null
     original_url: string | null
-    distance_m: number
+    distance_m: number | null
     taken_at: string | null
     ai_hint: CitizenPhotoAiHint | null
 }
@@ -108,13 +108,13 @@ export interface CitizenSubmissionItem {
 }
 
 export interface MergeCitizenReportRequest {
-    submission_count?: number
+    submission_count?: number | null
     fault_id?: string | null
     note?: string | null
 }
 
 export interface RejectCitizenReportRequest {
-    submission_count?: number
+    submission_count?: number | null
     reason?: string | null
 }
 

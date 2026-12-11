@@ -11,12 +11,12 @@ export interface WarrantyItem {
     data_source: DataSource
     fixture_id: string | null
     fixture_type: FixtureType
-    lamp_watt: number
-    lamp_count: number
+    lamp_watt: number | null
+    lamp_count: number | null
     install_date: string | null
     warranty_expiry: string | null
     warranty_status: WarrantyStatus
-    days_remaining: number
+    days_remaining: number | null
 }
 
 export interface WarrantyList {

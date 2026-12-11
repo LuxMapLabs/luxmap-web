@@ -10,6 +10,20 @@ import { parseLineStringWkt } from '../../../../../utils/gis-map/routeUtils'
 import { fetchMapLayersRequest } from '../../../../../feature/map/mapSlice'
 import { EditCabinetMap } from './EditCabinetMap'
 import { useCloseAfterMutation } from '../../../../../hooks/assets/useCloseAfterMutation'
+import { AssetRegisterFields } from '../../common/AssetRegisterFields'
+import {
+  parseAssetRegister,
+  toAssetRegisterDraft,
+  type AssetRegisterDraft,
+  type AssetRegisterField,
+} from '../../../../../utils/assets/assetRegister'
+
+const CABINET_REGISTER_FIELDS: AssetRegisterField[] = [
+  'install_date',
+  'managing_unit',
+  'rated_capacity_kva',
+  'maintenance_interval_months',
+]
 
 export interface EditCabinetModalProps {
   isOpen: boolean
@@ -50,6 +64,7 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
   const [lat, setLat] = useState(() => (cabinet.location?.lat ? String(cabinet.location.lat) : ''))
   const [lng, setLng] = useState(() => (cabinet.location?.lng ? String(cabinet.location.lng) : ''))
   const [dataSource, setDataSource] = useState<DataSource>(() => cabinet.data_source || 'field')
+  const [register, setRegister] = useState<AssetRegisterDraft>(() => toAssetRegisterDraft(cabinet))
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const [selectedSegmentId, setSelectedSegmentId] = useState<string>('')
@@ -61,6 +76,7 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
       if (cabinet.location?.lat) setLat(String(cabinet.location.lat))
       if (cabinet.location?.lng) setLng(String(cabinet.location.lng))
       setDataSource(cabinet.data_source || 'field')
+      setRegister(toAssetRegisterDraft(cabinet))
       setErrorMsg(null)
     }
   }, [cabinet])
@@ -125,8 +141,15 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
       return
     }
 
+    const parsedRegister = parseAssetRegister(register)
+    if (parsedRegister.error !== null) {
+      setErrorMsg(parsedRegister.error)
+      return
+    }
+
     const updated: CabinetListItem = {
       ...cabinet,
+      ...parsedRegister.values,
       cabinet_name: trimmedName,
       external_ref: trimmedRef,
       commune_id: activeCommuneId || null,
@@ -257,6 +280,22 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
 
                   <p className="text-[11px] text-purple-700 dark:text-purple-300/80 pt-1 flex items-center gap-1">
                     <span>💡 Kéo ghim ⚡ hoặc nhấp chuột lên bản đồ vệ tinh bên phải để đổi vị trí.</span>
+                  </p>
+                </div>
+
+                {/* Sổ tài sản: ngày lắp, đơn vị, công suất, chu kỳ bảo dưỡng (không bắt buộc) */}
+                <div className="space-y-2 p-3.5 bg-cyan-50/40 dark:bg-cyan-950/10 border border-cyan-200/70 dark:border-cyan-900/50 rounded-2xl">
+                  <p className="font-bold text-slate-700 dark:text-slate-300 text-xs">Thông tin quản lý & bảo dưỡng:</p>
+                  <AssetRegisterFields
+                    fields={CABINET_REGISTER_FIELDS}
+                    value={register}
+                    onChange={(field, value) => setRegister((prev) => ({ ...prev, [field]: value }))}
+                    idPrefix={`edit-cabinet-${cabinet.cabinet_id || 'new'}`}
+                    labelClassName="block mb-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400"
+                    inputClassName="w-full p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-600"
+                  />
+                  <p className="text-[11px] text-slate-400 italic">
+                    Để trống nếu chưa biết. Có chu kỳ bảo dưỡng thì hệ thống mới tính được hạn kế tiếp.
                   </p>
                 </div>
 

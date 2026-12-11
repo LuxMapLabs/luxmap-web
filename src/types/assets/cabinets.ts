@@ -41,8 +41,8 @@ export interface CabinetDetail {
 export interface CabinetListItem {
     install_date?: string | null
     managing_unit?: string | null
-    rated_capacity_kva?: number
-    maintenance_interval_months?: number
+    rated_capacity_kva?: number | null
+    maintenance_interval_months?: number | null
     last_maintained_at?: string | null
     next_maintenance_due?: string | null
     maintenance_status?: MaintenanceStatus
@@ -74,8 +74,8 @@ export interface CabinetListItemPagedResult {
 export interface CreateCabinetRequest {
     install_date?: string | null
     managing_unit?: string | null
-    rated_capacity_kva?: number
-    maintenance_interval_months?: number
+    rated_capacity_kva?: number | null
+    maintenance_interval_months?: number | null
     external_ref?: string | null
     cabinet_name: string | null
     commune_id: string | null
@@ -86,8 +86,8 @@ export interface CreateCabinetRequest {
 export interface UpdateCabinetRequest {
     install_date?: string | null
     managing_unit?: string | null
-    rated_capacity_kva?: number
-    maintenance_interval_months?: number
+    rated_capacity_kva?: number | null
+    maintenance_interval_months?: number | null
     external_ref?: string | null
     cabinet_name: string | null
     geom_wkt: string | null

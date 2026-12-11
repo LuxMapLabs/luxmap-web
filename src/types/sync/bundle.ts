@@ -23,11 +23,11 @@ export interface SyncPoleProperties {
     pole_id: string | null
     segment_id: string | null
     fixture_status: FixtureStatus
-    status_confidence?: number
+    status_confidence?: number | null
     power_source?: PowerSource
     fixture_type?: FixtureType
-    lamp_watt?: number
-    lamp_count?: number
+    lamp_watt?: number | null
+    lamp_count?: number | null
     fixture_count?: number
     install_date?: string | null
     warranty_expiry?: string | null

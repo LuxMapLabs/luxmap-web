@@ -47,6 +47,15 @@ import type { CabinetListItem } from '../../../../../types/assets/cabinets'
 import { CabinetSearchSelect } from '../../common/CabinetSearchSelect'
 import { CollapsibleMapLegend } from '../../../../../components/CollapsibleMapLegend'
 import { findByIdOrRef } from '../../../../../utils/assets/findByIdOrRef'
+import { AssetRegisterFields } from '../../common/AssetRegisterFields'
+import {
+  parseAssetRegister,
+  toAssetRegisterDraft,
+  type AssetRegisterDraft,
+  type AssetRegisterField,
+} from '../../../../../utils/assets/assetRegister'
+
+const POLE_REGISTER_FIELDS: AssetRegisterField[] = ['install_date', 'managing_unit']
 
 interface AddPoleModalProps {
   isOpen: boolean
@@ -117,6 +126,8 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
   const [selectedFeederId, setSelectedFeederId] = useState('')
   // Chưa biết GPS: chỉ nhập thông tin cột, không cắm trên bản đồ
   const [noGps, setNoGps] = useState(false)
+  // Ngày dựng cột, đơn vị quản lý: chung cho cả loạt cột
+  const [register, setRegister] = useState<AssetRegisterDraft>(() => toAssetRegisterDraft())
   const noGpsRef = useRef(noGps)
   noGpsRef.current = noGps
   useEffect(() => {
@@ -357,6 +368,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
       setErrorMsg(null)
       setSelectedSegmentId('')
       setSelectedCabinetId('')
+      setRegister(toAssetRegisterDraft())
       setRows([])
       setBends([])
     }
@@ -969,6 +981,12 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
       return
     }
 
+    const parsedRegister = parseAssetRegister(register)
+    if (parsedRegister.error !== null) {
+      setErrorMsg(parsedRegister.error)
+      return
+    }
+
     // Validate each row
     const idSet = new Set<string>()
     const validatedDataList: PoleListItem[] = []
@@ -1021,6 +1039,8 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
           ? (null as unknown as PoleListItem['location'])
           : { lat: parsedLat, lng: parsedLng },
         note: row.note?.trim() ? row.note.trim() : null,
+        install_date: parsedRegister.values.install_date,
+        managing_unit: parsedRegister.values.managing_unit,
         updated_at: new Date().toISOString(),
       })
     }
@@ -1205,6 +1225,22 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                           ⚠ Tủ này chưa có mạch điện nào. Vui lòng thêm mạch tại Tab Mạch điện.
                         </p>
                       )}
+                    </div>
+
+                    {/* 4. Sổ tài sản của thân cột, áp dụng cho cả loạt cột (không bắt buộc) */}
+                    <div className="space-y-1 pt-1">
+                      <AssetRegisterFields
+                        fields={POLE_REGISTER_FIELDS}
+                        value={register}
+                        onChange={(field, value) => setRegister((prev) => ({ ...prev, [field]: value }))}
+                        idPrefix="add-poles"
+                        installDateLabel="Ngày dựng cột"
+                        labelClassName="block mb-1 font-bold text-slate-700 dark:text-slate-300 text-xs"
+                        inputClassName="w-full p-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl font-bold text-xs text-slate-900 dark:text-slate-100 shadow-2xs focus:outline-none focus:border-blue-500"
+                      />
+                      <p className="text-[10px] text-slate-400 italic">
+                        Áp dụng cho mọi cột trong danh sách; để trống nếu chưa biết.
+                      </p>
                     </div>
                   </div>
                 </div>

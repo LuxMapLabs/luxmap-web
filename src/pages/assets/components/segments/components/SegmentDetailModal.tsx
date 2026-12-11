@@ -33,11 +33,13 @@ export const SegmentDetailModal: React.FC<SegmentDetailModalProps> = ({
 
   if (!segment) return null
 
-  const hasLength = segment.has_geometry && segment.length_m > 0
+  // length_m là null khi tuyến chưa có hình: coi như chưa có chiều dài
+  const lengthM = segment.length_m ?? 0
+  const hasLength = segment.has_geometry && lengthM > 0
   const density =
-    segment.pole_count > 0 && hasLength ? `~${Math.round(segment.length_m / segment.pole_count)} m/cột` : '-'
-  const lengthLabel = hasLength ? `${(segment.length_m / 1000).toFixed(2)} km` : '-'
-  const lengthSub = hasLength ? `${Math.round(segment.length_m)} m` : 'Chưa có hình tuyến'
+    segment.pole_count > 0 && hasLength ? `~${Math.round(lengthM / segment.pole_count)} m/cột` : '-'
+  const lengthLabel = hasLength ? `${(lengthM / 1000).toFixed(2)} km` : '-'
+  const lengthSub = hasLength ? `${Math.round(lengthM)} m` : 'Chưa có hình tuyến'
   const cardClass = 'p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/60'
   const cardLabelClass = 'text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase'
   const cardValueClass = 'text-base font-black text-slate-900 dark:text-slate-100 mt-1'

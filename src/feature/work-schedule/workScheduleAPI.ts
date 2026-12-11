@@ -5,6 +5,7 @@ import type {
   WorkOrderItemPagedResult,
   WorkOrderAssigneePagedResult,
   WorkOrderPolePagedResult,
+  WorkOrderAssetItemPagedResult,
   EvidenceItem,
   EvidenceItemPagedResult,
   CreateWorkOrderRequest,
@@ -220,6 +221,18 @@ export const workScheduleAPI = {
     const response = await apiClient.get<WorkOrderPolePagedResult>(`/work-orders/${id}/poles`, {
       params: { page },
     })
+    return response.data
+  },
+
+  /**
+   * GET /work-orders/{id}/assets — tủ điện / IoT node của phiếu bảo dưỡng, theo position.
+   * Một phiếu có tối đa 200 tài sản nên một trang 200 là đủ; phiếu loại khác trả trang rỗng.
+   */
+  async getWorkOrderAssets(id: string): Promise<WorkOrderAssetItemPagedResult> {
+    const response = await apiClient.get<WorkOrderAssetItemPagedResult>(
+      `/work-orders/${encodeURIComponent(id)}/assets`,
+      { params: { page: 1, page_size: 200 } }
+    )
     return response.data
   },
 

@@ -41,11 +41,27 @@ import type {
   SetRelayRequest,
   IotNodeCredential,
 } from '../../types/assets/iot-nodes'
+import type { MaintenanceDueItemPagedResult } from '../../types/assets/maintenance-due'
+import type {
+  AssetMaintenanceItem,
+  AssetMaintenanceItemPagedResult,
+  CreateAssetMaintenanceRequest,
+} from '../../types/assets/maintenance'
+import type { MaintenanceAssetKind } from '../../types/common/enums'
 
 export interface AssetQueryParams {
   page?: number
   page_size?: number
   commune_id?: string[]
+}
+
+/** Tham số GET /assets/maintenance-due (status là CSV, bỏ trống thì backend lấy due,overdue) */
+export interface MaintenanceDueQueryParams {
+  status?: string
+  asset_kind?: 'cabinet' | 'iot_node'
+  cabinet_id?: string
+  page?: number
+  page_size?: number
 }
 
 export const assetAPI = {
@@ -290,6 +306,38 @@ export const assetAPI = {
    */
   getIotNodes: async (params?: AssetQueryParams): Promise<IotNodeItemPagedResult> => {
     const response = await apiClient.get<IotNodeItemPagedResult>('/assets/iot-nodes', { params })
+    return response.data
+  },
+
+  /**
+   * Danh sách tủ điện + IoT node theo hạn bảo dưỡng (chỉ Quản lý)
+   * GET /api/v1/assets/maintenance-due
+   */
+  getMaintenanceDue: async (params: MaintenanceDueQueryParams): Promise<MaintenanceDueItemPagedResult> => {
+    const response = await apiClient.get<MaintenanceDueItemPagedResult>('/assets/maintenance-due', { params })
+    return response.data
+  },
+
+  /**
+   * Lịch sử bảo dưỡng của một tài sản, mới nhất trước
+   * GET /api/v1/assets/maintenance
+   */
+  getMaintenanceHistory: async (params: {
+    asset_kind: MaintenanceAssetKind
+    asset_id: string
+    page: number
+    page_size: number
+  }): Promise<AssetMaintenanceItemPagedResult> => {
+    const response = await apiClient.get<AssetMaintenanceItemPagedResult>('/assets/maintenance', { params })
+    return response.data
+  },
+
+  /**
+   * Ghi nhận một lần bảo dưỡng đã làm (chỉ Quản lý); BE không có API sửa / xoá
+   * POST /api/v1/assets/maintenance
+   */
+  createMaintenance: async (data: CreateAssetMaintenanceRequest): Promise<AssetMaintenanceItem> => {
+    const response = await apiClient.post<AssetMaintenanceItem>('/assets/maintenance', data)
     return response.data
   },
 

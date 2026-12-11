@@ -18,6 +18,20 @@ import type { RootState } from '../../../../../redux/rootReducer'
 import type { CabinetListItem } from '../../../../../types/assets/cabinets'
 import type { SegmentListItem } from '../../../../../types/assets/segments'
 import { useCloseAfterMutation } from '../../../../../hooks/assets/useCloseAfterMutation'
+import { AssetRegisterFields } from '../../common/AssetRegisterFields'
+import {
+  parseAssetRegister,
+  toAssetRegisterDraft,
+  type AssetRegisterDraft,
+  type AssetRegisterField,
+} from '../../../../../utils/assets/assetRegister'
+
+const CABINET_REGISTER_FIELDS: AssetRegisterField[] = [
+  'install_date',
+  'managing_unit',
+  'rated_capacity_kva',
+  'maintenance_interval_months',
+]
 
 interface CabinetRowDraft {
   rowId: string
@@ -26,6 +40,8 @@ interface CabinetRowDraft {
   cabinet_name: string
   lat: string
   lng: string
+  /** Sổ tài sản (không bắt buộc) */
+  register: AssetRegisterDraft
 }
 
 /** Một kiểu ô nhập cho cả hàng: cùng chiều cao, cùng cỡ chữ, có viền focus. */
@@ -132,6 +148,7 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
       cabinet_name: '',
       lat: hasCoords ? coords.lat.toFixed(6) : '',
       lng: hasCoords ? coords.lng.toFixed(6) : '',
+      register: toAssetRegisterDraft(),
     }
 
     setRows((prev) => [...prev, newDraft])
@@ -148,6 +165,12 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
   const handleUpdateRow = <K extends keyof CabinetRowDraft>(rowId: string, field: K, value: CabinetRowDraft[K]) => {
     setRows((prev) =>
       prev.map((r) => (r.rowId === rowId ? { ...r, [field]: value } : r))
+    )
+  }
+
+  const handleUpdateRegister = (rowId: string, field: AssetRegisterField, value: string) => {
+    setRows((prev) =>
+      prev.map((r) => (r.rowId === rowId ? { ...r, register: { ...r.register, [field]: value } } : r))
     )
   }
 
@@ -238,7 +261,14 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
         return
       }
 
+      const parsedRegister = parseAssetRegister(row.register)
+      if (parsedRegister.error !== null) {
+        setErrorMsg(`Hàng #${i + 1} (${trimmedName}): ${parsedRegister.error}`)
+        return
+      }
+
       cabinetsToSave.push({
+        ...parsedRegister.values,
         cabinet_id: null,
         external_ref: ref,
         cabinet_name: trimmedName,
@@ -443,6 +473,15 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
                                   />
                                 </div>
                               </div>
+                              <AssetRegisterFields
+                                fields={CABINET_REGISTER_FIELDS}
+                                value={row.register}
+                                onChange={(field, value) => handleUpdateRegister(row.rowId, field, value)}
+                                onFocus={() => setSelectedRowId(row.rowId)}
+                                idPrefix={fieldId('register')}
+                                inputClassName={CELL_INPUT_CLASS}
+                                labelClassName={FIELD_LABEL_CLASS}
+                              />
                             </div>
 
                             <button

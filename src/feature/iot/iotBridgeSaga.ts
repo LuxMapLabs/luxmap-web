@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import iotAPI from './iotAPI'
 import { communeAPI } from '../communes/communeAPI'
 import { assetAPI } from '../assets/assetAPI'
-import { apiErrorMessage } from '../../utils/iot/apiError'
+import { apiErrorMessage, nodeDeleteErrorMessage } from '../../utils/iot/apiError'
 import { saveWorkbookFile } from '../../utils/assets/workbookStyler'
 import { styleIotNodeWorkbook } from '../../utils/iot/nodeWorkbookStyler'
 import type {
@@ -219,7 +219,7 @@ function* handleDeleteNode(action: PayloadAction<string>) {
     yield put(fetchBridgeRequest())
     yield put(fetchNodeAssetsRequest())
   } catch (err: unknown) {
-    yield put(deleteNodeFailure(apiErrorMessage(err, 'Không xoá được node IoT.')))
+    yield put(deleteNodeFailure(nodeDeleteErrorMessage(err, 'Không xoá được node IoT.')))
   }
 }
 

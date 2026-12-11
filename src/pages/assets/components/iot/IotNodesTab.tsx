@@ -19,9 +19,9 @@ export interface IotNodesTabProps {
 }
 
 /**
- * Tab Thiết bị IoT của Quản lý: danh sách `GET /iot/nodes`, CHỈ XEM. Đăng ký và chỉnh node / server là việc của
+ * Tab Thiết bị IoT của Quản lý: danh sách `GET /iot/nodes`. Đăng ký và chỉnh node / server là việc của
  * Quản trị hệ thống ở trang IoT Bridge; Quản lý xem chi tiết + lịch sử thông số / sự cố / lệnh ở đây,
- * còn GIS chỉ có số mới nhất và điều khiển.
+ * và chỉ sửa được ngày lắp đặt, chu kỳ bảo dưỡng. GIS chỉ có số mới nhất và điều khiển.
  */
 export const IotNodesTab: React.FC<IotNodesTabProps> = ({ cabinets, feeders }) => {
   const dispatch = useDispatch<AppDispatch>()
@@ -136,6 +136,7 @@ export const IotNodesTab: React.FC<IotNodesTabProps> = ({ cabinets, feeders }) =
             }
             feederId={detailFeeder?.feeder_id ?? null}
             feederLabel={detailFeeder?.external_ref || null}
+            showMaintenance
             onClose={() => setDetailNodeId(null)}
           />
         )

@@ -44,6 +44,7 @@ import { EvidenceImage } from './EvidenceImage'
 import { ReportNoteText } from './ReportNoteText'
 import { PolePhotoImage } from './PolePhotoImage'
 import LuxVerdictBadge from './LuxVerdictBadge'
+import { MaintenanceTargetList } from './MaintenanceTargetList'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { PoleVideoPlayer } from './PoleVideoPlayer'
@@ -286,6 +287,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
         fetchFieldReportDataRequest({
           workOrderId: targetWorkOrderId,
           isSurvey: phase?.phaseType === 'survey',
+          isMaintenance: phase?.phaseType === 'maintenance',
         })
       )
     }
@@ -538,6 +540,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                       fetchFieldReportDataRequest({
                         workOrderId: targetWorkOrderId,
                         isSurvey: phase.phaseType === 'survey',
+                        isMaintenance: phase.phaseType === 'maintenance',
                       })
                     )
                   }
@@ -1579,25 +1582,15 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
 
                 {/* Phiếu bảo dưỡng: chỉ có danh sách tủ / node, không có cột đèn hay sự cố */}
                 {phase.phaseType === 'maintenance' ? (
-                  (phase.assetTargets?.length || 0) > 0 ? (
-                    <div className="flex flex-wrap gap-2">
-                      {(phase.assetTargets || []).map((t) => (
-                        <span
-                          key={`${t.asset_kind}-${t.asset_id}`}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-cyan-50 border border-cyan-200 text-cyan-950 text-xs font-bold rounded-xl"
-                        >
-                          <span className="text-[10px] font-semibold text-cyan-700">
-                            {t.asset_kind === 'cabinet' ? 'Tủ điện' : 'IoT node'}
-                          </span>
-                          <span className="font-mono font-black">{t.asset_id || '-'}</span>
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
-                      Chưa có thông tin tài sản của phiếu bảo dưỡng này.
-                    </div>
-                  )
+                  <MaintenanceTargetList
+                    assets={fieldReport.workOrderId === targetWorkOrderId ? fieldReport.assets : []}
+                    targets={phase.assetTargets}
+                    isLoading={fieldReport.workOrderId !== targetWorkOrderId || isLoadingFieldReport}
+                    failed={
+                      fieldReport.workOrderId === targetWorkOrderId &&
+                      (fieldReport.assetsFailed || Boolean(fieldReportError))
+                    }
+                  />
                 ) : /* Nhánh 1: Giai đoạn Khảo sát (Survey) */
                 phase.phaseType === 'survey' && polePhotos.length > 0 ? (
                   <div className="flex flex-col gap-2">

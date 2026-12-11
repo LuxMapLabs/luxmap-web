@@ -26,7 +26,8 @@ vi.mock('sonner', () => ({
 
 import { toast } from 'sonner'
 import rootReducer from '../../redux/rootReducer'
-import mapSaga, { newClientOpId } from '../../feature/map/mapSaga'
+import mapSaga from '../../feature/map/mapSaga'
+import { newClientOpId } from '../../utils/clientOpId'
 import { mapAPI } from '../../feature/map/mapAPI'
 import { loginSuccess } from '../../feature/auth/authSlice'
 import { fetchPoleDetailSuccess, uploadPolePhotoRequest } from '../../feature/map/mapSlice'

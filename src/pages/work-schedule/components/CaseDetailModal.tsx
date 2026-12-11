@@ -65,6 +65,7 @@ import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
 import { EvidenceImage } from './EvidenceImage'
 import { ReportNoteText } from './ReportNoteText'
 import LuxVerdictBadge from './LuxVerdictBadge'
+import { MaintenanceTargetList } from './MaintenanceTargetList'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import { luxAwaitingVerdict, luxVerdict } from '../../../utils/work-schedule/luxVerdict'
 
@@ -242,6 +243,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
           fetchCasePreviewRequest({
             workOrderId: currentP.workOrderId,
             isSurvey: currentP.phaseType === 'survey',
+            isMaintenance: currentP.phaseType === 'maintenance',
             extraSegmentIds: [
               workOrderDetail?.segment_id,
               ...(workOrderDetail?.segment_ids || []),
@@ -1053,21 +1055,13 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                     <Zap className="w-3.5 h-3.5 text-cyan-600" />
                     Tài sản cần bảo dưỡng ({currentPhase.assetTargets?.length || 0}):
                   </span>
-                  <div className="flex flex-wrap gap-2 max-h-28 overflow-y-auto pr-1">
-                    {(currentPhase.assetTargets || []).map((t) => (
-                      <span
-                        key={`${t.asset_kind}-${t.asset_id}`}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-cyan-300 text-cyan-950 text-xs font-bold rounded-xl shadow-2xs"
-                      >
-                        <span className="text-[10px] font-semibold text-cyan-700">
-                          {t.asset_kind === 'cabinet' ? 'Tủ điện' : 'IoT node'}
-                        </span>
-                        <span className="font-mono font-black">{t.asset_id || '-'}</span>
-                      </span>
-                    ))}
-                    {(currentPhase.assetTargets?.length || 0) === 0 && (
-                      <span className="text-xs text-cyan-700 italic">Chưa có thông tin tài sản</span>
-                    )}
+                  <div className="max-h-80 overflow-y-auto pr-1">
+                    <MaintenanceTargetList
+                      assets={isPreviewCurrent ? casePreview.assets : []}
+                      targets={currentPhase.assetTargets}
+                      isLoading={isPreviewCurrent ? casePreview.isLoading : Boolean(previewWorkOrderId)}
+                      failed={isPreviewCurrent && (casePreview.assetsFailed || Boolean(casePreview.error))}
+                    />
                   </div>
                 </div>
               )}

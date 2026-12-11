@@ -13,7 +13,7 @@ export interface MaintenanceDueItem {
     data_source?: DataSource
     location?: AssetLocation | null
     install_date?: string | null
-    maintenance_interval_months?: number
+    maintenance_interval_months?: number | null
     last_maintained_at?: string | null
     next_maintenance_due?: string | null
     maintenance_status?: MaintenanceStatus

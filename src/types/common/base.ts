@@ -23,8 +23,8 @@ export interface Geometry {
 }
 
 export interface PageQuery {
-    page?: number
-    page_size?: number
+    page?: number | null
+    page_size?: number | null
 }
 
 export interface UserDto {

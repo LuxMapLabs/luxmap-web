@@ -5,7 +5,8 @@ export interface AssetTabItem {
   key: string
   label: string
   icon: LucideIcon
-  count: number
+  /** null khi chưa có số (tải lỗi): hiện '-' */
+  count: number | null
   isLoading?: boolean
   active: boolean
   onSelect: () => void
@@ -70,7 +71,7 @@ export const AssetTabs: React.FC<AssetTabsProps> = ({ groups }) => {
                     tab.active ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-500'
                   }`}
                 >
-                  {tab.isLoading ? '…' : tab.count}
+                  {tab.isLoading ? '…' : tab.count ?? '-'}
                 </span>
               </button>
             )

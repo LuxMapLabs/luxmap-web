@@ -243,7 +243,8 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
       />
 
       <CabinetDetailModal
-        cabinet={detailCabinet}
+        // Đọc từ danh sách để popup hiện mốc bảo dưỡng mới ngay sau khi ghi nhận
+        cabinet={detailCabinet && (cabinets.find((c) => c.cabinet_id === detailCabinet.cabinet_id) ?? detailCabinet)}
         feeders={feeders}
         onClose={() => setDetailCabinet(null)}
       />

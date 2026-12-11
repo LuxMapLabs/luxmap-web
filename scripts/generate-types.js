@@ -100,8 +100,9 @@ function openApiTypeToTs(prop) {
         return 'string | null'
     }
 
+    // Trường số backend đánh dấu nullable (vd. chu kỳ bảo dưỡng, công suất) phải nhận được null để PUT xoá giá trị
     if (prop.type === 'integer' || prop.type === 'number') {
-        return 'number'
+        return prop.nullable ? 'number | null' : 'number'
     }
 
     if (prop.type === 'boolean') {
