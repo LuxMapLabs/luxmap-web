@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react'
+import { AlertTriangle } from 'lucide-react'
 import type { ImportPreviewData } from '../../../../feature/assetImport/importSlice'
 import type { ReviewedImportConflict, ReviewedImportItem } from '../../../../types/assets/import'
 import {
@@ -9,6 +10,7 @@ import {
   formatGeometry,
   movedMeters,
   skipCause,
+  linkWarnings,
   skippedKeys,
   type Decisions,
   type EmptyRoute,
@@ -154,11 +156,13 @@ function skipText(data: ImportPreviewData, decisions: Decisions, item: ReviewedI
 function parentText(data: ImportPreviewData, item: ReviewedImportItem) {
   const code = item.asset_code ?? ''
   const { feederCabinet, poleFeeder, lampPole } = data.file
-  if (item.asset_type === 'segment') return 'tuyến mới, sẽ được thêm'
-  if (item.asset_type === 'feeder' && feederCabinet[code]) return `thuộc tủ ${feederCabinet[code]}`
-  if (item.asset_type === 'pole' && poleFeeder[code]) return `thuộc mạch ${poleFeeder[code]}`
-  if (item.asset_type === 'fixture' && lampPole[code]) return `trên cột ${lampPole[code]}`
-  return ''
+  if (item.asset_type === 'feeder' && feederCabinet[code])
+    return `thêm mới, đi kèm tủ ${feederCabinet[code]}`
+  if (item.asset_type === 'pole' && poleFeeder[code])
+    return `thêm mới, đi kèm mạch ${poleFeeder[code]}`
+  if (item.asset_type === 'fixture' && lampPole[code])
+    return `thêm mới, đi kèm cột ${lampPole[code]}`
+  return 'thêm mới'
 }
 
 interface ImportChangeListProps {
@@ -194,9 +198,35 @@ export const ImportChangeList: React.FC<ImportChangeListProps> = ({
   const items = data.preview.items ?? []
   const skipped = skippedKeys(data, decisions)
   const empty = emptyRoutes(data, decisions)
+  const warnings = linkWarnings(data, decisions)
 
   return (
     <div ref={rootRef} className="space-y-5">
+      {warnings.length > 0 && (
+        <section
+          role="status"
+          aria-label="Cảnh báo liên kết"
+          className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+        >
+          <p className="flex items-center gap-1.5 font-semibold">
+            <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0" />
+            Cảnh báo liên kết ({warnings.length})
+          </p>
+          <ul className="mt-1 max-h-36 list-disc space-y-0.5 overflow-y-auto pl-5">
+            {warnings.map(({ key, text }, index) => (
+              <li key={`${key}-${index}`}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(key)}
+                  className="cursor-pointer rounded px-1 py-0.5 text-left underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-amber-700"
+                >
+                  {text}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {GROUPS.map((type) => {
         const rows = items.filter((i) => i.asset_type === type)
         const cards = conflicts.filter((c) => c.asset_type === type)
@@ -254,7 +284,7 @@ export const ImportChangeList: React.FC<ImportChangeListProps> = ({
                         : 'font-semibold text-emerald-700 dark:text-emerald-300'
                     }
                   >
-                    + {item.asset_code}
+                    + {ASSET_LABELS[type]} {item.asset_code}
                   </span>{' '}
                   <span className="text-slate-500 dark:text-slate-400">
                     {off ? skipText(data, decisions, item) : parentText(data, item)}
@@ -267,7 +297,7 @@ export const ImportChangeList: React.FC<ImportChangeListProps> = ({
                 return (
                   <div
                     key={route.code}
-                    role="alert"
+                    role="status"
                     className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
                   >
                     <p>

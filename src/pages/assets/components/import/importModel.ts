@@ -355,6 +355,51 @@ export function emptyRoutes(data: ImportPreviewData, decisions: Decisions): Empt
   })
 }
 
+export interface LinkWarning {
+  /** Khoá tài sản để bấm vào là bản đồ bay tới. */
+  key: string
+  text: string
+}
+
+/**
+ * Tài sản mới sẽ thiếu liên kết sau khi nhập: tủ chưa có mạch, mạch chưa thuộc tủ,
+ * cột chưa thuộc mạch hoặc tuyến. Chỉ cảnh báo, không chặn lưu.
+ */
+export function linkWarnings(data: ImportPreviewData, decisions: Decisions): LinkWarning[] {
+  const { feederCabinet, poleFeeder, poleSegment } = data.file
+  const skipped = skippedKeys(data, decisions)
+  const items = (data.preview.items ?? []).filter(
+    (item) => isNew(item) && !skipped.has(assetKey(item.asset_type, item.asset_code))
+  )
+  const kept = (type: string, code: string) => !skipped.has(assetKey(type, code))
+
+  // Tủ đã có mạch: mạch trong tệp trỏ tới tủ, hoặc mạch đang có trên hệ thống
+  const cabinetCodeById = new Map(data.existingCabinets.map((c) => [c.cabinet_id, c.external_ref]))
+  const cabinetsWithFeeder = new Set<string>()
+  for (const [feeder, cabinet] of Object.entries(feederCabinet))
+    if (kept('feeder', feeder)) cabinetsWithFeeder.add(cabinet)
+  for (const feeder of data.existingFeeders) {
+    const cabinet = cabinetCodeById.get(feeder.cabinet?.cabinet_id ?? null)
+    if (cabinet) cabinetsWithFeeder.add(cabinet)
+  }
+
+  return items.flatMap((item): LinkWarning[] => {
+    const code = item.asset_code ?? ''
+    const key = assetKey(item.asset_type, code)
+    const warn = (text: string) => [{ key, text }]
+    if (item.asset_type === 'cabinet' && !cabinetsWithFeeder.has(code))
+      return warn(`Tủ ${code} chưa có mạch nào.`)
+    if (item.asset_type === 'feeder' && !feederCabinet[code])
+      return warn(`Mạch ${code} chưa thuộc tủ nào.`)
+    if (item.asset_type === 'pole')
+      return [
+        ...(poleFeeder[code] ? [] : warn(`Cột ${code} chưa thuộc mạch nào.`)),
+        ...(poleSegment[code] ? [] : warn(`Cột ${code} chưa thuộc tuyến nào.`)),
+      ]
+    return []
+  })
+}
+
 const PARENT_NAMES: Record<string, string> = {
   segment: 'tuyến',
   cabinet: 'tủ',

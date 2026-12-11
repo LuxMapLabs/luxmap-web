@@ -1,7 +1,7 @@
 import type { ImportPreviewData } from '../feature/assetImport/importSlice'
 import { assetHeaderKey } from '../utils/assets/workbookStyler'
 import { describe, expect, it } from 'vitest'
-import { choicesOf, skipCause } from '../pages/assets/components/import/importModel'
+import { choicesOf, linkWarnings, skipCause } from '../pages/assets/components/import/importModel'
 
 const lamp = (incoming: Record<string, string>) => ({
   available_actions: ['KEEP_EXISTING', 'ASSIGN_CODE_TO_EXISTING', 'REPLACE_LAMP'],
@@ -68,5 +68,43 @@ describe('skipCause', () => {
     expect(skipCause(data, { c1: 'SKIP_BRANCH' }, 'fixture', 'DEN-9')).toBe('tủ TU-2')
     expect(skipCause(data, { c1: 'SKIP_BRANCH' }, 'feeder', 'MACH-2')).toBe('tủ TU-2')
     expect(skipCause(data, { c1: 'MERGE_BRANCH' }, 'fixture', 'DEN-9')).toBeNull()
+  })
+})
+
+describe('linkWarnings', () => {
+  const item = (asset_type: string, asset_code: string) => ({
+    asset_type,
+    asset_code,
+    status: 'NEW',
+  })
+  const data = {
+    preview: {
+      items: [
+        item('cabinet', 'TU-1'),
+        item('cabinet', 'TU-2'),
+        item('feeder', 'MACH-1'),
+        item('feeder', 'MACH-2'),
+        item('pole', 'COT-1'),
+        item('pole', 'COT-2'),
+      ],
+      conflicts: [],
+    },
+    existingCabinets: [],
+    existingFeeders: [],
+    file: {
+      feederCabinet: { 'MACH-1': 'TU-1' },
+      poleFeeder: { 'COT-1': 'MACH-1' },
+      poleSegment: { 'COT-1': 'TUYEN-1' },
+      lampPole: {},
+    },
+  } as unknown as ImportPreviewData
+
+  it('cảnh báo tủ chưa có mạch, mạch chưa thuộc tủ, cột chưa thuộc mạch hoặc tuyến', () => {
+    expect(linkWarnings(data, {}).map((w) => w.text)).toEqual([
+      'Tủ TU-2 chưa có mạch nào.',
+      'Mạch MACH-2 chưa thuộc tủ nào.',
+      'Cột COT-2 chưa thuộc mạch nào.',
+      'Cột COT-2 chưa thuộc tuyến nào.',
+    ])
   })
 })
