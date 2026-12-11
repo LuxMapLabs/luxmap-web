@@ -18,6 +18,10 @@ vi.mock('../../feature/assets/assetAPI', () => ({
   },
 }))
 
+vi.mock('../../feature/work-schedule/workScheduleAPI', () => ({
+  workScheduleAPI: { getAssignees: vi.fn().mockResolvedValue({ total: 0, items: [] }) },
+}))
+
 const api = vi.mocked(assetAPI)
 
 const cabinets = [
@@ -153,6 +157,14 @@ describe('MaintenanceDueTab', () => {
     api.getMaintenanceDue.mockResolvedValue({ page: 1, page_size: 50, total: 1, items: [overdueCabinet] })
     fireEvent.click(within(alert).getByRole('button', { name: 'Tải lại' }))
     await screen.findByText('10/07/2026')
+  })
+
+  it('bấm Ghi nhận trên dòng node mở form của đúng node', async () => {
+    api.getMaintenanceDue.mockResolvedValue({ page: 1, page_size: 50, total: 1, items: [dueNode] })
+    renderTab()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận bảo dưỡng NODE-007' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Ghi nhận bảo dưỡng' })
+    expect(dialog.textContent).toContain('IoT node · NODE-007')
   })
 
   it('bấm Xem trên dòng tủ mở chi tiết tủ', async () => {

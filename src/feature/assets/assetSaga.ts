@@ -40,11 +40,25 @@ import type {
   IotNodeItem,
 } from '../../types/assets/iot-nodes'
 import type { MaintenanceDueItemPagedResult } from '../../types/assets/maintenance-due'
+import type { AssetMaintenanceItemPagedResult, CreateAssetMaintenanceRequest } from '../../types/assets/maintenance'
+import type { WorkOrderAssignee, WorkOrderAssigneePagedResult } from '../../types/workorders/orders'
+import { workScheduleAPI } from '../work-schedule/workScheduleAPI'
+import { maintenanceLogErrorMessage } from '../../utils/assets/maintenanceLog'
 import {
   styleAssetWorkbook,
   saveWorkbookFile,
 } from '../../utils/assets/workbookStyler'
 import {
+  fetchMaintenanceHistoryRequest,
+  fetchMaintenanceHistorySuccess,
+  fetchMaintenanceHistoryFailure,
+  fetchMaintenancePerformersRequest,
+  fetchMaintenancePerformersSuccess,
+  fetchMaintenancePerformersFailure,
+  createMaintenanceRequest,
+  MAINTENANCE_HISTORY_PAGE_SIZE,
+  DEFAULT_MAINTENANCE_DUE_FILTER,
+  type MaintenanceHistoryQuery,
   fetchMaintenanceDueRequest,
   fetchMaintenanceDueSuccess,
   fetchMaintenanceDueFailure,
@@ -881,6 +895,71 @@ export function* handleFetchMaintenanceDueCount() {
   }
 }
 
+// Lỗi hiện ngay trong khối lịch sử, không bật toast
+export function* handleFetchMaintenanceHistory(action: PayloadAction<MaintenanceHistoryQuery>) {
+  const { assetKind, assetId, page } = action.payload
+  try {
+    const result = (yield call(assetAPI.getMaintenanceHistory, {
+      asset_kind: assetKind,
+      asset_id: assetId,
+      page,
+      page_size: MAINTENANCE_HISTORY_PAGE_SIZE,
+    })) as AssetMaintenanceItemPagedResult
+    yield put(fetchMaintenanceHistorySuccess({ items: result.items || [], total: result.total ?? 0 }))
+  } catch (error: unknown) {
+    yield put(fetchMaintenanceHistoryFailure(getErrorMessage(error, 'Không tải được lịch sử bảo dưỡng')))
+  }
+}
+
+// /work-orders/assignees luôn trả 50 người mỗi trang (bỏ qua page_size): đọc tới khi đủ total
+export function* handleFetchMaintenancePerformers(action: PayloadAction<string>) {
+  try {
+    const all: WorkOrderAssignee[] = []
+    for (let page = 1; ; page++) {
+      const result = (yield call(
+        [workScheduleAPI, workScheduleAPI.getAssignees],
+        action.payload,
+        page
+      )) as WorkOrderAssigneePagedResult
+      const items = result.items || []
+      all.push(...items)
+      if (items.length === 0 || all.length >= (result.total ?? 0)) break
+    }
+    yield put(fetchMaintenancePerformersSuccess(all))
+  } catch (error: unknown) {
+    yield put(fetchMaintenancePerformersFailure(getErrorMessage(error, 'Không tải được danh sách kỹ sư')))
+  }
+}
+
+// Lỗi hiện trong form (mutationError) để Quản lý sửa hoặc lưu lại, không bật toast
+export function* handleCreateMaintenance(action: PayloadAction<CreateAssetMaintenanceRequest>) {
+  const { asset_kind, asset_id } = action.payload
+  try {
+    yield call(assetAPI.createMaintenance, action.payload)
+  } catch (error: unknown) {
+    yield put(mutationFailure(maintenanceLogErrorMessage(error)))
+    return
+  }
+  yield put(mutationSuccess())
+  toast.success('Đã ghi nhận bảo dưỡng.')
+
+  const assets = (yield select((state: RootState) => state.assets)) as RootState['assets']
+  const history = assets.maintenanceHistory?.query
+  if (history && history.assetKind === asset_kind && history.assetId === asset_id) {
+    yield put(fetchMaintenanceHistoryRequest({ ...history, page: 1 }))
+  }
+  if (asset_kind === 'iot_node') {
+    if (asset_id && assets.iotNodeDetail?.nodeId === asset_id) yield put(fetchIotNodeDetailRequest(asset_id))
+  } else {
+    // Tủ và cột đọc mốc bảo dưỡng từ danh sách tài sản
+    yield put(fetchAssetsRequest())
+  }
+  if (asset_kind !== 'pole') {
+    yield put(fetchMaintenanceDueRequest(assets.maintenanceDue?.filter ?? DEFAULT_MAINTENANCE_DUE_FILTER))
+    yield put(fetchMaintenanceDueCountRequest())
+  }
+}
+
 function* handleCreateSegment(action: PayloadAction<CreateSegmentRequest>) {
   try {
     const data = action.payload
@@ -1113,6 +1192,9 @@ export default function* assetSaga() {
   yield takeLatest(fetchIotNodeDetailRequest.type, handleFetchIotNodeDetail)
   yield takeLatest(fetchMaintenanceDueRequest.type, handleFetchMaintenanceDue)
   yield takeLatest(fetchMaintenanceDueCountRequest.type, handleFetchMaintenanceDueCount)
+  yield takeLatest(fetchMaintenanceHistoryRequest.type, handleFetchMaintenanceHistory)
+  yield takeLatest(fetchMaintenancePerformersRequest.type, handleFetchMaintenancePerformers)
+  yield takeLeading(createMaintenanceRequest.type, handleCreateMaintenance)
   yield takeLatest(createSegmentRequest.type, handleCreateSegment)
   yield takeLatest(updateSegmentRequest.type, handleUpdateSegment)
   yield takeLatest(deleteSegmentRequest.type, handleDeleteSegment)

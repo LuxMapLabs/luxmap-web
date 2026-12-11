@@ -11,6 +11,7 @@ import {
 import { useCloseAfterMutation } from '../../../../../hooks/assets/useCloseAfterMutation'
 import { AssetMaintenanceSummary } from '../../common/AssetMaintenanceSummary'
 import { AssetRegisterFields } from '../../common/AssetRegisterFields'
+import { AssetMaintenanceHistory } from '../../maintenance/AssetMaintenanceHistory'
 import {
   parseAssetRegister,
   toAssetRegisterDraft,
@@ -95,23 +96,31 @@ export const IotNodeMaintenanceSection: React.FC<{ nodeId: string }> = ({ nodeId
 
   if (!editing) {
     return (
-      <AssetMaintenanceSummary
-        installDate={detail.install_date}
-        intervalMonths={detail.maintenance_interval_months}
-        lastMaintainedAt={detail.last_maintained_at}
-        nextMaintenanceDue={detail.next_maintenance_due}
-        status={detail.maintenance_status}
-        action={
-          <button
-            type="button"
-            onClick={startEdit}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold text-cyan-700 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-900/40 cursor-pointer"
-          >
-            <Pencil className="w-3 h-3" />
-            Sửa
-          </button>
-        }
-      />
+      <div className="space-y-3">
+        <AssetMaintenanceSummary
+          installDate={detail.install_date}
+          intervalMonths={detail.maintenance_interval_months}
+          lastMaintainedAt={detail.last_maintained_at}
+          nextMaintenanceDue={detail.next_maintenance_due}
+          status={detail.maintenance_status}
+          action={
+            <button
+              type="button"
+              onClick={startEdit}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold text-cyan-700 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-900/40 cursor-pointer"
+            >
+              <Pencil className="w-3 h-3" />
+              Sửa
+            </button>
+          }
+        />
+        <AssetMaintenanceHistory
+          assetKind="iot_node"
+          assetId={nodeId}
+          assetLabel={nodeId}
+          communeId={detail.commune_id}
+        />
+      </div>
     )
   }
 

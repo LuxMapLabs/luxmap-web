@@ -130,5 +130,5 @@ export const MAINTENANCE_STATUS_META: Record<MaintenanceStatus, { label: string;
 /** Nguồn mốc bảo dưỡng gần nhất của cột */
 export const POLE_MAINTENANCE_SOURCE_LABEL: Record<'repair' | 'maintenance', string> = {
   repair: 'Sửa chữa',
-  maintenance: 'Ghi sổ bảo dưỡng',
+  maintenance: 'Ghi nhận thủ công',
 }

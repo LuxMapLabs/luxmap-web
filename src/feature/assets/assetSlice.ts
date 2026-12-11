@@ -1,7 +1,9 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit'
 import type { WorkbookImportResult } from '../../types/assets/import'
 import type { MaintenanceDueItem } from '../../types/assets/maintenance-due'
-import type { MaintenanceStatus } from '../../types/common/enums'
+import type { AssetMaintenanceItem, CreateAssetMaintenanceRequest } from '../../types/assets/maintenance'
+import type { WorkOrderAssignee } from '../../types/workorders/orders'
+import type { MaintenanceAssetKind, MaintenanceStatus } from '../../types/common/enums'
 import type { PoleListItem, CreatePoleRequest, UpdatePoleRequest } from '../../types/assets/poles'
 import type { CabinetListItem, CreateCabinetRequest, UpdateCabinetRequest } from '../../types/assets/cabinets'
 import type { SegmentListItem, CreateSegmentRequest, UpdateSegmentRequest } from '../../types/assets/segments'
@@ -57,6 +59,30 @@ export interface MaintenanceDueState {
   isCountLoading: boolean
 }
 
+export const MAINTENANCE_HISTORY_PAGE_SIZE = 10
+
+export interface MaintenanceHistoryQuery {
+  assetKind: MaintenanceAssetKind
+  assetId: string
+  page: number
+}
+
+export interface MaintenanceHistoryState {
+  query: MaintenanceHistoryQuery | null
+  items: AssetMaintenanceItem[]
+  total: number
+  isLoading: boolean
+  error: string | null
+}
+
+/** Kỹ sư hiện trường của xã, để chọn người thực hiện khi ghi nhận bảo dưỡng */
+export interface MaintenancePerformersState {
+  communeId: string | null
+  items: WorkOrderAssignee[]
+  isLoading: boolean
+  error: string | null
+}
+
 export interface AssetState {
   // Asset Collections from Backend API
   poles: PoleListItem[]
@@ -80,6 +106,10 @@ export interface AssetState {
 
   // Tab Bảo dưỡng: tủ điện + IoT node theo hạn bảo dưỡng (GET /assets/maintenance-due)
   maintenanceDue?: MaintenanceDueState
+
+  // Lịch sử bảo dưỡng của tài sản đang mở chi tiết, và người thực hiện cho form ghi nhận
+  maintenanceHistory?: MaintenanceHistoryState
+  maintenancePerformers?: MaintenancePerformersState
 
   // Mutation State (Create / Update / Retire)
   isMutating: boolean
@@ -124,6 +154,8 @@ const initialState: AssetState = {
     attentionCount: null,
     isCountLoading: false,
   },
+  maintenanceHistory: { query: null, items: [], total: 0, isLoading: false, error: null },
+  maintenancePerformers: { communeId: null, items: [], isLoading: false, error: null },
 
   isMutating: false,
   mutationError: null,
@@ -371,6 +403,57 @@ const assetSlice = createSlice({
       const prev = state.maintenanceDue ?? initialState.maintenanceDue!
       state.maintenanceDue = { ...prev, items: [], total: 0, isLoading: false, error: action.payload }
     },
+    fetchMaintenanceHistoryRequest: (state, action: PayloadAction<MaintenanceHistoryQuery>) => {
+      const prev = state.maintenanceHistory
+      const sameAsset =
+        prev?.query?.assetKind === action.payload.assetKind && prev.query.assetId === action.payload.assetId
+      // Cùng tài sản (đổi trang, tải lại sau khi ghi): giữ dòng cũ đến khi có dòng mới
+      state.maintenanceHistory = {
+        query: action.payload,
+        items: sameAsset ? prev.items : [],
+        total: sameAsset ? prev.total : 0,
+        isLoading: true,
+        error: null,
+      }
+    },
+    fetchMaintenanceHistorySuccess: (state, action: PayloadAction<{ items: AssetMaintenanceItem[]; total: number }>) => {
+      if (!state.maintenanceHistory?.query) return
+      state.maintenanceHistory = { ...state.maintenanceHistory, ...action.payload, isLoading: false, error: null }
+    },
+    fetchMaintenanceHistoryFailure: (state, action: PayloadAction<string>) => {
+      if (!state.maintenanceHistory?.query) return
+      state.maintenanceHistory = {
+        ...state.maintenanceHistory,
+        items: [],
+        total: 0,
+        isLoading: false,
+        error: action.payload,
+      }
+    },
+    fetchMaintenancePerformersRequest: (state, action: PayloadAction<string>) => {
+      state.maintenancePerformers = { communeId: action.payload, items: [], isLoading: true, error: null }
+    },
+    fetchMaintenancePerformersSuccess: (state, action: PayloadAction<WorkOrderAssignee[]>) => {
+      state.maintenancePerformers = {
+        communeId: state.maintenancePerformers?.communeId ?? null,
+        items: action.payload,
+        isLoading: false,
+        error: null,
+      }
+    },
+    fetchMaintenancePerformersFailure: (state, action: PayloadAction<string>) => {
+      state.maintenancePerformers = {
+        communeId: state.maintenancePerformers?.communeId ?? null,
+        items: [],
+        isLoading: false,
+        error: action.payload,
+      }
+    },
+    createMaintenanceRequest: (state, action: PayloadAction<CreateAssetMaintenanceRequest>) => {
+      void action
+      state.isMutating = true
+      state.mutationError = null
+    },
     fetchMaintenanceDueCountRequest: (state) => {
       const prev = state.maintenanceDue ?? initialState.maintenanceDue!
       state.maintenanceDue = { ...prev, isCountLoading: true }
@@ -517,6 +600,13 @@ const assetSlice = createSlice({
 })
 
 export const {
+  fetchMaintenanceHistoryRequest,
+  fetchMaintenanceHistorySuccess,
+  fetchMaintenanceHistoryFailure,
+  fetchMaintenancePerformersRequest,
+  fetchMaintenancePerformersSuccess,
+  fetchMaintenancePerformersFailure,
+  createMaintenanceRequest,
   fetchMaintenanceDueRequest,
   fetchMaintenanceDueSuccess,
   fetchMaintenanceDueFailure,

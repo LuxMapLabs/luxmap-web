@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { Cpu, Eye, RefreshCw, Wrench, Zap } from 'lucide-react'
+import { ClipboardPlus, Cpu, Eye, RefreshCw, Wrench, Zap } from 'lucide-react'
 import type { RootState } from '../../../../redux/rootReducer'
 import type { CabinetListItem } from '../../../../types/assets/cabinets'
 import type { FeederListItem } from '../../../../types/assets/feeders'
@@ -20,6 +20,7 @@ import { MOBILE_ASSET_TABLE, MOBILE_ASSET_WRAP } from '../../../../utils/ui/mobi
 import { TablePagination } from '../common/TablePagination'
 import { CabinetDetailModal } from '../cabinets/components/CabinetDetailModal'
 import { IotNodeDetailModal } from '../iot/components/IotNodeDetailModal'
+import { MaintenanceLogModal } from './MaintenanceLogModal'
 
 export interface MaintenanceDueTabProps {
   cabinets: CabinetListItem[]
@@ -56,6 +57,7 @@ export const MaintenanceDueTab: React.FC<MaintenanceDueTabProps> = ({ cabinets, 
 
   const [detailCabinetId, setDetailCabinetId] = useState<string | null>(null)
   const [detailNodeId, setDetailNodeId] = useState<string | null>(null)
+  const [logItem, setLogItem] = useState<MaintenanceDueItem | null>(null)
 
   const load = useCallback(
     (next: MaintenanceDueFilter) => {
@@ -285,7 +287,17 @@ export const MaintenanceDueTab: React.FC<MaintenanceDueTabProps> = ({ cabinets, 
                           </span>
                         </td>
                         <td className="py-3.5 px-4 text-right">
-                          <div className="flex justify-end">
+                          <div className="flex justify-end gap-1">
+                            <button
+                              type="button"
+                              data-short="Ghi nhận"
+                              title="Ghi nhận bảo dưỡng"
+                              aria-label={`Ghi nhận bảo dưỡng ${label}`}
+                              onClick={() => item.asset_id && setLogItem(item)}
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-cyan-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                              <ClipboardPlus className="w-4 h-4" />
+                            </button>
                             <button
                               type="button"
                               data-short="Xem"
@@ -316,6 +328,16 @@ export const MaintenanceDueTab: React.FC<MaintenanceDueTabProps> = ({ cabinets, 
           totalPages={totalPages}
           unitLabel="tài sản"
           onPageChange={(page) => load({ ...filter, page })}
+        />
+      )}
+
+      {logItem?.asset_id && logItem.asset_kind && (
+        <MaintenanceLogModal
+          assetKind={logItem.asset_kind}
+          assetId={logItem.asset_id}
+          assetLabel={logItem.asset_kind === 'iot_node' ? logItem.asset_id : cabinetLabel(logItem.asset_id)}
+          communeId={logItem.commune_id}
+          onClose={() => setLogItem(null)}
         />
       )}
 

@@ -23,6 +23,8 @@ interface PoleDetailModalProps {
   onViewQr?: (pole: PoleListItem) => void
   /** Mở popup chi tiết bộ đèn (bảo hành, tuổi thọ, sửa...) */
   onViewFixture?: (pole: PoleListItem) => void
+  /** Khối lịch sử bảo dưỡng (đọc store), do tab truyền vào để popup chỉ nhận props */
+  maintenanceHistory?: React.ReactNode
 }
 
 export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
@@ -35,6 +37,7 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
   onClose,
   onViewQr,
   onViewFixture,
+  maintenanceHistory,
 }) => {
   const showCommune = useShowCommune()
   if (!isOpen || !pole) return null
@@ -219,6 +222,8 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
               </div>
             </div>
           </div>
+
+          {maintenanceHistory}
 
           {/* Ghi chú hiện trường */}
           <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-1.5">

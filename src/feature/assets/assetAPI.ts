@@ -42,6 +42,12 @@ import type {
   IotNodeCredential,
 } from '../../types/assets/iot-nodes'
 import type { MaintenanceDueItemPagedResult } from '../../types/assets/maintenance-due'
+import type {
+  AssetMaintenanceItem,
+  AssetMaintenanceItemPagedResult,
+  CreateAssetMaintenanceRequest,
+} from '../../types/assets/maintenance'
+import type { MaintenanceAssetKind } from '../../types/common/enums'
 
 export interface AssetQueryParams {
   page?: number
@@ -304,10 +310,6 @@ export const assetAPI = {
   },
 
   /**
-   * Lấy chi tiết Thiết bị IoT
-   * GET /api/v1/assets/iot-nodes/{nodeId}
-   */
-  /**
    * Danh sách tủ điện + IoT node theo hạn bảo dưỡng (chỉ Quản lý)
    * GET /api/v1/assets/maintenance-due
    */
@@ -316,6 +318,33 @@ export const assetAPI = {
     return response.data
   },
 
+  /**
+   * Lịch sử bảo dưỡng của một tài sản, mới nhất trước
+   * GET /api/v1/assets/maintenance
+   */
+  getMaintenanceHistory: async (params: {
+    asset_kind: MaintenanceAssetKind
+    asset_id: string
+    page: number
+    page_size: number
+  }): Promise<AssetMaintenanceItemPagedResult> => {
+    const response = await apiClient.get<AssetMaintenanceItemPagedResult>('/assets/maintenance', { params })
+    return response.data
+  },
+
+  /**
+   * Ghi nhận một lần bảo dưỡng đã làm (chỉ Quản lý); BE không có API sửa / xoá
+   * POST /api/v1/assets/maintenance
+   */
+  createMaintenance: async (data: CreateAssetMaintenanceRequest): Promise<AssetMaintenanceItem> => {
+    const response = await apiClient.post<AssetMaintenanceItem>('/assets/maintenance', data)
+    return response.data
+  },
+
+  /**
+   * Lấy chi tiết Thiết bị IoT
+   * GET /api/v1/assets/iot-nodes/{nodeId}
+   */
   getIotNodeDetail: async (nodeId: string): Promise<IotNodeItem> => {
     const response = await apiClient.get<IotNodeItem>(`/assets/iot-nodes/${encodeURIComponent(nodeId)}`)
     return response.data

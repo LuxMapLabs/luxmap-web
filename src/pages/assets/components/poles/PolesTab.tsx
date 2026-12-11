@@ -16,6 +16,7 @@ import { PoleTable } from './components/PoleTable'
 import { AddPoleModal } from './components/AddPoleModal'
 import { EditPoleModal } from './components/EditPoleModal'
 import { PoleDetailModal } from './components/PoleDetailModal'
+import { AssetMaintenanceHistory } from '../maintenance/AssetMaintenanceHistory'
 import { PoleQrModal } from './components/PoleQrModal'
 import { BulkPoleQrPrintModal } from './components/BulkPoleQrPrintModal'
 import { FixtureDetailModal } from '../fixtures/components/FixtureDetailModal'
@@ -489,7 +490,8 @@ export const PolesTab: React.FC<PolesTabProps> = ({
       {/* Modal Detail Pole */}
       <PoleDetailModal
         isOpen={!!detailPole}
-        pole={detailPole}
+        // Đọc từ danh sách để popup hiện mốc bảo dưỡng mới ngay sau khi ghi nhận
+        pole={detailPole && (poles.find((p) => p.pole_id === detailPole.pole_id) ?? detailPole)}
         segments={segments}
         cabinets={cabinets}
         feeders={feeders}
@@ -502,6 +504,16 @@ export const PolesTab: React.FC<PolesTabProps> = ({
         }
         onClose={() => setDetailPole(null)}
         onViewQr={(pole) => setQrPole(pole)}
+        maintenanceHistory={
+          detailPole?.pole_id && (
+            <AssetMaintenanceHistory
+              assetKind="pole"
+              assetId={detailPole.pole_id}
+              assetLabel={detailPole.external_ref || '-'}
+              communeId={detailPole.commune_id}
+            />
+          )
+        }
         onViewFixture={(pole) => {
           setDetailPole(null)
           setFixturePole(pole)

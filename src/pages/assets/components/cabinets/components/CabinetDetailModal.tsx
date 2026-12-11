@@ -6,6 +6,7 @@ import type { CabinetListItem } from '../../../../../types/assets/cabinets'
 import type { FeederListItem } from '../../../../../types/assets/feeders'
 import { formatFriendlyCommuneName } from '../../../../../utils/assets/communeUtils'
 import { AssetMaintenanceSummary } from '../../common/AssetMaintenanceSummary'
+import { AssetMaintenanceHistory } from '../../maintenance/AssetMaintenanceHistory'
 
 interface CabinetDetailModalProps {
   cabinet: CabinetListItem | null
@@ -90,6 +91,15 @@ export const CabinetDetailModal: React.FC<CabinetDetailModalProps> = ({
             nextMaintenanceDue={cabinet.next_maintenance_due}
             status={cabinet.maintenance_status}
           />
+
+          {cabinet.cabinet_id && (
+            <AssetMaintenanceHistory
+              assetKind="cabinet"
+              assetId={cabinet.cabinet_id}
+              assetLabel={cabinet.cabinet_name || cabinet.external_ref || '-'}
+              communeId={cabinet.commune_id}
+            />
+          )}
 
           <div className="p-4 bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 rounded-2xl space-y-2">
             <div className="flex items-center justify-between gap-3">
