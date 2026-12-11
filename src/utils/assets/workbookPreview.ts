@@ -5,6 +5,7 @@ import {
   CODE_MEANINGS,
   normalizeSpreadsheetMlPrefix,
 } from './workbookStyler'
+import { readableByExcelJs } from './importPositions'
 
 export interface WorkbookSheetCount {
   sheet: string
@@ -60,7 +61,7 @@ export async function previewAssetWorkbook(
   const cleanBuffer = await normalizeSpreadsheetMlPrefix(rawBuffer)
   const ExcelJS = (await import('exceljs')).default
   const wb = new ExcelJS.Workbook()
-  await wb.xlsx.load(cleanBuffer)
+  await wb.xlsx.load(await readableByExcelJs(cleanBuffer))
 
   const sheets: WorkbookSheetCount[] = []
   const issues: WorkbookRowError[] = []
