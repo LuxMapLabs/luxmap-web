@@ -56,6 +56,8 @@ interface CreateManualModalProps {
   isDateLocked?: boolean
   assignees: WorkOrderAssignee[]
   initialPhase?: TaskKind
+  /** Mở từ nơi chỉ tạo một loại phiếu: ẩn ô chọn giai đoạn, giữ nguyên `initialPhase` */
+  isPhaseLocked?: boolean
   initialSegmentId?: string
   initialPoleIds?: string[]
   initialFaultIds?: string[]
@@ -102,6 +104,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
   defaultDate,
   assignees,
   initialPhase,
+  isPhaseLocked = false,
   initialSegmentId,
   initialPoleIds,
   initialFaultIds,
@@ -475,10 +478,12 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
               <span className="p-1.5 rounded-lg bg-blue-100 text-blue-600">
                 <Calendar className="w-4 h-4" />
               </span>
-              Tạo sự vụ mới
+              {isPhaseLocked && isMaintenance ? 'Tạo lịch bảo dưỡng' : 'Tạo sự vụ mới'}
             </h3>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
-              Phân công nhiệm vụ khảo sát, kiểm tra, sửa chữa hoặc bảo dưỡng
+              {isPhaseLocked && isMaintenance
+                ? 'Giao kỹ sư bảo dưỡng tủ điện và IoT node'
+                : 'Phân công nhiệm vụ khảo sát, kiểm tra, sửa chữa hoặc bảo dưỡng'}
             </p>
           </div>
 
@@ -495,68 +500,70 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-4">
             {/* Giai đoạn khởi đầu */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-bold text-slate-700">Khởi động tại giai đoạn (*):</label>
-              <OpsSelect
-                value={initPhase}
-                onChange={(val) => setInitPhase(val as TaskKind)}
-                icon={PHASE_ICONS[initPhase] || <ScanLine className="w-3.5 h-3.5" />}
-                headerLabel="Giai đoạn khởi động"
-                headerBadge="5 loại"
-                ariaLabel="Khởi động tại giai đoạn"
-                className="w-full"
-                triggerClassName="w-full min-h-[42px] px-3 py-2"
-                popoverClassName="w-full"
-                showTriggerBadge={false}
-                options={[
-                  {
-                    value: 'survey',
-                    label: 'Khảo sát',
-                    nativeLabel: 'Khảo sát (Bước 1)',
-                    subLabel: 'Rà quét camera AI & đo kiểm toàn tuyến ban đêm',
-                    badge: 'Bước 1',
-                    icon: PHASE_ICONS.survey,
-                    iconClassName: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400',
-                  },
-                  {
-                    value: 'inspection',
-                    label: 'Kiểm tra',
-                    nativeLabel: 'Kiểm tra (Bước 2)',
-                    subLabel: 'Kiểm tra xác minh thực địa các cột có sự cố',
-                    badge: 'Bước 2',
-                    icon: PHASE_ICONS.inspection,
-                    iconClassName: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400',
-                  },
-                  {
-                    value: 'repair',
-                    label: 'Sửa chữa',
-                    nativeLabel: 'Sửa chữa (Bước 3)',
-                    subLabel: 'Khắc phục & thay thế thiết bị cho sự cố đã xác nhận',
-                    badge: 'Bước 3',
-                    icon: PHASE_ICONS.repair,
-                    iconClassName: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400',
-                  },
-                  {
-                    value: 'pole_gps_update',
-                    label: 'Cập nhật vị trí cột',
-                    nativeLabel: 'Cập nhật vị trí cột (Độc lập)',
-                    subLabel: 'Dán tem QR & thu thập tọa độ GPS cột',
-                    badge: 'Độc lập',
-                    icon: PHASE_ICONS.pole_gps_update,
-                    iconClassName: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400',
-                  },
-                  {
-                    value: 'maintenance',
-                    label: 'Bảo dưỡng',
-                    nativeLabel: 'Bảo dưỡng (Độc lập)',
-                    subLabel: 'Bảo dưỡng định kỳ tủ điện & IoT node',
-                    badge: 'Độc lập',
-                    icon: PHASE_ICONS.maintenance,
-                    iconClassName: 'bg-cyan-50 text-cyan-600 dark:bg-cyan-950/50 dark:text-cyan-400',
-                  },
-                ]}
-              />
-            </div>
+            {!isPhaseLocked && (
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-bold text-slate-700">Khởi động tại giai đoạn (*):</label>
+                <OpsSelect
+                  value={initPhase}
+                  onChange={(val) => setInitPhase(val as TaskKind)}
+                  icon={PHASE_ICONS[initPhase] || <ScanLine className="w-3.5 h-3.5" />}
+                  headerLabel="Giai đoạn khởi động"
+                  headerBadge="5 loại"
+                  ariaLabel="Khởi động tại giai đoạn"
+                  className="w-full"
+                  triggerClassName="w-full min-h-[42px] px-3 py-2"
+                  popoverClassName="w-full"
+                  showTriggerBadge={false}
+                  options={[
+                    {
+                      value: 'survey',
+                      label: 'Khảo sát',
+                      nativeLabel: 'Khảo sát (Bước 1)',
+                      subLabel: 'Rà quét camera AI & đo kiểm toàn tuyến ban đêm',
+                      badge: 'Bước 1',
+                      icon: PHASE_ICONS.survey,
+                      iconClassName: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400',
+                    },
+                    {
+                      value: 'inspection',
+                      label: 'Kiểm tra',
+                      nativeLabel: 'Kiểm tra (Bước 2)',
+                      subLabel: 'Kiểm tra xác minh thực địa các cột có sự cố',
+                      badge: 'Bước 2',
+                      icon: PHASE_ICONS.inspection,
+                      iconClassName: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400',
+                    },
+                    {
+                      value: 'repair',
+                      label: 'Sửa chữa',
+                      nativeLabel: 'Sửa chữa (Bước 3)',
+                      subLabel: 'Khắc phục & thay thế thiết bị cho sự cố đã xác nhận',
+                      badge: 'Bước 3',
+                      icon: PHASE_ICONS.repair,
+                      iconClassName: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400',
+                    },
+                    {
+                      value: 'pole_gps_update',
+                      label: 'Cập nhật vị trí cột',
+                      nativeLabel: 'Cập nhật vị trí cột (Độc lập)',
+                      subLabel: 'Dán tem QR & thu thập tọa độ GPS cột',
+                      badge: 'Độc lập',
+                      icon: PHASE_ICONS.pole_gps_update,
+                      iconClassName: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400',
+                    },
+                    {
+                      value: 'maintenance',
+                      label: 'Bảo dưỡng',
+                      nativeLabel: 'Bảo dưỡng (Độc lập)',
+                      subLabel: 'Bảo dưỡng định kỳ tủ điện & IoT node',
+                      badge: 'Độc lập',
+                      icon: PHASE_ICONS.maintenance,
+                      iconClassName: 'bg-cyan-50 text-cyan-600 dark:bg-cyan-950/50 dark:text-cyan-400',
+                    },
+                  ]}
+                />
+              </div>
+            )}
 
             {/* Tiêu đề vụ việc (ẩn khi là Cập nhật vị trí cột để đúng thứ tự Tuyến -> Cột -> Kỹ sư -> Ngày -> File -> Note) */}
             {initPhase !== 'pole_gps_update' && (

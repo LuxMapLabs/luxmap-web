@@ -60,7 +60,8 @@ export const AssetMaintenanceSummary: React.FC<AssetMaintenanceSummaryProps> = (
       <Row label="Bảo dưỡng gần nhất:">
         {lastMaintainedAt ? new Date(lastMaintainedAt).toLocaleDateString('vi-VN') : '-'}
       </Row>
-      <Row label="Hạn kế tiếp:">{formatYmdVn(nextMaintenanceDue)}</Row>
+      {/* Chưa từng bảo dưỡng: backend tính hạn từ ngày lắp đặt */}
+      <Row label={nextMaintenanceDue && !lastMaintainedAt ? 'Hạn kế tiếp (tính từ ngày lắp):' : 'Hạn kế tiếp:'}>{formatYmdVn(nextMaintenanceDue)}</Row>
     </div>
   )
 }

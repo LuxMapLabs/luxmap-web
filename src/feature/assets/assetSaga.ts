@@ -2,6 +2,7 @@ import { all, call, put, select, takeLatest, takeLeading } from 'redux-saga/effe
 import type { PayloadAction } from '@reduxjs/toolkit'
 import { toast } from 'sonner'
 import assetAPI from './assetAPI'
+import { dashboardMaintenanceChanged } from '../dashboard/dashboardSlice'
 import { ASSET_PAGE_SIZE, fetchAllPages } from './fetchAllPages'
 import type { WorkbookImportResult } from '../../types/assets/import'
 import type {
@@ -986,6 +987,7 @@ export function* handleCreateMaintenance(action: PayloadAction<CreateAssetMainte
   if (asset_kind !== 'pole') {
     yield put(fetchMaintenanceDueRequest(assets.maintenanceDue?.filter ?? DEFAULT_MAINTENANCE_DUE_FILTER))
     yield put(fetchMaintenanceDueCountRequest())
+    yield put(dashboardMaintenanceChanged())
   }
 }
 

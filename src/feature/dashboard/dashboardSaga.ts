@@ -1,4 +1,4 @@
-import { all, call, put, takeLatest, takeLeading } from 'redux-saga/effects'
+import { all, call, put, select, takeLatest, takeLeading } from 'redux-saga/effects'
 import { toast } from 'sonner'
 import { ALL_FAULT_DATA_SOURCES } from '../../constants/enums'
 import {
@@ -9,9 +9,24 @@ import {
   fetchDashboardPoles,
   fetchDashboardUnlocatedPoles,
   fetchBusyGpsPoleIds,
+  fetchOpenMaintenanceOrders,
   fetchCitizenScreeningStatistics,
   sendDashboardReportEmail,
 } from './dashboardAPI'
+import assetAPI from '../assets/assetAPI'
+import { ASSET_PAGE_SIZE, fetchAllPages } from '../assets/fetchAllPages'
+import {
+  cancelWorkOrderSuccess,
+  createWorkOrderSuccess,
+  returnWorkOrderSuccess,
+  verifyWorkOrderSuccess,
+} from '../work-schedule/workScheduleSlice'
+import type { CabinetListItem } from '../../types/assets/cabinets'
+import type { MaintenanceDueItem } from '../../types/assets/maintenance-due'
+import type { WorkOrderStatus } from '../../types/common/enums'
+import type { WorkOrderItem } from '../../types/workorders/orders'
+import { isShownOnDashboard } from '../../utils/dashboard/maintenanceList'
+import { getLocalTodayYmd } from '../../utils/work-schedule/scheduleRules'
 import type { ReportEmailResult } from '../../types/statistics/report-email'
 import { apiErrorMessage } from '../../utils/iot/apiError'
 import type { SegmentListItem } from '../../types/assets/segments'
@@ -35,6 +50,11 @@ import {
   updateFaultsListSuccess,
   fetchCitizenScreeningRequest,
   fetchCitizenScreeningSuccess,
+  fetchDashboardMaintenanceRequest,
+  fetchDashboardMaintenanceSuccess,
+  fetchDashboardMaintenanceFailure,
+  dashboardMaintenanceChanged,
+  type DashboardMaintenance,
   sendReportEmailRequest,
   sendReportEmailSuccess,
   sendReportEmailFailure,
@@ -232,6 +252,69 @@ function* handleFetchCitizenScreening(action: ReturnType<typeof fetchCitizenScre
   yield put(fetchCitizenScreeningSuccess(stats))
 }
 
+type MaintenanceStateSlice = { dashboard: { maintenance: DashboardMaintenance } }
+
+/** Tên tủ chỉ để hiển thị: tải lỗi thì dùng tên của lần trước, bảng vẫn hiện (kèm mã tủ nếu chưa có tên) */
+function* loadCabinetNames() {
+  try {
+    const cabinets: CabinetListItem[] = yield* fetchAllPages<CabinetListItem>(assetAPI.getCabinets)
+    return Object.fromEntries(
+      cabinets.filter((c) => c.cabinet_id).map((c) => [c.cabinet_id, c.cabinet_name || c.external_ref || c.cabinet_id])
+    )
+  } catch {
+    return (yield select((state: MaintenanceStateSlice) => state.dashboard.maintenance.cabinetNames)) as Record<string, string>
+  }
+}
+
+/** Trạng thái phiếu đang giữ thiết bị: tải lỗi thì dùng trạng thái của lần trước, bảng vẫn hiện */
+function* loadOrderStatuses() {
+  try {
+    const orders: WorkOrderItem[] = yield* fetchAllPages<WorkOrderItem>(fetchOpenMaintenanceOrders)
+    return Object.fromEntries(orders.filter((o) => o.work_order_id && o.wo_status).map((o) => [o.work_order_id, o.wo_status]))
+  } catch {
+    return (yield select((state: MaintenanceStateSlice) => state.dashboard.maintenance.orderStatuses)) as Record<string, WorkOrderStatus>
+  }
+}
+
+/** Lỗi hiện ngay trong tab Bảo dưỡng, không bật toast vì danh sách tự làm mới liên tục */
+function* handleFetchDashboardMaintenance() {
+  try {
+    // Đọc đủ mọi trạng thái: thiết bị đang có phiếu vẫn phải hiện dù hạn mới còn xa hoặc chưa có hạn
+    const [assets, cabinetNames, orderStatuses]: [
+      MaintenanceDueItem[],
+      Record<string, string>,
+      Record<string, WorkOrderStatus>
+    ] = yield all([
+      call(fetchAllPages<MaintenanceDueItem>, (paging) =>
+        assetAPI.getMaintenanceDue({
+          status: 'overdue,due,upcoming,unknown',
+          page: paging.page,
+          page_size: ASSET_PAGE_SIZE,
+        })
+      ),
+      call(loadCabinetNames),
+      call(loadOrderStatuses),
+    ])
+    const today = getLocalTodayYmd()
+    yield put(
+      fetchDashboardMaintenanceSuccess({
+        items: assets.filter((item) => isShownOnDashboard(item, today)),
+        unknownCount: assets.filter((item) => !item.next_maintenance_due).length,
+        cabinetNames,
+        orderStatuses,
+      })
+    )
+  } catch (error: unknown) {
+    yield put(fetchDashboardMaintenanceFailure(apiErrorMessage(error, 'Không tải được danh sách bảo dưỡng')))
+  }
+}
+
+/** Phiếu hoặc lần bảo dưỡng vừa đổi trên web: cập nhật ngay, không chờ nhịp làm mới. Chưa mở Dashboard thì thôi. */
+function* handleMaintenanceChanged() {
+  const isLoaded: boolean = yield select((state: MaintenanceStateSlice) => state.dashboard.maintenance.isLoaded)
+  if (isLoaded) yield put(fetchDashboardMaintenanceRequest())
+}
+
 type ApiErrorLike = {
   response?: {
     status?: number
@@ -305,5 +388,16 @@ export default function* dashboardSaga() {
   yield takeLatest(fetchDashboardDataRequest.type, handleFetchDashboardData)
   yield takeLatest(fetchDashboardIotRequest.type, handleFetchDashboardIot)
   yield takeLatest(fetchCitizenScreeningRequest.type, handleFetchCitizenScreening)
+  yield takeLatest(fetchDashboardMaintenanceRequest.type, handleFetchDashboardMaintenance)
+  yield takeLatest(
+    [
+      dashboardMaintenanceChanged.type,
+      createWorkOrderSuccess.type,
+      verifyWorkOrderSuccess.type,
+      returnWorkOrderSuccess.type,
+      cancelWorkOrderSuccess.type,
+    ],
+    handleMaintenanceChanged
+  )
   yield takeLeading(sendReportEmailRequest.type, handleSendReportEmail)
 }

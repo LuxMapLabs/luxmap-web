@@ -210,6 +210,14 @@ export async function fetchDashboardUnlocatedPoles(): Promise<PoleListItemPagedR
   }
 }
 
+/** Một trang phiếu bảo dưỡng chưa nghiệm thu / huỷ, để biết tiến độ của phiếu đang giữ từng tủ / node */
+export async function fetchOpenMaintenanceOrders(paging: { page?: number; page_size?: number }): Promise<WorkOrderItemPagedResult> {
+  const res = await apiClient.get<WorkOrderItemPagedResult>('/work-orders', {
+    params: { task_kind: 'maintenance', wo_status: 'open,assigned,in_progress,done', ...paging },
+  })
+  return res.data
+}
+
 /**
  * Lấy tập các pole_id đang nằm trong lệnh pole_gps_update chưa đóng (open, assigned, in_progress, done)
  * để loại trừ khỏi thẻ "Cần xử lý ngay" (Sự cố chưa có lịch công tác)

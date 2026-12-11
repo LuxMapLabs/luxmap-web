@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
-import { ClipboardPlus, Cpu, Eye, RefreshCw, Wrench, Zap } from 'lucide-react'
+import { ClipboardPlus, Cpu, Eye, Filter, RefreshCw, Wrench, Zap } from 'lucide-react'
+import { OpsSelect, type OpsSelectOption } from '../../../../components/ops/OpsSelect'
 import type { RootState } from '../../../../redux/rootReducer'
 import type { CabinetListItem } from '../../../../types/assets/cabinets'
 import type { FeederListItem } from '../../../../types/assets/feeders'
@@ -38,16 +39,13 @@ export interface MaintenanceDueTabProps {
 // Thứ tự nút lọc: việc gấp trước
 const STATUS_ORDER: MaintenanceStatus[] = ['overdue', 'due', 'upcoming', 'unknown']
 
-const KIND_OPTIONS: { value: MaintenanceDueFilter['assetKind']; label: string }[] = [
-  { value: '', label: 'Tất cả' },
-  { value: 'cabinet', label: 'Tủ điện' },
-  { value: 'iot_node', label: 'IoT node' },
+const KIND_OPTIONS: OpsSelectOption[] = [
+  { value: '', label: 'Tất cả tài sản', subLabel: 'Tủ điện và IoT node', icon: <Wrench className="w-3.5 h-3.5" /> },
+  { value: 'cabinet', label: 'Tủ điện', subLabel: 'Chỉ tủ điều khiển', icon: <Zap className="w-3.5 h-3.5" /> },
+  { value: 'iot_node', label: 'IoT node', subLabel: 'Chỉ thiết bị gắn trong tủ', icon: <Cpu className="w-3.5 h-3.5" /> },
 ]
 
 const formatDateVn = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('vi-VN') : '-')
-
-const SELECT_CLASS =
-  'px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 rounded-xl text-xs font-medium focus:outline-none focus:border-primary dark:focus:border-blue-500 cursor-pointer'
 
 /**
  * Tab Bảo dưỡng của Quản lý: tủ điện + IoT node theo hạn bảo dưỡng (`GET /assets/maintenance-due`).
@@ -154,7 +152,7 @@ export const MaintenanceDueTab: React.FC<MaintenanceDueTabProps> = ({ cabinets, 
 
   return (
     <div className="space-y-4 animate-in fade-in duration-300">
-      <div className="ops-rise bg-white dark:bg-slate-900 p-3 rounded-[20px] shadow-ops flex flex-wrap items-center gap-3">
+      <div className="ops-rise relative z-20 bg-white dark:bg-slate-900 p-3 rounded-[20px] shadow-ops flex flex-wrap items-center gap-3">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo trạng thái bảo dưỡng">
           {STATUS_ORDER.map((status) => {
             const active = filter.statuses.includes(status)
@@ -178,36 +176,37 @@ export const MaintenanceDueTab: React.FC<MaintenanceDueTabProps> = ({ cabinets, 
           })}
         </div>
 
-        <select
-          aria-label="Loại tài sản"
+        <OpsSelect
           value={filter.assetKind}
-          onChange={(e) =>
-            load({ ...filter, assetKind: e.target.value as MaintenanceDueFilter['assetKind'], page: 1 })
-          }
-          className={SELECT_CLASS}
-        >
-          {KIND_OPTIONS.map((opt) => (
-            <option key={opt.value || 'all'} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+          onChange={(val) => load({ ...filter, assetKind: val as MaintenanceDueFilter['assetKind'], page: 1 })}
+          icon={<Filter className="w-3.5 h-3.5" />}
+          headerLabel="Loại tài sản"
+          ariaLabel="Loại tài sản"
+          triggerClassName="min-w-[180px]"
+          popoverClassName="w-64"
+          options={KIND_OPTIONS}
+        />
 
-        <select
-          aria-label="Tủ điện"
+        <OpsSelect
           value={filter.cabinetId}
-          onChange={(e) => load({ ...filter, cabinetId: e.target.value, page: 1 })}
-          className={`${SELECT_CLASS} max-w-60`}
-        >
-          <option value="">Mọi tủ điện</option>
-          {cabinets
-            .filter((c) => c.cabinet_id)
-            .map((c) => (
-              <option key={c.cabinet_id} value={c.cabinet_id as string}>
-                {c.cabinet_name || c.external_ref || c.cabinet_id}
-              </option>
-            ))}
-        </select>
+          onChange={(val) => load({ ...filter, cabinetId: val, page: 1 })}
+          icon={<Zap className="w-3.5 h-3.5" />}
+          headerLabel="Lọc theo tủ điện"
+          headerBadge={`${cabinets.length} tủ`}
+          ariaLabel="Tủ điện"
+          triggerClassName="min-w-[180px] max-w-60"
+          popoverClassName="w-68"
+          options={[
+            { value: '', label: 'Tất cả tủ điện', subLabel: 'Tủ điện và IoT node của mọi tủ' },
+            ...cabinets
+              .filter((c) => c.cabinet_id)
+              .map((c) => ({
+                value: c.cabinet_id as string,
+                label: c.cabinet_name || c.external_ref || (c.cabinet_id as string),
+                subLabel: c.external_ref || (c.cabinet_id as string),
+              })),
+          ]}
+        />
 
         <div className="ml-auto flex items-center gap-2">
           {selected.length > 0 && (
