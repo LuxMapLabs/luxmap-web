@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { renderWithSagaStore } from '../utils/sagaStore'
 import iotMonitorReducer from '../../feature/iot/iotMonitorSlice'
 import assetReducer, { DEFAULT_MAINTENANCE_DUE_FILTER } from '../../feature/assets/assetSlice'
@@ -61,12 +62,28 @@ const dueNode: MaintenanceDueItem = {
   maintenance_status: 'due',
 }
 
+/** Trang đích giả: in ra địa chỉ và state nhận được */
+const LocationProbe = () => {
+  const { pathname, search, state } = useLocation()
+  return <pre data-testid="location">{JSON.stringify({ url: pathname + search, state })}</pre>
+}
+
 const renderTab = () =>
-  renderWithSagaStore(<MaintenanceDueTab cabinets={cabinets} feeders={[]} />, {
-    role: 'manager',
-    reducers: { iotMonitor: iotMonitorReducer, assets: assetReducer },
-    sagas: [assetSaga],
-  })
+  renderWithSagaStore(
+    <MemoryRouter initialEntries={['/assets']}>
+      <Routes>
+        <Route path="/assets" element={<MaintenanceDueTab cabinets={cabinets} feeders={[]} />} />
+        <Route path="/work-schedule" element={<LocationProbe />} />
+      </Routes>
+    </MemoryRouter>,
+    {
+      role: 'manager',
+      reducers: { iotMonitor: iotMonitorReducer, assets: assetReducer },
+      sagas: [assetSaga],
+    }
+  )
+
+const readLocation = () => JSON.parse(screen.getByTestId('location').textContent || '{}')
 
 describe('maintenanceDueParams', () => {
   it('mặc định gửi status=overdue,due và bỏ các bộ lọc trống', () => {
@@ -165,6 +182,43 @@ describe('MaintenanceDueTab', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Ghi nhận bảo dưỡng NODE-007' }))
     const dialog = await screen.findByRole('dialog', { name: 'Ghi nhận bảo dưỡng' })
     expect(dialog.textContent).toContain('IoT node · NODE-007')
+  })
+
+  it('tick tài sản rồi chuyển sang Lịch làm việc với form điền sẵn', async () => {
+    api.getMaintenanceDue.mockResolvedValue({ page: 1, page_size: 50, total: 2, items: [overdueCabinet, dueNode] })
+    renderTab()
+    const create = await screen.findByRole('button', { name: 'Tạo phiếu bảo dưỡng' })
+    expect((create as HTMLButtonElement).disabled).toBe(true)
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Chọn Tủ A - Tỉnh Lộ 8' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn NODE-007' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo phiếu bảo dưỡng (2)' }))
+
+    expect(readLocation()).toEqual({
+      url: '/work-schedule',
+      state: {
+        openCreateModal: true,
+        initialTaskKind: 'maintenance',
+        prefillTitle: 'Bảo dưỡng 2 tài sản',
+        prefillMaintenanceTargets: [
+          { asset_kind: 'cabinet', asset_id: 'CAB-001' },
+          { asset_kind: 'iot_node', asset_id: 'NODE-007' },
+        ],
+      },
+    })
+  })
+
+  it('tài sản đang có phiếu thì không tick được, bấm vào mở đúng phiếu', async () => {
+    api.getMaintenanceDue.mockResolvedValue({
+      total: 1,
+      items: [{ ...dueNode, active_maintenance_work_order_id: 'WO-0123' }],
+    })
+    renderTab()
+    const box = await screen.findByRole('checkbox', { name: 'Chọn NODE-007' })
+    expect((box as HTMLInputElement).disabled).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Ghi nhận bảo dưỡng NODE-007' })).toBeNull()
+    fireEvent.click(screen.getByRole('link', { name: 'Đang có phiếu WO-0123' }))
+    expect(readLocation().url).toBe('/work-schedule?work_order=WO-0123')
   })
 
   it('bấm Xem trên dòng tủ mở chi tiết tủ', async () => {

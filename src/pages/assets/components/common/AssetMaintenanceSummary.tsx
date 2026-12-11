@@ -2,6 +2,7 @@ import React from 'react'
 import { Wrench } from 'lucide-react'
 import type { MaintenanceStatus } from '../../../../types/common/enums'
 import { MAINTENANCE_STATUS_META, formatYmdVn } from '../../../../utils/assets/assetRegister'
+import { ActiveMaintenanceLink } from '../maintenance/ActiveMaintenanceLink'
 
 interface AssetMaintenanceSummaryProps {
   installDate?: string | null
@@ -14,6 +15,8 @@ interface AssetMaintenanceSummaryProps {
   lastMaintainedAt?: string | null
   nextMaintenanceDue?: string | null
   status?: MaintenanceStatus
+  /** Phiếu bảo dưỡng đang giữ tài sản */
+  activeWorkOrderId?: string | null
   /** Nút "Sửa" ở góc khối (chi tiết IoT node) */
   action?: React.ReactNode
 }
@@ -36,6 +39,7 @@ export const AssetMaintenanceSummary: React.FC<AssetMaintenanceSummaryProps> = (
   lastMaintainedAt,
   nextMaintenanceDue,
   status,
+  activeWorkOrderId,
   action,
 }) => {
   const meta = MAINTENANCE_STATUS_META[status || 'unknown']
@@ -61,6 +65,7 @@ export const AssetMaintenanceSummary: React.FC<AssetMaintenanceSummaryProps> = (
         {lastMaintainedAt ? new Date(lastMaintainedAt).toLocaleDateString('vi-VN') : '-'}
       </Row>
       <Row label="Hạn kế tiếp:">{formatYmdVn(nextMaintenanceDue)}</Row>
+      {activeWorkOrderId && <ActiveMaintenanceLink workOrderId={activeWorkOrderId} />}
     </div>
   )
 }

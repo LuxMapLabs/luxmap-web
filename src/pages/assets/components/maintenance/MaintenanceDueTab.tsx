@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
+import { useNavigate } from 'react-router-dom'
 import { ClipboardPlus, Cpu, Eye, RefreshCw, Wrench, Zap } from 'lucide-react'
 import type { RootState } from '../../../../redux/rootReducer'
 import type { CabinetListItem } from '../../../../types/assets/cabinets'
@@ -15,11 +16,18 @@ import {
 } from '../../../../feature/assets/assetSlice'
 import { selectNodesTab } from '../../../../feature/iot/iotMonitorSlice'
 import { MAINTENANCE_STATUS_META, formatYmdVn } from '../../../../utils/assets/assetRegister'
+import {
+  MAX_MAINTENANCE_TARGETS,
+  maintenancePickBlock,
+  maintenanceTargetKey,
+  toMaintenanceTarget,
+} from '../../../../utils/assets/maintenanceWorkOrder'
 import { feederOfNode } from '../../../../utils/iot/iotRegistration'
 import { MOBILE_ASSET_TABLE, MOBILE_ASSET_WRAP } from '../../../../utils/ui/mobileTable'
 import { TablePagination } from '../common/TablePagination'
 import { CabinetDetailModal } from '../cabinets/components/CabinetDetailModal'
 import { IotNodeDetailModal } from '../iot/components/IotNodeDetailModal'
+import { ActiveMaintenanceLink } from './ActiveMaintenanceLink'
 import { MaintenanceLogModal } from './MaintenanceLogModal'
 
 export interface MaintenanceDueTabProps {
@@ -47,6 +55,7 @@ const SELECT_CLASS =
  */
 export const MaintenanceDueTab: React.FC<MaintenanceDueTabProps> = ({ cabinets, feeders }) => {
   const dispatch = useDispatch()
+  const navigate = useNavigate()
   const due = useSelector((state: RootState) => state.assets.maintenanceDue)
   const { nodes } = useSelector(selectNodesTab)
   const filter = due?.filter ?? DEFAULT_MAINTENANCE_DUE_FILTER
@@ -58,6 +67,8 @@ export const MaintenanceDueTab: React.FC<MaintenanceDueTabProps> = ({ cabinets, 
   const [detailCabinetId, setDetailCabinetId] = useState<string | null>(null)
   const [detailNodeId, setDetailNodeId] = useState<string | null>(null)
   const [logItem, setLogItem] = useState<MaintenanceDueItem | null>(null)
+  // Giữ lựa chọn khi đổi trang hoặc đổi bộ lọc
+  const [picked, setPicked] = useState<MaintenanceDueItem[]>([])
 
   const load = useCallback(
     (next: MaintenanceDueFilter) => {
@@ -87,6 +98,31 @@ export const MaintenanceDueTab: React.FC<MaintenanceDueTabProps> = ({ cabinets, 
     if (!cabinetId) return '-'
     const cab = cabinetById.get(cabinetId)
     return cab?.cabinet_name || cab?.external_ref || cabinetId
+  }
+
+  // Tài sản vừa có phiếu sau khi tải lại thì không còn tính là đang chọn
+  const busyKeys = new Set(items.filter((i) => i.active_maintenance_work_order_id).map(maintenanceTargetKey))
+  const selected = picked.filter((p) => !busyKeys.has(maintenanceTargetKey(p)))
+  const selectedKeys = new Set(selected.map(maintenanceTargetKey))
+  const selectedCommuneId = selected[0]?.commune_id ?? null
+
+  const togglePick = (item: MaintenanceDueItem) => {
+    const key = maintenanceTargetKey(item)
+    setPicked(selectedKeys.has(key) ? selected.filter((p) => maintenanceTargetKey(p) !== key) : [...selected, item])
+  }
+
+  // Form tạo phiếu nằm ở Lịch làm việc: mở sẵn loại Bảo dưỡng với các tài sản đã chọn
+  const openCreateWorkOrder = () => {
+    const first = selected[0]
+    const firstLabel = first.asset_kind === 'iot_node' ? first.asset_id : cabinetLabel(first.asset_id)
+    navigate('/work-schedule', {
+      state: {
+        openCreateModal: true,
+        initialTaskKind: 'maintenance',
+        prefillTitle: selected.length === 1 ? `Bảo dưỡng ${firstLabel}` : `Bảo dưỡng ${selected.length} tài sản`,
+        prefillMaintenanceTargets: selected.map(toMaintenanceTarget),
+      },
+    })
   }
 
   const toggleStatus = (status: MaintenanceStatus) => {
@@ -173,11 +209,32 @@ export const MaintenanceDueTab: React.FC<MaintenanceDueTabProps> = ({ cabinets, 
             ))}
         </select>
 
+        <div className="ml-auto flex items-center gap-2">
+          {selected.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setPicked([])}
+              className="px-2 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+            >
+              Bỏ chọn
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={openCreateWorkOrder}
+            disabled={selected.length === 0}
+            title={selected.length === 0 ? 'Tick tài sản cần bảo dưỡng trước' : undefined}
+            className="px-3 py-2 rounded-xl text-xs font-bold text-white bg-cyan-600 hover:bg-cyan-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Tạo phiếu bảo dưỡng{selected.length > 0 ? ` (${selected.length})` : ''}
+          </button>
+        </div>
+
         <button
           type="button"
           onClick={reload}
           title="Tải lại"
-          className="ml-auto p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+          className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
         >
           <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
         </button>
@@ -239,6 +296,13 @@ export const MaintenanceDueTab: React.FC<MaintenanceDueTabProps> = ({ cabinets, 
                     const isNode = item.asset_kind === 'iot_node'
                     const meta = MAINTENANCE_STATUS_META[item.maintenance_status || 'unknown']
                     const label = isNode ? item.asset_id || '-' : cabinetLabel(item.asset_id)
+                    const isPicked = selectedKeys.has(maintenanceTargetKey(item))
+                    const pickBlock = isPicked
+                      ? null
+                      : maintenancePickBlock(item, selectedCommuneId) ||
+                        (selected.length >= MAX_MAINTENANCE_TARGETS
+                          ? `Mỗi phiếu tối đa ${MAX_MAINTENANCE_TARGETS} tài sản`
+                          : null)
                     return (
                       <tr
                         key={`${item.asset_kind}-${item.asset_id}`}
@@ -246,6 +310,15 @@ export const MaintenanceDueTab: React.FC<MaintenanceDueTabProps> = ({ cabinets, 
                       >
                         <td className="max-md:col-span-2 py-3.5 px-4">
                           <div className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={isPicked}
+                              disabled={Boolean(pickBlock) || !item.asset_id}
+                              title={pickBlock ?? undefined}
+                              aria-label={`Chọn ${label}`}
+                              onChange={() => togglePick(item)}
+                              className="w-4 h-4 accent-cyan-600 shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                            />
                             <div
                               className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 border ${
                                 isNode
@@ -285,19 +358,27 @@ export const MaintenanceDueTab: React.FC<MaintenanceDueTabProps> = ({ cabinets, 
                           >
                             {meta.label}
                           </span>
+                          {item.active_maintenance_work_order_id && (
+                            <div className="mt-1">
+                              <ActiveMaintenanceLink workOrderId={item.active_maintenance_work_order_id} />
+                            </div>
+                          )}
                         </td>
                         <td className="py-3.5 px-4 text-right">
                           <div className="flex justify-end gap-1">
-                            <button
-                              type="button"
-                              data-short="Ghi nhận"
-                              title="Ghi nhận bảo dưỡng"
-                              aria-label={`Ghi nhận bảo dưỡng ${label}`}
-                              onClick={() => item.asset_id && setLogItem(item)}
-                              className="p-1.5 rounded-lg text-slate-500 hover:text-cyan-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                            >
-                              <ClipboardPlus className="w-4 h-4" />
-                            </button>
+                            {/* Đang có phiếu thì việc được ghi qua phiếu, không cho nhập tay */}
+                            {!item.active_maintenance_work_order_id && (
+                              <button
+                                type="button"
+                                data-short="Ghi nhận"
+                                title="Ghi nhận bảo dưỡng"
+                                aria-label={`Ghi nhận bảo dưỡng ${label}`}
+                                onClick={() => item.asset_id && setLogItem(item)}
+                                className="p-1.5 rounded-lg text-slate-500 hover:text-cyan-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                              >
+                                <ClipboardPlus className="w-4 h-4" />
+                              </button>
+                            )}
                             <button
                               type="button"
                               data-short="Xem"

@@ -39,7 +39,7 @@ import type {
   IotNodeCredential,
   IotNodeItem,
 } from '../../types/assets/iot-nodes'
-import type { MaintenanceDueItemPagedResult } from '../../types/assets/maintenance-due'
+import type { MaintenanceDueItem, MaintenanceDueItemPagedResult } from '../../types/assets/maintenance-due'
 import type { AssetMaintenanceItemPagedResult, CreateAssetMaintenanceRequest } from '../../types/assets/maintenance'
 import type { WorkOrderAssignee, WorkOrderAssigneePagedResult } from '../../types/workorders/orders'
 import { workScheduleAPI } from '../work-schedule/workScheduleAPI'
@@ -55,6 +55,9 @@ import {
   fetchMaintenancePerformersRequest,
   fetchMaintenancePerformersSuccess,
   fetchMaintenancePerformersFailure,
+  fetchMaintenanceTargetsRequest,
+  fetchMaintenanceTargetsSuccess,
+  fetchMaintenanceTargetsFailure,
   createMaintenanceRequest,
   MAINTENANCE_HISTORY_PAGE_SIZE,
   DEFAULT_MAINTENANCE_DUE_FILTER,
@@ -931,6 +934,26 @@ export function* handleFetchMaintenancePerformers(action: PayloadAction<string>)
   }
 }
 
+// Form Tạo sự vụ: đọc hết tủ điện + IoT node (đủ 4 trạng thái), kèm phiếu bảo dưỡng đang giữ từng tài sản
+export function* handleFetchMaintenanceTargets() {
+  try {
+    const all: MaintenanceDueItem[] = []
+    for (let page = 1; ; page++) {
+      const result = (yield call(assetAPI.getMaintenanceDue, {
+        status: 'overdue,due,upcoming,unknown',
+        page,
+        page_size: 200,
+      })) as MaintenanceDueItemPagedResult
+      const items = result.items || []
+      all.push(...items)
+      if (items.length === 0 || all.length >= (result.total ?? 0)) break
+    }
+    yield put(fetchMaintenanceTargetsSuccess(all))
+  } catch (error: unknown) {
+    yield put(fetchMaintenanceTargetsFailure(getErrorMessage(error, 'Không tải được danh sách tài sản cần bảo dưỡng')))
+  }
+}
+
 // Lỗi hiện trong form (mutationError) để Quản lý sửa hoặc lưu lại, không bật toast
 export function* handleCreateMaintenance(action: PayloadAction<CreateAssetMaintenanceRequest>) {
   const { asset_kind, asset_id } = action.payload
@@ -1194,6 +1217,7 @@ export default function* assetSaga() {
   yield takeLatest(fetchMaintenanceDueCountRequest.type, handleFetchMaintenanceDueCount)
   yield takeLatest(fetchMaintenanceHistoryRequest.type, handleFetchMaintenanceHistory)
   yield takeLatest(fetchMaintenancePerformersRequest.type, handleFetchMaintenancePerformers)
+  yield takeLatest(fetchMaintenanceTargetsRequest.type, handleFetchMaintenanceTargets)
   yield takeLeading(createMaintenanceRequest.type, handleCreateMaintenance)
   yield takeLatest(createSegmentRequest.type, handleCreateSegment)
   yield takeLatest(updateSegmentRequest.type, handleUpdateSegment)

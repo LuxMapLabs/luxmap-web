@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { renderWithSagaStore } from '../utils/sagaStore'
 import assetReducer from '../../feature/assets/assetSlice'
 import assetSaga from '../../feature/assets/assetSaga'
@@ -47,9 +48,17 @@ const row = (over: Partial<AssetMaintenanceItem>): AssetMaintenanceItem => ({
   ...over,
 })
 
-const renderHistory = () =>
+const renderHistory = (activeWorkOrderId: string | null = null) =>
   renderWithSagaStore(
-    <AssetMaintenanceHistory assetKind="cabinet" assetId="CAB-001" assetLabel="Tủ A" communeId="COM-001" />,
+    <MemoryRouter>
+      <AssetMaintenanceHistory
+        assetKind="cabinet"
+        assetId="CAB-001"
+        assetLabel="Tủ A"
+        communeId="COM-001"
+        activeWorkOrderId={activeWorkOrderId}
+      />
+    </MemoryRouter>,
     { role: 'manager', reducers: { assets: assetReducer }, sagas: [assetSaga] }
   )
 
@@ -128,6 +137,15 @@ describe('Lịch sử và ghi nhận bảo dưỡng', () => {
       page: 1,
       page_size: 10,
     })
+  })
+
+  it('đang có phiếu thì thay nút ghi nhận bằng link tới phiếu', async () => {
+    renderHistory('WO-0076')
+    await screen.findByText('Chưa có lần bảo dưỡng nào.')
+    expect(screen.queryByRole('button', { name: 'Ghi nhận bảo dưỡng' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Đang có phiếu WO-0076' }).getAttribute('href')).toBe(
+      '/work-schedule?work_order=WO-0076'
+    )
   })
 
   it('rỗng, và lỗi thì tải lại được', async () => {

@@ -6,7 +6,7 @@ import { RootState } from '../../redux/rootReducer'
 import { useWaitUntilIdle } from '../../hooks/work-schedule/useWaitUntilIdle'
 import type { TaskKind } from '../../types/common/enums'
 import type { FaultItem } from '../../types/faults/faults'
-import type { CreateWorkOrderRequest } from '../../types/workorders/orders'
+import type { CreateWorkOrderRequest, MaintenanceTarget } from '../../types/workorders/orders'
 import {
   setCurrentMonth,
   setFilterPhase,
@@ -128,8 +128,10 @@ export const WorkSchedulePage: React.FC = () => {
   useEffect(() => {
     if (pendingCreateCloseRef.current && !isSubmitting) {
       pendingCreateCloseRef.current = false
+      // Lỗi thì giữ form cùng dữ liệu điền sẵn; xoá prefill lúc form còn mở sẽ đưa form về mặc định
       if (!actionError) {
         setIsCreateManualOpen(false)
+        setPrefillContext(null)
       }
     }
   }, [isSubmitting, actionError])
@@ -199,6 +201,7 @@ export const WorkSchedulePage: React.FC = () => {
       faultId?: string | null
       anomalyCode?: string | null
     }
+    initialMaintenanceTargets?: MaintenanceTarget[]
   } | null>(null)
 
   // Nhận diện điều hướng từ Bảng Giám Sát Sự Cố Dashboard (Hàng Chưa Phân Lịch hoặc Cột Chưa Có GPS)
@@ -206,7 +209,9 @@ export const WorkSchedulePage: React.FC = () => {
     const rawState = location.state as
       | {
           openCreateModal?: boolean
-          initialTaskKind?: 'survey' | 'inspection' | 'repair' | 'pole_gps_update'
+          initialTaskKind?: TaskKind
+          prefillTitle?: string
+          prefillMaintenanceTargets?: MaintenanceTarget[]
           prefillFault?: FaultItem
           prefillSegmentId?: string
           prefillPoleId?: string
@@ -219,7 +224,13 @@ export const WorkSchedulePage: React.FC = () => {
       | undefined
 
     if (rawState?.openCreateModal) {
-      if (rawState.initialTaskKind === 'pole_gps_update') {
+      if (rawState.initialTaskKind === 'maintenance') {
+        setPrefillContext({
+          initialPhase: 'maintenance',
+          initialTitle: rawState.prefillTitle,
+          initialMaintenanceTargets: rawState.prefillMaintenanceTargets,
+        })
+      } else if (rawState.initialTaskKind === 'pole_gps_update') {
         const segmentId = rawState.prefillSegmentId
         const poleIds =
           Array.isArray(rawState.prefillPoleIds) && rawState.prefillPoleIds.length > 0
@@ -454,6 +465,7 @@ export const WorkSchedulePage: React.FC = () => {
     poleIds?: string[]
     faultIds?: string[]
     qrPdfRawFiles?: File[]
+    maintenanceTargets?: MaintenanceTarget[]
   }) => {
     // 1. Trích xuất mã tuyến đường từ chuỗi segment
     const segmentId = extractSegmentId(payload.segment)
@@ -497,6 +509,9 @@ export const WorkSchedulePage: React.FC = () => {
     } else if (payload.initPhase === 'repair') {
       // Backend Repair: Yêu cầu fault_ids[] của các sự cố đã xác nhận
       backendPayload.fault_ids = payload.faultIds || []
+    } else if (payload.initPhase === 'maintenance') {
+      // Backend tự suy xã từ tài sản; gửi kèm tuyến, cột, sự cố hay commune_id sẽ bị từ chối
+      backendPayload.asset_targets = payload.maintenanceTargets || []
     }
 
     pendingCreateCloseRef.current = true
@@ -970,13 +985,13 @@ export const WorkSchedulePage: React.FC = () => {
         initialTitle={prefillContext?.initialTitle}
         initialNotes={prefillContext?.initialNotes}
         initialIotTarget={prefillContext?.initialIotTarget}
+        initialMaintenanceTargets={prefillContext?.initialMaintenanceTargets}
         onClose={() => {
           setIsCreateManualOpen(false)
           setPrefillContext(null)
         }}
         onSubmit={(payload) => {
           handleCreateNewCaseSubmit(payload)
-          setPrefillContext(null)
         }}
       />
 

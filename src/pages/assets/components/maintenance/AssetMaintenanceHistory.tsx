@@ -5,6 +5,7 @@ import type { AppDispatch } from '../../../../redux/store'
 import type { RootState } from '../../../../redux/rootReducer'
 import type { MaintenanceAssetKind } from '../../../../types/common/enums'
 import { MAINTENANCE_HISTORY_PAGE_SIZE, fetchMaintenanceHistoryRequest } from '../../../../feature/assets/assetSlice'
+import { ActiveMaintenanceLink } from './ActiveMaintenanceLink'
 import { MaintenanceLogModal } from './MaintenanceLogModal'
 
 export interface AssetMaintenanceHistoryProps {
@@ -12,6 +13,8 @@ export interface AssetMaintenanceHistoryProps {
   assetId: string
   assetLabel: string
   communeId?: string | null
+  /** Phiếu đang giữ tài sản: việc được ghi qua phiếu, nên ẩn nút nhập tay để khỏi ghi trùng (không xoá được) */
+  activeWorkOrderId?: string | null
 }
 
 const formatDateTime = (iso?: string | null) =>
@@ -34,6 +37,7 @@ export const AssetMaintenanceHistory: React.FC<AssetMaintenanceHistoryProps> = (
   assetId,
   assetLabel,
   communeId,
+  activeWorkOrderId,
 }) => {
   const dispatch = useDispatch<AppDispatch>()
   const history = useSelector((state: RootState) => state.assets.maintenanceHistory)
@@ -64,14 +68,18 @@ export const AssetMaintenanceHistory: React.FC<AssetMaintenanceHistoryProps> = (
           <History className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
           Lịch sử bảo dưỡng
         </span>
-        <button
-          type="button"
-          onClick={() => setIsLogOpen(true)}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-white bg-cyan-600 hover:bg-cyan-700 cursor-pointer"
-        >
-          <Plus className="w-3 h-3" />
-          Ghi nhận bảo dưỡng
-        </button>
+        {activeWorkOrderId ? (
+          <ActiveMaintenanceLink workOrderId={activeWorkOrderId} />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setIsLogOpen(true)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-white bg-cyan-600 hover:bg-cyan-700 cursor-pointer"
+          >
+            <Plus className="w-3 h-3" />
+            Ghi nhận bảo dưỡng
+          </button>
+        )}
       </div>
 
       {assetKind === 'pole' && (
