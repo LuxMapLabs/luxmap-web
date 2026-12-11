@@ -39,11 +39,20 @@ import type {
   IotNodeCredential,
   IotNodeItem,
 } from '../../types/assets/iot-nodes'
+import type { MaintenanceDueItemPagedResult } from '../../types/assets/maintenance-due'
 import {
   styleAssetWorkbook,
   saveWorkbookFile,
 } from '../../utils/assets/workbookStyler'
 import {
+  fetchMaintenanceDueRequest,
+  fetchMaintenanceDueSuccess,
+  fetchMaintenanceDueFailure,
+  fetchMaintenanceDueCountRequest,
+  fetchMaintenanceDueCountSuccess,
+  fetchMaintenanceDueCountFailure,
+  MAINTENANCE_DUE_PAGE_SIZE,
+  type MaintenanceDueFilter,
   fetchAssetsRequest,
   fetchAssetsSuccess,
   fetchAssetsFailure,
@@ -836,6 +845,42 @@ function* handleFetchIotNodeDetail(action: PayloadAction<string>) {
   }
 }
 
+/** Đổi bộ lọc tab Bảo dưỡng thành tham số API */
+export function maintenanceDueParams(filter: MaintenanceDueFilter) {
+  return {
+    status: filter.statuses.join(','),
+    ...(filter.assetKind ? { asset_kind: filter.assetKind } : {}),
+    ...(filter.cabinetId ? { cabinet_id: filter.cabinetId } : {}),
+    page: filter.page,
+    page_size: MAINTENANCE_DUE_PAGE_SIZE,
+  }
+}
+
+// Lỗi hiện ngay trong tab Bảo dưỡng (kèm nút Tải lại), không bật toast
+export function* handleFetchMaintenanceDue(action: PayloadAction<MaintenanceDueFilter>) {
+  try {
+    const result = (yield call(assetAPI.getMaintenanceDue, maintenanceDueParams(action.payload))) as MaintenanceDueItemPagedResult
+    yield put(fetchMaintenanceDueSuccess({ items: result.items || [], total: result.total ?? 0 }))
+  } catch (error: unknown) {
+    yield put(fetchMaintenanceDueFailure(getErrorMessage(error, 'Không tải được danh sách bảo dưỡng')))
+  }
+}
+
+// Số trên tab: chỉ cần total của Quá hạn + Đến hạn; lỗi thì để trống, không làm phiền người dùng
+export function* handleFetchMaintenanceDueCount() {
+  try {
+    const result = (yield call(assetAPI.getMaintenanceDue, {
+      status: 'overdue,due',
+      page: 1,
+      page_size: 1,
+    })) as MaintenanceDueItemPagedResult
+    yield put(fetchMaintenanceDueCountSuccess(result.total ?? 0))
+  } catch {
+    // Tab hiện '-' thay cho số; danh sách trong tab tự báo lỗi khi tải
+    yield put(fetchMaintenanceDueCountFailure())
+  }
+}
+
 function* handleCreateSegment(action: PayloadAction<CreateSegmentRequest>) {
   try {
     const data = action.payload
@@ -1066,6 +1111,8 @@ export default function* assetSaga() {
   yield takeLatest(deleteFeederRequest.type, handleDeleteFeeder)
   yield takeLatest(fetchSegmentDetailRequest.type, handleFetchSegmentDetail)
   yield takeLatest(fetchIotNodeDetailRequest.type, handleFetchIotNodeDetail)
+  yield takeLatest(fetchMaintenanceDueRequest.type, handleFetchMaintenanceDue)
+  yield takeLatest(fetchMaintenanceDueCountRequest.type, handleFetchMaintenanceDueCount)
   yield takeLatest(createSegmentRequest.type, handleCreateSegment)
   yield takeLatest(updateSegmentRequest.type, handleUpdateSegment)
   yield takeLatest(deleteSegmentRequest.type, handleDeleteSegment)

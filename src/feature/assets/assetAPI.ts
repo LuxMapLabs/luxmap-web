@@ -41,11 +41,21 @@ import type {
   SetRelayRequest,
   IotNodeCredential,
 } from '../../types/assets/iot-nodes'
+import type { MaintenanceDueItemPagedResult } from '../../types/assets/maintenance-due'
 
 export interface AssetQueryParams {
   page?: number
   page_size?: number
   commune_id?: string[]
+}
+
+/** Tham số GET /assets/maintenance-due (status là CSV, bỏ trống thì backend lấy due,overdue) */
+export interface MaintenanceDueQueryParams {
+  status?: string
+  asset_kind?: 'cabinet' | 'iot_node'
+  cabinet_id?: string
+  page?: number
+  page_size?: number
 }
 
 export const assetAPI = {
@@ -297,6 +307,15 @@ export const assetAPI = {
    * Lấy chi tiết Thiết bị IoT
    * GET /api/v1/assets/iot-nodes/{nodeId}
    */
+  /**
+   * Danh sách tủ điện + IoT node theo hạn bảo dưỡng (chỉ Quản lý)
+   * GET /api/v1/assets/maintenance-due
+   */
+  getMaintenanceDue: async (params: MaintenanceDueQueryParams): Promise<MaintenanceDueItemPagedResult> => {
+    const response = await apiClient.get<MaintenanceDueItemPagedResult>('/assets/maintenance-due', { params })
+    return response.data
+  },
+
   getIotNodeDetail: async (nodeId: string): Promise<IotNodeItem> => {
     const response = await apiClient.get<IotNodeItem>(`/assets/iot-nodes/${encodeURIComponent(nodeId)}`)
     return response.data
