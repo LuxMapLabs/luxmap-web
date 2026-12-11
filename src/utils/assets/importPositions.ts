@@ -27,7 +27,7 @@ export interface FileData {
 
 /** Đọc hình học và liên kết trong tệp: API xem trước không trả cho dòng không có xung đột. */
 /** exceljs sập khi đọc ghi chú ô do phần mềm khác Excel lưu; ở đây chỉ cần giá trị ô nên bỏ ghi chú. */
-async function readableByExcelJs(buffer: ArrayBuffer): Promise<ArrayBuffer> {
+export async function readableByExcelJs(buffer: ArrayBuffer): Promise<ArrayBuffer> {
   const clean = await normalizeSpreadsheetMlPrefix(buffer)
   const JSZip = (await import('jszip')).default
   const zip = await JSZip.loadAsync(clean)

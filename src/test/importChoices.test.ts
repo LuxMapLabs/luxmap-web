@@ -1,7 +1,7 @@
 import type { ImportPreviewData } from '../feature/assetImport/importSlice'
 import { assetHeaderKey } from '../utils/assets/workbookStyler'
 import { describe, expect, it } from 'vitest'
-import { choicesOf, linkWarnings, skipCause } from '../pages/assets/components/import/importModel'
+import { choicesOf, linkWarnings, skippedKeys } from '../pages/assets/components/import/importModel'
 
 const lamp = (incoming: Record<string, string>) => ({
   available_actions: ['KEEP_EXISTING', 'ASSIGN_CODE_TO_EXISTING', 'REPLACE_LAMP'],
@@ -50,27 +50,6 @@ describe('assetHeaderKey', () => {
   })
 })
 
-describe('skipCause', () => {
-  const data = {
-    preview: {
-      items: [{ asset_type: 'cabinet', asset_code: 'TU-2', conflict_id: 'c1' }],
-      conflicts: [],
-    },
-    file: {
-      feederCabinet: { 'MACH-2': 'TU-2' },
-      poleFeeder: { 'COT-9': 'MACH-2' },
-      poleSegment: {},
-      lampPole: { 'DEN-9': 'COT-9' },
-    },
-  } as unknown as ImportPreviewData
-
-  it('nêu tài sản gốc đã chọn Không thêm, kể cả khi cách vài cấp', () => {
-    expect(skipCause(data, { c1: 'SKIP_BRANCH' }, 'fixture', 'DEN-9')).toBe('tủ TU-2')
-    expect(skipCause(data, { c1: 'SKIP_BRANCH' }, 'feeder', 'MACH-2')).toBe('tủ TU-2')
-    expect(skipCause(data, { c1: 'MERGE_BRANCH' }, 'fixture', 'DEN-9')).toBeNull()
-  })
-})
-
 describe('linkWarnings', () => {
   const item = (asset_type: string, asset_code: string) => ({
     asset_type,
@@ -105,6 +84,57 @@ describe('linkWarnings', () => {
       'Mạch MACH-2 chưa thuộc tủ nào.',
       'Cột COT-2 chưa thuộc mạch nào.',
       'Cột COT-2 chưa thuộc tuyến nào.',
+    ])
+  })
+})
+
+describe('chọn từng dòng', () => {
+  const item = (asset_type: string, asset_code: string, status = 'NEW') => ({
+    asset_type,
+    asset_code,
+    status,
+    conflict_id: asset_code,
+  })
+  const data = {
+    preview: {
+      items: [
+        item('cabinet', 'TU-2'),
+        item('feeder', 'MACH-2'),
+        item('pole', 'COT-2'),
+        item('pole', 'COT-CU', 'RELATION_CHANGED'),
+        { ...item('fixture', 'DEN-2'), conflict_id: null },
+      ],
+      conflicts: [],
+    },
+    existingCabinets: [],
+    existingFeeders: [],
+    file: {
+      feederCabinet: { 'MACH-2': 'TU-2' },
+      poleFeeder: { 'COT-2': 'MACH-2', 'COT-CU': 'MACH-2' },
+      poleSegment: {},
+      lampPole: { 'DEN-2': 'COT-2' },
+    },
+  } as unknown as ImportPreviewData
+
+  it('bỏ tủ thì mạch và cột vẫn được thêm, mạch chưa thuộc tủ', () => {
+    const decisions = { 'TU-2': 'SKIP_BRANCH' }
+    expect([...skippedKeys(data, decisions)]).toEqual(['cabinet:TU-2'])
+    expect(linkWarnings(data, decisions).map((w) => w.text)).toContain(
+      'Mạch MACH-2 chưa thuộc tủ nào.'
+    )
+  })
+
+  it('bỏ mạch thì cột đang có giữ mạch hiện tại', () => {
+    const decisions = { 'MACH-2': 'SKIP_BRANCH', 'COT-CU': 'USE_IMPORTED' }
+    expect(linkWarnings(data, decisions).map((w) => w.text)).toContain(
+      'Cột COT-CU giữ mạch hiện tại vì mạch MACH-2 không được thêm.'
+    )
+  })
+
+  it('chỉ bỏ cột mới thì đèn trên cột đó bị bỏ theo', () => {
+    expect([...skippedKeys(data, { 'COT-2': 'SKIP_BRANCH' })]).toEqual([
+      'pole:COT-2',
+      'fixture:DEN-2',
     ])
   })
 })

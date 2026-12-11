@@ -9,7 +9,6 @@ import {
   emptyRoutes,
   formatGeometry,
   movedMeters,
-  skipCause,
   linkWarnings,
   skippedKeys,
   type Decisions,
@@ -25,13 +24,11 @@ const ASSET_LABELS: Record<string, string> = {
 }
 
 const CONFLICT_HINTS: Record<string, string> = {
-  NEW_SEGMENT_CONFIRMATION:
-    'Tuyến này chưa có trên hệ thống. Không thêm thì cột của tuyến cũng không được thêm.',
-  NEW_POLE_CONFIRMATION: 'Cột này chưa có trên hệ thống.',
-  NEW_CABINET_CONFIRMATION:
-    'Tủ này chưa có trên hệ thống. Không thêm thì mạch và cột của tủ cũng không được thêm.',
-  NEW_CIRCUIT_CONFIRMATION:
-    'Mạch này chưa có trên hệ thống. Không thêm thì cột của mạch cũng không được thêm.',
+  NEW_SEGMENT_CONFIRMATION: 'Tuyến này chưa có trên hệ thống.',
+  NEW_POLE_CONFIRMATION:
+    'Cột này chưa có trên hệ thống. Không thêm thì đèn trên cột cũng không được thêm.',
+  NEW_CABINET_CONFIRMATION: 'Tủ này chưa có trên hệ thống.',
+  NEW_CIRCUIT_CONFIRMATION: 'Mạch này chưa có trên hệ thống.',
   LAMP_OCCUPANCY_CONFLICT: 'Cột đang có một đèn chưa khớp mã với đèn trong tệp.',
   RELATION_CONFLICT: 'Liên kết trong tệp khác với hệ thống.',
 }
@@ -146,23 +143,11 @@ const EMPTY_ROUTE_TEXT = {
 
 const GROUPS = ['segment', 'cabinet', 'feeder', 'pole', 'fixture']
 
-/** Dòng mới bị bỏ: nói rõ tài sản cha nào đã được chọn "Không thêm". */
-function skipText(data: ImportPreviewData, decisions: Decisions, item: ReviewedImportItem) {
-  const cause = skipCause(data, decisions, item.asset_type ?? '', item.asset_code ?? '')
-  return cause ? `không thêm vì ${cause} không được thêm` : 'không thêm theo lựa chọn ở trên'
-}
-
-/** Dòng mới không cần quyết định: nói rõ nó thuộc về đâu. */
-function parentText(data: ImportPreviewData, item: ReviewedImportItem) {
-  const code = item.asset_code ?? ''
-  const { feederCabinet, poleFeeder, lampPole } = data.file
-  if (item.asset_type === 'feeder' && feederCabinet[code])
-    return `thêm mới, đi kèm tủ ${feederCabinet[code]}`
-  if (item.asset_type === 'pole' && poleFeeder[code])
-    return `thêm mới, đi kèm mạch ${poleFeeder[code]}`
-  if (item.asset_type === 'fixture' && lampPole[code])
-    return `thêm mới, đi kèm cột ${lampPole[code]}`
-  return 'thêm mới'
+/** Dòng mới không cần quyết định (đèn trên cột mới): nói rõ nó đi theo cột nào. */
+function rowText(data: ImportPreviewData, item: ReviewedImportItem, off: boolean) {
+  const pole = data.file.lampPole[item.asset_code ?? '']
+  if (!pole) return off ? 'không thêm' : 'thêm mới'
+  return off ? `không thêm vì cột ${pole} không được thêm` : `thêm mới, đi kèm cột ${pole}`
 }
 
 interface ImportChangeListProps {
@@ -218,7 +203,7 @@ export const ImportChangeList: React.FC<ImportChangeListProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelect(key)}
-                  className="cursor-pointer rounded px-1 py-0.5 text-left underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-amber-700"
+                  className="cursor-pointer rounded px-1 py-0.5 text-left align-top underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-amber-700"
                 >
                   {text}
                 </button>
@@ -287,7 +272,7 @@ export const ImportChangeList: React.FC<ImportChangeListProps> = ({
                     + {ASSET_LABELS[type]} {item.asset_code}
                   </span>{' '}
                   <span className="text-slate-500 dark:text-slate-400">
-                    {off ? skipText(data, decisions, item) : parentText(data, item)}
+                    {rowText(data, item, off)}
                   </span>
                 </button>
               )
