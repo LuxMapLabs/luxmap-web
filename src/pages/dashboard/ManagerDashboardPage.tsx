@@ -8,6 +8,7 @@ import {
   fetchDashboardDataRequest,
   fetchDashboardIotRequest,
   fetchCitizenScreeningRequest,
+  fetchDashboardMaintenanceRequest,
 } from '../../feature/dashboard/dashboardSlice'
 import type { FaultItem } from '../../types/faults/faults'
 import { summarizeLabels } from '../../utils/work-schedule/dispatchNote'
@@ -16,6 +17,10 @@ import { DashboardToolbar } from './components/DashboardToolbar'
 import { DashboardKpiCards } from './components/DashboardKpiCards'
 import { LightingStatusCard } from './components/DashboardCharts'
 import { WarrantyTableCard } from './components/WarrantyTableCard'
+import { MaintenanceTableCard, type MaintenancePrefill } from './components/MaintenanceTableCard'
+import { MaintenanceCreateDialog } from './components/MaintenanceCreateDialog'
+import { OpsCard } from '../../components/ops/OpsCard'
+import { OpsTabs } from '../../components/ops/OpsTabs'
 import { FaultsTableCard, getFaultProgressInfo } from './components/FaultsTableCard'
 import { UrgentFaultsCard } from './components/UrgentFaultsCard'
 import { FaultDetailModal } from './components/FaultDetailModal'
@@ -29,8 +34,11 @@ import {
 } from './components/report/DashboardReportTemplate'
 import { defaultSourceOf, sourceOf } from '../../utils/dashboard/citizenScreening'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
+import { MAINTENANCE_SOON_DAYS } from '../../utils/dashboard/maintenanceList'
 
 export const CITIZEN_SCREENING_REFRESH_MS = 60_000
+/** Backend không đẩy tin: kỹ sư báo hoàn thành trên điện thoại thì Dashboard thấy sau tối đa từng này */
+export const MAINTENANCE_REFRESH_MS = 10_000
 
 export const ManagerDashboardPage: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>()
@@ -57,6 +65,7 @@ export const ManagerDashboardPage: React.FC = () => {
     citizenScreening,
     citizenScreeningScope,
     citizenScreeningLoading,
+    maintenance,
     loading,
   } = useSelector((state: RootState) => state.dashboard)
 
@@ -65,7 +74,11 @@ export const ManagerDashboardPage: React.FC = () => {
   const [faultTab, setFaultTab] = useState<'all' | 'blackout' | 'dim' | 'offline'>('all')
   const [warrantyTab, setWarrantyTab] = useState<'all' | 'expired' | 'expiring'>('all')
 
+  const [careTab, setCareTab] = useState<'maintenance' | 'warranty'>('maintenance')
+
   // Modal State
+  const [maintenancePrefill, setMaintenancePrefill] = useState<MaintenancePrefill | null>(null)
+  const closeMaintenanceForm = useCallback(() => setMaintenancePrefill(null), [])
   const [selectedFault, setSelectedFault] = useState<FaultItem | null>(null)
   // Thời điểm mở hộp thoại xuất báo cáo; null = đang đóng
   const [reportOpenedAt, setReportOpenedAt] = useState<Date | null>(null)
@@ -82,6 +95,7 @@ export const ManagerDashboardPage: React.FC = () => {
   }
 
   const handleScrollToWarranty = () => {
+    setCareTab('warranty')
     warrantyTableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
@@ -205,6 +219,28 @@ export const ManagerDashboardPage: React.FC = () => {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [dispatch, selectedSegment])
+
+  const isMaintenanceLoadingRef = useRef(false)
+  useEffect(() => {
+    isMaintenanceLoadingRef.current = maintenance.isLoading
+  }, [maintenance.isLoading])
+
+  // Hạn bảo dưỡng tủ / node: tải khi vào trang, làm mới theo nhịp và ngay khi quay lại tab trình duyệt
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible') dispatch(fetchDashboardMaintenanceRequest())
+    }
+    refresh()
+    const timer = window.setInterval(() => {
+      // Mạng chậm hơn một nhịp: chờ lượt đang chạy, vì lượt mới sẽ huỷ lượt cũ và bảng không bao giờ tải xong
+      if (!isMaintenanceLoadingRef.current) refresh()
+    }, MAINTENANCE_REFRESH_MS)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [dispatch])
 
   // Tự động làm mới trạng thái chẩn đoán IoT và danh sách sự cố mỗi 5 giây (khớp với chu kỳ 5s của IotDiagnosticJob trên Backend)
   useEffect(() => {
@@ -650,21 +686,53 @@ export const ManagerDashboardPage: React.FC = () => {
           loading={loading}
         />
 
-        {/* 5. Bảng theo dõi bảo hành */}
+        {/* 5. Bảo dưỡng tủ, node và bảo hành bóng đèn */}
         <div ref={warrantyTableRef} id="warranty-table-card" className="scroll-mt-4">
-          <WarrantyTableCard
-            // đổi tuyến thì tìm kiếm và số trang của thẻ bắt đầu lại
-            key={selectedSegment}
-            items={filteredWarrantyItems}
-            activeTab={warrantyTab}
-            onTabChange={setWarrantyTab}
-            segmentNameMap={segmentNameMap}
-            totalCount={warrantyKpis.items.length}
-            expiredCount={warrantyKpis.expiredCount}
-            expiringCount={warrantyKpis.expiringCount}
-          />
+          <OpsCard
+            index={4}
+            title="Bảo hành và bảo dưỡng"
+            description={
+              careTab === 'warranty'
+                ? `Chỉ hiển thị bóng hết hạn hoặc sắp hết trong vòng ${WARRANTY_EXPIRING_WITHIN_DAYS} ngày`
+                : `Chỉ hiển thị tủ điện, IoT node quá hạn, đến hạn trong vòng ${MAINTENANCE_SOON_DAYS} ngày hoặc đang có phiếu`
+            }
+            actions={
+              <OpsTabs
+                value={careTab}
+                onChange={setCareTab}
+                items={[
+                  {
+                    key: 'maintenance',
+                    label: 'Bảo dưỡng tủ, node',
+                    count: maintenance.isLoaded ? maintenance.items.length : undefined,
+                  },
+                  { key: 'warranty', label: 'Bảo hành bóng đèn', count: warrantyKpis.items.length },
+                ]}
+              />
+            }
+            flush
+          >
+            {careTab === 'warranty' ? (
+              <WarrantyTableCard
+                // đổi tuyến thì tìm kiếm và số trang của thẻ bắt đầu lại
+                key={selectedSegment}
+                items={filteredWarrantyItems}
+                activeTab={warrantyTab}
+                onTabChange={setWarrantyTab}
+                segmentNameMap={segmentNameMap}
+                totalCount={warrantyKpis.items.length}
+                expiredCount={warrantyKpis.expiredCount}
+                expiringCount={warrantyKpis.expiringCount}
+              />
+            ) : (
+              <MaintenanceTableCard isSegmentFiltered={selectedSegment !== 'all'} onCreate={setMaintenancePrefill} />
+            )}
+          </OpsCard>
         </div>
       </div>
+
+      {/* Tạo lịch bảo dưỡng ngay trên Dashboard; để ngoài thẻ vì thẻ có hiệu ứng dịch chuyển làm lệch lớp phủ */}
+      {maintenancePrefill && <MaintenanceCreateDialog prefill={maintenancePrefill} onClose={closeMaintenanceForm} />}
 
       {/* Modal xem chi tiết sự cố */}
       <FaultDetailModal

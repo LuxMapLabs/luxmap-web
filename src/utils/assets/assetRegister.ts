@@ -108,7 +108,7 @@ export const MAINTENANCE_STATUS_META: Record<MaintenanceStatus, { label: string;
   unknown: {
     label: 'Chưa rõ',
     className: 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
-    hint: 'Chưa có chu kỳ bảo dưỡng hoặc chưa có lần bảo dưỡng nào.',
+    hint: 'Thiếu chu kỳ bảo dưỡng, hoặc chưa có cả ngày lắp đặt lẫn lần bảo dưỡng nào.',
   },
   upcoming: {
     label: 'Sắp tới',

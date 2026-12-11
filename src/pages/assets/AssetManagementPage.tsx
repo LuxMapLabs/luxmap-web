@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
+import { useLocation } from 'react-router-dom'
 import type { RootState } from '../../redux/rootReducer'
 import { closeImportModal, fetchMaintenanceDueCountRequest } from '../../feature/assets/assetSlice'
 import { fetchNodesTabRequest, selectNodesTab } from '../../feature/iot/iotMonitorSlice'
@@ -38,7 +39,11 @@ const SHOW_FIXTURES_TAB = false
 
 export const AssetManagementPage: React.FC = () => {
   const dispatch = useDispatch()
-  const [activeCategory, setActiveCategory] = useState<AssetCategory>('segments')
+  // Dashboard mở thẳng một tab qua state của đường dẫn
+  const location = useLocation()
+  const [activeCategory, setActiveCategory] = useState<AssetCategory>(
+    (location.state as { category?: AssetCategory } | null)?.category ?? 'segments'
+  )
   const isImportModalOpen = useSelector((state: RootState) => Boolean(state.assets.isImportModalOpen))
   const nodesTab = useSelector(selectNodesTab)
   // Số tủ / node Quá hạn + Đến hạn trên tab Bảo dưỡng

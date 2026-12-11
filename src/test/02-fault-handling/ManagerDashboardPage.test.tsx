@@ -22,11 +22,17 @@ vi.mock('../../feature/dashboard/dashboardAPI', () => ({
   fetchDashboardPoles: vi.fn(),
   fetchDashboardUnlocatedPoles: vi.fn(),
   fetchBusyGpsPoleIds: vi.fn(),
+  fetchOpenMaintenanceOrders: async () => ({ total: 0, items: [] }),
   fetchCitizenScreeningStatistics: vi.fn(),
 }))
 vi.mock('../../feature/iot/iotAPI', () => ({
   default: { getDiagnosticsSummary: vi.fn(), getServers: vi.fn() },
 }))
+// Tab Bảo dưỡng có test riêng (DashboardMaintenance.test.tsx); ở đây chỉ chặn gọi mạng
+vi.mock('../../feature/assets/assetAPI', () => {
+  const empty = async () => ({ total: 0, items: [] })
+  return { default: { getMaintenanceDue: empty, getCabinets: empty } }
+})
 // JSDOM không có kích thước thật cho biểu đồ; giữ nguyên trang, thẻ QR, bộ lọc và Saga.
 vi.mock('recharts', async (importOriginal) => ({
   ...await importOriginal<typeof import('recharts')>(),

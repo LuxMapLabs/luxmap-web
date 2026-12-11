@@ -1,6 +1,8 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit'
 import type { SegmentListItem } from '../../types/assets/segments'
 import type { PoleListItem } from '../../types/assets/poles'
+import type { MaintenanceDueItem } from '../../types/assets/maintenance-due'
+import type { WorkOrderStatus } from '../../types/common/enums'
 import type { WarrantyList } from '../../types/statistics/warranty'
 import type { FaultItem } from '../../types/faults/faults'
 import type { FixtureStatusRow } from '../../types/statistics/fixture-status'
@@ -19,6 +21,21 @@ export interface SendReportEmailPayload {
   /** Tuyến đang lọc; `null` = toàn địa bàn */
   segmentId: string | null
   note: string
+}
+
+/** Tab "Bảo dưỡng tủ, node": chỉ Quản lý tải, tách khỏi bộ lọc của trang Quản lý tài sản */
+export interface DashboardMaintenance {
+  /** Tủ / node quá hạn, đến hạn trong MAINTENANCE_SOON_DAYS ngày tới hoặc đang có phiếu; hạn gần nhất đứng trước */
+  items: MaintenanceDueItem[]
+  /** Số tủ / node chưa tính được hạn (thiếu chu kỳ, hoặc không có ngày lắp đặt lẫn lần bảo dưỡng nào) */
+  unknownCount: number | null
+  cabinetNames: Record<string, string>
+  /** work_order_id → trạng thái của các phiếu bảo dưỡng chưa nghiệm thu / huỷ */
+  orderStatuses: Record<string, WorkOrderStatus>
+  /** Đã tải được ít nhất một lần */
+  isLoaded: boolean
+  isLoading: boolean
+  error: string | null
 }
 
 export interface DashboardState {
@@ -51,6 +68,7 @@ export interface DashboardState {
   /** Phạm vi (`all` hoặc segment_id) của `citizenScreening`; null khi chưa yêu cầu lần nào */
   citizenScreeningScope: string | null
   citizenScreeningLoading: boolean
+  maintenance: DashboardMaintenance
   /** Đích đang gửi báo cáo PDF qua email; null khi không gửi */
   reportEmailSending: ReportEmailTarget | null
   /** Kết quả lần gửi gần nhất (từng người nhận); xoá khi gửi lại hoặc đóng hộp thoại */
@@ -83,6 +101,7 @@ const initialState: DashboardState = {
   citizenScreening: null,
   citizenScreeningScope: null,
   citizenScreeningLoading: false,
+  maintenance: { items: [], unknownCount: null, cabinetNames: {}, orderStatuses: {}, isLoaded: false, isLoading: false, error: null },
   reportEmailSending: null,
   reportEmailResult: null,
   reportEmailError: null,
@@ -178,6 +197,22 @@ const dashboardSlice = createSlice({
       if (action.payload) state.citizenScreening = action.payload
       state.citizenScreeningLoading = false
     },
+    fetchDashboardMaintenanceRequest: (state) => {
+      state.maintenance.isLoading = true
+    },
+    fetchDashboardMaintenanceSuccess: (
+      state,
+      action: PayloadAction<Pick<DashboardMaintenance, 'items' | 'unknownCount' | 'cabinetNames' | 'orderStatuses'>>
+    ) => {
+      state.maintenance = { ...action.payload, isLoaded: true, isLoading: false, error: null }
+    },
+    /** Làm mới lỗi thì giữ danh sách của lần tải trước */
+    fetchDashboardMaintenanceFailure: (state, action: PayloadAction<string>) => {
+      state.maintenance.isLoading = false
+      state.maintenance.error = action.payload
+    },
+    /** Hạn bảo dưỡng của một tủ / node vừa đổi ở trang khác: saga tải lại nếu Dashboard đã từng mở */
+    dashboardMaintenanceChanged: () => {},
     sendReportEmailRequest: (state, action: PayloadAction<SendReportEmailPayload>) => {
       state.reportEmailSending = action.payload.target
       state.reportEmailResult = null
@@ -208,6 +243,10 @@ export const {
   updateFaultsListSuccess,
   fetchCitizenScreeningRequest,
   fetchCitizenScreeningSuccess,
+  fetchDashboardMaintenanceRequest,
+  fetchDashboardMaintenanceSuccess,
+  fetchDashboardMaintenanceFailure,
+  dashboardMaintenanceChanged,
   sendReportEmailRequest,
   sendReportEmailSuccess,
   sendReportEmailFailure,
