@@ -17,6 +17,7 @@ export interface MaintenanceDueItem {
     last_maintained_at?: string | null
     next_maintenance_due?: string | null
     maintenance_status?: MaintenanceStatus
+    active_maintenance_work_order_id?: string | null
 }
 
 export interface MaintenanceDueItemPagedResult {

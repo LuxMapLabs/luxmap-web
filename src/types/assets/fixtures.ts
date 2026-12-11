@@ -5,6 +5,8 @@
 import type { DataSource, FixtureType, PowerSource, WarrantyStatus } from '../common/enums'
 
 export interface ActiveFixture {
+    lamp_code?: string | null
+    lamp_model?: string | null
     rated_lifetime_hours?: number | null
     total_on_hours?: number | null
     remaining_lifetime_hours?: number | null
