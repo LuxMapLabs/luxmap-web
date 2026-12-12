@@ -113,10 +113,16 @@ export const ManagerDashboardPage: React.FC = () => {
       return
     }
 
-    // Sự cố QR chưa qua kiểm tra (needs_inspection) phải kiểm tra trước, kể cả khi đang confirmed (WSR-2, WSR-7)
+    // Sự cố QR chưa qua kiểm tra (needs_inspection) phải kiểm tra trước, kể cả khi đang confirmed (WSR-2, WSR-7).
+    // Sự cố "Đang xử lý" không còn phiếu nào giữ là cột "Chưa sửa được" của phiếu sửa chữa trước: giao sửa tiếp (RFC-2)
+    const isLeftOverRepair = fault.fault_status === 'in_progress' && !fault.work_order_id
     const targetTaskKind =
-      fault.fault_status === 'confirmed' && !fault.needs_inspection ? 'repair' : 'inspection'
-    const targetFaultStatus = fault.fault_status === 'confirmed' ? 'confirmed' : 'detected'
+      (fault.fault_status === 'confirmed' && !fault.needs_inspection) || isLeftOverRepair ? 'repair' : 'inspection'
+    const targetFaultStatus = isLeftOverRepair
+      ? 'in_progress'
+      : fault.fault_status === 'confirmed'
+      ? 'confirmed'
+      : 'detected'
     const isIotNodeFault = !fault.pole_id && !fault.segment_id && Boolean(fault.origin_node_id)
     const groupedIotFaults = isIotNodeFault
       ? faultsList.filter(

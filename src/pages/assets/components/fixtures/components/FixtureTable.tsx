@@ -7,6 +7,7 @@ import type { PoleListItem } from '../../../../../types/assets/poles'
 import type { SegmentListItem } from '../../../../../types/assets/segments'
 import { findByIdOrRef } from '../../../../../utils/assets/findByIdOrRef'
 import { FixtureTableSkeleton } from './FixtureTableSkeleton'
+import { isNoWarranty } from '../../../../../utils/assets/fixtureWarranty'
 
 interface FixtureTableProps {
   fixtures: ManagedFixture[]
@@ -123,6 +124,17 @@ export const FixtureTable: React.FC<FixtureTableProps> = ({
                   {/* Mã bóng */}
                   <td className="max-md:col-span-2 max-md:text-[15px]! py-2.5 px-3.5 font-mono font-semibold text-slate-900">
                     {fixtureId || <span className="text-slate-400 font-normal italic">Chưa đặt</span>}
+                    {(fixture.lamp_code || fixture.manufacturer || fixture.lamp_model) && (
+                      <div className="font-sans text-[10.5px] font-medium text-slate-500 mt-0.5 leading-snug">
+                        {fixture.lamp_code && (
+                          <span className="font-mono text-slate-700" title="Mã đèn trên tem">
+                            {fixture.lamp_code}
+                          </span>
+                        )}
+                        {fixture.lamp_code && (fixture.manufacturer || fixture.lamp_model) && ' · '}
+                        {[fixture.manufacturer, fixture.lamp_model].filter(Boolean).join(' ')}
+                      </div>
+                    )}
                   </td>
 
                   {/* Cột điện gắn bóng */}
@@ -210,7 +222,11 @@ export const FixtureTable: React.FC<FixtureTableProps> = ({
 
                   {/* Hạn bảo hành */}
                   <td data-label="Hạn bảo hành" className="py-2.5 px-3.5 font-mono text-[11px] text-slate-600 hidden @min-[1030px]:table-cell">
-                    {fixture.warranty_expiry || '—'}
+                    {isNoWarranty(fixture) ? (
+                      <span className="font-sans font-semibold text-slate-500">Không bảo hành</span>
+                    ) : (
+                      fixture.warranty_expiry || '—'
+                    )}
                   </td>
 
                   {/* Ngày tháo dỡ */}

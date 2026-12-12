@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { X, Lightbulb, Zap, Calendar, ShieldCheck, ShieldAlert, Pencil } from 'lucide-react'
 import type { ManagedFixture } from '../../../../../hooks/assets/useAssetData'
 import { FixtureLifetime } from './FixtureLifetime'
+import { isNoWarranty } from '../../../../../utils/assets/fixtureWarranty'
 
 export interface FixtureDetailModalProps {
   isOpen: boolean
@@ -28,6 +29,7 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
 
   // Bảo hành theo warranty_status của backend (một định nghĩa duy nhất); unknown = chưa ghi nhận, không phải còn hạn
   const warrantyStatus = fixture.warranty_status ?? 'unknown'
+  const noWarranty = isNoWarranty(fixture)
 
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
@@ -109,7 +111,9 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
                 <span>Bảo hành</span>
               </div>
               <div className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1">
-                {warrantyStatus === 'expired' ? (
+                {noWarranty ? (
+                  <span className="text-slate-600 dark:text-slate-300 font-bold">Không bảo hành</span>
+                ) : warrantyStatus === 'expired' ? (
                   <span className="text-rose-600 dark:text-rose-400 font-bold flex items-center gap-1">
                     <ShieldAlert className="w-3.5 h-3.5 text-rose-500" /> Hết hạn
                   </span>
@@ -127,6 +131,27 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
                 {fixture.warranty_expiry || '—'}
               </div>
             </div>
+          </div>
+
+          {/* Hãng, model, mã đèn trên tem (kỹ sư khai khi thay / lắp mới, hoặc nhập tay) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {[
+              { label: 'Hãng sản xuất', value: fixture.manufacturer, mono: false },
+              { label: 'Model', value: fixture.lamp_model, mono: false },
+              { label: 'Mã đèn', value: fixture.lamp_code, mono: true },
+            ].map((field) => (
+              <div
+                key={field.label}
+                className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/60"
+              >
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">{field.label}</div>
+                <div
+                  className={`text-sm font-bold text-slate-900 dark:text-slate-100 mt-1 break-words ${field.mono ? 'font-mono' : ''}`}
+                >
+                  {field.value || '—'}
+                </div>
+              </div>
+            ))}
           </div>
 
           <FixtureLifetime
@@ -155,7 +180,7 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
               <div className="flex items-center justify-between">
                 <span>Hạn kết thúc bảo hành:</span>
                 <strong className="font-mono text-slate-900 dark:text-slate-100">
-                  {fixture.warranty_expiry || 'Chưa ghi nhận'}
+                  {noWarranty ? 'Không bảo hành' : fixture.warranty_expiry || 'Chưa ghi nhận'}
                 </strong>
               </div>
 

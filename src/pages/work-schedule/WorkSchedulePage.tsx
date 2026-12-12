@@ -272,11 +272,13 @@ export const WorkSchedulePage: React.FC = () => {
           .filter(Boolean)
           .join(' · ')
 
-        // Ưu tiên loại phiếu nơi gọi đã chọn; không có thì suy từ sự cố (QR chưa kiểm tra thì kiểm tra trước)
+        // Ưu tiên loại phiếu nơi gọi đã chọn; không có thì suy từ sự cố (QR chưa kiểm tra thì kiểm tra trước).
+        // Sự cố "Đang xử lý" không còn phiếu nào giữ là cột kỹ sư khai "Chưa sửa được" ở phiếu sửa chữa trước (RFC-2)
+        const leftOverRepair = fault?.fault_status === 'in_progress' && !fault.work_order_id
         const targetPhase: TaskKind =
           rawState.initialTaskKind === 'repair' || rawState.initialTaskKind === 'inspection'
             ? rawState.initialTaskKind
-            : fault?.fault_status === 'confirmed' && !fault.needs_inspection
+            : (fault?.fault_status === 'confirmed' && !fault.needs_inspection) || leftOverRepair
             ? 'repair'
             : 'inspection'
         const actionLabel = targetPhase === 'repair' ? 'Sửa chữa' : 'Kiểm tra'
@@ -727,7 +729,7 @@ export const WorkSchedulePage: React.FC = () => {
   }
 
   // Xử lý Quản lý duyệt sửa chữa & gửi Superior (POST /api/v1/work-orders/{id}/verify)
-  const handleSubmitSuperior = (_code: string, editedMaterialsNote: string) => {
+  const handleSubmitSuperior = () => {
     const currentPhase = selectedCase?.phases[selectedCase.currentPhaseIndex]
     const workOrderId = currentPhase?.workOrderId
 
@@ -740,7 +742,6 @@ export const WorkSchedulePage: React.FC = () => {
       verifyWorkOrderRequest({
         workOrderId,
         note: 'Quản lý đã nghiệm thu đạt tiêu chuẩn và chuyển hồ sơ lên Superior.',
-        materials_note: editedMaterialsNote,
       })
     )
   }

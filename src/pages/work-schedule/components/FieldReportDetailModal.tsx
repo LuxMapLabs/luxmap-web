@@ -39,6 +39,7 @@ import { iotAnomalyLabel } from '../../../constants/iot'
 import { parseLineStringWkt } from '../../../utils/gis-map/routeUtils'
 import { movePoleNode } from '../../../utils/work-schedule/gpsReportRoute'
 import { pickCurrentPoleEvidence } from '../../../utils/work-schedule/currentRoundEvidence'
+import { groupPhotosByPole } from '../../../utils/work-schedule/photoGroups'
 import { GisPreviewPopup } from './GisPreviewPopup'
 import { EvidenceImage } from './EvidenceImage'
 import { ReportNoteText } from './ReportNoteText'
@@ -49,6 +50,7 @@ import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { PoleVideoPlayer } from './PoleVideoPlayer'
+import { FixtureChangesPanel } from './FixtureChangesPanel'
 
 
 const formatDurationMs = (ms?: number): string => {
@@ -385,11 +387,32 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
         ? 'Trước sửa chữa'
         : ev.kind === 'after'
         ? 'Sau sửa chữa'
+        : ev.kind === 'fixture_label'
+        ? 'Tem nhãn bộ đèn mới'
         : 'Hiện trường'
     }`,
     desc: `Thời điểm ghi nhận: ${ev.captured_at ? new Date(ev.captured_at).toLocaleString('vi-VN') : ev.uploaded_at || 'Đã ghi nhận'}`,
-    tag: ev.kind === 'before' ? 'Trước sửa' : ev.kind === 'after' ? 'Sau sửa' : 'Hiện trường',
+    tag:
+      ev.kind === 'before'
+        ? 'Trước sửa'
+        : ev.kind === 'after'
+        ? 'Sau sửa'
+        : ev.kind === 'fixture_label'
+        ? 'Tem nhãn'
+        : 'Hiện trường',
   }))
+
+  // Phiếu sửa chữa / kiểm tra: nhóm ảnh theo cột (thứ tự khai báo bộ đèn, sự cố, rồi cột của phiếu),
+  // ảnh không gắn cột (ảnh cũ, ảnh chụp chung cho cả phiếu) để nhóm "Chưa gắn cột" cuối cùng
+  const fixtureChanges = (isTargetDetail && workOrderDetail?.fixture_changes) || []
+  const polePhotoGroups =
+    phase.phaseType === 'repair' || phase.phaseType === 'inspection'
+      ? groupPhotosByPole(displayPhotos, [
+          ...fixtureChanges.map((c) => c.pole_id),
+          ...detailFaults.map((f) => f.pole_id),
+          ...poles.map((p) => p.pole_id),
+        ]).map((g) => ({ ...g, label: g.poleId ? `Cột ${code(g.poleId)}` : 'Chưa gắn cột' }))
+      : []
 
   // Danh sách clip video thực địa theo từng cột đèn từ Backend
   const poleVideos = polePhotos.filter((p) => Boolean(p.video && p.photo_id))
@@ -1500,8 +1523,20 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
               ) : (
                 /* Trường hợp 2: Giai đoạn Kiểm tra / Sửa chữa - Hiển thị ảnh Before/After/Observation */
                 displayPhotos.length > 0 ? (
+                  <div className="flex flex-col gap-5">
+                  {(polePhotoGroups.length > 0
+                    ? polePhotoGroups
+                    : [{ key: 'all', label: '', photos: displayPhotos }]
+                  ).map((group) => (
+                  <div key={group.key} className="flex flex-col gap-2">
+                    {group.label && (
+                      <h4 className="text-xs font-black text-slate-800 flex items-center gap-1.5">
+                        {group.label}
+                        <span className="text-[11px] font-semibold text-slate-500">({group.photos.length} ảnh)</span>
+                      </h4>
+                    )}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    {displayPhotos.map((photo, idx) => (
+                    {group.photos.map((photo, idx) => (
                       <div
                         key={idx}
                         onClick={() => setZoomImage({ evidenceId: photo.evidenceId, src: photo.src })}
@@ -1534,6 +1569,9 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                       </div>
                     ))}
                   </div>
+                  </div>
+                  ))}
+                  </div>
                 ) : (
                   <div className="p-8 rounded-2xl bg-white border border-slate-200 text-center flex flex-col items-center justify-center gap-2">
                     <Camera className="w-8 h-8 text-slate-400" />
@@ -1550,6 +1588,14 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
           {/* TAB 3: KẾT QUẢ KHẢO SÁT & ĐÁNH GIÁ KỸ THUẬT */}
           {activeTab === 'ai' && (
             <div className="flex flex-col gap-4 animate-in fade-in duration-150">
+              {phase.phaseType === 'repair' && isTargetDetail && (
+                <FixtureChangesPanel
+                  items={fixtureChanges}
+                  status={workOrderDetail?.wo_status}
+                  poles={poles}
+                  poleCode={code}
+                />
+              )}
               {/* Thẻ danh sách cột đèn, sự cố hoặc Mạch & Node IoT kỹ sư hiện trường ghi nhận */}
               <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col gap-3">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
@@ -1742,7 +1788,12 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                         f.fault_status === 'verified'
                       const outcomeBadge =
                         phase.phaseType === 'repair'
-                          ? isVerifiedPhase
+                          ? fixtureChanges.some((c) => c.pole_id === f.pole_id && c.action === 'not_fixed')
+                            ? {
+                                label: 'Chưa sửa được (sự cố vẫn mở)',
+                                cls: 'bg-rose-100 text-rose-800 border-rose-200',
+                              }
+                            : isVerifiedPhase
                             ? {
                                 label: '✓ Đã khắc phục',
                                 cls: 'bg-emerald-100 text-emerald-800 border-emerald-200',

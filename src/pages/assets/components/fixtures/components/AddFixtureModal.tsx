@@ -7,6 +7,7 @@ import type { PoleListItem } from '../../../../../types/assets/poles'
 import type { SegmentListItem } from '../../../../../types/assets/segments'
 import { useCloseAfterMutation } from '../../../../../hooks/assets/useCloseAfterMutation'
 import { parseRatedLifetime } from '../../../../../utils/assets/fixtureLifetime'
+import { changedLabelFields } from '../../../../../utils/assets/fixtureLabel'
 
 export interface AddFixtureModalProps {
   isOpen: boolean
@@ -39,10 +40,13 @@ interface FixtureConfig {
   rated_lifetime_hours: string
   data_source: DataSource
   note: string
+  manufacturer: string
+  lamp_model: string
+  /** Mã đèn trên tem, duy nhất trong xã: chỉ nhập khi gắn cho đúng một cột */
+  lamp_code: string
 }
 
 const DEFAULT_WATTS = [60, 100, 120, 150, 200, 250]
-
 const FIELD_CLASS =
   'w-full px-3 py-2 min-h-10 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 focus:border-blue-500 cursor-pointer shadow-2xs disabled:bg-slate-100 dark:disabled:bg-slate-800/60 disabled:cursor-not-allowed disabled:text-slate-400'
 const LABEL_CLASS = 'block font-semibold text-slate-700 dark:text-slate-300 mb-1'
@@ -72,6 +76,9 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
     rated_lifetime_hours: '',
     data_source: 'field',
     note: '',
+    manufacturer: '',
+    lamp_model: '',
+    lamp_code: '',
   })
 
   const [selectedSegmentId, setSelectedSegmentId] = useState<string>('')
@@ -113,6 +120,9 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
                 typeof current.rated_lifetime_hours === 'number' ? String(current.rated_lifetime_hours) : '',
               data_source: current.data_source,
               note: current.note || '',
+              manufacturer: current.manufacturer || '',
+              lamp_model: current.lamp_model || '',
+              lamp_code: current.lamp_code || '',
             }
           : makeDefaultConfig()
       )
@@ -154,6 +164,12 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
       setValidationError('Vui lòng chọn Công suất (W).')
       return
     }
+    // Trống thì null (sửa: xóa giá trị cũ)
+    const labelFields = {
+      manufacturer: config.manufacturer.trim() || null,
+      lamp_model: config.lamp_model.trim() || null,
+    }
+    const lampCode = config.lamp_code.trim() || null
 
     if (editFixture) {
       if (!config.install_date) {
@@ -169,6 +185,7 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
         install_date: config.install_date,
         warranty_expiry: config.warranty_expiry || null,
         note: config.note.trim() || null,
+        ...changedLabelFields(editFixture.fixture, { ...labelFields, lamp_code: lampCode }),
         ...ratedLifetimeField,
       })
       markSent()
@@ -200,6 +217,9 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
         warranty_expiry: config.warranty_expiry || null,
         data_source: fixedPole ? p.data_source || config.data_source : config.data_source,
         note: config.note.trim() || null,
+        ...labelFields,
+        // Mã đèn duy nhất trong xã: gắn nhiều cột cùng lúc thì không gửi
+        lamp_code: selectedPoleIds.length === 1 ? lampCode : null,
         ...ratedLifetimeField,
       }))
 
@@ -438,6 +458,51 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
                 />
                 <p id="add-fixture-lifetime-hint" className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                   {isEdit ? 'Theo thông số nhà sản xuất. Để trống thì giữ giá trị đã lưu.' : 'Theo thông số nhà sản xuất. Không bắt buộc.'}
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label htmlFor="add-fixture-manufacturer" className={LABEL_CLASS}>Hãng sản xuất</label>
+                <input
+                  id="add-fixture-manufacturer"
+                  type="text"
+                  maxLength={128}
+                  value={config.manufacturer}
+                  onChange={(e) => updateConfig('manufacturer', e.target.value)}
+                  placeholder="Theo tem nhãn"
+                  className={`${FIELD_CLASS} cursor-text`}
+                />
+              </div>
+              <div>
+                <label htmlFor="add-fixture-model" className={LABEL_CLASS}>Model</label>
+                <input
+                  id="add-fixture-model"
+                  type="text"
+                  maxLength={128}
+                  value={config.lamp_model}
+                  onChange={(e) => updateConfig('lamp_model', e.target.value)}
+                  placeholder="Theo tem nhãn"
+                  className={`${FIELD_CLASS} cursor-text`}
+                />
+              </div>
+              <div>
+                <label htmlFor="add-fixture-lamp-code" className={LABEL_CLASS}>Mã đèn</label>
+                <input
+                  id="add-fixture-lamp-code"
+                  type="text"
+                  maxLength={64}
+                  value={isEdit || selectedPoleIds.length <= 1 ? config.lamp_code : ''}
+                  disabled={!isEdit && selectedPoleIds.length > 1}
+                  onChange={(e) => updateConfig('lamp_code', e.target.value)}
+                  placeholder="Mã in trên tem"
+                  aria-describedby="add-fixture-lamp-code-hint"
+                  className={`${FIELD_CLASS} cursor-text font-mono`}
+                />
+                <p id="add-fixture-lamp-code-hint" className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  {!isEdit && selectedPoleIds.length > 1
+                    ? 'Mỗi bộ đèn một mã riêng: gắn nhiều cột thì nhập mã sau, khi sửa từng bộ.'
+                    : 'Không trùng với bộ đèn khác trong xã, kể cả bộ đã tháo.'}
                 </p>
               </div>
             </div>

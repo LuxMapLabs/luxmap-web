@@ -18,6 +18,14 @@ describe('luxVerdict (LUX-BASELINE)', () => {
       .toBe('Baseline chưa ổn định')
   })
 
+  it('does not show a pending lamp replacement as a normal reading', () => {
+    const photo = { lux_value: 12, lux_classified_as: 'normal', lux_reason_codes: ['replacement_pending'] } as const
+    expect(luxVerdict({ ...photo, lux_reason_codes: [...photo.lux_reason_codes] })).toEqual({
+      label: 'Chờ duyệt thay đèn',
+      tone: 'muted',
+    })
+  })
+
   it('shows the backend ratio for a judged reading, never a value of its own', () => {
     expect(luxVerdict({ lux_value: 7, lux_classified_as: 'dim', lux_baseline_ratio: 0.7, lux_reason_codes: ['brightness_evaluated'] }))
       .toEqual({ label: 'MỜ · 70% baseline', tone: 'dim' })

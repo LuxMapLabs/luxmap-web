@@ -15,6 +15,8 @@ export function luxVerdict(photo: LuxVerdictSource): LuxVerdict | null {
 
   if (!photo.lux_classified_as) return { label: 'Chưa đánh giá độ sáng', tone: 'muted' }
   if (reasons.includes('cv_off')) return null
+  // Cột vừa thay bộ đèn, phiếu sửa chữa chưa được duyệt: backend không so với baseline của bộ cũ (RFC-15)
+  if (reasons.includes('replacement_pending')) return { label: 'Chờ duyệt thay đèn', tone: 'muted' }
   if (reasons.includes('optical_filter')) return { label: `Thử tấm lọc${percent ? ` · ${percent}` : ''}`, tone: 'muted' }
   if (reasons.includes('baseline_missing')) return { label: 'Chưa đủ baseline (cần 3 đêm)', tone: 'muted' }
   if (reasons.includes('baseline_unstable')) return { label: 'Baseline chưa ổn định', tone: 'muted' }
@@ -22,5 +24,5 @@ export function luxVerdict(photo: LuxVerdictSource): LuxVerdict | null {
   return { label: `Sáng bình thường${percent ? ` · ${percent}` : ''}`, tone: 'normal' }
 }
 
-/** Số đo đã có nhưng backend chưa kết luận được độ sáng (chưa duyệt, đối chứng, chưa đủ / chưa ổn định baseline). */
+/** Số đo đã có nhưng backend chưa kết luận được độ sáng (chưa duyệt, đối chứng, chưa đủ / chưa ổn định baseline, chờ duyệt thay đèn). */
 export const luxAwaitingVerdict = (photo: LuxVerdictSource) => luxVerdict(photo)?.tone === 'muted'

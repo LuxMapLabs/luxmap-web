@@ -168,6 +168,10 @@ function translateErrorMessage(msg: string): string {
   if (/feeder was just wired to another relay/i.test(trimmed)) {
     return 'Mạch điện này đã được đấu nối vào rơ-le khác. Vui lòng ngắt kết nối trước.'
   }
+  // 409 LAMP_CODE_TAKEN: mã đèn duy nhất trong xã, tính cả bộ đã tháo
+  if (/lamp code is already used/i.test(trimmed)) {
+    return 'Mã đèn đã được dùng cho bộ đèn khác trong xã (kể cả bộ đã tháo). Vui lòng kiểm tra lại mã trên tem.'
+  }
 
   return msg
 }

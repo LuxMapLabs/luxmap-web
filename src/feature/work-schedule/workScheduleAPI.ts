@@ -139,10 +139,7 @@ export const workScheduleAPI = {
   /**
    * Quản lý duyệt nghiệm thu
    */
-  async verifyWorkOrder(
-    id: string,
-    payload: ReviewWorkOrderRequest & { materials_note?: string | null }
-  ): Promise<WorkOrderDetail> {
+  async verifyWorkOrder(id: string, payload: ReviewWorkOrderRequest): Promise<WorkOrderDetail> {
     const response = await apiClient.post<WorkOrderDetail>(`/work-orders/${id}/verify`, payload)
     return response.data
   },

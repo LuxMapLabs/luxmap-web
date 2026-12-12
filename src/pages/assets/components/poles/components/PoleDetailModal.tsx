@@ -111,21 +111,37 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
         <div className="p-6 space-y-4 max-h-[75dvh] md:max-h-[75vh] max-md:max-h-[65dvh] overflow-y-auto">
           {/* Bộ đèn đang gắn: chỉ tóm tắt, chi tiết xem ở popup bộ đèn */}
           <div className="p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-2 min-w-0 text-xs">
-              <Lightbulb className="w-4 h-4 text-amber-500 fill-amber-500 shrink-0" />
-              <span className="font-bold text-slate-900 dark:text-white">Bộ đèn:</span>
-              {pole.active_fixture ? (
-                <>
-                  <span className="font-mono font-bold text-slate-800 dark:text-slate-100 truncate">
-                    {pole.active_fixture.fixture_id || '-'}
+            <div className="flex flex-col gap-1 min-w-0 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <Lightbulb className="w-4 h-4 text-amber-500 fill-amber-500 shrink-0" />
+                <span className="font-bold text-slate-900 dark:text-white">Bộ đèn:</span>
+                {pole.active_fixture ? (
+                  <>
+                    <span className="font-mono font-bold text-slate-800 dark:text-slate-100 truncate">
+                      {pole.active_fixture.fixture_id || '-'}
+                    </span>
+                    <span className="text-slate-400">·</span>
+                    <span className="text-slate-600 dark:text-slate-300">{lampCount ? `${lampCount} bóng` : '-'}</span>
+                    <span className="text-slate-400">·</span>
+                    <span className="font-semibold text-amber-600 dark:text-amber-400">{totalWatt}</span>
+                  </>
+                ) : (
+                  <span className="text-slate-400 dark:text-slate-500">Chưa gắn</span>
+                )}
+              </div>
+              {pole.active_fixture && (
+                <div className="pl-6 text-[11px] text-slate-600 dark:text-slate-300 flex flex-wrap gap-x-3 gap-y-0.5">
+                  <span>
+                    Hãng: <strong className="text-slate-800 dark:text-slate-100">{pole.active_fixture.manufacturer || '—'}</strong>
                   </span>
-                  <span className="text-slate-400">·</span>
-                  <span className="text-slate-600 dark:text-slate-300">{lampCount ? `${lampCount} bóng` : '-'}</span>
-                  <span className="text-slate-400">·</span>
-                  <span className="font-semibold text-amber-600 dark:text-amber-400">{totalWatt}</span>
-                </>
-              ) : (
-                <span className="text-slate-400 dark:text-slate-500">Chưa gắn</span>
+                  <span>
+                    Model: <strong className="text-slate-800 dark:text-slate-100">{pole.active_fixture.lamp_model || '—'}</strong>
+                  </span>
+                  <span>
+                    Mã đèn:{' '}
+                    <strong className="font-mono text-slate-800 dark:text-slate-100">{pole.active_fixture.lamp_code || '—'}</strong>
+                  </span>
+                </div>
               )}
             </div>
             {pole.active_fixture && onViewFixture && (
