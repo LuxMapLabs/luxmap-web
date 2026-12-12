@@ -51,47 +51,54 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-describe('HardwareFaultHistory — lịch sử lỗi phần cứng ở tab IoT', () => {
-  const renderHistory = (onSelect = vi.fn()) =>
+describe('HardwareFaultHistory — nút "Sự cố được báo" ở trang IoT', () => {
+  const renderButton = (onSelect = vi.fn()) =>
     renderWithSagaStore(<HardwareFaultHistory onSelectFault={onSelect} />, {
       reducers: { faults: faultReducer },
       sagas: [faultSaga],
     })
 
-  it('chỉ tải lỗi phần cứng, tách "Chưa xử lý" và "Đã xử lý"', async () => {
+  const reported = { status: 'reported' }
+  const offline = { fault_type: 'node_offline' as const, iot_anomaly_code: 'telemetry_stale' }
+
+  it('đếm lỗi đang chờ, bấm nút mới mở danh sách; không hiện lỗi chưa báo', async () => {
     api.getFaults.mockResolvedValue({
-      page: 1,
-      page_size: 100,
-      total: 3,
       items: [
-        hw({ fault_id: 'FAULT-OPEN' }),
-        hw({ fault_id: 'FAULT-RECOVERED', recovered_at: '2026-12-12T09:00:00Z' }),
-        hw({ fault_id: 'FAULT-CLOSED', fault_status: 'resolved' }),
+        hw({ fault_id: 'FAULT-HW', admin_report: reported }),
+        hw({ ...offline, fault_id: 'FAULT-SENT', admin_report: reported }),
+        hw({ fault_id: 'FAULT-QUIET', admin_report: { status: 'not_reported' } }),
+        hw({ fault_id: 'FAULT-RECOVERED', admin_report: reported, recovered_at: '2026-12-12T09:00:00Z' }),
+        hw({ ...offline, fault_id: 'FAULT-DONE', fault_status: 'resolved', admin_report: { status: 'completed' } }),
       ],
     })
     const onSelect = vi.fn()
-    renderHistory(onSelect)
+    renderButton(onSelect)
 
-    expect((await screen.findAllByText('FAULT-OPEN')).length).toBeGreaterThan(0)
+    const button = await screen.findByRole('button', { name: 'Sự cố được báo, 2 đang chờ xử lý' })
     expect(api.getFaults).toHaveBeenCalledWith(
-      expect.objectContaining({ fault_type: 'iot_hardware_fault' })
+      expect.objectContaining({ fault_type: 'iot_hardware_fault,node_offline' })
     )
-    expect(screen.queryAllByText('FAULT-RECOVERED')).toHaveLength(0)
-    expect(screen.getByRole('tab', { name: 'Chưa xử lý (1)' })).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    fireEvent.click(button)
+    expect((await screen.findAllByText('FAULT-SENT')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('FAULT-HW').length).toBeGreaterThan(0)
+    expect(screen.queryAllByText('FAULT-QUIET')).toHaveLength(0)
 
     fireEvent.click(screen.getByRole('tab', { name: 'Đã xử lý (2)' }))
-    expect(screen.queryAllByText('FAULT-OPEN')).toHaveLength(0)
+    expect(screen.queryAllByText('FAULT-HW')).toHaveLength(0)
     expect(screen.getAllByText('FAULT-RECOVERED').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Đã đóng').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Admin đã xử lý').length).toBeGreaterThan(0)
 
-    fireEvent.click(screen.getAllByText('FAULT-CLOSED')[0])
-    expect(onSelect).toHaveBeenCalledWith('FAULT-CLOSED')
+    fireEvent.click(screen.getAllByText('FAULT-DONE')[0])
+    expect(onSelect).toHaveBeenCalledWith('FAULT-DONE')
   })
 
-  it('không có lỗi đang chờ: hiện câu trống', async () => {
+  it('không có lỗi đang chờ: nút không có số, mở ra hiện câu trống', async () => {
     api.getFaults.mockResolvedValue({ page: 1, page_size: 100, total: 0, items: [] })
-    renderHistory()
-    expect(await screen.findByText('Không có lỗi phần cứng nào đang chờ xử lý.')).toBeTruthy()
+    renderButton()
+    fireEvent.click(screen.getByRole('button', { name: 'Sự cố được báo' }))
+    expect(await screen.findByText('Không có sự cố nào đang chờ xử lý.')).toBeTruthy()
   })
 })
 

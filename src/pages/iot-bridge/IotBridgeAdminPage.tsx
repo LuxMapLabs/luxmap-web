@@ -287,6 +287,9 @@ export const IotBridgeAdminPage: React.FC = () => {
   return (
     <div className="admin-glass-root h-full w-full overflow-y-auto custom-scrollbar p-4 sm:p-6 md:p-8 text-slate-800">
       <div className="glass-slab w-full max-w-[1600px] mx-auto p-5 md:p-6 space-y-6">
+        {/* Sự cố Quản lý báo Admin sửa */}
+        <HardwareFaultHistory onSelectFault={setViewingFaultId} detailOpen={Boolean(viewingFaultId)} />
+
         {/* Khối Server IoT */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
@@ -666,9 +669,6 @@ export const IotBridgeAdminPage: React.FC = () => {
             </div>
           )}
         </div>
-
-        {/* Lịch sử lỗi phần cứng IoT (Manager báo Admin sửa) */}
-        <HardwareFaultHistory onSelectFault={setViewingFaultId} />
 
         {viewingFaultId && (
           <AdminFaultDetailModal faultId={viewingFaultId} onClose={() => setViewingFaultId(null)} />
