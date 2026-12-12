@@ -12,6 +12,7 @@ import { fetchFaultsList } from '../../../feature/dashboard/dashboardAPI'
 import type { FaultItem } from '../../../types/faults/faults'
 import { FAULT_TYPE_LABELS_VN } from '../../../utils/citizen-report/citizenReviewFormat'
 import { iotAnomalyLabel } from '../../../constants/iot'
+import { isAdminHandledFault } from '../../../utils/faults/adminReport'
 import { ALL_FAULT_DATA_SOURCES } from '../../../constants/enums'
 import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
 
@@ -62,7 +63,8 @@ export const IotFaultSelector: React.FC<IotFaultSelectorProps> = ({
           taskKind === 'inspection'
             ? f.fault_status === 'detected'
             : f.fault_status === 'confirmed' || f.fault_status === 'in_progress'
-        return isCabinetNodeIot && notAssigned && statusOk && Boolean(f.fault_id)
+        // Lỗi do Admin sửa thì liên hệ Admin, không tạo lịch
+        return isCabinetNodeIot && !isAdminHandledFault(f) && notAssigned && statusOk && Boolean(f.fault_id)
       })
       setFaults(iotOpen)
     } catch {
