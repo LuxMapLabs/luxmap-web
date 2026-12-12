@@ -26,6 +26,17 @@ export interface EvidenceItemPagedResult {
     items?: EvidenceItem[]
 }
 
+export interface FaultAdminReportRequest {
+    note?: string | null
+}
+
+export interface FaultAdminReportResult {
+    fault_id?: string | null
+    reported_to_admin_at?: string | null
+    notification_count?: number
+    email_status?: string | null
+}
+
 export interface FaultItem {
     fault_id: string | null
     pole_id?: string | null

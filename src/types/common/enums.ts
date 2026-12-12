@@ -19,7 +19,7 @@ export type DataSource = 'field' | 'public_imagery' | 'calibration_rig' | 'simul
 
 export type DayNightClassification = 'day' | 'night' | 'unknown'
 
-export type EvidenceKind = 'before' | 'after' | 'observation'
+export type EvidenceKind = 'before' | 'after' | 'observation' | 'fixture_label'
 
 export type FaultStatus = 'detected' | 'confirmed' | 'rejected' | 'in_progress' | 'resolved' | 'verified'
 
@@ -30,6 +30,8 @@ export type FeederControlMode = 'on' | 'off' | 'auto'
 export type FeederHealthState = 'unknown' | 'normal' | 'warning' | 'incident' | 'offline' | 'repairing'
 
 export type FeederPowerState = 'unknown' | 'on' | 'off'
+
+export type FixtureChangeAction = 'repaired_in_place' | 'replaced' | 'installed_new' | 'not_fixed'
 
 export type FixtureStatus = 'normal' | 'dim' | 'out' | 'unknown'
 
