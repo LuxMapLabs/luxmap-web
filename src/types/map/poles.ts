@@ -51,6 +51,9 @@ export interface PoleMapFixture {
     fixture_id: string | null
     fixture_type?: FixtureType
     power_source?: PowerSource
+    manufacturer?: string | null
+    lamp_model?: string | null
+    lamp_code?: string | null
     lamp_watt?: number
     lamp_count?: number
     install_date?: string | null

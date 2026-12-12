@@ -5,6 +5,8 @@
 
 export type AgendaFlag = 'in_progress' | 'scheduled_tonight' | 'carried_over' | 'unscheduled' | 'overdue'
 
+export type AssetWarrantyStatus = 'active' | 'expiring' | 'expired' | 'unknown' | 'no_warranty'
+
 export type CancellationRequestStatus = 'none' | 'pending' | 'rejected'
 
 export type CitizenClaim = 'lamp_out' | 'lamp_dim' | 'other'

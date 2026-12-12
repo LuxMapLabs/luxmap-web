@@ -2,7 +2,7 @@
  * Auto-generated Types for: statistics/asset-warranty
  * Sinh tự động từ endpoint Backend
  */
-import type { DataSource, WarrantyAssetKind, WarrantyStatus } from '../common/enums'
+import type { AssetWarrantyStatus, DataSource, WarrantyAssetKind } from '../common/enums'
 
 export interface AssetWarrantyCount {
     asset_kind?: WarrantyAssetKind
@@ -11,6 +11,7 @@ export interface AssetWarrantyCount {
     expiring?: number
     expired?: number
     unknown?: number
+    no_warranty?: number
     total?: number
 }
 
@@ -26,7 +27,7 @@ export interface AssetWarrantyItem {
     commune_id: string | null
     data_source?: DataSource
     warranty_expiry?: string | null
-    warranty_status?: WarrantyStatus
+    warranty_status?: AssetWarrantyStatus
     days_remaining?: number | null
 }
 
