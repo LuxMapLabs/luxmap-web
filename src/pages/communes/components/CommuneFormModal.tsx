@@ -13,6 +13,7 @@ export interface CommuneFormModalProps {
   /** Ranh giới đang lưu của địa bàn (chỉ khi sửa) */
   initialBoundary?: Geometry | null
   isLoadingBoundary?: boolean
+  errorMessage?: string | null
   onClose: () => void
   /** boundary: undefined = giữ nguyên, null = xóa, Geometry = ranh giới mới */
   onSubmit: (payload: { name: string; bbox?: CommuneBbox | null; boundary?: Geometry | null }) => void
@@ -24,6 +25,7 @@ export const CommuneFormModal: React.FC<CommuneFormModalProps> = ({
   commune = null,
   initialBoundary = null,
   isLoadingBoundary = false,
+  errorMessage = null,
   onClose,
   onSubmit,
 }) => {
@@ -68,6 +70,7 @@ export const CommuneFormModal: React.FC<CommuneFormModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    if (isSubmitting || isLoadingBoundary) return
     const trimmed = name.trim()
     const newErrors: Record<string, string> = {}
     if (!trimmed) newErrors.name = 'Tên địa bàn không được để trống'
@@ -89,7 +92,12 @@ export const CommuneFormModal: React.FC<CommuneFormModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-4 bg-slate-900/30 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-white/80 backdrop-blur-2xl dark:bg-slate-900 rounded-[28px] border border-white/80 dark:border-slate-800 shadow-2xl shadow-primary/30 w-full max-w-5xl overflow-hidden flex flex-col max-h-[92dvh] md:max-h-[92vh]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="commune-form-title"
+        className="bg-white/80 backdrop-blur-2xl dark:bg-slate-900 rounded-[28px] border border-white/80 dark:border-slate-800 shadow-2xl shadow-primary/30 w-full max-w-5xl overflow-hidden flex flex-col max-h-[92dvh] md:max-h-[92vh]"
+      >
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-white/50 dark:bg-slate-950/70">
           <div className="flex items-center gap-3">
@@ -97,7 +105,7 @@ export const CommuneFormModal: React.FC<CommuneFormModalProps> = ({
               <Compass className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              <h2 id="commune-form-title" className="text-base font-bold text-slate-900 dark:text-white">
                 {isEdit ? `Cập nhật địa bàn: ${commune?.name || commune?.commune_id}` : 'Thêm địa bàn hành chính'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -109,6 +117,7 @@ export const CommuneFormModal: React.FC<CommuneFormModalProps> = ({
           </div>
           <button
             onClick={onClose}
+            disabled={isSubmitting}
             className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -121,10 +130,11 @@ export const CommuneFormModal: React.FC<CommuneFormModalProps> = ({
           <div className="lg:col-span-5 space-y-4">
             {/* Tên địa bàn */}
             <div>
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 h-6 flex items-center mb-1.5">
+              <label htmlFor="commune-form-name" className="text-xs font-bold text-slate-700 dark:text-slate-300 h-6 flex items-center mb-1.5">
                 Tên địa bàn (xã / thị trấn) <span className="text-rose-500 ml-1">*</span>
               </label>
               <input
+                id="commune-form-name"
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -199,22 +209,30 @@ export const CommuneFormModal: React.FC<CommuneFormModalProps> = ({
         </form>
 
         {/* Footer */}
-        <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-white/50 dark:bg-slate-950/50 flex items-center justify-end gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-          >
-            Hủy
-          </button>
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={isSubmitting}
-            className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-primary hover:bg-primary/90 active:scale-95 transition shadow-md shadow-primary/20 disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
-          >
-            {isSubmitting ? 'Đang lưu...' : isEdit ? 'Lưu thay đổi' : 'Thêm địa bàn'}
-          </button>
+        <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-white/50 dark:bg-slate-950/50">
+          {errorMessage && (
+            <p role="alert" className="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:bg-rose-950/60 dark:text-rose-200">
+              {errorMessage}
+            </p>
+          )}
+          <div className="flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isSubmitting}
+              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={isSubmitting || isLoadingBoundary}
+              className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-primary hover:bg-primary/90 active:scale-95 transition shadow-md shadow-primary/20 disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+            >
+              {isSubmitting ? 'Đang lưu...' : isEdit ? 'Lưu thay đổi' : 'Thêm địa bàn'}
+            </button>
+          </div>
         </div>
       </div>
     </div>,

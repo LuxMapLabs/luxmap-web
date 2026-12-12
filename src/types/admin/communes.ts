@@ -29,6 +29,7 @@ export interface CommuneItemPagedResult {
 export interface CreateCommuneRequest {
     name?: string | null
     bbox?: CommuneBbox
+    boundary?: any
 }
 
 export interface MapCenter {
@@ -43,5 +44,6 @@ export interface UpdateCommuneBoundaryRequest {
 export interface UpdateCommuneRequest {
     name: string | null
     bbox: CommuneBbox
+    boundary?: any
 }
 
