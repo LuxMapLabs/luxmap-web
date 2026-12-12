@@ -15,6 +15,7 @@ import {
 import type { RootState } from '../redux/rootReducer'
 import { logout } from '../feature/auth/authSlice'
 import { SidebarAccount } from '../components/SidebarAccount'
+import { NotificationBell } from '../components/NotificationBell'
 import { useModalEscape } from '../hooks/useModalEscape'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import luxmapMark from '../assets/images/luxmap-mark.svg'
@@ -203,6 +204,9 @@ export const AdminLayout: React.FC = () => {
               {headerTitle}
             </h1>
             <p className="text-[13px] text-slate-500 mt-0.5 truncate">{formatToday()}</p>
+          </div>
+          <div className="ml-auto shrink-0">
+            <NotificationBell />
           </div>
         </header>
 

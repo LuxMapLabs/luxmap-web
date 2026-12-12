@@ -5,6 +5,12 @@ import type { RootState } from '../../redux/rootReducer'
 import { fetchSystemStatusRequest } from '../../feature/adminSystem/adminSystemSlice'
 import { fetchUsersRequest } from '../../feature/users/userSlice'
 import { fetchCommunesRequest } from '../../feature/communes/communeSlice'
+import {
+  fetchNotificationsRequest,
+  markNotificationReadRequest,
+} from '../../feature/notifications/notificationsSlice'
+import { AdminFaultDetailModal } from '../../components/AdminFaultDetailModal'
+import type { NotificationItem } from '../../types/notifications/notifications'
 import { IncidentBanner } from './components/IncidentBanner'
 import { StorageDistributionCard } from './components/StorageDistributionCard'
 import { StorageBucketsCard } from './components/StorageBucketsCard'
@@ -14,7 +20,7 @@ import { GisCoverageCard } from './components/GisCoverageCard'
 import { SurveyPipelineCard } from './components/SurveyPipelineCard'
 import { JobDetailModal } from './components/JobDetailModal'
 import { formatFullDateTime } from '../../utils/admin-dashboard/formatters'
-import { getIncidentCount } from '../../utils/admin-dashboard/incidents'
+import { getIncidentCount, getUnreadFaultNotifications } from '../../utils/admin-dashboard/incidents'
 import { enterDelay } from '../../utils/admin-dashboard/motion'
 
 export const AdminDashboardPage: React.FC = () => {
@@ -24,14 +30,17 @@ export const AdminDashboardPage: React.FC = () => {
   )
   const { users } = useSelector((state: RootState) => state.adminUsers)
   const { communes } = useSelector((state: RootState) => state.adminCommunes)
+  const notificationItems = useSelector((state: RootState) => state.notifications.items)
 
   // Giữ tên job, không giữ bản sao: làm mới số liệu thì popup cũng đổi theo
   const [selectedJobName, setSelectedJobName] = useState<string | null>(null)
+  const [viewingFaultId, setViewingFaultId] = useState<string | null>(null)
 
   const handleRefresh = () => {
     dispatch(fetchSystemStatusRequest())
     dispatch(fetchUsersRequest({ page: 1, page_size: 100 }))
     dispatch(fetchCommunesRequest())
+    dispatch(fetchNotificationsRequest())
   }
 
   useEffect(() => {
@@ -40,7 +49,14 @@ export const AdminDashboardPage: React.FC = () => {
 
   const jobs = status?.jobs || []
   const selectedJob = jobs.find((j) => j.name === selectedJobName) ?? null
-  const incidentCount = getIncidentCount(jobs, status?.storage)
+  const faultNotifications = getUnreadFaultNotifications(notificationItems)
+  const incidentCount = getIncidentCount(jobs, status?.storage, faultNotifications.length)
+
+  // Xem sự cố được báo: đánh dấu thông báo đã đọc rồi mở chi tiết (chỉ xem)
+  const handleSelectFault = (n: NotificationItem) => {
+    if (n.notification_id && !n.read_at) dispatch(markNotificationReadRequest(n.notification_id))
+    if (n.entity_id) setViewingFaultId(n.entity_id)
+  }
 
   // Chỉ hiển thị khối Survey Pipeline nếu thực sự có tiến trình trắc đạc đang chạy hoặc có dữ liệu lỗi
   const survey = status?.survey_processing
@@ -120,7 +136,13 @@ export const AdminDashboardPage: React.FC = () => {
               <BackgroundJobsCard jobs={jobs} onSelectJob={(job) => setSelectedJobName(job.name ?? null)} />
             </div>
             <div className="glass-enter h-full" style={enterDelay(3)}>
-              <IncidentBanner jobs={jobs} storage={status?.storage} onSelectJob={(job) => setSelectedJobName(job.name ?? null)} />
+              <IncidentBanner
+                jobs={jobs}
+                storage={status?.storage}
+                onSelectJob={(job) => setSelectedJobName(job.name ?? null)}
+                faultNotifications={faultNotifications}
+                onSelectFault={handleSelectFault}
+              />
             </div>
           </div>
 
@@ -153,6 +175,11 @@ export const AdminDashboardPage: React.FC = () => {
           onRefresh={handleRefresh}
           isRefreshing={isLoading}
         />
+
+        {/* Chi tiết sự cố được Manager báo (chỉ xem) */}
+        {viewingFaultId && (
+          <AdminFaultDetailModal faultId={viewingFaultId} onClose={() => setViewingFaultId(null)} />
+        )}
       </div>
     </div>
   )

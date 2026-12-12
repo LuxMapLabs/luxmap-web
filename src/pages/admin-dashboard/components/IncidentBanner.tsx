@@ -2,11 +2,15 @@ import React from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { JobStatusItem, StorageSummary } from '../../../types/admin/system'
+import type { NotificationItem } from '../../../types/notifications/notifications'
 
 interface IncidentBannerProps {
   jobs: JobStatusItem[]
   storage?: StorageSummary
   onSelectJob?: (job: JobStatusItem) => void
+  /** Thông báo sự cố chưa đọc (Manager báo lỗi phần cứng IoT) */
+  faultNotifications?: NotificationItem[]
+  onSelectFault?: (notification: NotificationItem) => void
 }
 
 interface AttentionItem {
@@ -16,10 +20,27 @@ interface AttentionItem {
   detail: string
   to?: string
   job?: JobStatusItem
+  notification?: NotificationItem
 }
 
-export const IncidentBanner: React.FC<IncidentBannerProps> = ({ jobs, storage, onSelectJob }) => {
+export const IncidentBanner: React.FC<IncidentBannerProps> = ({
+  jobs,
+  storage,
+  onSelectJob,
+  faultNotifications = [],
+  onSelectFault,
+}) => {
   const items: AttentionItem[] = []
+
+  faultNotifications.forEach((n) => {
+    items.push({
+      key: `fault-${n.notification_id}`,
+      tone: 'danger',
+      title: n.title || 'Sự cố cần Admin xử lý',
+      detail: n.body || n.entity_id || '-',
+      notification: n,
+    })
+  })
 
   if (storage?.disk?.low) {
     items.push({
@@ -64,7 +85,7 @@ export const IncidentBanner: React.FC<IncidentBannerProps> = ({ jobs, storage, o
           <div>
             <p className="text-sm font-semibold text-slate-900 dark:text-white">Không có mục nào cần xử lý</p>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Worker và dung lượng đều trong ngưỡng an toàn.
+              Worker, dung lượng và thiết bị IoT đều trong ngưỡng an toàn.
             </p>
           </div>
         </div>
@@ -84,6 +105,14 @@ export const IncidentBanner: React.FC<IncidentBannerProps> = ({ jobs, storage, o
                 <Link to={item.to} className="glass-btn">
                   Xử lý
                 </Link>
+              ) : item.notification ? (
+                <button
+                  type="button"
+                  className="glass-btn"
+                  onClick={() => item.notification && onSelectFault?.(item.notification)}
+                >
+                  Xem
+                </button>
               ) : item.job ? (
                 <button type="button" className="glass-btn" onClick={() => item.job && onSelectJob?.(item.job)}>
                   Xem
