@@ -78,6 +78,18 @@ export function getFaultProgressInfo(fault: FaultItem): {
     }
   }
 
+  // Lỗi phần cứng IoT chưa có lịch: Admin sửa, Quản lý chỉ liên hệ Admin (vẫn tính là chưa phân lịch)
+  if (fault.fault_type === 'iot_hardware_fault' && !woId && (status === 'detected' || status === 'confirmed')) {
+    return {
+      key: 'unassigned',
+      label: 'Chờ Admin xử lý',
+      bgClass: 'bg-sky-50',
+      textClass: 'text-sky-700',
+      borderClass: 'border-sky-200/70',
+      dotClass: 'bg-sky-500',
+    }
+  }
+
   // Sự cố QR confirmed nhưng chưa qua kiểm tra (needs_inspection) vẫn đi luồng kiểm tra (WSR-2)
   const isRepairStage = status === 'confirmed' && !fault.needs_inspection
 

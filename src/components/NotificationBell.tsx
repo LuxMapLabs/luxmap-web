@@ -13,6 +13,7 @@ import {
 } from '../feature/notifications/notificationsSlice'
 import type { NotificationItem } from '../types/notifications/notifications'
 import { formatRelativeTime, getNotificationRoute } from '../utils/notifications/notificationRoute'
+import { isSystemAdmin } from '../utils/roleUtils'
 
 const POLL_INTERVAL_MS = 45_000
 
@@ -53,6 +54,7 @@ export const NotificationBell: React.FC = () => {
   // Điện thoại: trang toàn màn hình, đưa ra body để không bị thanh tiêu đề giữ lại
   const isMobile = useMediaQuery('(max-width: 767px)')
   const { items, unreadCount, isFetchingList } = useSelector((s: RootState) => s.notifications)
+  const isAdminUser = useSelector((s: RootState) => isSystemAdmin(s.auth.user?.role))
 
   // Poll số chưa đọc (chỉ khi tab đang hiển thị)
   useEffect(() => {
@@ -90,7 +92,7 @@ export const NotificationBell: React.FC = () => {
 
   const handleClickItem = (n: NotificationItem) => {
     if (n.notification_id && !n.read_at) dispatch(markNotificationReadRequest(n.notification_id))
-    const route = getNotificationRoute(n)
+    const route = getNotificationRoute(n, { admin: isAdminUser })
     setOpen(false)
     if (route) navigate(route)
   }
