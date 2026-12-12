@@ -9,7 +9,7 @@ import { getFaultProgressInfo } from '../../pages/dashboard/components/FaultsTab
 import type { FaultItem } from '../../types/faults/faults'
 
 vi.mock('../../feature/faults/faultAPI', () => {
-  const mocked = { reportToAdmin: vi.fn() }
+  const mocked = { reportToAdmin: vi.fn(), completeAdminReport: vi.fn() }
   return { default: mocked, faultAPI: mocked }
 })
 
@@ -31,6 +31,19 @@ const hardwareFault: FaultItem = {
   fault_type: 'iot_hardware_fault',
   iot_anomaly_code: 'ina226_read_failed',
 }
+
+const offlineFault: FaultItem = {
+  ...baseFault,
+  fault_type: 'node_offline',
+  iot_anomaly_code: 'telemetry_stale',
+  admin_report: { status: 'not_reported' },
+}
+
+const renderAdminModal = (fault: FaultItem) =>
+  renderWithSagaStore(
+    <FaultDetailModal fault={fault} onClose={() => {}} segmentNameMap={{}} readOnly canCompleteReport />,
+    { role: 'admin', reducers: { faults: faultReducer }, sagas: [faultSaga] }
+  )
 
 const renderModal = (fault: FaultItem) =>
   renderWithSagaStore(
@@ -84,7 +97,9 @@ describe('FaultDetailModal — Liên hệ Admin cho lỗi phần cứng IoT', ()
     })
     fireEvent.click(screen.getByRole('button', { name: /Gửi cho Admin/ }))
 
-    await waitFor(() => expect(screen.getByText(/Đã báo Admin/)).toBeTruthy())
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe('Đã báo Admin, chờ xử lý')
+    )
     expect(api.reportToAdmin).toHaveBeenCalledWith('FAULT-0034', { note: 'Không đọc được INA226' })
     expect(screen.getByText('Email đang chờ gửi hoặc chờ thử lại')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Liên hệ Admin/ })).toBeNull()
@@ -104,17 +119,94 @@ describe('FaultDetailModal — Liên hệ Admin cho lỗi phần cứng IoT', ()
     )
     expect(api.reportToAdmin).toHaveBeenCalledWith('FAULT-0034', {})
   })
+
+  it('mất kết nối IoT: có "Liên hệ Admin", không tạo lịch', () => {
+    renderModal(offlineFault)
+    expect(screen.getByRole('button', { name: /Liên hệ Admin/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Tạo lịch/ })).toBeNull()
+  })
+
+  it.each([
+    ['reported', 'detected', 'Đã báo Admin, chờ xử lý'],
+    ['completed', 'resolved', 'Admin đã xử lý'],
+  ])('đã %s (tải lại trang): ẩn "Liên hệ Admin", hiện trạng thái', (status, faultStatus, label) => {
+    renderModal({
+      ...hardwareFault,
+      fault_status: faultStatus as FaultItem['fault_status'],
+      admin_report: { status, reported_at: '2026-12-12T12:00:00Z' },
+    })
+    expect(screen.queryByRole('button', { name: /Liên hệ Admin/ })).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe(label)
+  })
+})
+
+describe('FaultDetailModal — Admin hoàn thành sự cố đã báo', () => {
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+  })
+
+  const reported: FaultItem = { ...hardwareFault, admin_report: { status: 'reported' } }
+
+  it('chỉ hiện nút khi đã báo và chưa đóng', () => {
+    renderAdminModal({ ...hardwareFault, admin_report: { status: 'not_reported' } })
+    expect(screen.queryByRole('button', { name: /Hoàn thành xử lý/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Liên hệ Admin/ })).toBeNull()
+    cleanup()
+    renderModal(reported)
+    expect(screen.queryByRole('button', { name: /Hoàn thành xử lý/ })).toBeNull()
+  })
+
+  it('gửi kèm ghi chú', async () => {
+    api.completeAdminReport.mockResolvedValue({ status: 'completed' })
+    renderAdminModal(reported)
+
+    fireEvent.click(screen.getByRole('button', { name: /Hoàn thành xử lý/ }))
+    fireEvent.change(screen.getByPlaceholderText(/Đã thay cảm biến/), { target: { value: '  Đã thay  ' } })
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận hoàn thành/ }))
+
+    await waitFor(() =>
+      expect(api.completeAdminReport).toHaveBeenCalledWith('FAULT-0034', { note: 'Đã thay' })
+    )
+  })
+
+  it('đang có phiếu sửa chữa: báo lỗi trong hộp xác nhận', async () => {
+    api.completeAdminReport.mockRejectedValue({
+      response: { status: 409, data: { error: { code: 'FAULT_IN_ACTIVE_REPAIR' } } },
+    })
+    renderAdminModal(reported)
+
+    fireEvent.click(screen.getByRole('button', { name: /Hoàn thành xử lý/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận hoàn thành/ }))
+
+    await waitFor(() => expect(screen.getByText(/phiếu sửa chữa chưa đóng/)).toBeTruthy())
+  })
 })
 
 describe('getFaultProgressInfo — lỗi phần cứng IoT', () => {
-  it('chưa có lịch thì ghi "Chờ Admin xử lý", vẫn tính là chưa phân lịch', () => {
-    const info = getFaultProgressInfo(hardwareFault)
-    expect(info.label).toBe('Chờ Admin xử lý')
-    expect(info.key).toBe('unassigned')
+  it.each([
+    ['not_reported', 'detected', 'Chưa báo Admin', 'admin_not_reported'],
+    ['reported', 'detected', 'Đã báo Admin, chờ xử lý', 'admin_reported'],
+    ['completed', 'resolved', 'Admin đã xử lý', 'all'],
+  ])('admin_report %s ghi đúng nhãn', (status, faultStatus, label, key) => {
+    const info = getFaultProgressInfo({
+      ...hardwareFault,
+      fault_status: faultStatus as FaultItem['fault_status'],
+      admin_report: { status },
+    })
+    expect(info.label).toBe(label)
+    expect(info.key).toBe(key)
+  })
+
+  it('mất kết nối IoT cũng ghi theo admin_report', () => {
+    expect(getFaultProgressInfo(offlineFault).label).toBe('Chưa báo Admin')
+    expect(getFaultProgressInfo({ ...offlineFault, admin_report: { status: 'reported' } }).label).toBe(
+      'Đã báo Admin, chờ xử lý'
+    )
   })
 
   it('lỗi điện giữ nhãn cũ', () => {
     const info = getFaultProgressInfo({ ...baseFault, fault_type: 'voltage_anomaly' })
-    expect(info.label).not.toBe('Chờ Admin xử lý')
+    expect(info.label).toBe('Chưa phân lịch kiểm tra')
   })
 })

@@ -7,6 +7,7 @@ import { OpsSelect } from '../../../components/ops/OpsSelect'
 import { OpsTabs } from '../../../components/ops/OpsTabs'
 import type { FaultItem } from '../../../types/faults/faults'
 import { iotAnomalyLabel } from '../../../constants/iot'
+import { adminReportLabel, isAdminHandledFault } from '../../../utils/faults/adminReport'
 
 /** Nhãn nguồn dữ liệu không phải thực địa, để sự cố testbed / mô phỏng không lẫn với sự cố thật trên bảng */
 const NON_FIELD_SOURCE_BADGES: Record<string, string> = {
@@ -18,6 +19,8 @@ const NON_FIELD_SOURCE_BADGES: Record<string, string> = {
 export type ProgressFilterType =
   | 'all'
   | 'unassigned'
+  | 'admin_not_reported'
+  | 'admin_reported'
   | 'waiting_repair'
   | 'in_progress'
   | 'verified'
@@ -59,6 +62,18 @@ export function getFaultProgressInfo(fault: FaultItem): {
     }
   }
 
+  // Admin hoàn thành thì BE chuyển sự cố sang resolved: ghi rõ Admin đã xử lý, không phải chờ duyệt nghiệm thu
+  if (status === 'resolved' && fault.admin_report?.status === 'completed') {
+    return {
+      key: 'all',
+      label: adminReportLabel(fault),
+      bgClass: 'bg-emerald-50',
+      textClass: 'text-emerald-700',
+      borderClass: 'border-emerald-200/70',
+      dotClass: 'bg-emerald-500',
+    }
+  }
+
   // Chờ nghiệm thu (resolved) được gộp vào Đang sửa chữa (in_progress)
   if (status === 'resolved' || status === 'in_progress') {
     return {
@@ -78,11 +93,11 @@ export function getFaultProgressInfo(fault: FaultItem): {
     }
   }
 
-  // Lỗi phần cứng IoT chưa có lịch: Admin sửa, Quản lý chỉ liên hệ Admin (vẫn tính là chưa phân lịch)
-  if (fault.fault_type === 'iot_hardware_fault' && !woId && (status === 'detected' || status === 'confirmed')) {
+  // Lỗi phần cứng / mất kết nối IoT do Admin sửa: không lên lịch, lọc riêng theo tiến độ báo Admin
+  if (isAdminHandledFault(fault) && !woId && (status === 'detected' || status === 'confirmed')) {
     return {
-      key: 'unassigned',
-      label: 'Chờ Admin xử lý',
+      key: fault.admin_report?.status === 'reported' ? 'admin_reported' : 'admin_not_reported',
+      label: adminReportLabel(fault),
       bgClass: 'bg-sky-50',
       textClass: 'text-sky-700',
       borderClass: 'border-sky-200/70',
@@ -189,6 +204,8 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
   // Đếm số lượng theo tiến độ trên tập faults hiện tại
   const progressCounts = useMemo(() => {
     let unassigned = 0
+    let adminNotReported = 0
+    let adminReported = 0
     let waitingRepair = 0
     let inProgress = 0
     let verified = 0
@@ -196,6 +213,8 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
     faults.forEach((f) => {
       const p = getFaultProgressInfo(f)
       if (p.key === 'unassigned') unassigned++
+      else if (p.key === 'admin_not_reported') adminNotReported++
+      else if (p.key === 'admin_reported') adminReported++
       else if (p.key === 'waiting_repair') waitingRepair++
       else if (p.key === 'in_progress') inProgress++
       else if (p.key === 'verified') verified++
@@ -203,6 +222,8 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
 
     return {
       unassigned,
+      adminNotReported,
+      adminReported,
       waitingRepair,
       inProgress,
       verified,
@@ -247,6 +268,22 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
               subLabel: 'Chờ giao ca kiểm tra hoặc sửa chữa',
               dotColor: 'bg-rose-500',
               badge: progressCounts.unassigned,
+            },
+            {
+              value: 'admin_not_reported',
+              label: 'Chưa báo Admin',
+              nativeLabel: `Chưa báo Admin (${progressCounts.adminNotReported})`,
+              subLabel: 'Cần bạn báo Admin',
+              dotColor: 'bg-rose-500',
+              badge: progressCounts.adminNotReported,
+            },
+            {
+              value: 'admin_reported',
+              label: 'Chờ Admin xử lý',
+              nativeLabel: `Chờ Admin xử lý (${progressCounts.adminReported})`,
+              subLabel: 'Đang chờ Admin sửa',
+              dotColor: 'bg-sky-500',
+              badge: progressCounts.adminReported,
             },
             {
               value: 'waiting_repair',
@@ -354,7 +391,8 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
                       : '-')
 
                   const progress = getFaultProgressInfo(fault)
-                  const isUnassigned = progress.key === 'unassigned'
+                  // Sự cố Quản lý còn phải làm (phân lịch hoặc báo Admin) mới tô vàng / báo đỏ
+                  const needsAction = progress.key === 'unassigned' || progress.key === 'admin_not_reported'
                   const isHighlighted = Boolean(highlightFaultId) && fault.fault_id === highlightFaultId
 
                   return (
@@ -368,7 +406,7 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
                         isHighlighted
                           ? 'bg-teal-100/80 shadow-[inset_4px_0_0_0_#0d9488] animate-pulse'
                           : `shadow-[inset_3px_0_0_transparent] hover:shadow-[inset_3px_0_0_var(--color-blue-600)] ${
-                              isUnassigned ? 'bg-amber-50/60 hover:bg-amber-50' : 'hover:bg-teal-50/40'
+                              needsAction ? 'bg-amber-50/60 hover:bg-amber-50' : 'hover:bg-teal-50/40'
                             }`
                       }`}
                       title="Bấm vào hàng để xem chi tiết sự cố"
@@ -376,7 +414,7 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
                       <td className="py-3 px-6">
                         <span
                           className={`font-mono text-xs font-semibold px-1.5 py-0.5 rounded transition-colors ${
-                            isUnassigned
+                            needsAction
                               ? 'bg-rose-100 text-rose-900 group-hover:bg-rose-200'
                               : 'bg-slate-100 text-slate-700 group-hover:bg-blue-50 group-hover:text-blue-700'
                           }`}
@@ -452,7 +490,7 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
                         </div>
                       </td>
                       <td className="py-3 px-6 max-md:col-span-2">
-                        {isUnassigned ? (
+                        {needsAction ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-300 whitespace-nowrap ops-ping">
                             <AlertCircle className="w-3 h-3 text-rose-600" />
                             {progress.label}
@@ -487,7 +525,7 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
         </span>
         <span className="flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-xs border border-amber-200 bg-amber-50" />
-          Hàng nền vàng là sự cố chưa phân lịch, bấm để xem chi tiết &amp; tạo lịch
+          Hàng nền vàng là sự cố cần bạn xử lý, bấm để xem chi tiết
         </span>
       </div>
     </OpsCard>

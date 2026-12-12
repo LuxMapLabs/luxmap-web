@@ -2,7 +2,12 @@ import { all, call, put, takeEvery, takeLatest } from 'redux-saga/effects'
 import type { PayloadAction } from '@reduxjs/toolkit'
 import { toast } from 'sonner'
 import { faultAPI, type GetFaultsFilter } from './faultAPI'
-import type { FaultItem, FaultItemPagedResult, FaultAdminReportResult } from '../../types/faults/faults'
+import type {
+  FaultItem,
+  FaultItemPagedResult,
+  FaultAdminReportResult,
+  FaultAdminReportState,
+} from '../../types/faults/faults'
 import { extractApiErrorMessage } from '../work-schedule/workScheduleSaga'
 import { fetchDashboardDataRequest } from '../dashboard/dashboardSlice'
 import {
@@ -17,6 +22,9 @@ import {
   reportFaultToAdminRequest,
   reportFaultToAdminSuccess,
   reportFaultToAdminFailure,
+  completeAdminReportRequest,
+  completeAdminReportSuccess,
+  completeAdminReportFailure,
   faultFilterKey,
 } from './faultSlice'
 
@@ -43,7 +51,7 @@ const REJECT_FAULT_MESSAGES: Record<string, string> = {
 const REPORT_TO_ADMIN_MESSAGES: Record<string, string> = {
   FAULT_ADMIN_NO_RECIPIENT: 'Chưa có Admin đang hoạt động để nhận báo cáo.',
   FAULT_ADMIN_REPORT_NOT_ALLOWED:
-    'Sự cố không còn ở trạng thái cho phép báo Admin (đã đóng, đã phục hồi hoặc không phải lỗi phần cứng). Đã tải lại dữ liệu mới nhất.',
+    'Sự cố không còn ở trạng thái cho phép báo Admin (đã đóng, đã phục hồi hoặc không phải lỗi phần cứng / mất kết nối). Đã tải lại dữ liệu mới nhất.',
   FAULT_NOT_FOUND: 'Không tìm thấy sự cố hoặc sự cố nằm ngoài phạm vi xã.',
 }
 
@@ -116,7 +124,9 @@ function* handleReportFaultToAdmin(action: PayloadAction<{ faultId: string; note
       note ? { note } : {}
     )
     yield put(reportFaultToAdminSuccess(result))
-    toast.success('Đã báo Admin về lỗi phần cứng.')
+    toast.success('Đã báo Admin về sự cố IoT.')
+    // Tải lại để nhãn tiến độ trên bảng và thẻ đổi theo admin_report mới
+    yield put(fetchDashboardDataRequest())
   } catch (error: unknown) {
     const code = apiErrorCode(error)
     const errorMsg =
@@ -129,11 +139,39 @@ function* handleReportFaultToAdmin(action: PayloadAction<{ faultId: string; note
   }
 }
 
+/** Thông báo riêng cho các lỗi khi Admin hoàn thành sự cố */
+const COMPLETE_ADMIN_REPORT_MESSAGES: Record<string, string> = {
+  FAULT_ADMIN_REPORT_NOT_ALLOWED: 'Sự cố chưa được báo Admin hoặc đã đóng.',
+  FAULT_IN_ACTIVE_REPAIR: 'Sự cố đang thuộc phiếu sửa chữa chưa đóng nên chưa thể hoàn thành.',
+  FAULT_NOT_FOUND: 'Không tìm thấy sự cố.',
+}
+
+/** Admin hoàn thành sự cố IoT đã được Quản lý báo */
+function* handleCompleteAdminReport(action: PayloadAction<{ faultId: string; note: string }>) {
+  const { faultId, note } = action.payload
+  try {
+    const report: FaultAdminReportState = yield call(
+      [faultAPI, faultAPI.completeAdminReport],
+      faultId,
+      note ? { note } : {}
+    )
+    yield put(completeAdminReportSuccess({ faultId, report }))
+    toast.success('Đã hoàn thành sự cố và báo lại Quản lý.')
+  } catch (error: unknown) {
+    const errorMsg =
+      COMPLETE_ADMIN_REPORT_MESSAGES[apiErrorCode(error)] ||
+      extractApiErrorMessage(error, 'Không thể hoàn thành sự cố trên máy chủ.')
+    yield put(completeAdminReportFailure(errorMsg))
+    toast.error(errorMsg)
+  }
+}
+
 export default function* faultSaga() {
   yield all([
     takeEvery(fetchFaultListRequest.type, handleFetchFaultList),
     takeLatest(fetchFaultDetailsRequest.type, handleFetchFaultDetails),
     takeLatest(rejectFaultRequest.type, handleRejectFault),
     takeLatest(reportFaultToAdminRequest.type, handleReportFaultToAdmin),
+    takeLatest(completeAdminReportRequest.type, handleCompleteAdminReport),
   ])
 }
