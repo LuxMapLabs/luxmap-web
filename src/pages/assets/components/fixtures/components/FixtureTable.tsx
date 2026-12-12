@@ -7,6 +7,7 @@ import type { PoleListItem } from '../../../../../types/assets/poles'
 import type { SegmentListItem } from '../../../../../types/assets/segments'
 import { findByIdOrRef } from '../../../../../utils/assets/findByIdOrRef'
 import { FixtureTableSkeleton } from './FixtureTableSkeleton'
+import { isNoWarranty } from '../../../../../utils/assets/fixtureWarranty'
 
 interface FixtureTableProps {
   fixtures: ManagedFixture[]
@@ -221,7 +222,11 @@ export const FixtureTable: React.FC<FixtureTableProps> = ({
 
                   {/* Hạn bảo hành */}
                   <td data-label="Hạn bảo hành" className="py-2.5 px-3.5 font-mono text-[11px] text-slate-600 hidden @min-[1030px]:table-cell">
-                    {fixture.warranty_expiry || '—'}
+                    {isNoWarranty(fixture) ? (
+                      <span className="font-sans font-semibold text-slate-500">Không bảo hành</span>
+                    ) : (
+                      fixture.warranty_expiry || '—'
+                    )}
                   </td>
 
                   {/* Ngày tháo dỡ */}
