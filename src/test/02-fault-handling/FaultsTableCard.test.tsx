@@ -59,3 +59,22 @@ describe('FaultsTableCard — nguồn dữ liệu', () => {
     expect(screen.getByText('Mô phỏng')).toBeTruthy()
   })
 })
+
+describe('FaultsTableCard — lọc tiến độ cho lỗi do Admin sửa', () => {
+  it('"Chưa phân lịch" không đếm lỗi báo Admin, tách riêng chưa báo và đang chờ Admin', () => {
+    const hardware = (faultId: string, status: string): FaultItem => ({
+      ...makeFault(faultId, 'field'),
+      fault_type: 'iot_hardware_fault',
+      admin_report: { status },
+    })
+    renderCard([
+      hardware('FAULT-0001', 'not_reported'),
+      hardware('FAULT-0002', 'reported'),
+      { ...makeFault('FAULT-0003', 'field'), fault_type: 'voltage_anomaly' },
+    ])
+
+    for (const name of ['Chưa phân lịch (1)', 'Chưa báo Admin (1)', 'Chờ Admin xử lý (1)']) {
+      expect(screen.getByRole('option', { name, hidden: true })).toBeTruthy()
+    }
+  })
+})

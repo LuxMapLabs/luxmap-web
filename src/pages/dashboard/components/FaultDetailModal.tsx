@@ -10,9 +10,12 @@ import {
   resetRejectFault,
   reportFaultToAdminRequest,
   resetReportFaultToAdmin,
+  completeAdminReportRequest,
+  resetCompleteAdminReport,
 } from '../../../feature/faults/faultSlice'
 import { getFaultProgressInfo } from './FaultsTableCard'
 import { iotAnomalyLabel } from '../../../constants/iot'
+import { adminReportLabel, canCompleteAdminReport, canReportFaultToAdmin, isAdminHandledFault } from '../../../utils/faults/adminReport'
 
 /** Nhãn trạng thái email trong phản hồi báo Admin */
 const ADMIN_EMAIL_STATUS_LABELS: Record<string, string> = {
@@ -22,8 +25,8 @@ const ADMIN_EMAIL_STATUS_LABELS: Record<string, string> = {
   failed: 'Email không gửi được',
 }
 
-/** Trạng thái sự cố còn mở, cho phép báo lỗi phần cứng cho Admin (theo BE) */
-const ADMIN_REPORTABLE_STATUSES = ['detected', 'confirmed', 'in_progress']
+const formatTime = (value?: string | null): string =>
+  value ? ` lúc ${new Date(value).toLocaleString('vi-VN')}` : ''
 
 interface FaultDetailModalProps {
   fault: FaultItem | null
@@ -32,19 +35,22 @@ interface FaultDetailModalProps {
   onNavigateToCreateSchedule?: (fault: FaultItem) => void
   /** Chỉ xem (Admin): ẩn mọi nút thao tác */
   readOnly?: boolean
+  /** Admin: cho hoàn thành sự cố đã được Quản lý báo */
+  canCompleteReport?: boolean
 }
 
 export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
-  fault,
+  fault: sourceFault,
   onClose,
   segmentNameMap,
   onNavigateToCreateSchedule,
   readOnly = false,
+  canCompleteReport = false,
 }) => {
   const code = usePoleCode()
   const { cabinetCode, feederCode } = useAssetCodes()
   const cabinet = useSelector((state: RootState) =>
-    fault?.cabinet_id ? state.assets?.cabinets?.find((c) => c.cabinet_id === fault.cabinet_id) : undefined
+    sourceFault?.cabinet_id ? state.assets?.cabinets?.find((c) => c.cabinet_id === sourceFault.cabinet_id) : undefined
   )
   const dispatch = useDispatch<AppDispatch>()
   const rejectState = useSelector((state: RootState) => state.faults.reject)
@@ -53,12 +59,25 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
   const adminReportState = useSelector((state: RootState) => state.faults.adminReport)
   const [isAdminReportOpen, setIsAdminReportOpen] = useState(false)
   const [adminNote, setAdminNote] = useState('')
+  const completeState = useSelector((state: RootState) => state.faults.adminComplete)
+  const [isCompleteOpen, setIsCompleteOpen] = useState(false)
+  const [completeNote, setCompleteNote] = useState('')
 
-  const faultId = fault?.fault_id || ''
+  const faultId = sourceFault?.fault_id || ''
+  const isCompletingThis = completeState.isSubmitting && completeState.faultId === faultId
   const isRejectingThis = rejectState.isSubmitting && rejectState.faultId === faultId
   const isReportingThis = adminReportState.isSubmitting && adminReportState.faultId === faultId
   const adminReportResult =
     adminReportState.faultId === faultId && adminReportState.result ? adminReportState.result : null
+  // Sự cố truyền vào có thể là bản chụp trước lúc báo: ghép kết quả vừa báo để nhãn và nút đổi ngay
+  const fault: FaultItem | null =
+    sourceFault && adminReportResult && sourceFault.admin_report?.status !== 'completed'
+      ? {
+          ...sourceFault,
+          admin_report: { status: 'reported', reported_at: adminReportResult.reported_to_admin_at },
+        }
+      : sourceFault
+  const adminReport = fault?.admin_report
 
   // Đổi sự cố khác hoặc đóng modal: xóa hộp thoại từ chối và kết quả cũ
   useEffect(() => {
@@ -68,12 +87,20 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
     setIsAdminReportOpen(false)
     setAdminNote('')
     dispatch(resetReportFaultToAdmin())
+    setIsCompleteOpen(false)
+    setCompleteNote('')
+    dispatch(resetCompleteAdminReport())
   }, [faultId, dispatch])
 
   // Báo Admin thành công: đóng hộp xác nhận, modal chi tiết hiện "Đã báo Admin"
   useEffect(() => {
     if (adminReportResult) setIsAdminReportOpen(false)
   }, [adminReportResult])
+
+  // Admin hoàn thành xong: đóng hộp xác nhận
+  useEffect(() => {
+    if (adminReport?.status === 'completed') setIsCompleteOpen(false)
+  }, [adminReport?.status])
 
   // Từ chối thành công: đóng cả modal chi tiết (sự cố không còn mở)
   useEffect(() => {
@@ -103,14 +130,13 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
   const isVoltageAnomaly = faultTypeStr === 'voltage_anomaly'
   const isCurrentAnomaly = faultTypeStr === 'current_anomaly'
   const isIotHardware = faultTypeStr === 'iot_hardware_fault'
-  // Lỗi phần cứng IoT do Admin sửa: Quản lý báo Admin thay vì tạo lịch kiểm tra / sửa chữa
-  const canReportToAdmin =
-    !readOnly &&
-    isIotHardware &&
-    String(fault.source_channel || '').toLowerCase() === 'iot' &&
-    Boolean(fault.iot_anomaly_code) &&
-    ADMIN_REPORTABLE_STATUSES.includes(String(fault.fault_status || '')) &&
-    !fault.recovered_at
+  // Lỗi phần cứng / mất kết nối IoT: Quản lý báo Admin thay vì tạo lịch kiểm tra / sửa chữa
+  const canReportToAdmin = !readOnly && canReportFaultToAdmin(fault)
+  const canComplete = canCompleteReport && canCompleteAdminReport(fault)
+  const submitComplete = () => {
+    if (!faultId || isCompletingThis) return
+    dispatch(completeAdminReportRequest({ faultId, note: completeNote.trim() }))
+  }
   const trimmedAdminNote = adminNote.trim()
   const submitAdminReport = () => {
     if (!faultId || isReportingThis) return
@@ -245,7 +271,7 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
                     <span
                       className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold ${progress.bgClass} ${progress.textClass} border ${progress.borderClass}`}
                     >
-                      <span className={`w-1.5 h-1.5 rounded-full ${progress.dotClass}`} />
+                      <span className={`w-1.5 h-1.5 shrink-0 rounded-full ${progress.dotClass}`} />
                       {progress.label}
                     </span>
                   )
@@ -307,17 +333,23 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
             </div>
           )}
 
-          {adminReportResult && (
+          {(adminReport?.status === 'reported' || adminReport?.status === 'completed') && (
             <div className="flex items-start gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">
               <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
               <div className="space-y-0.5">
                 <div className="font-bold">
-                  Đã báo Admin
-                  {adminReportResult.reported_to_admin_at
-                    ? ` lúc ${new Date(adminReportResult.reported_to_admin_at).toLocaleString('vi-VN')}`
-                    : ''}
+                  {adminReport.status === 'completed' ? 'Admin đã hoàn thành' : 'Đã báo Admin'}
+                  {formatTime(
+                    adminReport.status === 'completed' ? adminReport.completed_at : adminReport.reported_at
+                  )}
                 </div>
-                {adminReportResult.email_status && (
+                {adminReport.status === 'completed' && adminReport.reported_at && (
+                  <div className="text-[11px] text-emerald-700">Báo{formatTime(adminReport.reported_at)}</div>
+                )}
+                {adminReport.completion_note && (
+                  <div className="text-[11px] text-emerald-700">Ghi chú: {adminReport.completion_note}</div>
+                )}
+                {adminReport.status === 'reported' && adminReportResult?.email_status && (
                   <div className="text-[11px] text-emerald-700">
                     {ADMIN_EMAIL_STATUS_LABELS[adminReportResult.email_status] || adminReportResult.email_status}
                   </div>
@@ -392,7 +424,7 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
           </div>
         </div>
 
-        <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5 shrink-0">
+        <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-end gap-2.5 shrink-0">
           {canReject && (
             <button
               type="button"
@@ -407,7 +439,29 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
               <span>Từ chối sự cố</span>
             </button>
           )}
-          {canReportToAdmin && !adminReportResult && (
+          {canComplete && (
+            <button
+              type="button"
+              onClick={() => {
+                setCompleteNote('')
+                setIsCompleteOpen(true)
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition cursor-pointer shadow-xs"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>Hoàn thành xử lý</span>
+            </button>
+          )}
+          {!canComplete && (adminReport?.status === 'reported' || adminReport?.status === 'completed') && (
+            <span
+              role="status"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-sky-50 text-sky-700 border border-sky-200"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {adminReportLabel(fault)}
+            </span>
+          )}
+          {canReportToAdmin && (
             <button
               type="button"
               onClick={() => {
@@ -415,13 +469,13 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
                 setIsAdminReportOpen(true)
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl text-xs transition cursor-pointer shadow-xs"
-              title="Lỗi phần cứng IoT do Admin sửa: gửi thông báo và email cho Admin"
+              title="Sự cố IoT do Admin sửa: gửi thông báo và email cho Admin"
             >
               <Send className="w-3.5 h-3.5" />
               <span>Liên hệ Admin</span>
             </button>
           )}
-          {!isIotHardware &&
+          {!isAdminHandledFault(fault) &&
             !fault.work_order_id &&
             (fault.fault_status === 'detected' || fault.fault_status === 'confirmed' || isLeftOverRepair) &&
             Boolean(
@@ -537,6 +591,82 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
         </div>
       )}
 
+      {isCompleteOpen && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="complete-report-title"
+            className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 p-5 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <h4 id="complete-report-title" className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                <span className="p-1 rounded-lg bg-emerald-100 text-emerald-700">
+                  <CheckCircle2 className="w-4 h-4" />
+                </span>
+                Hoàn thành sự cố {fault.fault_id || '-'}
+              </h4>
+              <button
+                type="button"
+                aria-label="Đóng hộp hoàn thành"
+                disabled={isCompletingThis}
+                onClick={() => setIsCompleteOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Sự cố sẽ chuyển sang đã xử lý và Quản lý được thông báo.
+            </p>
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="complete-report-note" className="text-xs font-bold text-slate-700">
+                Ghi chú (không bắt buộc)
+              </label>
+              <textarea
+                id="complete-report-note"
+                rows={3}
+                maxLength={500}
+                value={completeNote}
+                onChange={(e) => setCompleteNote(e.target.value)}
+                placeholder="VD: Đã thay cảm biến và kiểm tra lại dữ liệu..."
+                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+                autoFocus
+              />
+              {completeState.error && completeState.faultId === faultId && !isCompletingThis && (
+                <span className="text-xs font-semibold text-rose-600">{completeState.error}</span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={isCompletingThis}
+                onClick={() => setIsCompleteOpen(false)}
+                className="px-3.5 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition cursor-pointer disabled:opacity-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={isCompletingThis}
+                onClick={submitComplete}
+                className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isCompletingThis ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                <span>Xác nhận hoàn thành</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {isAdminReportOpen && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
           <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 p-5 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150">
@@ -545,7 +675,7 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
                 <span className="p-1 rounded-lg bg-sky-100 text-sky-700">
                   <Send className="w-4 h-4" />
                 </span>
-                Liên hệ Admin sửa lỗi phần cứng
+                Liên hệ Admin sửa sự cố IoT
               </h4>
               <button
                 type="button"

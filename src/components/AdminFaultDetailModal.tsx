@@ -13,7 +13,7 @@ interface AdminFaultDetailModalProps {
 
 /**
  * Admin xem chi tiết một sự cố theo mã (từ "Cần chú ý", thông báo hoặc lịch sử lỗi phần cứng).
- * Tải qua saga rồi mở modal chi tiết giống bên Quản lý, ở chế độ chỉ xem.
+ * Tải qua saga rồi mở modal chi tiết giống bên Quản lý, ở chế độ chỉ xem (trừ nút hoàn thành sự cố đã được báo).
  */
 export const AdminFaultDetailModal: React.FC<AdminFaultDetailModalProps> = ({ faultId, onClose }) => {
   const dispatch = useDispatch()
@@ -33,7 +33,7 @@ export const AdminFaultDetailModal: React.FC<AdminFaultDetailModalProps> = ({ fa
   // Đưa ra body: vùng nội dung Admin có stacking context riêng nên thanh tiêu đề sẽ đè lên modal
   if (fault) {
     return createPortal(
-      <FaultDetailModal fault={fault} onClose={onClose} segmentNameMap={{}} readOnly />,
+      <FaultDetailModal fault={fault} onClose={onClose} segmentNameMap={{}} readOnly canCompleteReport />,
       document.body
     )
   }

@@ -5,6 +5,7 @@ import type {
   PatchFaultRequest,
   FaultAdminReportRequest,
   FaultAdminReportResult,
+  FaultAdminReportState,
 } from '../../types/faults/faults'
 import { ALL_FAULT_DATA_SOURCES } from '../../constants/enums'
 
@@ -67,6 +68,18 @@ export const faultAPI = {
   async reportToAdmin(id: string, body: FaultAdminReportRequest): Promise<FaultAdminReportResult> {
     const response = await apiClient.post<FaultAdminReportResult>(
       `/faults/${encodeURIComponent(id)}/report-to-admin`,
+      body
+    )
+    return response.data
+  },
+
+  /**
+   * Admin hoàn thành sự cố IoT đã được báo (BE chuyển sự cố sang resolved và báo lại Quản lý)
+   * POST /api/v1/faults/{id}/complete-admin-report
+   */
+  async completeAdminReport(id: string, body: FaultAdminReportRequest): Promise<FaultAdminReportState> {
+    const response = await apiClient.post<FaultAdminReportState>(
+      `/faults/${encodeURIComponent(id)}/complete-admin-report`,
       body
     )
     return response.data

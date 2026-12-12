@@ -9,6 +9,7 @@ import {
   getUrgentFaultDisplay,
   getWaitingDisplay,
 } from '../../../utils/dashboard/dashboardDisplay'
+import { adminReportLabel, isAdminHandledFault } from '../../../utils/faults/adminReport'
 
 interface UrgentFaultsCardProps {
   faults: FaultItem[]
@@ -24,7 +25,7 @@ interface UrgentFaultsCardProps {
 const SORT_RULE_HINT =
   'Thứ tự ưu tiên:\n1. Mức độ nghiêm trọng: Khẩn cấp → Cao → Trung bình → Thấp\n2. Cùng mức độ: sự cố chờ lâu nhất lên trước\n\nCột thiếu GPS nằm ở mục "Chuẩn bị dữ liệu" bên dưới, không xếp chung với sự cố.'
 
-// Unassigned faults card allowing quick schedule creation
+// Faults the manager still has to act on: schedule them or report them to the Admin
 export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
   faults,
   segmentNameMap,
@@ -102,7 +103,7 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
             <Info className="h-3.5 w-3.5 shrink-0 text-slate-400" />
           </span>
         ) : (
-          'Sự cố chưa có lịch công tác'
+          'Sự cố chờ bạn phân lịch hoặc báo Admin'
         )
       }
       actions={
@@ -114,8 +115,8 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
       {faults.length === 0 && unlocatedGroups.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
           <CheckCircle2 className="h-9 w-9 text-emerald-500" />
-          <p className="text-sm font-bold text-slate-700">Không có sự cố chờ phân lịch</p>
-          <p className="text-xs text-slate-400">Mọi sự cố đã được giao việc</p>
+          <p className="text-sm font-bold text-slate-700">Không có sự cố cần xử lý</p>
+          <p className="text-xs text-slate-400">Mọi sự cố đã được giao việc hoặc đã báo Admin</p>
         </div>
       ) : (
         // Cuộn trong thẻ: xl cao theo hàng, màn hẹp giới hạn max-h; -mx-1 px-1 chừa chỗ cho hiệu ứng rê chuột
@@ -129,8 +130,8 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
             const severity = getSeverityDisplay(fault.severity)
             const waiting = getWaitingDisplay(fault.detected_at, now)
             const isConfirmed = fault.fault_status === 'confirmed' && !fault.needs_inspection
-            // Lỗi phần cứng IoT: bấm mở chi tiết để liên hệ Admin, không tạo lịch
-            const isIotHardware = fault.fault_type === 'iot_hardware_fault'
+            // Lỗi phần cứng / mất kết nối IoT: bấm mở chi tiết để liên hệ Admin, không tạo lịch
+            const isAdminFault = isAdminHandledFault(fault)
             return (
               <li
                 key={fault.fault_id || idx}
@@ -142,8 +143,8 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
                   type="button"
                   onClick={() => onCreateSchedule(fault)}
                   title={
-                    isIotHardware
-                      ? 'Lỗi phần cứng: xem chi tiết và liên hệ Admin'
+                    isAdminFault
+                      ? 'Sự cố do Admin sửa: xem chi tiết và liên hệ Admin'
                       : isConfirmed
                       ? 'Tạo lịch sửa chữa ngay'
                       : 'Tạo lịch kiểm tra ngay'
@@ -173,14 +174,14 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
                       </span>
                       <span
                         className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                          isIotHardware
+                          isAdminFault
                             ? 'bg-sky-50 text-sky-700 border-sky-200/70'
                             : isConfirmed
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
                             : 'bg-blue-50 text-blue-700 border-blue-200/70'
                         }`}
                       >
-                        {isIotHardware ? 'Chờ Admin xử lý' : isConfirmed ? 'Chờ sửa chữa' : 'Chờ kiểm tra'}
+                        {isAdminFault ? adminReportLabel(fault) : isConfirmed ? 'Chờ sửa chữa' : 'Chờ kiểm tra'}
                       </span>
                       {fault.recovered_at && (
                         <span className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border-emerald-200/70">
@@ -208,7 +209,7 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
                       )}
                     </span>
                   </span>
-                  {isIotHardware ? (
+                  {isAdminFault ? (
                     <Send className="h-4 w-4 shrink-0 text-slate-300 transition-colors group-hover:text-sky-600" />
                   ) : (
                     <CalendarPlus className="h-4 w-4 shrink-0 text-slate-300 transition-colors group-hover:text-teal-600" />

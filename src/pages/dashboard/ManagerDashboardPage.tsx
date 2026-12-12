@@ -35,6 +35,7 @@ import {
 import { defaultSourceOf, sourceOf } from '../../utils/dashboard/citizenScreening'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 import { MAINTENANCE_SOON_DAYS } from '../../utils/dashboard/maintenanceList'
+import { isAdminHandledFault } from '../../utils/faults/adminReport'
 
 export const CITIZEN_SCREENING_REFRESH_MS = 60_000
 /**
@@ -104,9 +105,9 @@ export const ManagerDashboardPage: React.FC = () => {
 
   // Điều hướng sang trang tạo WorkOrder (hỗ trợ cả sự cố cột/tuyến lẫn tự động gom các sự cố IoT chưa phân lịch của cùng Node)
   const handleNavigateToCreateSchedule = (fault: FaultItem) => {
-    // Lỗi phần cứng IoT do Admin sửa: mở chi tiết để Quản lý bấm "Liên hệ Admin", không tạo lịch
+    // Lỗi phần cứng / mất kết nối IoT do Admin sửa: mở chi tiết để Quản lý bấm "Liên hệ Admin", không tạo lịch
     if (
-      fault.fault_type === 'iot_hardware_fault' ||
+      isAdminHandledFault(fault) ||
       (!fault.pole_id && !fault.segment_id && !fault.origin_node_id && !fault.feeder_id)
     ) {
       setSelectedFault(fault)
@@ -130,7 +131,7 @@ export const ManagerDashboardPage: React.FC = () => {
             !f.pole_id &&
             !f.segment_id &&
             f.origin_node_id === fault.origin_node_id &&
-            f.fault_type !== 'iot_hardware_fault' &&
+            !isAdminHandledFault(f) &&
             (!fault.feeder_id || f.feeder_id === fault.feeder_id) &&
             f.fault_status === targetFaultStatus &&
             !f.work_order_id &&
@@ -453,16 +454,19 @@ export const ManagerDashboardPage: React.FC = () => {
     }).length
   }, [segmentFaults])
 
-  const unassignedFaults = useMemo(() => {
+  // "Cần xử lý ngay": sự cố chưa phân lịch, kèm lỗi IoT chưa báo Admin (đã báo thì Quản lý hết việc)
+  const urgentFaults = useMemo(() => {
     const severityRank = (sev?: FaultItem['severity']) =>
       sev === 'critical' ? 3 : sev === 'high' ? 2 : sev === 'medium' ? 1 : 0
 
     return segmentFaults
-      .filter(
-        (f) =>
-          getFaultProgressInfo(f).key === 'unassigned' &&
+      .filter((f) => {
+        const { key } = getFaultProgressInfo(f)
+        return (
+          (key === 'unassigned' || key === 'admin_not_reported') &&
           Boolean(f.pole_id || f.segment_id || f.origin_node_id || f.feeder_id || f.cabinet_id)
-      )
+        )
+      })
       .sort((a, b) => {
         // 1. Theo mức độ nghiêm trọng giảm dần (-severity: critical -> high -> medium -> low) đúng chuẩn BE
         const sevDiff = severityRank(b.severity) - severityRank(a.severity)
@@ -487,6 +491,12 @@ export const ManagerDashboardPage: React.FC = () => {
         return idA.length - idB.length || idA.localeCompare(idB)
       })
   }, [segmentFaults])
+
+  // Báo cáo PDF chỉ tính sự cố chưa phân lịch, khớp bộ lọc của bảng
+  const unassignedFaults = useMemo(
+    () => urgentFaults.filter((f) => getFaultProgressInfo(f).key === 'unassigned'),
+    [urgentFaults]
+  )
 
   const filteredUnlocatedPoles = useMemo(() => {
     if (selectedSegment === 'all') return unlocatedPoles
@@ -656,7 +666,7 @@ export const ManagerDashboardPage: React.FC = () => {
           {/* xl: thẻ đặt absolute để chiều cao hàng chỉ theo "Tình trạng chiếu sáng"; danh sách dư thì cuộn trong thẻ */}
           <div className="relative xl:min-h-[320px]">
             <UrgentFaultsCard
-              faults={unassignedFaults}
+              faults={urgentFaults}
               segmentNameMap={segmentNameMap}
               onCreateSchedule={handleNavigateToCreateSchedule}
               unlocatedPoleCount={unlocatedPoleCount}

@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
-import type { FaultItem, FaultAdminReportResult } from '../../types/faults/faults'
+import type { FaultItem, FaultAdminReportResult, FaultAdminReportState } from '../../types/faults/faults'
 import type { GetFaultsFilter } from './faultAPI'
 
 /**
@@ -37,6 +37,12 @@ export interface FaultState {
     error: string | null
     result: FaultAdminReportResult | null
   }
+  /** Admin hoàn thành sự cố đã được báo */
+  adminComplete: {
+    faultId: string
+    isSubmitting: boolean
+    error: string | null
+  }
 }
 
 const initialState: FaultState = {
@@ -58,6 +64,11 @@ const initialState: FaultState = {
     isSubmitting: false,
     error: null,
     result: null,
+  },
+  adminComplete: {
+    faultId: '',
+    isSubmitting: false,
+    error: null,
   },
 }
 
@@ -162,6 +173,33 @@ export const faultSlice = createSlice({
     resetReportFaultToAdmin(state) {
       state.adminReport = initialState.adminReport
     },
+
+    completeAdminReportRequest(state, action: PayloadAction<{ faultId: string; note: string }>) {
+      state.adminComplete = { faultId: action.payload.faultId, isSubmitting: true, error: null }
+    },
+    completeAdminReportSuccess(
+      state,
+      action: PayloadAction<{ faultId: string; report: FaultAdminReportState }>
+    ) {
+      state.adminComplete.isSubmitting = false
+      // Cập nhật tại chỗ để modal và danh sách đổi ngay, không phải tải lại
+      const { faultId, report } = action.payload
+      const allLists = [state.details.faults, ...Object.values(state.lists).map((l) => l.faults)]
+      allLists.forEach((faults) =>
+        faults.forEach((fault) => {
+          if (fault.fault_id !== faultId) return
+          fault.admin_report = report
+          fault.fault_status = 'resolved'
+        })
+      )
+    },
+    completeAdminReportFailure(state, action: PayloadAction<string>) {
+      state.adminComplete.isSubmitting = false
+      state.adminComplete.error = action.payload
+    },
+    resetCompleteAdminReport(state) {
+      state.adminComplete = initialState.adminComplete
+    },
   },
 })
 
@@ -181,6 +219,10 @@ export const {
   reportFaultToAdminSuccess,
   reportFaultToAdminFailure,
   resetReportFaultToAdmin,
+  completeAdminReportRequest,
+  completeAdminReportSuccess,
+  completeAdminReportFailure,
+  resetCompleteAdminReport,
 } = faultSlice.actions
 
 export default faultSlice.reducer
