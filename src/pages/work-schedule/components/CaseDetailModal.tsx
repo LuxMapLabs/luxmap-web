@@ -32,6 +32,7 @@ import {
   clearCasePreview,
   rejectConflictPhotoRequest,
   cancelConflictWorkOrderRequest,
+  setVerifyFixtureIssue,
   type ScheduleCase,
 } from '../../../feature/work-schedule/workScheduleSlice'
 import { WO_STATUS_LABELS_VN } from '../../../constants/enums'
@@ -2348,7 +2349,11 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setIsRepairVerifyOpen(true)}
+                        onClick={() => {
+                          // Lỗi theo cột của lần duyệt trước có thể đã cũ (kỹ sư vừa nộp lại): bỏ trước khi mở
+                          dispatch(setVerifyFixtureIssue(null))
+                          setIsRepairVerifyOpen(true)
+                        }}
                         className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition cursor-pointer"
                       >
                         <Send className="w-3.5 h-3.5" />

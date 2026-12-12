@@ -421,6 +421,14 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
             rated_lifetime_hours: editingFixture.rated_lifetime_hours,
             data_source: poleItem.data_source,
             note: editingFixture.note ?? null,
+            // API bản đồ không trả hãng / model / mã đèn: lấy từ danh sách cột của Assets (bộ đang lắp)
+            ...(poleItem.active_fixture?.fixture_id === editingFixture.fixture_id
+              ? {
+                  manufacturer: poleItem.active_fixture.manufacturer,
+                  lamp_model: poleItem.active_fixture.lamp_model,
+                  lamp_code: poleItem.active_fixture.lamp_code,
+                }
+              : {}),
           },
           poleLabel: poleLabel || '',
         }
