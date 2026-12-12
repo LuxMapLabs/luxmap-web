@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
-import type { FaultItem } from '../../types/faults/faults'
+import type { FaultItem, FaultAdminReportResult } from '../../types/faults/faults'
 import type { GetFaultsFilter } from './faultAPI'
 
 /**
@@ -30,6 +30,13 @@ export interface FaultState {
     error: string | null
     doneFaultId: string
   }
+  /** Báo lỗi phần cứng IoT cho Admin; result là phản hồi của lượt báo gần nhất */
+  adminReport: {
+    faultId: string
+    isSubmitting: boolean
+    error: string | null
+    result: FaultAdminReportResult | null
+  }
 }
 
 const initialState: FaultState = {
@@ -45,6 +52,12 @@ const initialState: FaultState = {
     isSubmitting: false,
     error: null,
     doneFaultId: '',
+  },
+  adminReport: {
+    faultId: '',
+    isSubmitting: false,
+    error: null,
+    result: null,
   },
 }
 
@@ -128,6 +141,27 @@ export const faultSlice = createSlice({
     resetRejectFault(state) {
       state.reject = initialState.reject
     },
+
+    reportFaultToAdminRequest(state, action: PayloadAction<{ faultId: string; note: string }>) {
+      state.adminReport = {
+        faultId: action.payload.faultId,
+        isSubmitting: true,
+        error: null,
+        result: null,
+      }
+    },
+    reportFaultToAdminSuccess(state, action: PayloadAction<FaultAdminReportResult>) {
+      state.adminReport.isSubmitting = false
+      state.adminReport.error = null
+      state.adminReport.result = action.payload
+    },
+    reportFaultToAdminFailure(state, action: PayloadAction<string>) {
+      state.adminReport.isSubmitting = false
+      state.adminReport.error = action.payload
+    },
+    resetReportFaultToAdmin(state) {
+      state.adminReport = initialState.adminReport
+    },
   },
 })
 
@@ -143,6 +177,10 @@ export const {
   rejectFaultSuccess,
   rejectFaultFailure,
   resetRejectFault,
+  reportFaultToAdminRequest,
+  reportFaultToAdminSuccess,
+  reportFaultToAdminFailure,
+  resetReportFaultToAdmin,
 } = faultSlice.actions
 
 export default faultSlice.reducer

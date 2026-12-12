@@ -1,6 +1,6 @@
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React from 'react'
-import { AlertTriangle, CalendarPlus, CheckCircle2, Clock, Info, MapPinOff } from 'lucide-react'
+import { AlertTriangle, CalendarPlus, CheckCircle2, Clock, Info, MapPinOff, Send } from 'lucide-react'
 import type { FaultItem } from '../../../types/faults/faults'
 import type { PoleListItem } from '../../../types/assets/poles'
 import { OpsCard } from '../../../components/ops/OpsCard'
@@ -129,6 +129,8 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
             const severity = getSeverityDisplay(fault.severity)
             const waiting = getWaitingDisplay(fault.detected_at, now)
             const isConfirmed = fault.fault_status === 'confirmed' && !fault.needs_inspection
+            // Lỗi phần cứng IoT: bấm mở chi tiết để liên hệ Admin, không tạo lịch
+            const isIotHardware = fault.fault_type === 'iot_hardware_fault'
             return (
               <li
                 key={fault.fault_id || idx}
@@ -139,7 +141,13 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onCreateSchedule(fault)}
-                  title={isConfirmed ? 'Tạo lịch sửa chữa ngay' : 'Tạo lịch kiểm tra ngay'}
+                  title={
+                    isIotHardware
+                      ? 'Lỗi phần cứng: xem chi tiết và liên hệ Admin'
+                      : isConfirmed
+                      ? 'Tạo lịch sửa chữa ngay'
+                      : 'Tạo lịch kiểm tra ngay'
+                  }
                   className="group relative flex w-full items-center gap-3 overflow-hidden rounded-2xl bg-slate-50 p-3 pl-4 text-left transition-all duration-200 hover:translate-x-1 hover:bg-white hover:shadow-ops-hover cursor-pointer"
                 >
                   {/* Vạch màu theo mức độ nghiêm trọng */}
@@ -165,12 +173,14 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
                       </span>
                       <span
                         className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                          isConfirmed
+                          isIotHardware
+                            ? 'bg-sky-50 text-sky-700 border-sky-200/70'
+                            : isConfirmed
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
                             : 'bg-blue-50 text-blue-700 border-blue-200/70'
                         }`}
                       >
-                        {isConfirmed ? 'Chờ sửa chữa' : 'Chờ kiểm tra'}
+                        {isIotHardware ? 'Chờ Admin xử lý' : isConfirmed ? 'Chờ sửa chữa' : 'Chờ kiểm tra'}
                       </span>
                       {fault.recovered_at && (
                         <span className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border-emerald-200/70">
@@ -198,7 +208,11 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
                       )}
                     </span>
                   </span>
-                  <CalendarPlus className="h-4 w-4 shrink-0 text-slate-300 transition-colors group-hover:text-teal-600" />
+                  {isIotHardware ? (
+                    <Send className="h-4 w-4 shrink-0 text-slate-300 transition-colors group-hover:text-sky-600" />
+                  ) : (
+                    <CalendarPlus className="h-4 w-4 shrink-0 text-slate-300 transition-colors group-hover:text-teal-600" />
+                  )}
                 </button>
               </li>
             )

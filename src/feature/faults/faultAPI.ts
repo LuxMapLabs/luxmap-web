@@ -1,5 +1,11 @@
 import apiClient from '../../config/apiClient'
-import type { FaultItemPagedResult, FaultItem, PatchFaultRequest } from '../../types/faults/faults'
+import type {
+  FaultItemPagedResult,
+  FaultItem,
+  PatchFaultRequest,
+  FaultAdminReportRequest,
+  FaultAdminReportResult,
+} from '../../types/faults/faults'
 import { ALL_FAULT_DATA_SOURCES } from '../../constants/enums'
 
 export interface GetFaultsFilter {
@@ -51,6 +57,18 @@ export const faultAPI = {
    */
   async patchFault(id: string, body: PatchFaultRequest): Promise<FaultItem> {
     const response = await apiClient.patch<FaultItem>(`/faults/${encodeURIComponent(id)}`, body)
+    return response.data
+  },
+
+  /**
+   * Quản lý báo lỗi phần cứng IoT cho Admin (BE tự tạo thông báo + gửi email)
+   * POST /api/v1/faults/{id}/report-to-admin
+   */
+  async reportToAdmin(id: string, body: FaultAdminReportRequest): Promise<FaultAdminReportResult> {
+    const response = await apiClient.post<FaultAdminReportResult>(
+      `/faults/${encodeURIComponent(id)}/report-to-admin`,
+      body
+    )
     return response.data
   },
 }
