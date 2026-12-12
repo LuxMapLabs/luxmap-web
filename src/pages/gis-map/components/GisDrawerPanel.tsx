@@ -421,14 +421,10 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
             rated_lifetime_hours: editingFixture.rated_lifetime_hours,
             data_source: poleItem.data_source,
             note: editingFixture.note ?? null,
-            // API bản đồ không trả hãng / model / mã đèn: lấy từ danh sách cột của Assets (bộ đang lắp)
-            ...(poleItem.active_fixture?.fixture_id === editingFixture.fixture_id
-              ? {
-                  manufacturer: poleItem.active_fixture.manufacturer,
-                  lamp_model: poleItem.active_fixture.lamp_model,
-                  lamp_code: poleItem.active_fixture.lamp_code,
-                }
-              : {}),
+            // Chi tiết cột trên bản đồ trả hãng / model / mã đèn (RFW-1)
+            manufacturer: editingFixture.manufacturer ?? null,
+            lamp_model: editingFixture.lamp_model ?? null,
+            lamp_code: editingFixture.lamp_code ?? null,
           },
           poleLabel: poleLabel || '',
         }
@@ -1005,6 +1001,17 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                                 {typeof fixture.lamp_watt === 'number' &&
                                   ` · ${fixture.lamp_watt} W (${fixture.lamp_count || 1} bóng)`}
                                 {fixture.install_date && ` · lắp ${formatDate(fixture.install_date)}`}
+                                {(fixture.manufacturer || fixture.lamp_model || fixture.lamp_code) && (
+                                  <span className="block text-slate-500 dark:text-slate-400">
+                                    {[fixture.manufacturer, fixture.lamp_model].filter(Boolean).join(' ')}
+                                    {fixture.lamp_code && (
+                                      <>
+                                        {(fixture.manufacturer || fixture.lamp_model) && ' · '}
+                                        Mã <span className="font-mono">{fixture.lamp_code}</span>
+                                      </>
+                                    )}
+                                  </span>
+                                )}
                                 {fixture.note && (
                                   <span className="block italic text-slate-500 dark:text-slate-400">
                                     Ghi chú: {fixture.note}

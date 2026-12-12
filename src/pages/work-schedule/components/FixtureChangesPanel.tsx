@@ -1,7 +1,7 @@
 import React from 'react'
 import { AlertTriangle, Lightbulb } from 'lucide-react'
 import type { WorkOrderStatus } from '../../../types/common/enums'
-import type { WorkOrderFixtureChangeItem, WorkOrderPole } from '../../../types/workorders/orders'
+import type { WorkOrderFixtureChangeItem } from '../../../types/workorders/orders'
 import {
   fixtureActionLabel,
   fixtureDeclarationStage,
@@ -9,6 +9,7 @@ import {
   formatFixtureWarranty,
   isNewFitting,
   summarizeNewFixture,
+  summarizeOldFixture,
   type FixtureDeclarationStage,
 } from '../../../utils/work-schedule/fixtureChanges'
 
@@ -38,26 +39,14 @@ const ACTION_CLS: Record<string, string> = {
   not_fixed: 'bg-rose-50 text-rose-800 border-rose-200',
 }
 
-/** Bộ đèn đang lắp trên cột (theo danh sách cột của phiếu), dùng để so với bộ mới khi chưa duyệt. */
-const currentFixtureText = (pole?: WorkOrderPole) => {
-  if (!pole?.fixture_id) return null
-  const power =
-    typeof pole.lamp_watt === 'number'
-      ? `${typeof pole.lamp_count === 'number' && pole.lamp_count > 1 ? `${pole.lamp_count} × ` : ''}${pole.lamp_watt}W`
-      : null
-  const parts = [pole.manufacturer, pole.lamp_model, power].filter(Boolean)
-  return `${pole.fixture_id}${parts.length > 0 ? ` (${parts.join(' · ')})` : ''}`
-}
-
 interface FixtureChangesPanelProps {
   items: WorkOrderFixtureChangeItem[]
   status?: WorkOrderStatus
-  poles: WorkOrderPole[]
   poleCode: (poleId: string) => string
 }
 
 /** Kỹ sư khai từng cột có sự cố đã xử lý ra sao (REPAIR-FIXTURE-CHANGES). */
-export const FixtureChangesPanel: React.FC<FixtureChangesPanelProps> = ({ items, status, poles, poleCode }) => {
+export const FixtureChangesPanel: React.FC<FixtureChangesPanelProps> = ({ items, status, poleCode }) => {
   const stage = fixtureDeclarationStage(status)
   const note = STAGE_NOTE[stage]
 
@@ -78,11 +67,10 @@ export const FixtureChangesPanel: React.FC<FixtureChangesPanelProps> = ({ items,
           <div className="flex flex-col gap-2">
             {items.map((item, idx) => {
               const poleId = item.pole_id || ''
-              const pole = poles.find((p) => p.pole_id === poleId)
               const action = item.action
               const newFitting = isNewFitting(action)
-              const showOld = newFitting && stage !== 'applied' && action === 'replaced'
-              const oldText = showOld ? currentFixtureText(pole) : null
+              // Bộ cũ đọc lại từ hồ sơ (RFW-2): vẫn hiện được sau khi duyệt, khi bộ cũ đã tháo
+              const oldText = action === 'replaced' ? summarizeOldFixture(item) : null
               return (
                 <div key={`${poleId}-${idx}`} className="p-3 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col gap-1.5 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
@@ -99,7 +87,7 @@ export const FixtureChangesPanel: React.FC<FixtureChangesPanelProps> = ({ items,
                     <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-x-3 gap-y-1 text-[11.5px]">
                       {oldText && (
                         <>
-                          <span className="text-slate-500">Bộ đang lắp</span>
+                          <span className="text-slate-500">{stage === 'applied' ? 'Bộ cũ (đã tháo)' : 'Bộ cũ'}</span>
                           <span className="text-slate-700">{oldText}</span>
                         </>
                       )}
