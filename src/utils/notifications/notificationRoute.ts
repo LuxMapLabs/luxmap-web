@@ -11,9 +11,13 @@ export const NOTIFICATION_TARGET_PARAMS = {
  * Trả về đường dẫn đích của một thông báo.
  * - citizen_report / work_order: mở đúng trang và làm nổi bật đúng mục.
  * - fault: mở dashboard, cuộn tới đúng dòng trong "Tổng hợp sự cố vận hành" và làm nổi bật.
+ *   Admin (Manager báo lỗi phần cứng IoT): mở tab IoT và tự bật chi tiết sự cố.
  * - survey_sweep: hiện chưa có trang chi tiết riêng nên chuyển tới trang liên quan nhất.
  */
-export const getNotificationRoute = (n: NotificationItem): string | null => {
+export const getNotificationRoute = (
+  n: NotificationItem,
+  options?: { admin?: boolean }
+): string | null => {
   const id = n.entity_id ? encodeURIComponent(n.entity_id) : ''
   switch (n.entity_type) {
     case 'citizen_report':
@@ -21,6 +25,9 @@ export const getNotificationRoute = (n: NotificationItem): string | null => {
     case 'work_order':
       return id ? `/work-schedule?${NOTIFICATION_TARGET_PARAMS.workOrder}=${id}` : '/work-schedule'
     case 'fault':
+      if (options?.admin) {
+        return id ? `/admin/iot-bridge?${NOTIFICATION_TARGET_PARAMS.fault}=${id}` : '/admin/iot-bridge'
+      }
       return id ? `/dashboard?${NOTIFICATION_TARGET_PARAMS.fault}=${id}` : '/dashboard'
     case 'survey_sweep':
       return '/dashboard'

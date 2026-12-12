@@ -104,7 +104,11 @@ export const ManagerDashboardPage: React.FC = () => {
 
   // Điều hướng sang trang tạo WorkOrder (hỗ trợ cả sự cố cột/tuyến lẫn tự động gom các sự cố IoT chưa phân lịch của cùng Node)
   const handleNavigateToCreateSchedule = (fault: FaultItem) => {
-    if (!fault.pole_id && !fault.segment_id && !fault.origin_node_id && !fault.feeder_id) {
+    // Lỗi phần cứng IoT do Admin sửa: mở chi tiết để Quản lý bấm "Liên hệ Admin", không tạo lịch
+    if (
+      fault.fault_type === 'iot_hardware_fault' ||
+      (!fault.pole_id && !fault.segment_id && !fault.origin_node_id && !fault.feeder_id)
+    ) {
       setSelectedFault(fault)
       return
     }
@@ -126,6 +130,7 @@ export const ManagerDashboardPage: React.FC = () => {
             !f.pole_id &&
             !f.segment_id &&
             f.origin_node_id === fault.origin_node_id &&
+            f.fault_type !== 'iot_hardware_fault' &&
             (!fault.feeder_id || f.feeder_id === fault.feeder_id) &&
             f.fault_status === targetFaultStatus &&
             !f.work_order_id &&

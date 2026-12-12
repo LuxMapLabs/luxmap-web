@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { IotBridgeAdminPage } from '../../pages/iot-bridge/IotBridgeAdminPage'
 import { RegisterNodeModal } from '../../pages/iot-bridge/components/RegisterNodeModal'
 import { IotNodeDetailModal } from '../../pages/assets/components/iot/components/IotNodeDetailModal'
@@ -11,6 +12,9 @@ import iotAPI from '../../feature/iot/iotAPI'
 import { assetAPI } from '../../feature/assets/assetAPI'
 import { communeAPI } from '../../feature/communes/communeAPI'
 import mapReducer from '../../feature/map/mapSlice'
+import faultReducer from '../../feature/faults/faultSlice'
+import faultSaga from '../../feature/faults/faultSaga'
+import faultAPI from '../../feature/faults/faultAPI'
 import { renderWithSagaStore } from '../utils/sagaStore'
 
 vi.mock('../../feature/iot/iotAPI', () => ({
@@ -36,7 +40,13 @@ vi.mock('../../feature/assets/assetAPI', () => ({
 vi.mock('../../feature/communes/communeAPI', () => ({
   communeAPI: { getCommunes: vi.fn() },
 }))
+vi.mock('../../feature/faults/faultAPI', () => {
+  const mocked = { getFaultDetail: vi.fn() }
+  return { default: mocked, faultAPI: mocked }
+})
 vi.mock('../../components/LocationPickerMap', () => ({ LocationPickerMap: () => null }))
+// Lịch sử lỗi phần cứng có test riêng (HardwareFaultHistory.test.tsx)
+vi.mock('../../pages/iot-bridge/components/HardwareFaultHistory', () => ({ HardwareFaultHistory: () => null }))
 
 vi.mock('../../pages/iot-bridge/components/NodeCoverageMap', () => ({
   NodeCoverageMap: ({
@@ -68,11 +78,11 @@ const servers = [
 ]
 const nodes = [{ node_id: 'NODE-001', server_id: 'iot-server-01', status: 'online' as const, cabinet_id: 'CAB-001', commune_id: 'COM-001', feeder_id: 'FDR-001' }]
 
-const renderPage = (role: string) =>
-  renderWithSagaStore(<IotBridgeAdminPage />, {
+const renderPage = (role: string, entry = '/admin/iot-bridge') =>
+  renderWithSagaStore(<MemoryRouter initialEntries={[entry]}><IotBridgeAdminPage /></MemoryRouter>, {
     role,
-    reducers: { iotBridge: iotBridgeReducer, iotMonitor: iotMonitorReducer, map: mapReducer },
-    sagas: [iotBridgeSaga, iotMonitorSaga],
+    reducers: { iotBridge: iotBridgeReducer, iotMonitor: iotMonitorReducer, map: mapReducer, faults: faultReducer },
+    sagas: [iotBridgeSaga, iotMonitorSaga, faultSaga],
   })
 
 describe('IotBridgeAdminPage role gating (server và node: Admin tạo / chỉnh, vai trò khác chỉ xem)', () => {
@@ -101,6 +111,27 @@ describe('IotBridgeAdminPage role gating (server và node: Admin tạo / chỉnh
       ],
     } as never)
     communes.getCommunes.mockResolvedValue({ page: 1, page_size: 200, total: 0, items: [] } as never)
+  })
+
+  it('opens the reported fault (read-only) when arriving with ?fault= from a notification or email', async () => {
+    vi.mocked(faultAPI).getFaultDetail.mockResolvedValue({
+      fault_id: 'FAULT-0034',
+      location: {},
+      allowed_actions: [],
+      needs_inspection: false,
+      source_channel: 'iot',
+      fault_type: 'iot_hardware_fault',
+      fault_status: 'detected',
+      iot_anomaly_code: 'ina226_read_failed',
+      origin_node_id: 'NODE-001',
+    })
+    renderPage('system_admin', '/admin/iot-bridge?fault=FAULT-0034')
+
+    expect(await screen.findByText('Chi Tiết Sự Cố Chiếu Sáng')).toBeInTheDocument()
+    expect(vi.mocked(faultAPI).getFaultDetail).toHaveBeenCalledWith('FAULT-0034')
+    expect(screen.getByText('Lỗi phần cứng IoT')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Liên hệ Admin/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Từ chối sự cố/ })).toBeNull()
   })
 
   it('shows every create / edit control to system_admin', async () => {

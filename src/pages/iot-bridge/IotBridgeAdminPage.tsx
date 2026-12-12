@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
+import { useSearchParams } from 'react-router-dom'
 import { Cpu, Download, FileSpreadsheet, Loader2, MapPin, Plus, Server, Trash2, Unlink } from 'lucide-react'
 import type { AppDispatch, RootState } from '../../redux/store'
 import {
@@ -29,6 +30,9 @@ import { ConfirmModal, IotBridgeModal, secondaryButtonClass } from './components
 import { RowActions, type RowActionMenuItem } from '../assets/components/common/RowActions'
 import { IotNodeDetailModal } from '../assets/components/iot/components/IotNodeDetailModal'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
+import { HardwareFaultHistory } from './components/HardwareFaultHistory'
+import { AdminFaultDetailModal } from '../../components/AdminFaultDetailModal'
+import { NOTIFICATION_TARGET_PARAMS } from '../../utils/notifications/notificationRoute'
 
 const SERVER_SHORT_STATUS_LABELS: Record<string, string> = {
   online: 'Online',
@@ -89,6 +93,8 @@ export const IotBridgeAdminPage: React.FC = () => {
   const [editingNode, setEditingNode] = useState<IotNodeStatus | null>(null)
   const [detachingNode, setDetachingNode] = useState<{ nodeId: string; feederLabel: string } | null>(null)
   const [detailNodeId, setDetailNodeId] = useState<string | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [viewingFaultId, setViewingFaultId] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [deletingNodeId, setDeletingNodeId] = useState<string | null>(null)
   const [deletingServerId, setDeletingServerId] = useState<string | null>(null)
@@ -102,6 +108,16 @@ export const IotBridgeAdminPage: React.FC = () => {
       dispatch(fetchNodeAssetsRequest())
     }
   }, [dispatch, canManage])
+
+  // Đến từ thông báo / email (?fault=<id>): mở chi tiết sự cố rồi bỏ tham số để tải lại trang không mở lại
+  const faultParam = searchParams.get(NOTIFICATION_TARGET_PARAMS.fault)
+  useEffect(() => {
+    if (!faultParam) return
+    setViewingFaultId(faultParam)
+    const next = new URLSearchParams(searchParams)
+    next.delete(NOTIFICATION_TARGET_PARAMS.fault)
+    setSearchParams(next, { replace: true })
+  }, [faultParam, searchParams, setSearchParams])
 
   // Cập nhật trạng thái server / node và giờ nhận gần nhất mỗi 5 giây, bỏ qua khi tab đang ẩn
   useEffect(() => {
@@ -650,6 +666,13 @@ export const IotBridgeAdminPage: React.FC = () => {
             </div>
           )}
         </div>
+
+        {/* Lịch sử lỗi phần cứng IoT (Manager báo Admin sửa) */}
+        <HardwareFaultHistory onSelectFault={setViewingFaultId} />
+
+        {viewingFaultId && (
+          <AdminFaultDetailModal faultId={viewingFaultId} onClose={() => setViewingFaultId(null)} />
+        )}
 
         {canManage && registering && (
           <RegisterNodeModal
