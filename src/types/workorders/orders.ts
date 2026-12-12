@@ -2,7 +2,7 @@
  * Auto-generated Types for: workorders/orders
  * Sinh tự động từ endpoint Backend
  */
-import type { AgendaFlag, CancellationRequestStatus, DataSource, EvidenceKind, FaultStatus, FaultType, FixtureStatus, FixtureType, InspectionOutcome, MaintenanceStatus, ObservedLampState, SchedulingSuggestionKind, SchedulingSuggestionState, Severity, TaskKind, WorkOrderStatus } from '../common/enums'
+import type { AgendaFlag, CancellationRequestStatus, DataSource, EvidenceKind, FaultStatus, FaultType, FixtureChangeAction, FixtureStatus, FixtureType, InspectionOutcome, MaintenanceStatus, ObservedLampState, SchedulingSuggestionKind, SchedulingSuggestionState, Severity, TaskKind, WorkOrderStatus } from '../common/enums'
 import type { AssetLocation } from '../common/base'
 
 export interface AgendaWorkOrder {
@@ -71,6 +71,7 @@ export interface BatchCreateWorkOrdersResponse {
 }
 
 export interface CompleteWorkOrderRequest {
+    fixture_changes?: any
     report_note: string | null
     materials_used?: string | null
     fault_outcomes?: FaultOutcomeRequest[]
@@ -432,6 +433,7 @@ export interface WorkOrderDetail {
     scheduled_date?: string | null
     completed_at?: string | null
     closed_at?: string | null
+    fixture_changes?: WorkOrderFixtureChangeItem[]
     segment_ids?: string[]
     maintenance_ids?: string[]
     note?: string | null
@@ -465,6 +467,23 @@ export interface WorkOrderFaultDetail {
     cabinet_id?: string | null
     iot_anomaly_code?: string | null
     recovered_at?: string | null
+}
+
+export interface WorkOrderFixtureChangeItem {
+    pole_id?: string | null
+    action?: FixtureChangeAction
+    replaced_on?: string | null
+    manufacturer?: string | null
+    lamp_model?: string | null
+    lamp_code?: string | null
+    lamp_watt?: number | null
+    lamp_count?: number | null
+    warranty_months?: number | null
+    label_photo_missing_reason?: string | null
+    note?: string | null
+    old_fixture_id?: string | null
+    new_fixture_id?: string | null
+    fixture_missing?: boolean
 }
 
 export interface WorkOrderItem {
@@ -528,6 +547,10 @@ export interface WorkOrderPole {
     fixture_type?: FixtureType
     lamp_watt?: number | null
     lamp_count?: number | null
+    fixture_id?: string | null
+    warranty_expiry?: string | null
+    manufacturer?: string | null
+    lamp_model?: string | null
     fixture_count?: number
     work_order_fault_ids: string[]
     note?: string | null

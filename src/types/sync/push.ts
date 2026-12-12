@@ -15,6 +15,7 @@ export interface SyncConflict {
     reason?: string | null
     message?: string | null
     server_state?: any
+    details?: Record<string, any>
 }
 
 export interface SyncError {
