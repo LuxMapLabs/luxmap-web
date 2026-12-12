@@ -460,7 +460,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
       assigneeName,
       date,
       notes: effectiveNotes,
-      materialsNote: (initPhase === 'repair' || isMaintenance) && materialsNote.trim() ? materialsNote.trim() : undefined,
+      materialsNote: initPhase === 'repair' && materialsNote.trim() ? materialsNote.trim() : undefined,
       poleIds: isIotCabinetFault ? [] : selectedPoleIds,
       faultIds: selectedFaultIds,
       qrPdfRawFiles: qrLabelsPdf ? [qrLabelsPdf] : undefined,
@@ -919,8 +919,8 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
               </div>
             )}
 
-            {/* Ghi chú vật tư & thiết bị mang theo (dành cho Sửa chữa và Bảo dưỡng) */}
-            {(initPhase === 'repair' || isMaintenance) && (
+            {/* Ghi chú vật tư & thiết bị mang theo: chỉ Sửa chữa (Bảo dưỡng không cần, backend cũng không bắt buộc) */}
+            {initPhase === 'repair' && (
               <div className="flex flex-col gap-1.5">
                 <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                   <Wrench className="w-3.5 h-3.5 text-emerald-600" />
@@ -930,9 +930,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                   rows={2}
                   value={materialsNote}
                   onChange={(e) => setMaterialsNote(e.target.value)}
-                  placeholder={
-                    isMaintenance ? 'Ví dụ: chổi vệ sinh, đồng hồ đo điện...' : 'Ví dụ: 02 bóng LED 100W, 01 aptomat 16A...'
-                  }
+                  placeholder="Ví dụ: 02 bóng LED 100W, 01 aptomat 16A..."
                   className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
                 />
               </div>
