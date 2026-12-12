@@ -6,6 +6,7 @@ import {
   fixtureDeclarationStage,
   fixtureVerifyIssue,
   formatDateOnly,
+  summarizeOldFixture,
   formatFixtureWarranty,
   summarizeFixtureChanges,
   summarizeNewFixture,
@@ -95,5 +96,27 @@ describe('fixtureChanges', () => {
       expect(fixtureVerifyIssue({ code: 'INVALID_STATE_TRANSITION', details: { pole_ids: ['POLE-1'] } })).toBeNull()
       expect(fixtureVerifyIssue(undefined)).toBeNull()
     })
+  })
+})
+
+describe('summarizeOldFixture (RFW-2)', () => {
+  it('cột chưa từng có bộ đèn: null', () => {
+    expect(summarizeOldFixture({ pole_id: 'P1', action: 'replaced', old_fixture_id: null })).toBeNull()
+  })
+
+  it('ghép mã bộ, nhãn, công suất, ngày lắp và bảo hành', () => {
+    const item: WorkOrderFixtureChangeItem = {
+      pole_id: 'P1',
+      action: 'replaced',
+      old_fixture_id: 'FIX-001',
+      old_manufacturer: 'Rạng Đông',
+      old_lamp_model: 'LED-100',
+      old_lamp_code: 'RD-1',
+      old_lamp_watt: 100,
+      old_lamp_count: 1,
+      old_install_date: '2024-01-05',
+      old_warranty_expiry: '2024-01-05',
+    }
+    expect(summarizeOldFixture(item)).toBe('FIX-001 · Rạng Đông · LED-100 · Mã RD-1 · 100W · lắp 05/01/2024 · không bảo hành')
   })
 })

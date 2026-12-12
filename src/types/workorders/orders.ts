@@ -126,6 +126,8 @@ export interface EvidenceItem {
     work_order_id?: string | null
     fault_id?: string | null
     pole_id?: string | null
+    asset_kind?: 'cabinet' | 'iot_node' | null
+    asset_id?: string | null
     kind?: EvidenceKind
     captured_at?: string | null
     lat?: number
@@ -438,6 +440,7 @@ export interface WorkOrderDetail {
     maintenance_ids?: string[]
     note?: string | null
     review_note?: string | null
+    last_returned_at?: string | null
     report_note?: string | null
     materials_note?: string | null
     materials_used?: string | null
@@ -484,6 +487,13 @@ export interface WorkOrderFixtureChangeItem {
     old_fixture_id?: string | null
     new_fixture_id?: string | null
     fixture_missing?: boolean
+    old_manufacturer?: string | null
+    old_lamp_model?: string | null
+    old_lamp_code?: string | null
+    old_lamp_watt?: number | null
+    old_lamp_count?: number | null
+    old_install_date?: string | null
+    old_warranty_expiry?: string | null
 }
 
 export interface WorkOrderItem {

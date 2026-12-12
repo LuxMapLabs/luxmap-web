@@ -39,7 +39,7 @@ import { iotAnomalyLabel } from '../../../constants/iot'
 import { parseLineStringWkt } from '../../../utils/gis-map/routeUtils'
 import { movePoleNode } from '../../../utils/work-schedule/gpsReportRoute'
 import { pickCurrentPoleEvidence } from '../../../utils/work-schedule/currentRoundEvidence'
-import { groupPhotosByPole } from '../../../utils/work-schedule/photoGroups'
+import { groupPhotosBy, groupPhotosByPole, splitPhotosByRound } from '../../../utils/work-schedule/photoGroups'
 import { GisPreviewPopup } from './GisPreviewPopup'
 import { EvidenceImage } from './EvidenceImage'
 import { ReportNoteText } from './ReportNoteText'
@@ -378,6 +378,9 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
   const displayPhotos = backendEvidence.map((ev, idx) => ({
     evidenceId: ev.evidence_id,
     poleId: ev.pole_id || undefined,
+    assetKind: ev.asset_kind,
+    assetId: ev.asset_id,
+    uploadedAt: ev.uploaded_at,
     src:
       ev.original_url ||
       ev.thumbnail_url ||
@@ -404,14 +407,39 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
 
   // Phiếu sửa chữa / kiểm tra: nhóm ảnh theo cột (thứ tự khai báo bộ đèn, sự cố, rồi cột của phiếu),
   // ảnh không gắn cột (ảnh cũ, ảnh chụp chung cho cả phiếu) để nhóm "Chưa gắn cột" cuối cùng
+  // Ảnh tải lên trước lần trả phiếu gần nhất (RFW-3) gom riêng vào nhóm "Lần nộp trước" ở cuối
   const fixtureChanges = (isTargetDetail && workOrderDetail?.fixture_changes) || []
+  const photoRounds = splitPhotosByRound(displayPhotos, isTargetDetail ? workOrderDetail?.last_returned_at : null)
   const polePhotoGroups =
     phase.phaseType === 'repair' || phase.phaseType === 'inspection'
-      ? groupPhotosByPole(displayPhotos, [
-          ...fixtureChanges.map((c) => c.pole_id),
-          ...detailFaults.map((f) => f.pole_id),
-          ...poles.map((p) => p.pole_id),
-        ]).map((g) => ({ ...g, label: g.poleId ? `Cột ${code(g.poleId)}` : 'Chưa gắn cột' }))
+      ? [
+          ...groupPhotosByPole(photoRounds.current, [
+            ...fixtureChanges.map((c) => c.pole_id),
+            ...detailFaults.map((f) => f.pole_id),
+            ...poles.map((p) => p.pole_id),
+          ]).map((g) => ({ ...g, label: g.poleId ? `Cột ${code(g.poleId)}` : 'Chưa gắn cột' })),
+          ...(photoRounds.previous.length > 0
+            ? [{ key: 'previous-round', poleId: null, photos: photoRounds.previous, label: 'Lần nộp trước (đã trả lại)' }]
+            : []),
+        ]
+      : phase.phaseType === 'maintenance'
+      ? // Phiếu bảo dưỡng: ảnh gắn tủ điện / IoT node (AM-B6b), theo thứ tự asset_targets; ảnh cũ không gắn tài sản để cuối
+        groupPhotosBy(
+          displayPhotos,
+          (p) => p.assetId,
+          (phase.assetTargets || []).map((t) => t.asset_id)
+        ).map((g) => {
+          const kind = g.photos[0]?.assetKind
+          return {
+            key: g.key,
+            photos: g.photos,
+            label: !g.id
+              ? 'Chưa gắn tài sản'
+              : kind === 'iot_node'
+              ? `IoT node ${g.id}`
+              : `Tủ điện ${cabinetCode(g.id) || g.id}`,
+          }
+        })
       : []
 
   // Danh sách clip video thực địa theo từng cột đèn từ Backend
@@ -1592,7 +1620,6 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                 <FixtureChangesPanel
                   items={fixtureChanges}
                   status={workOrderDetail?.wo_status}
-                  poles={poles}
                   poleCode={code}
                 />
               )}

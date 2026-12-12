@@ -21,6 +21,7 @@ export interface IotAnomaly {
     reference?: number | null
     deviation_percent?: number | null
     limit?: number | null
+    type?: string | null
     metric?: string | null
     unit?: string | null
 }

@@ -63,6 +63,31 @@ export function summarizeNewFixture(
   return parts.length > 0 ? parts.join(' · ') : '—'
 }
 
+/**
+ * Bộ cũ của cột theo hồ sơ đang lưu (RFW-2): backend đọc lại theo `old_fixture_id`, kể cả sau khi tháo.
+ * Null khi cột chưa từng có bộ đèn trong hệ thống.
+ */
+export function summarizeOldFixture(item: WorkOrderFixtureChangeItem): string | null {
+  if (!item.old_fixture_id) return null
+  const base = summarizeNewFixture({
+    manufacturer: item.old_manufacturer,
+    lamp_model: item.old_lamp_model,
+    lamp_code: item.old_lamp_code,
+    lamp_watt: item.old_lamp_watt,
+    lamp_count: item.old_lamp_count,
+  })
+  const parts = [
+    base === '—' ? item.old_fixture_id : `${item.old_fixture_id} · ${base}`,
+    item.old_install_date ? `lắp ${formatDateOnly(item.old_install_date)}` : null,
+    item.old_warranty_expiry
+      ? item.old_warranty_expiry === item.old_install_date
+        ? 'không bảo hành'
+        : `bảo hành đến ${formatDateOnly(item.old_warranty_expiry)}`
+      : null,
+  ]
+  return parts.filter(Boolean).join(' · ')
+}
+
 export interface FixtureChangeSummary {
   replaced: number
   installedNew: number

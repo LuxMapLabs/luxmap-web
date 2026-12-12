@@ -9,6 +9,8 @@ export interface EvidenceItem {
     work_order_id?: string | null
     fault_id?: string | null
     pole_id?: string | null
+    asset_kind?: 'cabinet' | 'iot_node' | null
+    asset_id?: string | null
     kind?: EvidenceKind
     captured_at?: string | null
     lat?: number
@@ -35,6 +37,14 @@ export interface FaultAdminReportResult {
     reported_to_admin_at?: string | null
     notification_count?: number
     email_status?: string | null
+}
+
+export interface FaultAdminReportState {
+    status?: string | null
+    reported_at?: string | null
+    completed_at?: string | null
+    completed_by?: string | null
+    completion_note?: string | null
 }
 
 export interface FaultItem {
@@ -64,6 +74,7 @@ export interface FaultItem {
     cabinet_id?: string | null
     iot_anomaly_code?: string | null
     recovered_at?: string | null
+    admin_report?: FaultAdminReportState
 }
 
 export interface FaultItemPagedResult {
@@ -130,6 +141,7 @@ export interface ReportedFault {
     cabinet_id?: string | null
     iot_anomaly_code?: string | null
     recovered_at?: string | null
+    admin_report?: FaultAdminReportState
     client_op_id: string | null
 }
 
