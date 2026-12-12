@@ -45,6 +45,7 @@ import { NOTIFICATION_TARGET_PARAMS } from '../../utils/notifications/notificati
 import { extractSegmentId } from '../../utils/work-schedule/poleUtils'
 import { summarizeLabels } from '../../utils/work-schedule/dispatchNote'
 import { usePoleCode } from '../../hooks/assets/usePoleCode'
+import { useAssetCodes } from '../../hooks/assets/useAssetCodes'
 import {
   formatSegmentDisplay,
   segmentLabelFromIds,
@@ -56,6 +57,9 @@ export const WorkSchedulePage: React.FC = () => {
   const poleCode = usePoleCode()
   const poleCodeRef = useRef(poleCode)
   poleCodeRef.current = poleCode
+  const assetCodes = useAssetCodes()
+  const assetCodesRef = useRef(assetCodes)
+  assetCodesRef.current = assetCodes
   const {
     cases,
     currentMonth,
@@ -261,9 +265,9 @@ export const WorkSchedulePage: React.FC = () => {
           !poleId && !segmentId && Boolean(fault?.origin_node_id || fault?.cabinet_id || fault?.feeder_id)
 
         const iotParts = [
-          fault?.cabinet_id && `Tủ ${fault.cabinet_id}`,
+          fault?.cabinet_id && `Tủ ${assetCodesRef.current.cabinetCode(fault.cabinet_id)}`,
           fault?.origin_node_id && `Node ${fault.origin_node_id}`,
-          fault?.feeder_id && `Mạch ${fault.feeder_id}`,
+          fault?.feeder_id && `Mạch ${assetCodesRef.current.feederCode(fault.feeder_id)}`,
         ]
           .filter(Boolean)
           .join(' · ')

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useSelector } from 'react-redux'
+import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
 import { X, Edit3, Calendar, User, MapPin, FileText, Wrench, Loader2, AlertTriangle, Cpu } from 'lucide-react'
 import { toast } from 'sonner'
 import type { RootState } from '../../../redux/rootReducer'
@@ -38,6 +39,8 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
   const [materialsNote, setMaterialsNote] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const workOrderDetail = useSelector((state: RootState) => state.workSchedule.workOrderDetail)
+  // API phiếu chỉ trả mã nội bộ của tủ, mạch: đổi sang mã external_ref để hiển thị
+  const { cabinetCode, feederCode } = useAssetCodes()
 
   const todayYmd = getLocalTodayYmd()
   const overdueInfo = getPhaseOverdueInfo(currentPhase, caseItem?.isTerminated, undefined, todayYmd)
@@ -197,13 +200,13 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
                 <div className="px-2.5 py-2 rounded-xl bg-white border border-indigo-100">
                   <span className="block text-[10px] font-semibold text-slate-400">Tủ điện</span>
                   <span className="font-mono font-bold text-indigo-950">
-                    {iotCabinets.length > 0 ? iotCabinets.join(', ') : '-'}
+                    {iotCabinets.length > 0 ? iotCabinets.map(cabinetCode).join(', ') : '-'}
                   </span>
                 </div>
                 <div className="px-2.5 py-2 rounded-xl bg-white border border-indigo-100">
                   <span className="block text-[10px] font-semibold text-slate-400">Mạch (Feeder)</span>
                   <span className="font-mono font-bold text-indigo-950">
-                    {iotFeeders.length > 0 ? iotFeeders.join(', ') : '-'}
+                    {iotFeeders.length > 0 ? iotFeeders.map(feederCode).join(', ') : '-'}
                   </span>
                 </div>
                 <div className="px-2.5 py-2 rounded-xl bg-white border border-indigo-100">

@@ -13,6 +13,7 @@ import type { FaultItem } from '../../../types/faults/faults'
 import { FAULT_TYPE_LABELS_VN } from '../../../utils/citizen-report/citizenReviewFormat'
 import { iotAnomalyLabel } from '../../../constants/iot'
 import { ALL_FAULT_DATA_SOURCES } from '../../../constants/enums'
+import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
 
 interface IotFaultSelectorProps {
   cabinetId: string
@@ -35,6 +36,7 @@ export const IotFaultSelector: React.FC<IotFaultSelectorProps> = ({
   onChange,
 }) => {
   const [faults, setFaults] = useState<FaultItem[]>([])
+  const { cabinetCode, feederCode } = useAssetCodes()
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -198,8 +200,8 @@ export const IotFaultSelector: React.FC<IotFaultSelectorProps> = ({
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-mono text-indigo-800">
-                    <span>Tủ: {cab || '-'}</span>
-                    <span>Mạch: {f.feeder_id || '-'}</span>
+                    <span>Tủ: {cabinetCode(cab) || '-'}</span>
+                    <span>Mạch: {feederCode(f.feeder_id) || '-'}</span>
                     <span>Node: {f.origin_node_id || '-'}</span>
                   </div>
                 </div>

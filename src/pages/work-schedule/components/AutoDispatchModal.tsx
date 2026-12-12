@@ -27,6 +27,7 @@ import type { DispatchProposal, WorkOrderAssignee } from '../../../types/workord
 import { OpsSelect } from '../../../components/ops/OpsSelect'
 import { DatePicker } from '../../../components/DatePicker'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
+import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
 import { formatDate, parseDate, startOfDay } from '../../../utils/dateUtils'
 import { getLocalTodayYmd } from '../../../utils/work-schedule/scheduleRules'
 import { buildDispatchNote } from '../../../utils/work-schedule/dispatchNote'
@@ -85,6 +86,8 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
 }) => {
   const dispatch = useDispatch()
   const code = usePoleCode()
+  // API phiếu/sự cố chỉ trả mã nội bộ của tủ, mạch: đổi sang mã external_ref để hiển thị
+  const { cabinetCode, feederCode } = useAssetCodes()
   const {
     preview,
     faultsById,
@@ -175,7 +178,7 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
       if (removed.has(key)) return
       next.push({
         key,
-        proposal: { ...p, note: buildDispatchNote(p, faultsById), ...editsRef.current[key] },
+        proposal: { ...p, note: buildDispatchNote(p, faultsById, { cabinetCode, feederCode }), ...editsRef.current[key] },
       })
     })
     setRows(next)
@@ -537,7 +540,7 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
                             ) : item.cabinet_id ? (
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
                                 <Zap className="w-3 h-3 text-indigo-500" />
-                                Tủ {item.cabinet_id}
+                                Tủ {cabinetCode(item.cabinet_id)}
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-500">
@@ -766,7 +769,7 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
           segmentName={
             viewingFaultsProposal.segment_name ||
             viewingFaultsProposal.segment_id ||
-            (viewingFaultsProposal.cabinet_id ? `Tủ ${viewingFaultsProposal.cabinet_id}` : '-')
+            (viewingFaultsProposal.cabinet_id ? `Tủ ${cabinetCode(viewingFaultsProposal.cabinet_id)}` : '-')
           }
           faultIds={viewingFaultsProposal.fault_ids || []}
           poleIds={viewingFaultsProposal.pole_ids || []}

@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { runSaga } from 'redux-saga'
 import type { Action } from '@reduxjs/toolkit'
-import { render, screen } from '@testing-library/react'
+import { render as rtlRender, screen } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { Provider } from 'react-redux'
+import { configureStore } from '@reduxjs/toolkit'
+import rootReducer, { type RootState } from '../../redux/rootReducer'
+import type { CabinetListItem } from '../../types/assets/cabinets'
 
 vi.mock('sonner', () => ({
   toast: { loading: vi.fn(() => 'id'), success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
@@ -152,11 +157,30 @@ describe('Phiếu bảo dưỡng — tải danh sách tài sản', () => {
   })
 })
 
+/** Store đã có danh sách tủ: CAB-001 có mã external_ref TU-A1 */
+const render = (ui: ReactElement) => {
+  const base = rootReducer(undefined, { type: '@@init' })
+  const store = configureStore({
+    reducer: rootReducer,
+    preloadedState: {
+      ...base,
+      assets: {
+        ...base.assets,
+        assetsLoaded: true,
+        cabinets: [{ cabinet_id: 'CAB-001', external_ref: 'TU-A1', cabinet_name: 'Tủ chợ' } as CabinetListItem],
+      },
+    } as RootState,
+  })
+  return rtlRender(<Provider store={store}>{ui}</Provider>)
+}
+
 describe('MaintenanceTargetList', () => {
   it('hiện chi tiết tủ, node đã xoá và vị trí thiếu là "-"', () => {
     render(<MaintenanceTargetList assets={[cabinet, deletedNode]} isLoading={false} failed={false} />)
 
-    expect(screen.getByText('CAB-001')).toBeTruthy()
+    // Tủ hiện mã external_ref, không hiện mã nội bộ
+    expect(screen.getByText('TU-A1')).toBeTruthy()
+    expect(screen.queryByText('CAB-001')).toBeNull()
     expect(screen.getByText('21.012346, 105.812346')).toBeTruthy()
     expect(screen.getByText('15/03/2024')).toBeTruthy()
     expect(screen.getByText('6 tháng')).toBeTruthy()
@@ -174,13 +198,17 @@ describe('MaintenanceTargetList', () => {
     render(
       <MaintenanceTargetList
         assets={[]}
-        targets={[{ asset_kind: 'iot_node', asset_id: 'NODE-001' }]}
+        targets={[
+          { asset_kind: 'iot_node', asset_id: 'NODE-001' },
+          { asset_kind: 'cabinet', asset_id: 'CAB-001' },
+        ]}
         isLoading={false}
         failed
       />
     )
     expect(screen.getByRole('alert')).toBeTruthy()
     expect(screen.getByText('NODE-001')).toBeTruthy()
+    expect(screen.getByText('TU-A1')).toBeTruthy()
   })
 
   it('đang tải và rỗng', () => {

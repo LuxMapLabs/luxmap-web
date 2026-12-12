@@ -72,6 +72,8 @@ export interface AssetState {
   iotNodes: IotNodeItem[]
   isLoadingAssets: boolean
   loadAssetsError: string | null
+  /** Đã tải xong danh sách tài sản ít nhất một lần (xã không có tủ nào thì danh sách rỗng vẫn tính là đã tải) */
+  assetsLoaded?: boolean
 
   /** pole_id → external_ref (mã cột hiển thị cho người dùng), tải đủ mọi trang để lịch và dashboard tra mã */
   poleCodes?: Record<string, string>
@@ -116,6 +118,7 @@ const initialState: AssetState = {
   iotNodes: [],
   isLoadingAssets: false,
   loadAssetsError: null,
+  assetsLoaded: false,
 
   poleCodes: {},
   poleCodesLoaded: false,
@@ -230,6 +233,7 @@ const assetSlice = createSlice({
     },
     fetchAssetsSuccess: (state, action: PayloadAction<FetchAssetsSuccessPayload>) => {
       state.isLoadingAssets = false
+      state.assetsLoaded = true
       state.poles = action.payload.poles
       // Cột đã có trong danh sách này thì cập nhật luôn bảng tra mã cột (sửa mã ở trang Tài sản không phải tải lại trang)
       const codes = { ...(state.poleCodes ?? {}) }

@@ -46,6 +46,7 @@ import { PolePhotoImage } from './PolePhotoImage'
 import LuxVerdictBadge from './LuxVerdictBadge'
 import { MaintenanceTargetList } from './MaintenanceTargetList'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
+import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { PoleVideoPlayer } from './PoleVideoPlayer'
 
@@ -93,6 +94,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
 }) => {
   const dispatch = useDispatch()
   const code = usePoleCode()
+  // API phiếu/sự cố chỉ trả mã nội bộ của tủ, mạch: đổi sang mã external_ref để hiển thị
+  const { cabinetCode, feederCode } = useAssetCodes()
   const [activeTab, setActiveTab] = useState<'video' | 'photos' | 'ai' | 'gps'>('video')
   const [selectedVideoIndex, setSelectedVideoIndex] = useState(0)
   const [zoomImage, setZoomImage] = useState<ZoomImageTarget | null>(null)
@@ -425,7 +428,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                 {hasSegment
                   ? formatSegmentDisplay(caseItem.segment)
                   : iotCabinets.length > 0
-                    ? `Tủ ${iotCabinets.join(', ')}`
+                    ? `Tủ ${iotCabinets.map(cabinetCode).join(', ')}`
                     : caseItem.title || '-'}{' '}
                 — Nộp bởi: <strong>{phase.assigneeName}</strong> lúc {effectiveSubmittedAt || '-'}
               </p>
@@ -1807,8 +1810,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                                 {f.segment_id && (
                                   <span>Tuyến: {formatSegmentDisplay(f.segment_id)}</span>
                                 )}
-                                {f.cabinet_id && <span>Tủ: {f.cabinet_id}</span>}
-                                {f.feeder_id && <span>Mạch: {f.feeder_id}</span>}
+                                {f.cabinet_id && <span>Tủ: {cabinetCode(f.cabinet_id)}</span>}
+                                {f.feeder_id && <span>Mạch: {feederCode(f.feeder_id)}</span>}
                                 {f.origin_node_id && <span>Node: {f.origin_node_id}</span>}
                               </div>
                             )}

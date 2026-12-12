@@ -121,6 +121,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
     segments: storeSegments,
     cabinets: storeCabinets,
     isLoadingAssets,
+    assetsLoaded,
     loadAssetsError,
     maintenanceTargets: maintenanceAssets,
     maintenancePerformers,
@@ -170,11 +171,12 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
       assetsRequestedRef.current = false
       return
     }
-    if (storeSegments.length === 0 && !isLoadingAssets && !assetsRequestedRef.current) {
+    // Trang đã tải xong danh sách (xã chưa có tuyến thì vẫn rỗng) thì không tải lại
+    if (storeSegments.length === 0 && !assetsLoaded && !isLoadingAssets && !assetsRequestedRef.current) {
       assetsRequestedRef.current = true
       dispatch(fetchAssetsRequest())
     }
-  }, [isOpen, storeSegments.length, isLoadingAssets, dispatch])
+  }, [isOpen, storeSegments.length, assetsLoaded, isLoadingAssets, dispatch])
 
   // Đồng bộ tuyến đường mặc định khi mở modal hoặc khi danh sách tuyến đã tải xong
   useEffect(() => {
