@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
-import { X, Calendar, MapPin, AlertCircle, CheckCircle2, CalendarPlus, XCircle, Loader2, Send } from 'lucide-react'
+import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
+import { X, Calendar, MapPin, AlertCircle, CheckCircle2, CalendarPlus, XCircle, Loader2, Send, Zap } from 'lucide-react'
 import type { FaultItem } from '../../../types/faults/faults'
 import type { AppDispatch, RootState } from '../../../redux/store'
 import {
@@ -41,6 +42,10 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
   readOnly = false,
 }) => {
   const code = usePoleCode()
+  const { cabinetCode, feederCode } = useAssetCodes()
+  const cabinet = useSelector((state: RootState) =>
+    fault?.cabinet_id ? state.assets?.cabinets?.find((c) => c.cabinet_id === fault.cabinet_id) : undefined
+  )
   const dispatch = useDispatch<AppDispatch>()
   const rejectState = useSelector((state: RootState) => state.faults.reject)
   const [isRejectOpen, setIsRejectOpen] = useState(false)
@@ -184,7 +189,9 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
     segmentNameMap[fault.segment_id || ''] ||
     fault.segment_id ||
     (fault.feeder_id || fault.cabinet_id
-      ? [fault.feeder_id, fault.cabinet_id].filter(Boolean).join(' · ')
+      ? [fault.feeder_id && feederCode(fault.feeder_id), fault.cabinet_id && cabinetCode(fault.cabinet_id)]
+          .filter(Boolean)
+          .join(' · ')
       : iotMatch
       ? iotMatch[2]
       : '-')
@@ -261,8 +268,8 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
                 <div className="font-mono text-[11px] text-slate-600">
                   {[
                     fault.origin_node_id && `Node: ${fault.origin_node_id}`,
-                    fault.feeder_id && `Mạch: ${fault.feeder_id}`,
-                    fault.cabinet_id && `Tủ: ${fault.cabinet_id}`,
+                    fault.feeder_id && `Mạch: ${feederCode(fault.feeder_id)}`,
+                    fault.cabinet_id && `Tủ: ${cabinetCode(fault.cabinet_id)}`,
                   ]
                     .filter(Boolean)
                     .join(' · ')}
@@ -273,6 +280,30 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
                   Thiết bị đã tự phục hồi lúc {new Date(fault.recovered_at).toLocaleString('vi-VN')}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Tủ điện gắn thiết bị: tên tủ dùng làm ghi chú vị trí */}
+          {fault.cabinet_id && (
+            <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+              <div className="flex items-center gap-1.5 font-bold text-slate-800">
+                <Zap className="w-3.5 h-3.5 text-amber-500" />
+                Gắn tại tủ điện
+              </div>
+              <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                <span className="text-slate-400">Mã tủ</span>
+                <span className="font-mono font-semibold text-slate-800">{cabinetCode(fault.cabinet_id)}</span>
+                <span className="text-slate-400">Vị trí</span>
+                <span className="text-slate-800">{cabinet?.cabinet_name || '-'}</span>
+                <span className="text-slate-400">Xã</span>
+                <span className="text-slate-800">{cabinet?.commune_name || '-'}</span>
+                {cabinet?.managing_unit && (
+                  <>
+                    <span className="text-slate-400">Đơn vị quản lý</span>
+                    <span className="text-slate-800">{cabinet.managing_unit}</span>
+                  </>
+                )}
+              </div>
             </div>
           )}
 
