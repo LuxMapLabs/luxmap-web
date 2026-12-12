@@ -60,16 +60,7 @@ import {
   fetchMaintenanceTargetsFailure,
   createMaintenanceRequest,
   MAINTENANCE_HISTORY_PAGE_SIZE,
-  DEFAULT_MAINTENANCE_DUE_FILTER,
   type MaintenanceHistoryQuery,
-  fetchMaintenanceDueRequest,
-  fetchMaintenanceDueSuccess,
-  fetchMaintenanceDueFailure,
-  fetchMaintenanceDueCountRequest,
-  fetchMaintenanceDueCountSuccess,
-  fetchMaintenanceDueCountFailure,
-  MAINTENANCE_DUE_PAGE_SIZE,
-  type MaintenanceDueFilter,
   fetchAssetsRequest,
   fetchAssetsSuccess,
   fetchAssetsFailure,
@@ -852,48 +843,6 @@ function* handleFetchIotNodeDetail(action: PayloadAction<string>) {
   }
 }
 
-/** Đổi bộ lọc tab Bảo dưỡng thành tham số API */
-export function maintenanceDueParams(filter: MaintenanceDueFilter) {
-  return {
-    status: filter.statuses.join(','),
-    ...(filter.assetKind ? { asset_kind: filter.assetKind } : {}),
-    ...(filter.cabinetId ? { cabinet_id: filter.cabinetId } : {}),
-    page: filter.page,
-    page_size: MAINTENANCE_DUE_PAGE_SIZE,
-  }
-}
-
-// Lỗi hiện ngay trong tab Bảo dưỡng (kèm nút Tải lại), không bật toast
-export function* handleFetchMaintenanceDue(action: PayloadAction<MaintenanceDueFilter>) {
-  try {
-    const result = (yield call(assetAPI.getMaintenanceDue, maintenanceDueParams(action.payload))) as MaintenanceDueItemPagedResult
-    // Trang đang xem không còn dòng nào (tài sản vừa đổi trạng thái): lùi về trang cuối còn dữ liệu
-    const lastPage = Math.max(1, Math.ceil((result.total ?? 0) / MAINTENANCE_DUE_PAGE_SIZE))
-    if (action.payload.page > lastPage) {
-      yield put(fetchMaintenanceDueRequest({ ...action.payload, page: lastPage }))
-      return
-    }
-    yield put(fetchMaintenanceDueSuccess({ items: result.items || [], total: result.total ?? 0 }))
-  } catch (error: unknown) {
-    yield put(fetchMaintenanceDueFailure(getErrorMessage(error, 'Không tải được danh sách bảo dưỡng')))
-  }
-}
-
-// Số trên tab: chỉ cần total của Quá hạn + Đến hạn; lỗi thì để trống, không làm phiền người dùng
-export function* handleFetchMaintenanceDueCount() {
-  try {
-    const result = (yield call(assetAPI.getMaintenanceDue, {
-      status: 'overdue,due',
-      page: 1,
-      page_size: 1,
-    })) as MaintenanceDueItemPagedResult
-    yield put(fetchMaintenanceDueCountSuccess(result.total ?? 0))
-  } catch {
-    // Tab hiện '-' thay cho số; danh sách trong tab tự báo lỗi khi tải
-    yield put(fetchMaintenanceDueCountFailure())
-  }
-}
-
 // Lỗi hiện ngay trong khối lịch sử, không bật toast
 export function* handleFetchMaintenanceHistory(action: PayloadAction<MaintenanceHistoryQuery>) {
   const { assetKind, assetId, page } = action.payload
@@ -969,15 +918,13 @@ export function* handleCreateMaintenance(action: PayloadAction<CreateAssetMainte
   }
   if (asset_kind === 'iot_node') {
     if (asset_id && assets.iotNodeDetail?.nodeId === asset_id) yield put(fetchIotNodeDetailRequest(asset_id))
+    // Bảng IoT đọc hạn bảo dưỡng của node từ danh sách này
+    yield put(fetchMaintenanceTargetsRequest())
   } else {
     // Tủ và cột đọc mốc bảo dưỡng từ danh sách tài sản
     yield put(fetchAssetsRequest())
   }
-  if (asset_kind !== 'pole') {
-    yield put(fetchMaintenanceDueRequest(assets.maintenanceDue?.filter ?? DEFAULT_MAINTENANCE_DUE_FILTER))
-    yield put(fetchMaintenanceDueCountRequest())
-    yield put(dashboardMaintenanceChanged())
-  }
+  if (asset_kind !== 'pole') yield put(dashboardMaintenanceChanged())
 }
 
 function* handleCreateSegment(action: PayloadAction<CreateSegmentRequest>) {
@@ -1127,8 +1074,9 @@ function* handleUpdateIotNode(action: PayloadAction<UpdateIotNodePayload>) {
     yield put(mutationSuccess())
     toast.success(`Đã cập nhật thiết bị IoT "${nodeId}" thành công!`)
     yield put(fetchAssetsRequest())
-    // Popup chi tiết node đang mở cần hạn bảo dưỡng mới do BE tính lại
+    // Popup chi tiết node đang mở và bảng IoT cần hạn bảo dưỡng mới do BE tính lại
     yield put(fetchIotNodeDetailRequest(nodeId))
+    yield put(fetchMaintenanceTargetsRequest())
   } catch (error: unknown) {
     const errorMsg = getErrorMessage(error, 'Không thể cập nhật thiết bị IoT')
     yield put(mutationFailure(errorMsg))
@@ -1210,8 +1158,6 @@ export default function* assetSaga() {
   yield takeLatest(deleteFeederRequest.type, handleDeleteFeeder)
   yield takeLatest(fetchSegmentDetailRequest.type, handleFetchSegmentDetail)
   yield takeLatest(fetchIotNodeDetailRequest.type, handleFetchIotNodeDetail)
-  yield takeLatest(fetchMaintenanceDueRequest.type, handleFetchMaintenanceDue)
-  yield takeLatest(fetchMaintenanceDueCountRequest.type, handleFetchMaintenanceDueCount)
   yield takeLatest(fetchMaintenanceHistoryRequest.type, handleFetchMaintenanceHistory)
   yield takeLatest(fetchMaintenancePerformersRequest.type, handleFetchMaintenancePerformers)
   yield takeLatest(fetchMaintenanceTargetsRequest.type, handleFetchMaintenanceTargets)

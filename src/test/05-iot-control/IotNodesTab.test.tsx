@@ -18,6 +18,8 @@ import assetAPI from '../../feature/assets/assetAPI'
 import type { CabinetListItem } from '../../types/assets/cabinets'
 import type { IotNodeItem } from '../../types/assets/iot-nodes'
 import type { FeederListItem } from '../../types/assets/feeders'
+import type { MaintenanceDueItem } from '../../types/assets/maintenance-due'
+import { MemoryRouter } from 'react-router-dom'
 
 vi.mock('../../hooks/useShowCommune', () => ({ useShowCommune: () => false }))
 
@@ -35,14 +37,17 @@ vi.mock('../../feature/assets/assetAPI', () => ({
   default: {
     getIotNodeDetail: vi.fn(),
     updateIotNode: vi.fn(),
+    // Hạn bảo dưỡng của node trong bảng (GET /assets/maintenance-due)
+    getMaintenanceDue: vi.fn(),
   },
 }))
 
 const api = vi.mocked(iotAPI)
 const assetsApi = vi.mocked(assetAPI)
 
+// Ô Bảo dưỡng có link tới phiếu đang mở nên cần router
 const renderTab = (ui: React.ReactElement) =>
-  renderWithSagaStore(ui, {
+  renderWithSagaStore(<MemoryRouter>{ui}</MemoryRouter>, {
     reducers: { iotMonitor: iotMonitorReducer, assets: assetReducer },
     sagas: [iotMonitorSaga, assetSaga],
   })
@@ -86,7 +91,23 @@ describe('IotNodesTab (GET /iot/nodes)', () => {
     api.getDiagnostics.mockResolvedValue({ node_id: 'IOT-NODE-001', anomalies: [] })
     assetsApi.getIotNodeDetail.mockResolvedValue(nodeRecord)
     assetsApi.updateIotNode.mockResolvedValue(undefined)
+    assetsApi.getMaintenanceDue.mockResolvedValue({ page: 1, page_size: 200, total: dueItems.length, items: dueItems })
   })
+
+  const dueItems = [
+    {
+      asset_kind: 'iot_node',
+      asset_id: 'IOT-NODE-001',
+      cabinet_id: 'CAB-001',
+      commune_id: 'COM-001',
+      next_maintenance_due: '2026-12-01',
+      maintenance_status: 'overdue',
+      active_maintenance_work_order_id: 'WO-0200',
+    },
+    { asset_kind: 'iot_node', asset_id: 'IOT-NODE-002', cabinet_id: 'CAB-002', commune_id: 'COM-002', next_maintenance_due: null, maintenance_status: 'unknown' },
+    // Tủ cùng danh sách không ảnh hưởng bảng node
+    { asset_kind: 'cabinet', asset_id: 'CAB-001', commune_id: 'COM-001', next_maintenance_due: null, maintenance_status: 'unknown' },
+  ] as MaintenanceDueItem[]
 
   const nodeRecord = {
     node_id: 'IOT-NODE-001',
@@ -125,6 +146,35 @@ describe('IotNodesTab (GET /iot/nodes)', () => {
 
     // Không còn thao tác của /assets/iot-nodes.
     expect(screen.queryByText('Thêm thiết bị IoT')).not.toBeInTheDocument()
+  })
+
+  it('cột Bảo dưỡng đọc hạn của node; lọc theo hạn; mở sẵn "Chưa rõ hạn"', async () => {
+    renderTab(<IotNodesTab cabinets={cabinets} feeders={feeders} />)
+    const row1 = (await screen.findByText('IOT-NODE-001')).closest('tr')!
+    expect(await within(row1).findByText('01/12/2026')).toBeInTheDocument()
+    expect(within(row1).getByRole('link', { name: 'Đang có phiếu WO-0200' })).toBeInTheDocument()
+    expect(within(screen.getByText('IOT-NODE-002').closest('tr')!).getByText('Chưa rõ')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Hạn bảo dưỡng'), { target: { value: 'unknown' } })
+    expect(screen.queryByText('IOT-NODE-001')).not.toBeInTheDocument()
+    expect(screen.getByText('IOT-NODE-002')).toBeInTheDocument()
+  })
+
+  it('mở từ Dashboard với bộ lọc "Chưa rõ hạn" thì chỉ hiện node chưa tính được hạn', async () => {
+    renderTab(<IotNodesTab cabinets={cabinets} feeders={feeders} initialMaintenanceFilter="unknown" />)
+    expect(await screen.findByText('IOT-NODE-002')).toBeInTheDocument()
+    expect(screen.queryByText('IOT-NODE-001')).not.toBeInTheDocument()
+  })
+
+  it('lọc không ra node nào thì báo "không khớp", tải hạn lỗi thì có cảnh báo', async () => {
+    assetsApi.getMaintenanceDue.mockRejectedValue(new Error('Network Error'))
+    renderTab(<IotNodesTab cabinets={cabinets} feeders={feeders} />)
+    await screen.findByText('IOT-NODE-001')
+    expect(await screen.findByText(/Không tải được hạn bảo dưỡng của node/)).toBeInTheDocument()
+
+    fireEvent.change(screen.getByPlaceholderText(/Tìm theo mã thiết bị/), { target: { value: 'khong-co' } })
+    expect(screen.getByText('Không có thiết bị IoT nào khớp với bộ lọc hoặc từ khóa tìm kiếm.')).toBeInTheDocument()
+    expect(screen.queryByText('Chưa có thiết bị IoT nào')).not.toBeInTheDocument()
   })
 
   it('filters by server id', async () => {

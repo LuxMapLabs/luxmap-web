@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import type { AppDispatch } from '../../../../redux/store'
-import { Search, RefreshCw } from 'lucide-react'
+import { Search, RefreshCw, Wrench } from 'lucide-react'
 import {
   fetchNodesTabRequest,
   selectNodesTab,
@@ -12,10 +12,22 @@ import { IotNodeTable } from './components/IotNodeTable'
 import { IotNodeDetailModal } from './components/IotNodeDetailModal'
 import { TablePagination } from '../common/TablePagination'
 import { feederOfNode } from '../../../../utils/iot/iotRegistration'
+import type { RootState } from '../../../../redux/rootReducer'
+import type { MaintenanceDueItem } from '../../../../types/assets/maintenance-due'
+import { fetchMaintenanceTargetsRequest } from '../../../../feature/assets/assetSlice'
+import { OpsSelect } from '../../../../components/ops/OpsSelect'
+import {
+  type MaintenanceFilter,
+  maintenanceFilterOptions,
+  matchesMaintenanceFilter,
+} from '../../../../utils/assets/maintenanceFilter'
+import { getLocalTodayYmd } from '../../../../utils/work-schedule/scheduleRules'
 
 export interface IotNodesTabProps {
   cabinets: CabinetListItem[]
   feeders: FeederListItem[]
+  /** Bộ lọc hạn bảo dưỡng lúc mở tab (Dashboard mở sẵn "Chưa rõ hạn") */
+  initialMaintenanceFilter?: MaintenanceFilter
 }
 
 /**
@@ -23,17 +35,33 @@ export interface IotNodesTabProps {
  * Quản trị hệ thống ở trang IoT Bridge; Quản lý xem chi tiết + lịch sử thông số / sự cố / lệnh ở đây,
  * và chỉ sửa được ngày lắp đặt, chu kỳ bảo dưỡng. GIS chỉ có số mới nhất và điều khiển.
  */
-export const IotNodesTab: React.FC<IotNodesTabProps> = ({ cabinets, feeders }) => {
+export const IotNodesTab: React.FC<IotNodesTabProps> = ({ cabinets, feeders, initialMaintenanceFilter = 'all' }) => {
   const dispatch = useDispatch<AppDispatch>()
   const { nodes, diagnosticsByNode, isLoading, error } = useSelector(selectNodesTab)
   const [searchQuery, setSearchQuery] = useState('')
   const [detailNodeId, setDetailNodeId] = useState<string | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
+  const [maintenanceFilter, setMaintenanceFilter] = useState<MaintenanceFilter>(initialMaintenanceFilter)
   const pageSize = 10
+  const today = getLocalTodayYmd()
+  // Hạn bảo dưỡng của node: `GET /iot/nodes` không có, đọc từ danh sách tủ + node dùng chung với form Tạo sự vụ
+  const maintenanceTargets = useSelector((state: RootState) => state.assets.maintenanceTargets)
+  const maintenanceItems = maintenanceTargets?.items
+  // Đang lọc theo hạn mà hạn chưa tải xong: hiện khung chờ thay vì báo rỗng
+  const isWaitingMaintenance = maintenanceFilter !== 'all' && Boolean(maintenanceTargets?.isLoading)
 
   const load = useCallback(() => {
     dispatch(fetchNodesTabRequest())
+    dispatch(fetchMaintenanceTargetsRequest())
   }, [dispatch])
+
+  const maintenanceByNode = useMemo(() => {
+    const map: Record<string, MaintenanceDueItem> = {}
+    maintenanceItems?.forEach((item) => {
+      if (item.asset_kind === 'iot_node' && item.asset_id) map[item.asset_id] = item
+    })
+    return map
+  }, [maintenanceItems])
 
   useEffect(() => {
     load()
@@ -49,13 +77,19 @@ export const IotNodesTab: React.FC<IotNodesTabProps> = ({ cabinets, feeders }) =
 
   const filteredNodes = useMemo(() => {
     const q = searchQuery.toLowerCase().trim()
-    if (!q) return nodes
     return nodes.filter((node) => {
+      // Node chưa có dữ liệu bảo dưỡng (đang tải) chỉ hiện khi không lọc theo hạn
+      const maintenance = node.node_id ? maintenanceByNode[node.node_id] : undefined
+      const matchesMaintenance =
+        maintenanceFilter === 'all' ||
+        Boolean(maintenance && matchesMaintenanceFilter(maintenance.next_maintenance_due, maintenanceFilter, today))
+      if (!matchesMaintenance) return false
+      if (!q) return true
       const cabName = node.cabinet_id ? cabinetMap.get(node.cabinet_id)?.toLowerCase() || '' : ''
       return [node.node_id, node.cabinet_id, node.commune_id, node.server_id]
         .some((value) => value?.toLowerCase().includes(q)) || cabName.includes(q)
     })
-  }, [nodes, searchQuery, cabinetMap])
+  }, [nodes, searchQuery, cabinetMap, maintenanceByNode, maintenanceFilter, today])
 
   const totalPages = Math.max(1, Math.ceil(filteredNodes.length / pageSize))
   const paginatedNodes = useMemo(() => {
@@ -79,6 +113,23 @@ export const IotNodesTab: React.FC<IotNodesTabProps> = ({ cabinets, feeders }) =
           />
           <Search className="w-4 h-4 text-slate-400 dark:text-slate-400 absolute left-2.5 top-2.5" />
         </div>
+        <OpsSelect
+          value={maintenanceFilter}
+          onChange={(val) => {
+            setMaintenanceFilter(val as MaintenanceFilter)
+            setCurrentPage(1)
+          }}
+          icon={<Wrench className="w-3.5 h-3.5" />}
+          headerLabel="Hạn bảo dưỡng"
+          ariaLabel="Hạn bảo dưỡng"
+          triggerClassName="min-w-[190px]"
+          popoverClassName="w-68"
+          options={maintenanceFilterOptions(
+            nodes.filter((n) => n.node_id && maintenanceByNode[n.node_id]).map((n) => maintenanceByNode[n.node_id as string].next_maintenance_due),
+            today,
+            'node'
+          )}
+        />
         <button
           type="button"
           onClick={load}
@@ -88,6 +139,12 @@ export const IotNodesTab: React.FC<IotNodesTabProps> = ({ cabinets, feeders }) =
           <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
         </button>
       </div>
+
+      {maintenanceTargets?.error && (
+        <div role="alert" className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300">
+          Không tải được hạn bảo dưỡng của node. Bấm Tải lại để thử lại.
+        </div>
+      )}
 
       {error && (
         <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
@@ -100,8 +157,10 @@ export const IotNodesTab: React.FC<IotNodesTabProps> = ({ cabinets, feeders }) =
         cabinets={cabinets}
         feeders={feeders}
         diagnosticsByNode={diagnosticsByNode}
-        isLoading={isLoading}
+        isLoading={isLoading || isWaitingMaintenance}
         onShowDetail={(node) => node.node_id && setDetailNodeId(node.node_id)}
+        maintenanceByNode={maintenanceByNode}
+        isFiltered={nodes.length > 0}
       />
 
       {filteredNodes.length > 0 && (

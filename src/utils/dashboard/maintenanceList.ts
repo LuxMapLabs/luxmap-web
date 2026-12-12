@@ -18,10 +18,15 @@ const ymdToUtc = (ymd: string): number => {
 export const addDaysYmd = (ymd: string, days: number): string =>
   new Date(ymdToUtc(ymd) + days * DAY_MS).toISOString().substring(0, 10)
 
+/** Số ngày từ hôm nay tới ngày hạn YYYY-MM-DD; số âm là đã quá hạn, null khi chưa có hạn */
+export function daysUntilYmd(dueYmd: string | null | undefined, todayYmd: string): number | null {
+  if (!dueYmd) return null
+  return Math.round((ymdToUtc(dueYmd) - ymdToUtc(todayYmd)) / DAY_MS)
+}
+
 /** Số ngày tới hạn bảo dưỡng; số âm là đã quá hạn, null khi chưa có hạn */
 export function daysUntilDue(item: MaintenanceDueItem, todayYmd: string): number | null {
-  if (!item.next_maintenance_due) return null
-  return Math.round((ymdToUtc(item.next_maintenance_due) - ymdToUtc(todayYmd)) / DAY_MS)
+  return daysUntilYmd(item.next_maintenance_due, todayYmd)
 }
 
 export function maintenanceDueLabel(days: number | null): string {

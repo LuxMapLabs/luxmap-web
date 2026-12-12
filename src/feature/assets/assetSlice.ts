@@ -3,7 +3,7 @@ import type { WorkbookImportResult } from '../../types/assets/import'
 import type { MaintenanceDueItem } from '../../types/assets/maintenance-due'
 import type { AssetMaintenanceItem, CreateAssetMaintenanceRequest } from '../../types/assets/maintenance'
 import type { WorkOrderAssignee } from '../../types/workorders/orders'
-import type { MaintenanceAssetKind, MaintenanceStatus } from '../../types/common/enums'
+import type { MaintenanceAssetKind } from '../../types/common/enums'
 import type { PoleListItem, CreatePoleRequest, UpdatePoleRequest } from '../../types/assets/poles'
 import type { CabinetListItem, CreateCabinetRequest, UpdateCabinetRequest } from '../../types/assets/cabinets'
 import type { SegmentListItem, CreateSegmentRequest, UpdateSegmentRequest } from '../../types/assets/segments'
@@ -32,34 +32,7 @@ export interface IotNodeDetailState {
   error: string | null
 }
 
-/** Bộ lọc tab Bảo dưỡng; statuses không bao giờ rỗng */
-export interface MaintenanceDueFilter {
-  statuses: MaintenanceStatus[]
-  assetKind: 'cabinet' | 'iot_node' | ''
-  cabinetId: string
-  page: number
-}
-
-export const MAINTENANCE_DUE_PAGE_SIZE = 50
-export const DEFAULT_MAINTENANCE_DUE_FILTER: MaintenanceDueFilter = {
-  statuses: ['overdue', 'due'],
-  assetKind: '',
-  cabinetId: '',
-  page: 1,
-}
-
-export interface MaintenanceDueState {
-  filter: MaintenanceDueFilter
-  items: MaintenanceDueItem[]
-  total: number
-  isLoading: boolean
-  error: string | null
-  /** Số tài sản Quá hạn + Đến hạn, hiện trên tab; null khi chưa tải được */
-  attentionCount: number | null
-  isCountLoading: boolean
-}
-
-/** Mọi tủ điện + IoT node chọn được cho phiếu bảo dưỡng (form Tạo sự vụ) */
+/** Mọi tủ điện + IoT node kèm hạn bảo dưỡng: form Tạo sự vụ chọn tài sản, bảng IoT đọc hạn của node */
 export interface MaintenanceTargetsState {
   items: MaintenanceDueItem[]
   isLoading: boolean
@@ -99,6 +72,8 @@ export interface AssetState {
   iotNodes: IotNodeItem[]
   isLoadingAssets: boolean
   loadAssetsError: string | null
+  /** Đã tải xong danh sách tài sản ít nhất một lần (xã không có tủ nào thì danh sách rỗng vẫn tính là đã tải) */
+  assetsLoaded?: boolean
 
   /** pole_id → external_ref (mã cột hiển thị cho người dùng), tải đủ mọi trang để lịch và dashboard tra mã */
   poleCodes?: Record<string, string>
@@ -110,9 +85,6 @@ export interface AssetState {
 
   // Bản ghi tài sản của node IoT đang mở chi tiết (sổ tài sản + bảo dưỡng; /iot/nodes không có các trường này)
   iotNodeDetail?: IotNodeDetailState
-
-  // Tab Bảo dưỡng: tủ điện + IoT node theo hạn bảo dưỡng (GET /assets/maintenance-due)
-  maintenanceDue?: MaintenanceDueState
 
   // Lịch sử bảo dưỡng của tài sản đang mở chi tiết, và người thực hiện cho form ghi nhận
   maintenanceHistory?: MaintenanceHistoryState
@@ -146,6 +118,7 @@ const initialState: AssetState = {
   iotNodes: [],
   isLoadingAssets: false,
   loadAssetsError: null,
+  assetsLoaded: false,
 
   poleCodes: {},
   poleCodesLoaded: false,
@@ -153,15 +126,6 @@ const initialState: AssetState = {
 
   segmentDetail: { segmentId: null, geomWkt: null, isLoading: false, isSettled: false },
   iotNodeDetail: { nodeId: null, data: null, isLoading: false, error: null },
-  maintenanceDue: {
-    filter: DEFAULT_MAINTENANCE_DUE_FILTER,
-    items: [],
-    total: 0,
-    isLoading: false,
-    error: null,
-    attentionCount: null,
-    isCountLoading: false,
-  },
   maintenanceHistory: { query: null, items: [], total: 0, isLoading: false, error: null },
   maintenancePerformers: { communeId: null, items: [], isLoading: false, error: null },
   maintenanceTargets: { items: [], isLoading: false, error: null },
@@ -269,6 +233,7 @@ const assetSlice = createSlice({
     },
     fetchAssetsSuccess: (state, action: PayloadAction<FetchAssetsSuccessPayload>) => {
       state.isLoadingAssets = false
+      state.assetsLoaded = true
       state.poles = action.payload.poles
       // Cột đã có trong danh sách này thì cập nhật luôn bảng tra mã cột (sửa mã ở trang Tài sản không phải tải lại trang)
       const codes = { ...(state.poleCodes ?? {}) }
@@ -400,18 +365,6 @@ const assetSlice = createSlice({
     clearIotNodeDetail: (state) => {
       state.iotNodeDetail = { nodeId: null, data: null, isLoading: false, error: null }
     },
-    fetchMaintenanceDueRequest: (state, action: PayloadAction<MaintenanceDueFilter>) => {
-      const prev = state.maintenanceDue ?? initialState.maintenanceDue!
-      state.maintenanceDue = { ...prev, filter: action.payload, isLoading: true, error: null }
-    },
-    fetchMaintenanceDueSuccess: (state, action: PayloadAction<{ items: MaintenanceDueItem[]; total: number }>) => {
-      const prev = state.maintenanceDue ?? initialState.maintenanceDue!
-      state.maintenanceDue = { ...prev, items: action.payload.items, total: action.payload.total, isLoading: false }
-    },
-    fetchMaintenanceDueFailure: (state, action: PayloadAction<string>) => {
-      const prev = state.maintenanceDue ?? initialState.maintenanceDue!
-      state.maintenanceDue = { ...prev, items: [], total: 0, isLoading: false, error: action.payload }
-    },
     fetchMaintenanceHistoryRequest: (state, action: PayloadAction<MaintenanceHistoryQuery>) => {
       const prev = state.maintenanceHistory
       const sameAsset =
@@ -471,18 +424,6 @@ const assetSlice = createSlice({
       void action
       state.isMutating = true
       state.mutationError = null
-    },
-    fetchMaintenanceDueCountRequest: (state) => {
-      const prev = state.maintenanceDue ?? initialState.maintenanceDue!
-      state.maintenanceDue = { ...prev, isCountLoading: true }
-    },
-    fetchMaintenanceDueCountSuccess: (state, action: PayloadAction<number>) => {
-      const prev = state.maintenanceDue ?? initialState.maintenanceDue!
-      state.maintenanceDue = { ...prev, attentionCount: action.payload, isCountLoading: false }
-    },
-    fetchMaintenanceDueCountFailure: (state) => {
-      const prev = state.maintenanceDue ?? initialState.maintenanceDue!
-      state.maintenanceDue = { ...prev, attentionCount: null, isCountLoading: false }
     },
     createSegmentRequest: (state, action: PayloadAction<CreateSegmentRequest>) => {
       void action
@@ -628,12 +569,6 @@ export const {
   fetchMaintenanceTargetsSuccess,
   fetchMaintenanceTargetsFailure,
   createMaintenanceRequest,
-  fetchMaintenanceDueRequest,
-  fetchMaintenanceDueSuccess,
-  fetchMaintenanceDueFailure,
-  fetchMaintenanceDueCountRequest,
-  fetchMaintenanceDueCountSuccess,
-  fetchMaintenanceDueCountFailure,
   fetchAssetsRequest,
   fetchAssetsSuccess,
   fetchPoleCodesRequest,

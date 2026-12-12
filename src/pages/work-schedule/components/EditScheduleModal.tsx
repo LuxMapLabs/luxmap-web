@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useSelector } from 'react-redux'
+import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
 import { X, Edit3, Calendar, User, MapPin, FileText, Wrench, Loader2, AlertTriangle, Cpu } from 'lucide-react'
 import { toast } from 'sonner'
 import type { RootState } from '../../../redux/rootReducer'
@@ -38,6 +39,8 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
   const [materialsNote, setMaterialsNote] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const workOrderDetail = useSelector((state: RootState) => state.workSchedule.workOrderDetail)
+  // API phiếu chỉ trả mã nội bộ của tủ, mạch: đổi sang mã external_ref để hiển thị
+  const { cabinetCode, feederCode } = useAssetCodes()
 
   const todayYmd = getLocalTodayYmd()
   const overdueInfo = getPhaseOverdueInfo(currentPhase, caseItem?.isTerminated, undefined, todayYmd)
@@ -73,6 +76,8 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
     !hasSegment &&
     (currentPhase.phaseType === 'inspection' || currentPhase.phaseType === 'repair')
   const isMaintenance = currentPhase.phaseType === 'maintenance'
+  // Bảo dưỡng không dùng ghi chú vật tư (BE không bắt buộc); Cập nhật vị trí cột cũng không
+  const showMaterialsNote = !isMaintenance && currentPhase.phaseType !== 'pole_gps_update'
   const detailFaults =
     workOrderDetail && workOrderDetail.work_order_id === (currentPhase.workOrderId || caseItem.code)
       ? workOrderDetail.faults || []
@@ -118,9 +123,9 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
         dueDate: dueDate || scheduledDate,
         newAssigneeId: assigneeId,
         // Chỉ gửi khi Quản lý thật sự sửa ô này: gửi chuỗi rỗng là máy chủ XOÁ ghi chú vật tư.
-        // Phiếu Cập nhật vị trí cột ẩn ô này nên không bao giờ gửi.
+        // Phiếu Cập nhật vị trí cột và phiếu Bảo dưỡng ẩn ô này nên không bao giờ gửi.
         materialsNote:
-          currentPhase.phaseType !== 'pole_gps_update' &&
+          showMaterialsNote &&
           materialsNote.trim() !== originalMaterialsNote.trim()
             ? materialsNote.trim()
             : undefined,
@@ -195,13 +200,13 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
                 <div className="px-2.5 py-2 rounded-xl bg-white border border-indigo-100">
                   <span className="block text-[10px] font-semibold text-slate-400">Tủ điện</span>
                   <span className="font-mono font-bold text-indigo-950">
-                    {iotCabinets.length > 0 ? iotCabinets.join(', ') : '-'}
+                    {iotCabinets.length > 0 ? iotCabinets.map(cabinetCode).join(', ') : '-'}
                   </span>
                 </div>
                 <div className="px-2.5 py-2 rounded-xl bg-white border border-indigo-100">
                   <span className="block text-[10px] font-semibold text-slate-400">Mạch (Feeder)</span>
                   <span className="font-mono font-bold text-indigo-950">
-                    {iotFeeders.length > 0 ? iotFeeders.join(', ') : '-'}
+                    {iotFeeders.length > 0 ? iotFeeders.map(feederCode).join(', ') : '-'}
                   </span>
                 </div>
                 <div className="px-2.5 py-2 rounded-xl bg-white border border-indigo-100">
@@ -310,8 +315,8 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
             />
           </div>
 
-          {/* Ghi chú vật tư / yêu cầu kỹ thuật (ẩn với phiếu Cập nhật vị trí cột) */}
-          {currentPhase.phaseType !== 'pole_gps_update' && (
+          {/* Ghi chú vật tư / yêu cầu kỹ thuật (ẩn với phiếu Cập nhật vị trí cột và Bảo dưỡng) */}
+          {showMaterialsNote && (
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                 <Wrench className="w-3.5 h-3.5 text-emerald-600" />
@@ -322,9 +327,7 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
                 value={materialsNote}
                 onChange={(e) => setMaterialsNote(e.target.value)}
                 placeholder={
-                  isMaintenance
-                    ? 'Ví dụ: chổi vệ sinh, đồng hồ đo điện...'
-                    : isIotOrder
+                  isIotOrder
                     ? 'Ví dụ: Kiểm tra nguồn tủ, cầu chì, cảm biến dòng/áp, kết nối Node IoT...'
                     : 'Ví dụ: Cần mang theo thang nâng 12m, 02 bóng LED 100W, đồng hồ đo Lux...'
                 }

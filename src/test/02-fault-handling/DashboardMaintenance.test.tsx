@@ -43,7 +43,7 @@ const cabinet = (id: string, daysLeft: number, over: Partial<MaintenanceDueItem>
   active_maintenance_work_order_id: null,
   ...over,
 })
-const overdue = cabinet('CAB-001', -5)
+const overdue = cabinet('CAB-001', -5, { location: { lat: 10.7769, lng: 106.7009 } })
 const dueToday = cabinet('NODE-007', 0, { asset_kind: 'iot_node', cabinet_id: 'CAB-001' })
 const held = cabinet('CAB-002', 12, { active_maintenance_work_order_id: 'WO-0123' })
 
@@ -152,7 +152,15 @@ describe('Dashboard · tab Bảo dưỡng tủ, node', () => {
       if (url === '/assets/maintenance') return { data: { total: history.length, items: history } }
       if (url === '/iot/servers') return { data: [] }
       if (url === '/assets/cabinets') {
-        return { data: { total: 1, items: [{ cabinet_id: 'CAB-001', cabinet_name: 'Tủ A - Tỉnh Lộ 8' }] } }
+        return {
+          data: {
+            total: 2,
+            items: [
+              { cabinet_id: 'CAB-001', cabinet_name: 'Tủ A - Tỉnh Lộ 8' },
+              { cabinet_id: 'CAB-002', cabinet_name: '' },
+            ],
+          },
+        }
       }
       if (url === '/work-orders/assignees') {
         return { data: { total: 1, items: [{ user_id: 'USR-004', full_name: 'Kỹ sư B' }] } }
@@ -185,6 +193,8 @@ describe('Dashboard · tab Bảo dưỡng tủ, node', () => {
     const table = within(await screen.findByRole('table', { name: 'Bảo dưỡng tủ điện và IoT node' }))
 
     expect(table.getAllByText('Tủ A - Tỉnh Lộ 8').length).toBe(2) // tủ, và vị trí của node
+    expect(table.getByText('10.776900, 106.700900')).toBeTruthy() // toạ độ của tủ
+    expect(table.getAllByText('Chưa định vị').length).toBe(2) // node và tủ chưa có toạ độ
     expect(table.getByText('Quá hạn 5 ngày')).toBeTruthy()
     expect(table.getByText('Đến hạn hôm nay')).toBeTruthy()
     expect(table.getByText('Còn 12 ngày')).toBeTruthy()
@@ -314,6 +324,27 @@ describe('Dashboard · tab Bảo dưỡng tủ, node', () => {
     await waitFor(() => expect(dueCalls().length).toBe(before + 1))
   })
 
+  it('làm mới không tải lại danh sách tủ, trừ khi gặp tủ chưa biết tên', async () => {
+    const cabinetCalls = () => http.get.mock.calls.filter(([url]) => url === '/assets/cabinets').length
+    const store = renderPage()
+    await openTab()
+    await screen.findByText('Quá hạn 5 ngày')
+    const before = cabinetCalls()
+
+    act(() => {
+      store.dispatch(verifyWorkOrderSuccess())
+    })
+    await waitFor(() => expect(dueCalls().length).toBeGreaterThan(1))
+    await waitFor(() => expect(store.getState().dashboard.maintenance.isLoading).toBe(false))
+    expect(cabinetCalls()).toBe(before)
+
+    items = [...items, cabinet('CAB-009', 3)]
+    act(() => {
+      store.dispatch(verifyWorkOrderSuccess())
+    })
+    await waitFor(() => expect(cabinetCalls()).toBe(before + 1))
+  })
+
   it('kỹ sư báo xong trên điện thoại: bảng tự đổi ở nhịp làm mới kế tiếp, giữ bộ lọc', async () => {
     vi.useFakeTimers()
     renderPage()
@@ -361,16 +392,22 @@ describe('Dashboard · tab Bảo dưỡng tủ, node', () => {
     expect(screen.getByText('Quá hạn 5 ngày')).toBeTruthy()
   })
 
-  it('số thiết bị chưa có hạn mở tab Bảo dưỡng ở Quản lý tài sản, lọc sẵn "Chưa rõ"', async () => {
+  it('số thiết bị chưa có hạn tách theo tủ / node, mỗi link mở đúng tab ở Quản lý tài sản, lọc sẵn "Chưa rõ hạn"', async () => {
     const unknown = { next_maintenance_due: null, last_maintained_at: null }
-    items = [overdue, cabinet('CAB-004', 0, unknown), cabinet('CAB-005', 0, unknown)]
-    const store = renderPage()
+    items = [
+      overdue,
+      cabinet('CAB-004', 0, unknown),
+      cabinet('CAB-005', 0, unknown),
+      cabinet('NODE-009', 0, { ...unknown, asset_kind: 'iot_node', cabinet_id: 'CAB-001' }),
+    ]
+    renderPage()
     await openTab()
-    fireEvent.click(await screen.findByRole('link', { name: '2 thiết bị chưa tính được hạn bảo dưỡng' }))
+    expect(await screen.findByText(/Chưa tính được hạn bảo dưỡng/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: '1 IoT node' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('link', { name: '2 tủ điện' }))
     expect(JSON.parse(screen.getByTestId('location').textContent || '{}')).toEqual({
       pathname: '/assets',
-      state: { category: 'maintenance' },
+      state: { category: 'cabinets', maintenanceFilter: 'unknown' },
     })
-    expect(store.getState().assets.maintenanceDue?.filter.statuses).toEqual(['unknown'])
   })
 })

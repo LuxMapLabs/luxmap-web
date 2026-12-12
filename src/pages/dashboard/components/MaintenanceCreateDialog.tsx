@@ -49,7 +49,6 @@ export const MaintenanceCreateDialog: React.FC<MaintenanceCreateDialogProps> = (
               due_date: payload.date,
               assigned_to: payload.assigneeId || undefined,
               note: payload.notes?.trim() || undefined,
-              materials_note: payload.materialsNote?.trim() || undefined,
               asset_targets: payload.maintenanceTargets || [],
             },
           })

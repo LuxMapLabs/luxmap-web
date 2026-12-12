@@ -27,6 +27,24 @@ describe('buildDispatchNote', () => {
     )
   })
 
+  it('ca theo tủ IoT: có bảng tra thì ghi mã external_ref của tủ và mạch', () => {
+    const proposal: DispatchProposal = {
+      task_kind: 'repair',
+      cabinet_id: 'CAB-014',
+      segment_id: null,
+      fault_ids: ['F1'],
+      note: 'Phân lịch tự động',
+    }
+    const faults = byId([fault('F1', { origin_node_id: 'NODE-007', feeder_id: 'FDR-012', iot_anomaly_code: 'current_drop' })])
+    const codes = {
+      cabinetCode: (id: string) => ({ 'CAB-014': 'TU-CHO' })[id] || id,
+      feederCode: (id: string) => ({ 'FDR-012': 'MACH-1' })[id] || id,
+    }
+    expect(buildDispatchNote(proposal, faults, codes)).toBe(
+      'Sửa chữa tủ TU-CHO (Node NODE-007 · Mạch MACH-1): Sụt dòng điện'
+    )
+  })
+
   it('ca theo tuyến: đếm cột và gộp loại lỗi trùng', () => {
     const proposal: DispatchProposal = {
       task_kind: 'inspection',

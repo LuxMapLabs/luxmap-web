@@ -1,4 +1,5 @@
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
+import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
 import React, { useEffect } from 'react'
 import {
   X,
@@ -157,6 +158,8 @@ export const ProposalFaultsModal: React.FC<ProposalFaultsModalProps> = ({
 }) => {
   const dispatch = useDispatch()
   const code = usePoleCode()
+  // API phiếu/sự cố chỉ trả mã nội bộ của tủ, mạch: đổi sang mã external_ref để hiển thị
+  const { cabinetCode, feederCode } = useAssetCodes()
   const details = useSelector((state: RootState) => state.faults.details)
   const hasFaults = faultIds.length > 0
   const isCurrentRequest = hasFaults && details.requestKey === faultIds.join(',')
@@ -257,8 +260,8 @@ export const ProposalFaultsModal: React.FC<ProposalFaultsModalProps> = ({
                           <Cpu className="w-3 h-3 text-indigo-600" />
                           {[
                             f.origin_node_id && `Node ${f.origin_node_id}`,
-                            f.cabinet_id && `Tủ ${f.cabinet_id}`,
-                            f.feeder_id && `Mạch ${f.feeder_id}`,
+                            f.cabinet_id && `Tủ ${cabinetCode(f.cabinet_id)}`,
+                            f.feeder_id && `Mạch ${feederCode(f.feeder_id)}`,
                           ]
                             .filter(Boolean)
                             .join(' • ')}

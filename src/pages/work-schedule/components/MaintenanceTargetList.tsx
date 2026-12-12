@@ -2,6 +2,7 @@ import React from 'react'
 import { Cpu, Loader2, MapPin, Zap } from 'lucide-react'
 import type { MaintenanceTarget, WorkOrderAssetItem } from '../../../types/workorders/orders'
 import { MAINTENANCE_STATUS_META, formatYmdVn } from '../../../utils/assets/assetRegister'
+import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
 
 interface MaintenanceTargetListProps {
   /** Danh sách từ GET /work-orders/{id}/assets, đã theo position */
@@ -27,7 +28,9 @@ function formatDateTimeVn(iso?: string | null): string {
 }
 
 /** Chip mã tài sản, dùng khi chỉ có asset_targets */
-const TargetChips: React.FC<{ targets: MaintenanceTarget[] }> = ({ targets }) => (
+const TargetChips: React.FC<{ targets: MaintenanceTarget[] }> = ({ targets }) => {
+  const { cabinetCode } = useAssetCodes()
+  return (
   <div className="flex flex-wrap gap-2">
     {targets.map((t) => (
       <span
@@ -35,11 +38,14 @@ const TargetChips: React.FC<{ targets: MaintenanceTarget[] }> = ({ targets }) =>
         className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-900 border border-cyan-300 dark:border-cyan-800 text-cyan-950 dark:text-cyan-100 text-xs font-bold rounded-xl"
       >
         <span className="text-[10px] font-semibold text-cyan-700 dark:text-cyan-400">{KIND_LABEL[t.asset_kind]}</span>
-        <span className="font-mono font-black">{t.asset_id || '-'}</span>
+        <span className="font-mono font-black">
+          {(t.asset_kind === 'cabinet' ? cabinetCode(t.asset_id) : t.asset_id) || '-'}
+        </span>
       </span>
     ))}
   </div>
-)
+  )
+}
 
 const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
   <div className="flex flex-col min-w-0">
@@ -49,6 +55,8 @@ const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, 
 )
 
 const AssetRow: React.FC<{ asset: WorkOrderAssetItem }> = ({ asset }) => {
+  // API chỉ trả mã nội bộ của tủ: đổi sang mã external_ref để hiển thị
+  const { cabinetCode } = useAssetCodes()
   const isNode = asset.asset_kind === 'iot_node'
   const isDeleted = Boolean(asset.deleted_at)
   const meta = MAINTENANCE_STATUS_META[asset.maintenance_status || 'unknown']
@@ -69,7 +77,7 @@ const AssetRow: React.FC<{ asset: WorkOrderAssetItem }> = ({ asset }) => {
             {asset.asset_kind ? KIND_LABEL[asset.asset_kind] : '-'}
           </span>
           <span className="font-mono text-xs font-black text-slate-900 dark:text-slate-100 truncate">
-            {asset.asset_id || '-'}
+            {(isNode ? asset.asset_id : cabinetCode(asset.asset_id)) || '-'}
           </span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -85,7 +93,7 @@ const AssetRow: React.FC<{ asset: WorkOrderAssetItem }> = ({ asset }) => {
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1.5">
         {isNode && (
-          <Field label="Tủ điện gắn kèm">{asset.cabinet_name || asset.cabinet_id || '-'}</Field>
+          <Field label="Tủ điện gắn kèm">{asset.cabinet_name || cabinetCode(asset.cabinet_id) || '-'}</Field>
         )}
         <Field label="Vị trí">
           <span className="inline-flex items-center gap-1">

@@ -38,11 +38,15 @@ const uniqueValues = (values: Array<string | null | undefined>): string[] =>
  * - Ca theo tuyến: "Kiểm tra 5 cột trên tuyến Đường A: Đèn tắt hoàn toàn ×3, Đèn sáng yếu / chập chờn ×2"
  * Không có thông tin sự cố thì vẫn trả câu mô tả theo tủ / tuyến, không bịa loại lỗi.
  * Ghi chú backend đã khác chuỗi mặc định thì giữ nguyên.
+ * `codes` đổi mã nội bộ của tủ / mạch sang mã external_ref (ghi chú được lưu vào phiếu); không truyền thì giữ mã nội bộ.
  */
 export function buildDispatchNote(
   proposal: DispatchProposal,
-  faultsById: Record<string, FaultItem>
+  faultsById: Record<string, FaultItem>,
+  codes: { cabinetCode?: (id: string) => string; feederCode?: (id: string) => string } = {}
 ): string {
+  const cabinetCode = codes.cabinetCode || ((id: string) => id)
+  const feederCode = codes.feederCode || ((id: string) => id)
   const backendNote = proposal.note || ''
   if (backendNote && backendNote !== BACKEND_DEFAULT_DISPATCH_NOTE) return backendNote
 
@@ -63,9 +67,9 @@ export function buildDispatchNote(
   if (!proposal.segment_id && proposal.cabinet_id) {
     const devices = [
       ...uniqueValues(faults.map((f) => f.origin_node_id)).map((n) => `Node ${n}`),
-      ...uniqueValues(faults.map((f) => f.feeder_id)).map((m) => `Mạch ${m}`),
+      ...uniqueValues(faults.map((f) => f.feeder_id)).map((m) => `Mạch ${feederCode(m)}`),
     ]
-    head = `${action} tủ ${proposal.cabinet_id}${devices.length ? ` (${devices.join(' · ')})` : ''}`
+    head = `${action} tủ ${cabinetCode(proposal.cabinet_id)}${devices.length ? ` (${devices.join(' · ')})` : ''}`
   } else {
     const poleCount = proposal.pole_ids?.length || proposal.pole_count || 0
     const road = proposal.segment_name || proposal.segment_id

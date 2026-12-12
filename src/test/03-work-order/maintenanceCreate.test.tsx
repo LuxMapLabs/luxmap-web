@@ -135,10 +135,13 @@ describe('Tạo phiếu bảo dưỡng từ Lịch làm việc', () => {
   it('mở từ tab Bảo dưỡng: điền sẵn và gửi đúng body BE cho phép', async () => {
     renderPage(prefill)
     await waitFor(() => expect(submitButton().disabled).toBe(false))
+    // Bảo dưỡng không có ô vật tư mang theo (BE không bắt buộc materials_note)
+    expect(screen.queryByText(/vật tư mang theo/)).toBeNull()
     fireEvent.click(submitButton())
     await waitFor(() => expect(createCalls().length).toBe(1))
 
     const body = JSON.parse(JSON.stringify(createCalls()[0][1]))
+    expect(body).not.toHaveProperty('materials_note')
     expect(body).toMatchObject({
       task_kind: 'maintenance',
       title: 'Bảo dưỡng 2 tài sản',

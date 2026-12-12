@@ -169,7 +169,7 @@ describe('Lịch sử và ghi nhận bảo dưỡng', () => {
     expect(wo.getAssignees).toHaveBeenCalledTimes(2)
   })
 
-  it('lưu xong thì đóng form, tải lại lịch sử, tài sản và danh sách đến hạn', async () => {
+  it('lưu xong thì đóng form, tải lại lịch sử và danh sách tủ (bảng Tủ điện đọc hạn từ đó)', async () => {
     api.createMaintenance.mockResolvedValue(row({}))
     renderHistory()
     const dialog = await openReview()
@@ -189,8 +189,9 @@ describe('Lịch sử và ghi nhận bảo dưỡng', () => {
     await waitFor(() => {
       expect(api.getMaintenanceHistory.mock.calls.length).toBe(historyCalls + 1)
       expect(api.getCabinets).toHaveBeenCalled()
-      expect(api.getMaintenanceDue).toHaveBeenCalledTimes(2)
     })
+    // Tab Bảo dưỡng đã bỏ: ghi nhận tủ không còn tải danh sách đến hạn
+    expect(api.getMaintenanceDue).not.toHaveBeenCalled()
   })
 
   it('mất mạng rồi lưu lại vẫn gửi đúng nội dung và client_op_id cũ', async () => {

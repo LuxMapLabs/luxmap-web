@@ -67,6 +67,7 @@ import { ReportNoteText } from './ReportNoteText'
 import LuxVerdictBadge from './LuxVerdictBadge'
 import { MaintenanceTargetList } from './MaintenanceTargetList'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
+import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
 import { luxAwaitingVerdict, luxVerdict } from '../../../utils/work-schedule/luxVerdict'
 
 interface CaseDetailModalProps {
@@ -155,6 +156,8 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
 }) => {
   const dispatch = useDispatch()
   const code = usePoleCode()
+  // API phiếu/sự cố chỉ trả mã nội bộ của tủ, mạch: đổi sang mã external_ref để hiển thị
+  const { cabinetCode, feederCode } = useAssetCodes()
   // Dữ liệu chi tiết lệnh công tác từ máy chủ
   const workOrderDetail = useSelector((state: RootState) => state.workSchedule.workOrderDetail)
   const remoteChange = useSelector((state: RootState) => state.workSchedule.remoteWorkOrderChange)
@@ -960,7 +963,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                         {hasSegment
                           ? segmentLabelWithRef
                           : iotCabinets.length > 0
-                            ? iotCabinets.join(', ')
+                            ? iotCabinets.map(cabinetCode).join(', ')
                             : '-'}
                       </div>
                     </div>
@@ -1126,7 +1129,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                             Mạch điện (Feeder)
                           </span>
                           <span className="font-mono font-bold text-indigo-950">
-                            {iotFeeders.length > 0 ? iotFeeders.join(', ') : '-'}
+                            {iotFeeders.length > 0 ? iotFeeders.map(feederCode).join(', ') : '-'}
                           </span>
                         </div>
                         <div className="px-2.5 py-2 rounded-xl bg-white border border-indigo-100">
@@ -1629,8 +1632,8 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                     </div>
                                     {(f.cabinet_id || f.feeder_id || f.origin_node_id) && (
                                       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] font-mono text-indigo-700 mt-1">
-                                        {f.cabinet_id && <span>Tủ: {f.cabinet_id}</span>}
-                                        {f.feeder_id && <span>Mạch: {f.feeder_id}</span>}
+                                        {f.cabinet_id && <span>Tủ: {cabinetCode(f.cabinet_id)}</span>}
+                                        {f.feeder_id && <span>Mạch: {feederCode(f.feeder_id)}</span>}
                                         {f.origin_node_id && <span>Node: {f.origin_node_id}</span>}
                                       </div>
                                     )}
