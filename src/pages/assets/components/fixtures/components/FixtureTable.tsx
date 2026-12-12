@@ -123,6 +123,17 @@ export const FixtureTable: React.FC<FixtureTableProps> = ({
                   {/* Mã bóng */}
                   <td className="max-md:col-span-2 max-md:text-[15px]! py-2.5 px-3.5 font-mono font-semibold text-slate-900">
                     {fixtureId || <span className="text-slate-400 font-normal italic">Chưa đặt</span>}
+                    {(fixture.lamp_code || fixture.manufacturer || fixture.lamp_model) && (
+                      <div className="font-sans text-[10.5px] font-medium text-slate-500 mt-0.5 leading-snug">
+                        {fixture.lamp_code && (
+                          <span className="font-mono text-slate-700" title="Mã đèn trên tem">
+                            {fixture.lamp_code}
+                          </span>
+                        )}
+                        {fixture.lamp_code && (fixture.manufacturer || fixture.lamp_model) && ' · '}
+                        {[fixture.manufacturer, fixture.lamp_model].filter(Boolean).join(' ')}
+                      </div>
+                    )}
                   </td>
 
                   {/* Cột điện gắn bóng */}

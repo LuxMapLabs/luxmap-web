@@ -105,6 +105,8 @@ export interface WorkScheduleState {
   actionError: string | null
   /** Sự cố QR chưa kiểm tra khiến tạo phiếu sửa bị 409 INSPECTION_REQUIRED (WSR-2); trang Lịch gợi ý tạo phiếu kiểm tra */
   inspectionRequiredFaultIds: string[]
+  /** Duyệt phiếu sửa chữa bị từ chối vì khai báo bộ đèn của một số cột (REPAIR-FIXTURE-CHANGES) */
+  verifyFixtureIssue: { workOrderId: string; message: string; returnNote: string } | null
 
   // Tương thích ngược cho các selector chung
   isLoading: boolean
@@ -262,6 +264,7 @@ const initialState: WorkScheduleState = {
   isSubmitting: false,
   actionError: null,
   inspectionRequiredFaultIds: [],
+  verifyFixtureIssue: null,
 
   isLoading: false,
   error: null,
@@ -608,12 +611,12 @@ export const workScheduleSlice = createSlice({
       _action: PayloadAction<{
         workOrderId: string
         note?: string
-        materials_note?: string
         editedPoleLocations?: Record<string, SetPoleLocationRequest>
       }>
     ) {
       state.isSubmitting = true
       state.actionError = null
+      state.verifyFixtureIssue = null
     },
     verifyWorkOrderSuccess(state) {
       state.isSubmitting = false
@@ -622,6 +625,9 @@ export const workScheduleSlice = createSlice({
     verifyWorkOrderFailure(state, action: PayloadAction<string>) {
       state.isSubmitting = false
       state.actionError = action.payload
+    },
+    setVerifyFixtureIssue(state, action: PayloadAction<WorkScheduleState['verifyFixtureIssue']>) {
+      state.verifyFixtureIssue = action.payload
     },
 
     cancelWorkOrderRequest(
@@ -659,6 +665,7 @@ export const workScheduleSlice = createSlice({
     returnWorkOrderSuccess(state) {
       state.isSubmitting = false
       state.actionError = null
+      state.verifyFixtureIssue = null
     },
     returnWorkOrderFailure(state, action: PayloadAction<string>) {
       state.isSubmitting = false
@@ -1136,6 +1143,7 @@ export const {
   verifyWorkOrderRequest,
   verifyWorkOrderSuccess,
   verifyWorkOrderFailure,
+  setVerifyFixtureIssue,
   cancelWorkOrderRequest,
   cancelWorkOrderSuccess,
   cancelWorkOrderFailure,

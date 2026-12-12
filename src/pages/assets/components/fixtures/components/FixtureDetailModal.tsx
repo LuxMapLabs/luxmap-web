@@ -129,6 +129,27 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
             </div>
           </div>
 
+          {/* Hãng, model, mã đèn trên tem (kỹ sư khai khi thay / lắp mới, hoặc nhập tay) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {[
+              { label: 'Hãng sản xuất', value: fixture.manufacturer, mono: false },
+              { label: 'Model', value: fixture.lamp_model, mono: false },
+              { label: 'Mã đèn', value: fixture.lamp_code, mono: true },
+            ].map((field) => (
+              <div
+                key={field.label}
+                className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700/60"
+              >
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">{field.label}</div>
+                <div
+                  className={`text-sm font-bold text-slate-900 dark:text-slate-100 mt-1 break-words ${field.mono ? 'font-mono' : ''}`}
+                >
+                  {field.value || '—'}
+                </div>
+              </div>
+            ))}
+          </div>
+
           <FixtureLifetime
             ratedHours={fixture.rated_lifetime_hours}
             onHours={fixture.total_on_hours}

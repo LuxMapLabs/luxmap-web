@@ -77,6 +77,7 @@ import {
   verifyWorkOrderRequest,
   verifyWorkOrderSuccess,
   verifyWorkOrderFailure,
+  setVerifyFixtureIssue,
   cancelWorkOrderRequest,
   cancelWorkOrderSuccess,
   cancelWorkOrderFailure,
@@ -126,6 +127,8 @@ import {
   type AutoDispatchFetchRequest,
 } from './workScheduleSlice'
 import { ALL_FAULT_DATA_SOURCES, WO_STATUS_LABELS_VN } from '../../constants/enums'
+import { poleCode as displayPoleCode } from '../../utils/assets/poleCode'
+import { fixtureVerifyIssue, summarizeFixtureChanges } from '../../utils/work-schedule/fixtureChanges'
 
 interface ApiErrorDetailPole {
   pole_id?: string
@@ -582,11 +585,10 @@ export function* handleVerifyWorkOrder(
   action: PayloadAction<{
     workOrderId: string
     note?: string
-    materials_note?: string
     editedPoleLocations?: Record<string, SetPoleLocationRequest>
   }>
 ) {
-  const { workOrderId, note, materials_note, editedPoleLocations } = action.payload
+  const { workOrderId, note, editedPoleLocations } = action.payload
   try {
     const state: RootState = yield select()
     const savedEdits: Record<string, SetPoleLocationRequest> =
@@ -712,10 +714,7 @@ export function* handleVerifyWorkOrder(
     // 3. Nghiệm thu lệnh công tác (backend ghi vị trí cột theo GPS kỹ sư, đo 25 m trên tuyến vừa lưu)
     let verifiedDetail: WorkOrderDetail
     try {
-      verifiedDetail = yield call(workScheduleAPI.verifyWorkOrder, workOrderId, {
-        note,
-        materials_note,
-      })
+      verifiedDetail = yield call(workScheduleAPI.verifyWorkOrder, workOrderId, { note })
     } catch (verifyErr: unknown) {
       if (routeUpdate) {
         const oldWkt = routeUpdate.segDetail.geom_wkt
@@ -772,13 +771,17 @@ export function* handleVerifyWorkOrder(
       toast.warning(
         `Đã duyệt báo cáo nhưng không thể lưu tọa độ tinh chỉnh cho ${failedAdjustments.length} cột — ${failedAdjustments.join('; ')}`
       )
-    } else if (
-      currentDetail?.task_kind === 'repair' ||
-      verifiedDetail?.task_kind === 'repair' ||
-      materials_note
-    ) {
+    } else if (currentDetail?.task_kind === 'repair' || verifiedDetail?.task_kind === 'repair') {
       yield put(closeCaseDetail())
       toast.success('🎉 Đã duyệt nghiệm thu sửa chữa và gửi báo cáo lên Cấp trên thành công!')
+      // Cột khai "Chưa sửa được" vẫn còn sự cố mở sau khi duyệt (RFC-1)
+      const notFixed = summarizeFixtureChanges(verifiedDetail?.fixture_changes ?? currentDetail?.fixture_changes).notFixed
+      if (notFixed.length > 0) {
+        const codes: Record<string, string> | undefined = state.assets?.poleCodes
+        toast.warning(
+          `Còn ${notFixed.length} cột chưa sửa được (${notFixed.map((c) => displayPoleCode(codes, c.pole_id)).join(', ')}). Sự cố vẫn mở, cần tạo phiếu sửa chữa mới.`
+        )
+      }
     } else if (adjustedCount > 0 || routeUpdate) {
       toast.success(
         adjustedCount > 0
@@ -795,8 +798,16 @@ export function* handleVerifyWorkOrder(
     yield put(fetchAssetsRequest())
     yield put(fetchMapLayersRequest())
   } catch (error: unknown) {
-    const errorMsg = extractApiErrorMessage(error, 'Không thể duyệt nghiệm thu trên máy chủ')
+    // Lỗi theo cột của khai báo bộ đèn: nói rõ cột nào, kèm ghi chú gợi ý để Quản lý trả lại cho kỹ sư
+    const latest: RootState = yield select()
+    const fixtureIssue = fixtureVerifyIssue(getApiErrorPayload(error), (id) => displayPoleCode(latest.assets?.poleCodes, id))
+    const errorMsg = fixtureIssue
+      ? `Chưa duyệt: ${fixtureIssue.message}`
+      : extractApiErrorMessage(error, 'Không thể duyệt nghiệm thu trên máy chủ')
     yield put(verifyWorkOrderFailure(errorMsg))
+    if (fixtureIssue) {
+      yield put(setVerifyFixtureIssue({ workOrderId, message: errorMsg, returnNote: fixtureIssue.returnNote }))
+    }
     toast.error(errorMsg)
     yield* reloadIfStateChanged(error, workOrderId)
   }

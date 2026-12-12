@@ -65,6 +65,7 @@ import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
 import { EvidenceImage } from './EvidenceImage'
 import { ReportNoteText } from './ReportNoteText'
 import LuxVerdictBadge from './LuxVerdictBadge'
+import { RepairVerifyConfirmModal } from './RepairVerifyConfirmModal'
 import { MaintenanceTargetList } from './MaintenanceTargetList'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
@@ -85,7 +86,7 @@ interface CaseDetailModalProps {
     workOrderId?: string,
     poleIds?: string[]
   ) => void
-  onSubmitSuperior: (code: string, editedMaterialsNote: string) => void
+  onSubmitSuperior: (code: string) => void
   onEditSchedule?: (payload: {
     title: string
     scheduledDate: string
@@ -173,8 +174,16 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const [isSurveyVerifyModalOpen, setIsSurveyVerifyModalOpen] = useState(false)
   const [surveyVerifyNote, setSurveyVerifyNote] = useState('Quản lý đã nghiệm thu đạt báo cáo khảo sát.')
 
-  // State cho Quản lý tự do chỉnh sửa ghi chú vật tư thực tế ở bước sửa chữa
+  // Vật tư kỹ sư thực tế đã dùng ở bước sửa chữa / bảo dưỡng (chỉ hiển thị, không gửi khi duyệt)
   const [editedMaterialsNote, setEditedMaterialsNote] = useState('')
+
+  // Popup xác nhận duyệt phiếu sửa chữa (tóm tắt bộ đèn sẽ thay, cột chưa sửa được, lỗi theo cột)
+  const [isRepairVerifyOpen, setIsRepairVerifyOpen] = useState(false)
+  const isSubmitting = useSelector((state: RootState) => state.workSchedule.isSubmitting)
+  const verifyFixtureIssue = useSelector((state: RootState) => state.workSchedule.verifyFixtureIssue)
+  useEffect(() => {
+    if (!isOpen) setIsRepairVerifyOpen(false)
+  }, [isOpen])
 
   // State mở modal báo cáo hiện trường chi tiết (kèm video & ảnh)
   const [isFieldReportModalOpen, setIsFieldReportModalOpen] = useState(false)
@@ -2339,7 +2348,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onSubmitSuperior(caseItem.code, editedMaterialsNote)}
+                        onClick={() => setIsRepairVerifyOpen(true)}
                         className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition cursor-pointer"
                       >
                         <Send className="w-3.5 h-3.5" />
@@ -2370,6 +2379,23 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
       </div>
 
       {/* Popup Nhập Lý Do Yêu Cầu Làm Lại (POST /work-orders/{id}/return) */}
+      <RepairVerifyConfirmModal
+        isOpen={isRepairVerifyOpen}
+        items={isCurrentPhaseDetail ? workOrderDetail?.fixture_changes ?? [] : null}
+        isSubmitting={isSubmitting}
+        issue={
+          verifyFixtureIssue && verifyFixtureIssue.workOrderId === currentPhase?.workOrderId ? verifyFixtureIssue : null
+        }
+        poleCode={code}
+        onConfirm={() => onSubmitSuperior(caseItem.code)}
+        onReturn={(note) => {
+          setIsRepairVerifyOpen(false)
+          setReturnReason(note)
+          setIsReturnModalOpen(true)
+        }}
+        onClose={() => setIsRepairVerifyOpen(false)}
+      />
+
       {isReturnModalOpen && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
           {/* Màn hình thấp thì cuộn trong popup; lịch chọn ngày nằm trong portal nên không bị cắt */}

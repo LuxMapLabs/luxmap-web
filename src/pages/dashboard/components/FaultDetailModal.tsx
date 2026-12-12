@@ -50,7 +50,9 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
 
   const canReject = Array.isArray(fault.allowed_actions) && fault.allowed_actions.includes('reject')
   // Cùng luật với ManagerDashboardPage: QR chưa kiểm tra (needs_inspection) thì tạo lịch kiểm tra
-  const isRepairNext = fault.fault_status === 'confirmed' && !fault.needs_inspection
+  // Sự cố "Đang xử lý" không còn phiếu nào giữ: cột kỹ sư khai "Chưa sửa được", giao tiếp phiếu sửa chữa (RFC-2)
+  const isLeftOverRepair = fault.fault_status === 'in_progress' && !fault.work_order_id
+  const isRepairNext = (fault.fault_status === 'confirmed' && !fault.needs_inspection) || isLeftOverRepair
   const trimmedRejectNote = rejectNote.trim()
   const submitReject = () => {
     if (!faultId || !trimmedRejectNote || isRejectingThis) return
@@ -309,7 +311,7 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
             </button>
           )}
           {!fault.work_order_id &&
-            (fault.fault_status === 'detected' || fault.fault_status === 'confirmed') &&
+            (fault.fault_status === 'detected' || fault.fault_status === 'confirmed' || isLeftOverRepair) &&
             Boolean(
               fault.pole_id ||
                 fault.segment_id ||

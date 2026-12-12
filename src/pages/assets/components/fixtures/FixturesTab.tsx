@@ -72,12 +72,13 @@ export const FixturesTab: React.FC<FixturesTabProps> = ({
   // Filtered List
   const filteredFixtures = useMemo(() => {
     const list = fixtures.filter((item) => {
-      // Search by pole_external_ref or fixture_id
+      // Tìm theo mã cột, mã bộ đèn, mã đèn trên tem, hãng hoặc model
       const query = searchTerm.toLowerCase().trim()
       const matchSearch =
         !query ||
-        (item.pole_external_ref && item.pole_external_ref.toLowerCase().includes(query)) ||
-        (item.fixture_id && item.fixture_id.toLowerCase().includes(query))
+        [item.pole_external_ref, item.fixture_id, item.lamp_code, item.manufacturer, item.lamp_model].some(
+          (value) => Boolean(value) && String(value).toLowerCase().includes(query)
+        )
 
       // Filter by Watt
       const matchWatt =
@@ -165,7 +166,7 @@ export const FixturesTab: React.FC<FixturesTabProps> = ({
           <div className="flex-1 min-w-60 relative">
             <input
               type="text"
-              placeholder="Tìm theo mã bộ đèn (FIX-...), mã cột (POLE-0001), công suất..."
+              placeholder="Tìm theo mã bộ đèn, mã cột, mã đèn trên tem, hãng, model..."
               value={searchTerm}
               onChange={(e) => {
                 setSearchTerm(e.target.value)
