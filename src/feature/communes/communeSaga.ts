@@ -1,17 +1,17 @@
 import { all, call, put, takeLatest } from 'redux-saga/effects'
 import type { PayloadAction } from '@reduxjs/toolkit'
+import { isAxiosError } from 'axios'
 import { toast } from 'sonner'
 import {
   communeAPI as adminCommuneAPI,
   getCommuneBoundary,
-  updateCommuneBoundary,
   type CommuneQueryParams,
 } from './communeAPI'
 import type {
   CommuneItemPagedResult,
   CommuneItem,
 } from '../../types/admin/communes'
-import type { Geometry } from '../../types/common/base'
+import type { ApiErrorResponse, Geometry } from '../../types/common/base'
 import {
   fetchCommunesRequest,
   fetchCommunesSuccess,
@@ -79,29 +79,23 @@ function* handleFetchCommuneBoundary(action: PayloadAction<string>) {
   }
 }
 
-/**
- * Worker saga tạo mới địa bàn (ranh giới lưu bằng lệnh riêng sau khi có commune_id)
- */
+function communeSaveError(error: unknown, fallback: string): string {
+  return isAxiosError<ApiErrorResponse>(error)
+    ? error.response?.data?.error?.message || fallback
+    : fallback
+}
+
+/** Worker saga tạo địa bàn cùng khung bản đồ và ranh giới. */
 function* handleCreateCommune(action: PayloadAction<CreateCommunePayload>) {
   try {
     const { data, boundary } = action.payload
-    let result: CommuneItem = yield call(adminCommuneAPI.createCommune, data)
-    if (boundary && result.commune_id) {
-      result = yield call(updateCommuneBoundary, result.commune_id, { boundary })
-    }
+    const result: CommuneItem = yield call(adminCommuneAPI.createCommune, data, boundary)
     yield put(createCommuneSuccess(result))
     toast.success(`Đã thêm địa bàn "${result.name || result.commune_id}" thành công!`)
     // Tải lại danh sách
     yield put(fetchCommunesRequest())
-  } catch (error: any) {
-    const errorMsg =
-      error?.response?.data?.name?.[0] ||
-      error?.response?.data?.message ||
-      error?.response?.data?.detail ||
-      error?.message ||
-      'Lỗi khi thêm địa bàn mới.'
-    yield put(createCommuneFailure(errorMsg))
-    toast.error(`Thêm địa bàn thất bại: ${errorMsg}`)
+  } catch (error) {
+    yield put(createCommuneFailure(communeSaveError(error, 'Không thể thêm địa bàn. Vui lòng thử lại.')))
   }
 }
 
@@ -111,21 +105,11 @@ function* handleCreateCommune(action: PayloadAction<CreateCommunePayload>) {
 function* handleUpdateCommune(action: PayloadAction<UpdateCommunePayload>) {
   const { id, data, boundary } = action.payload
   try {
-    let result: CommuneItem = yield call(adminCommuneAPI.updateCommune, id, data)
-    if (boundary !== undefined) {
-      result = yield call(updateCommuneBoundary, id, { boundary })
-    }
+    const result: CommuneItem = yield call(adminCommuneAPI.updateCommune, id, data, boundary)
     yield put(updateCommuneSuccess(result))
     toast.success(`Cập nhật địa bàn "${result.name || result.commune_id}" thành công!`)
-  } catch (error: any) {
-    const errorMsg =
-      error?.response?.data?.name?.[0] ||
-      error?.response?.data?.message ||
-      error?.response?.data?.detail ||
-      error?.message ||
-      'Lỗi khi cập nhật địa bàn.'
-    yield put(updateCommuneFailure(errorMsg))
-    toast.error(`Cập nhật thất bại: ${errorMsg}`)
+  } catch (error) {
+    yield put(updateCommuneFailure(communeSaveError(error, 'Không thể cập nhật địa bàn. Vui lòng thử lại.')))
   }
 }
 

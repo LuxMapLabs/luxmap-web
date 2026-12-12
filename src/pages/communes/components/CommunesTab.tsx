@@ -31,6 +31,7 @@ import {
   updateCommuneRequest,
   fetchCommuneBoundaryRequest,
   clearCommuneBoundary,
+  clearCommuneActionStatus,
   setCommuneFilters,
   setCommunePage,
 } from '../../../feature/communes/communeSlice'
@@ -49,6 +50,8 @@ export const CommunesTab: React.FC = () => {
     pageSize,
     isLoading,
     isSubmitting,
+    actionError,
+    actionSuccessMessage,
     filters,
     boundary,
     isLoadingBoundary,
@@ -62,6 +65,13 @@ export const CommunesTab: React.FC = () => {
   const [isFormModalOpen, setIsFormModalOpen] = useState(false)
   const [editingCommune, setEditingCommune] = useState<CommuneItem | null>(null)
   const [viewingCommune, setViewingCommune] = useState<CommuneItem | null>(null)
+
+  useEffect(() => {
+    if (!actionSuccessMessage) return
+    setIsFormModalOpen(false)
+    setEditingCommune(null)
+    dispatch(clearCommuneActionStatus())
+  }, [actionSuccessMessage, dispatch])
 
   // Tải danh sách địa bàn khi mount (duy trì số trang lưu nếu có)
   useEffect(() => {
@@ -161,6 +171,7 @@ export const CommunesTab: React.FC = () => {
   }
 
   const openCreateForm = () => {
+    dispatch(clearCommuneActionStatus())
     dispatch(clearCommuneBoundary())
     setEditingCommune(null)
     setIsFormModalOpen(true)
@@ -168,6 +179,7 @@ export const CommunesTab: React.FC = () => {
 
   // Mở form sửa: tải ranh giới đang lưu của địa bàn để vẽ lên bản đồ
   const openEditForm = (commune: CommuneItem) => {
+    dispatch(clearCommuneActionStatus())
     if (commune.commune_id) dispatch(fetchCommuneBoundaryRequest(commune.commune_id))
     setEditingCommune(commune)
     setIsFormModalOpen(true)
@@ -180,7 +192,6 @@ export const CommunesTab: React.FC = () => {
   }) => {
     const { boundary, ...data } = payload
     dispatch(createCommuneRequest({ data: data as CreateCommuneRequest, boundary }))
-    setIsFormModalOpen(false)
   }
 
   const handleEditSubmit = (payload: {
@@ -196,8 +207,6 @@ export const CommunesTab: React.FC = () => {
         boundary: payload.boundary,
       })
     )
-    setIsFormModalOpen(false)
-    setEditingCommune(null)
   }
 
   const totalPages = Math.ceil(total / pageSize) || 1
@@ -696,6 +705,7 @@ export const CommunesTab: React.FC = () => {
       <CommuneFormModal
         isOpen={isFormModalOpen}
         isSubmitting={isSubmitting}
+        errorMessage={actionError}
         commune={editingCommune}
         initialBoundary={boundary}
         isLoadingBoundary={isLoadingBoundary}

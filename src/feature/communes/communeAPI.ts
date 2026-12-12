@@ -4,7 +4,6 @@ import type {
   CommuneItem,
   CreateCommuneRequest,
   UpdateCommuneRequest,
-  UpdateCommuneBoundaryRequest,
 } from '../../types/admin/communes'
 import type { Geometry } from '../../types/common/base'
 import type { CommunePropertiesFeatureCollection } from '../../types/map/communes'
@@ -34,20 +33,27 @@ export const communeAPI = {
   },
 
   /**
-   * Tạo địa bàn mới kèm khung BBox
+   * Tạo địa bàn mới cùng khung bản đồ và ranh giới
    * POST /api/v1/admin/communes
    */
-  createCommune: async (payload: CreateCommuneRequest): Promise<CommuneItem> => {
-    const response = await apiClient.post<CommuneItem>('/admin/communes', payload)
+  createCommune: async (
+    payload: CreateCommuneRequest,
+    boundary?: Geometry | null
+  ): Promise<CommuneItem> => {
+    const response = await apiClient.post<CommuneItem>('/admin/communes', { ...payload, boundary })
     return response.data
   },
 
   /**
-   * Cập nhật thông tin và khung BBox của địa bàn
+   * Cập nhật thông tin, khung bản đồ và ranh giới của địa bàn
    * PUT /api/v1/admin/communes/{id}
    */
-  updateCommune: async (id: string, payload: UpdateCommuneRequest): Promise<CommuneItem> => {
-    const response = await apiClient.put<CommuneItem>(`/admin/communes/${id}`, payload)
+  updateCommune: async (
+    id: string,
+    payload: UpdateCommuneRequest,
+    boundary?: Geometry | null
+  ): Promise<CommuneItem> => {
+    const response = await apiClient.put<CommuneItem>(`/admin/communes/${id}`, { ...payload, boundary })
     return response.data
   },
 }
@@ -61,18 +67,6 @@ export const getCommuneBoundary = async (id: string): Promise<Geometry | null> =
     params: { commune_id: id },
   })
   return response.data.features?.[0]?.geometry ?? null
-}
-
-/**
- * Lưu ranh giới địa bàn; boundary = null để xóa
- * PUT /api/v1/admin/communes/{id}/boundary
- */
-export const updateCommuneBoundary = async (
-  id: string,
-  payload: UpdateCommuneBoundaryRequest
-): Promise<CommuneItem> => {
-  const response = await apiClient.put<CommuneItem>(`/admin/communes/${id}/boundary`, payload)
-  return response.data
 }
 
 export const adminCommuneAPI = communeAPI
