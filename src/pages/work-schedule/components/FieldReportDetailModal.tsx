@@ -39,6 +39,7 @@ import { iotAnomalyLabel } from '../../../constants/iot'
 import { parseLineStringWkt } from '../../../utils/gis-map/routeUtils'
 import { movePoleNode } from '../../../utils/work-schedule/gpsReportRoute'
 import { pickCurrentPoleEvidence } from '../../../utils/work-schedule/currentRoundEvidence'
+import { groupPhotosByPole } from '../../../utils/work-schedule/photoGroups'
 import { GisPreviewPopup } from './GisPreviewPopup'
 import { EvidenceImage } from './EvidenceImage'
 import { ReportNoteText } from './ReportNoteText'
@@ -401,22 +402,17 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
         : 'Hiện trường',
   }))
 
-  // Phiếu sửa chữa: nhóm ảnh theo cột (thứ tự khai báo bộ đèn, rồi thứ tự cột của phiếu), ảnh không gắn cột để cuối
+  // Phiếu sửa chữa / kiểm tra: nhóm ảnh theo cột (thứ tự khai báo bộ đèn, sự cố, rồi cột của phiếu),
+  // ảnh không gắn cột (ảnh cũ, ảnh chụp chung cho cả phiếu) để nhóm "Chưa gắn cột" cuối cùng
   const fixtureChanges = (isTargetDetail && workOrderDetail?.fixture_changes) || []
-  const repairPhotoGroups: Array<{ key: string; label: string; photos: typeof displayPhotos }> = []
-  if (phase.phaseType === 'repair') {
-    const poleOrder = [
-      ...fixtureChanges.map((c) => c.pole_id),
-      ...poles.map((p) => p.pole_id),
-      ...displayPhotos.map((p) => p.poleId),
-    ].filter((id, i, arr): id is string => Boolean(id) && arr.indexOf(id) === i)
-    for (const poleId of poleOrder) {
-      const photos = displayPhotos.filter((p) => p.poleId === poleId)
-      if (photos.length > 0) repairPhotoGroups.push({ key: poleId, label: `Cột ${code(poleId)}`, photos })
-    }
-    const unassigned = displayPhotos.filter((p) => !p.poleId)
-    if (unassigned.length > 0) repairPhotoGroups.push({ key: 'unassigned', label: 'Chưa gắn cột', photos: unassigned })
-  }
+  const polePhotoGroups =
+    phase.phaseType === 'repair' || phase.phaseType === 'inspection'
+      ? groupPhotosByPole(displayPhotos, [
+          ...fixtureChanges.map((c) => c.pole_id),
+          ...detailFaults.map((f) => f.pole_id),
+          ...poles.map((p) => p.pole_id),
+        ]).map((g) => ({ ...g, label: g.poleId ? `Cột ${code(g.poleId)}` : 'Chưa gắn cột' }))
+      : []
 
   // Danh sách clip video thực địa theo từng cột đèn từ Backend
   const poleVideos = polePhotos.filter((p) => Boolean(p.video && p.photo_id))
@@ -1528,8 +1524,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                 /* Trường hợp 2: Giai đoạn Kiểm tra / Sửa chữa - Hiển thị ảnh Before/After/Observation */
                 displayPhotos.length > 0 ? (
                   <div className="flex flex-col gap-5">
-                  {(repairPhotoGroups.length > 0
-                    ? repairPhotoGroups
+                  {(polePhotoGroups.length > 0
+                    ? polePhotoGroups
                     : [{ key: 'all', label: '', photos: displayPhotos }]
                   ).map((group) => (
                   <div key={group.key} className="flex flex-col gap-2">
