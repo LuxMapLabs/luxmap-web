@@ -280,11 +280,7 @@ function* loadOrderStatuses() {
 function* handleFetchDashboardMaintenance() {
   try {
     // Đọc đủ mọi trạng thái: thiết bị đang có phiếu vẫn phải hiện dù hạn mới còn xa hoặc chưa có hạn
-    const [assets, cabinetNames, orderStatuses]: [
-      MaintenanceDueItem[],
-      Record<string, string>,
-      Record<string, WorkOrderStatus>
-    ] = yield all([
+    const [assets, orderStatuses]: [MaintenanceDueItem[], Record<string, WorkOrderStatus>] = yield all([
       call(fetchAllPages<MaintenanceDueItem>, (paging) =>
         assetAPI.getMaintenanceDue({
           status: 'overdue,due,upcoming,unknown',
@@ -292,14 +288,23 @@ function* handleFetchDashboardMaintenance() {
           page_size: ASSET_PAGE_SIZE,
         })
       ),
-      call(loadCabinetNames),
       call(loadOrderStatuses),
     ])
+    // Tên tủ hầu như không đổi: chỉ tải lại cả danh sách tủ khi gặp tủ chưa biết tên
+    let cabinetNames: Record<string, string> = yield select(
+      (state: MaintenanceStateSlice) => state.dashboard.maintenance.cabinetNames
+    )
+    const cabinetIds = assets.map((a) => (a.asset_kind === 'iot_node' ? a.cabinet_id : a.asset_id))
+    if (cabinetIds.some((id) => id && !cabinetNames[id])) cabinetNames = yield call(loadCabinetNames)
     const today = getLocalTodayYmd()
+    const unknown = assets.filter((item) => !item.next_maintenance_due)
     yield put(
       fetchDashboardMaintenanceSuccess({
         items: assets.filter((item) => isShownOnDashboard(item, today)),
-        unknownCount: assets.filter((item) => !item.next_maintenance_due).length,
+        unknownCounts: {
+          cabinet: unknown.filter((item) => item.asset_kind !== 'iot_node').length,
+          iotNode: unknown.filter((item) => item.asset_kind === 'iot_node').length,
+        },
         cabinetNames,
         orderStatuses,
       })

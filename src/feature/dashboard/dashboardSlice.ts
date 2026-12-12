@@ -27,8 +27,8 @@ export interface SendReportEmailPayload {
 export interface DashboardMaintenance {
   /** Tủ / node quá hạn, đến hạn trong MAINTENANCE_SOON_DAYS ngày tới hoặc đang có phiếu; hạn gần nhất đứng trước */
   items: MaintenanceDueItem[]
-  /** Số tủ / node chưa tính được hạn (thiếu chu kỳ, hoặc không có ngày lắp đặt lẫn lần bảo dưỡng nào) */
-  unknownCount: number | null
+  /** Số tủ / node chưa tính được hạn (thiếu chu kỳ, hoặc không có ngày lắp đặt lẫn lần bảo dưỡng nào), tách theo loại */
+  unknownCounts: { cabinet: number; iotNode: number } | null
   cabinetNames: Record<string, string>
   /** work_order_id → trạng thái của các phiếu bảo dưỡng chưa nghiệm thu / huỷ */
   orderStatuses: Record<string, WorkOrderStatus>
@@ -101,7 +101,7 @@ const initialState: DashboardState = {
   citizenScreening: null,
   citizenScreeningScope: null,
   citizenScreeningLoading: false,
-  maintenance: { items: [], unknownCount: null, cabinetNames: {}, orderStatuses: {}, isLoaded: false, isLoading: false, error: null },
+  maintenance: { items: [], unknownCounts: null, cabinetNames: {}, orderStatuses: {}, isLoaded: false, isLoading: false, error: null },
   reportEmailSending: null,
   reportEmailResult: null,
   reportEmailError: null,
@@ -202,7 +202,7 @@ const dashboardSlice = createSlice({
     },
     fetchDashboardMaintenanceSuccess: (
       state,
-      action: PayloadAction<Pick<DashboardMaintenance, 'items' | 'unknownCount' | 'cabinetNames' | 'orderStatuses'>>
+      action: PayloadAction<Pick<DashboardMaintenance, 'items' | 'unknownCounts' | 'cabinetNames' | 'orderStatuses'>>
     ) => {
       state.maintenance = { ...action.payload, isLoaded: true, isLoading: false, error: null }
     },

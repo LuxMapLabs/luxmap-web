@@ -1,6 +1,12 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import { Button } from '../../../../components/Button'
-import { Search, Plus, MapPin } from 'lucide-react'
+import { Search, Plus, MapPin, Wrench } from 'lucide-react'
+import {
+  type MaintenanceFilter,
+  maintenanceFilterOptions,
+  matchesMaintenanceFilter,
+} from '../../../../utils/assets/maintenanceFilter'
+import { getLocalTodayYmd } from '../../../../utils/work-schedule/scheduleRules'
 import { OpsSelect } from '../../../../components/ops/OpsSelect'
 import type { CabinetListItem } from '../../../../types/assets/cabinets'
 import type { SegmentListItem } from '../../../../types/assets/segments'
@@ -23,6 +29,8 @@ export interface CabinetsTabProps {
   onAddCabinets: (dataList: CabinetListItem[]) => void
   onUpdateCabinet: (updated: CabinetListItem) => void
   onDeleteCabinet?: (cabinetId: string) => void
+  /** Bộ lọc hạn bảo dưỡng lúc mở tab (Dashboard mở sẵn "Chưa rõ hạn") */
+  initialMaintenanceFilter?: MaintenanceFilter
 }
 
 export const CabinetsTab: React.FC<CabinetsTabProps> = ({
@@ -36,10 +44,13 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
   onAddCabinets,
   onUpdateCabinet,
   onDeleteCabinet,
+  initialMaintenanceFilter = 'all',
 }) => {
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [maintenanceFilter, setMaintenanceFilter] = useState<MaintenanceFilter>(initialMaintenanceFilter)
+  const today = getLocalTodayYmd()
   const [currentPage, setCurrentPage] = useState(1)
   const pageSize = 10
 
@@ -74,13 +85,15 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
         statusFilter === 'all' ||
         (statusFilter === 'with_geo' ? hasGeo : !hasGeo)
 
-      return matchesQuery && matchesStatus
+      return (
+        matchesQuery && matchesStatus && matchesMaintenanceFilter(cab.next_maintenance_due, maintenanceFilter, today)
+      )
     })
 
     return [...list].sort((a, b) =>
       (a.external_ref || '').localeCompare(b.external_ref || '', undefined, { numeric: true })
     )
-  }, [cabinets, feeders, searchQuery, statusFilter])
+  }, [cabinets, feeders, searchQuery, statusFilter, maintenanceFilter, today])
 
   const totalPages = Math.max(1, Math.ceil(filteredCabinets.length / pageSize))
 
@@ -188,6 +201,25 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
                 badge: `${geoCounts.noGeo} tủ`,
               },
             ]}
+          />
+
+          {/* Lọc theo hạn bảo dưỡng */}
+          <OpsSelect
+            value={maintenanceFilter}
+            onChange={(val) => {
+              setMaintenanceFilter(val as MaintenanceFilter)
+              setCurrentPage(1)
+            }}
+            icon={<Wrench className="w-3.5 h-3.5" />}
+            headerLabel="Hạn bảo dưỡng"
+            ariaLabel="Hạn bảo dưỡng"
+            triggerClassName="min-w-[190px]"
+            popoverClassName="w-68"
+            options={maintenanceFilterOptions(
+              cabinets.map((c) => c.next_maintenance_due),
+              today,
+              'tủ'
+            )}
           />
         </div>
 

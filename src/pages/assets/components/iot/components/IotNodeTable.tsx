@@ -9,6 +9,8 @@ import { IotNodeTableSkeleton } from './IotNodeTableSkeleton'
 import { formatFriendlyCommuneName } from '../../../../../utils/assets/communeUtils'
 import { IOT_NODE_STATUS, IOT_TONE_CLASS, iotAnomalyLabel, iotStatusBadge } from '../../../../../constants/iot'
 import { feederOfNode } from '../../../../../utils/iot/iotRegistration'
+import type { MaintenanceDueItem } from '../../../../../types/assets/maintenance-due'
+import { MaintenanceDueCell } from '../../maintenance/MaintenanceDueCell'
 
 export interface IotNodeTableProps {
   /** Một trang của `GET /iot/nodes`. */
@@ -19,6 +21,10 @@ export interface IotNodeTableProps {
   isLoading?: boolean
   /** Mở chi tiết chỉ đọc (mẫu điện, chẩn đoán, lịch sử). */
   onShowDetail: (node: IotNodeStatus) => void
+  /** Hạn bảo dưỡng theo node_id (`GET /assets/maintenance-due`); chưa tải xong thì ô Bảo dưỡng để '-' */
+  maintenanceByNode?: Record<string, MaintenanceDueItem>
+  /** Có node nhưng bộ lọc / tìm kiếm không khớp: báo "không khớp" thay vì "chưa có thiết bị" */
+  isFiltered?: boolean
 }
 
 const formatDateTime = (dateStr?: string | null) => {
@@ -35,9 +41,19 @@ export const IotNodeTable: React.FC<IotNodeTableProps> = ({
   diagnosticsByNode,
   isLoading = false,
   onShowDetail,
+  maintenanceByNode,
+  isFiltered = false,
 }) => {
   const showCommune = useShowCommune()
   const cabinetOf = (cabinetId?: string | null) => cabinets.find((c) => c.cabinet_id === cabinetId)
+
+  if (!isLoading && iotNodes.length === 0 && isFiltered) {
+    return (
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center text-xs text-slate-500 dark:text-slate-400">
+        Không có thiết bị IoT nào khớp với bộ lọc hoặc từ khóa tìm kiếm.
+      </div>
+    )
+  }
 
   if (!isLoading && iotNodes.length === 0) {
     return (
@@ -66,6 +82,7 @@ export const IotNodeTable: React.FC<IotNodeTableProps> = ({
               <th className="py-3 px-4">Server IoT</th>
               <th className="py-3 px-4">Trạng thái bridge</th>
               <th className="py-3 px-4">Nhận gần nhất</th>
+              <th className="py-3 px-4">Bảo dưỡng</th>
               <th className="py-3 px-4 text-right">Thao tác</th>
             </tr>
           </thead>
@@ -83,6 +100,7 @@ export const IotNodeTable: React.FC<IotNodeTableProps> = ({
                 const receivedAt = formatDateTime(node.last_received_at)
                 const diag = node.node_id ? diagnosticsByNode?.[node.node_id] : undefined
                 const anomalies = diag?.anomalies || []
+                const maintenance = node.node_id ? maintenanceByNode?.[node.node_id] : undefined
 
                 return (
                   <tr key={nodeId} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
@@ -163,6 +181,18 @@ export const IotNodeTable: React.FC<IotNodeTableProps> = ({
                         </div>
                       ) : (
                         <span className="text-slate-400 italic">Chưa có mẫu đo</span>
+                      )}
+                    </td>
+
+                    <td data-label="Bảo dưỡng" className="py-3.5 px-4">
+                      {maintenance ? (
+                        <MaintenanceDueCell
+                          nextDue={maintenance.next_maintenance_due}
+                          status={maintenance.maintenance_status}
+                          activeWorkOrderId={maintenance.active_maintenance_work_order_id}
+                        />
+                      ) : (
+                        <span className="text-slate-400">-</span>
                       )}
                     </td>
 

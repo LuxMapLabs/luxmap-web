@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { useLocation } from 'react-router-dom'
 import type { RootState } from '../../redux/rootReducer'
-import { closeImportModal, fetchMaintenanceDueCountRequest } from '../../feature/assets/assetSlice'
+import { closeImportModal } from '../../feature/assets/assetSlice'
 import { fetchNodesTabRequest, selectNodesTab } from '../../feature/iot/iotMonitorSlice'
 import {
   Boxes,
@@ -11,7 +11,6 @@ import {
   Lightbulb,
   Cable,
   Cpu,
-  Wrench,
 } from 'lucide-react'
 import { PolesTab } from './components/poles/PolesTab'
 import { FixturesTab } from './components/fixtures/FixturesTab'
@@ -19,10 +18,10 @@ import { CabinetsTab } from './components/cabinets/CabinetsTab'
 import { SegmentsTab } from './components/segments/SegmentsTab'
 import { FeedersTab } from './components/feeders/FeedersTab'
 import { IotNodesTab } from './components/iot/IotNodesTab'
-import { MaintenanceDueTab } from './components/maintenance/MaintenanceDueTab'
 import { ImportReviewModal } from './components/import/ImportReviewModal'
 import { AssetTabs } from './components/common/AssetTabs'
 import { useAssetData } from '../../hooks/assets/useAssetData'
+import type { MaintenanceFilter } from '../../utils/assets/maintenanceFilter'
 
 export type AssetCategory =
   | 'poles'
@@ -31,7 +30,6 @@ export type AssetCategory =
   | 'feeders'
   | 'segments'
   | 'iot_nodes'
-  | 'maintenance'
   | 'poles_and_fixtures'
 
 // Tạm ẩn tab Bộ đèn: xem / gắn / sửa bộ đèn làm ngay ở tab Cột điện. Đổi thành true để bật lại
@@ -39,22 +37,18 @@ const SHOW_FIXTURES_TAB = false
 
 export const AssetManagementPage: React.FC = () => {
   const dispatch = useDispatch()
-  // Dashboard mở thẳng một tab qua state của đường dẫn
+  // Dashboard mở thẳng một tab qua state của đường dẫn, có thể kèm bộ lọc hạn bảo dưỡng
   const location = useLocation()
-  const [activeCategory, setActiveCategory] = useState<AssetCategory>(
-    (location.state as { category?: AssetCategory } | null)?.category ?? 'segments'
-  )
+  const navState = location.state as { category?: AssetCategory; maintenanceFilter?: MaintenanceFilter } | null
+  const [activeCategory, setActiveCategory] = useState<AssetCategory>(navState?.category ?? 'segments')
+  // Chỉ tab được mở từ Dashboard nhận bộ lọc; chuyển sang tab khác thì không lọc sẵn
+  const initialFilterOf = (category: AssetCategory) =>
+    navState?.category === category ? navState.maintenanceFilter : undefined
   const isImportModalOpen = useSelector((state: RootState) => Boolean(state.assets.isImportModalOpen))
   const nodesTab = useSelector(selectNodesTab)
-  // Số tủ / node Quá hạn + Đến hạn trên tab Bảo dưỡng
-  const maintenanceAttention = useSelector((state: RootState) => state.assets.maintenanceDue?.attentionCount ?? null)
-  const isMaintenanceCountLoading = useSelector((state: RootState) =>
-    Boolean(state.assets.maintenanceDue?.isCountLoading)
-  )
 
   useEffect(() => {
     dispatch(fetchNodesTabRequest())
-    dispatch(fetchMaintenanceDueCountRequest())
   }, [dispatch])
   const [selectedFixtureCode, setSelectedFixtureCode] = useState<string>('')
   const [selectedPoleCode, setSelectedPoleCode] = useState<string>('')
@@ -175,15 +169,6 @@ export const AssetManagementPage: React.FC = () => {
                 active: activeCategory === 'poles' || activeCategory === 'poles_and_fixtures',
                 onSelect: () => selectCategory('poles', { fixture: true, cabinet: true }),
               },
-              {
-                key: 'maintenance',
-                label: 'Bảo dưỡng',
-                icon: Wrench,
-                count: maintenanceAttention,
-                isLoading: isMaintenanceCountLoading,
-                active: activeCategory === 'maintenance',
-                onSelect: () => selectCategory('maintenance', { pole: true, fixture: true, cabinet: true }),
-              },
               ...(SHOW_FIXTURES_TAB
                 ? [
                     {
@@ -227,6 +212,7 @@ export const AssetManagementPage: React.FC = () => {
             onAddCabinets={handleAddCabinets}
             onUpdateCabinet={handleUpdateCabinet}
             onDeleteCabinet={handleDeleteCabinet}
+            initialMaintenanceFilter={initialFilterOf('cabinets')}
           />
         )}
 
@@ -246,11 +232,8 @@ export const AssetManagementPage: React.FC = () => {
 
         {/* Tab 4 Content: Thiết bị IoT */}
         {activeCategory === 'iot_nodes' && (
-          <IotNodesTab cabinets={cabinets} feeders={feeders} />
+          <IotNodesTab cabinets={cabinets} feeders={feeders} initialMaintenanceFilter={initialFilterOf('iot_nodes')} />
         )}
-
-        {/* Tab Bảo dưỡng: tủ điện + IoT node theo hạn bảo dưỡng */}
-        {activeCategory === 'maintenance' && <MaintenanceDueTab cabinets={cabinets} feeders={feeders} />}
 
         {/* Tab 5 Content: Cột điện */}
         {(activeCategory === 'poles' || activeCategory === 'poles_and_fixtures') && (

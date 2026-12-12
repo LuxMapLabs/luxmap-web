@@ -37,8 +37,11 @@ import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyLis
 import { MAINTENANCE_SOON_DAYS } from '../../utils/dashboard/maintenanceList'
 
 export const CITIZEN_SCREENING_REFRESH_MS = 60_000
-/** Backend không đẩy tin: kỹ sư báo hoàn thành trên điện thoại thì Dashboard thấy sau tối đa từng này */
-export const MAINTENANCE_REFRESH_MS = 10_000
+/**
+ * Backend không đẩy tin: kỹ sư báo hoàn thành trên điện thoại thì Dashboard thấy sau tối đa từng này.
+ * Thao tác trên web đã làm mới bảng ngay, nên nhịp này chỉ để bắt thay đổi từ mobile; mỗi lượt đọc toàn bộ danh sách
+ */
+export const MAINTENANCE_REFRESH_MS = 60_000
 
 export const ManagerDashboardPage: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>()

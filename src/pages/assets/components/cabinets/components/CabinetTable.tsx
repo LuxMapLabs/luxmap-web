@@ -7,6 +7,7 @@ import type { CabinetListItem } from '../../../../../types/assets/cabinets'
 import type { FeederListItem } from '../../../../../types/assets/feeders'
 import { formatFriendlyCommuneName } from '../../../../../utils/assets/communeUtils'
 import { CabinetTableSkeleton } from './CabinetTableSkeleton'
+import { MaintenanceDueCell } from '../../maintenance/MaintenanceDueCell'
 
 export interface CabinetTableProps {
   cabinets: CabinetListItem[]
@@ -61,6 +62,7 @@ export const CabinetTable: React.FC<CabinetTableProps> = ({
               {showCommune && <th className="p-3.5">Địa bàn</th>}
               <th className="p-3.5">Số mạch nguồn</th>
               <th className="p-3.5">Số cột đèn</th>
+              <th className="p-3.5">Bảo dưỡng</th>
               <th className="p-3.5 text-right">Thao tác</th>
             </tr>
           </thead>
@@ -69,7 +71,7 @@ export const CabinetTable: React.FC<CabinetTableProps> = ({
               <CabinetTableSkeleton rowCount={8} />
             ) : cabinets.length === 0 ? (
               <tr>
-                <td colSpan={showCommune ? 6 : 5} className="p-8 text-center text-slate-400 dark:text-slate-400 text-xs">
+                <td colSpan={showCommune ? 7 : 6} className="p-8 text-center text-slate-400 dark:text-slate-400 text-xs">
                   Không tìm thấy tủ điện nào phù hợp với bộ lọc hiện tại.
                 </td>
               </tr>
@@ -135,6 +137,13 @@ export const CabinetTable: React.FC<CabinetTableProps> = ({
                         cột
                       </span>
                     </div>
+                  </td>
+                  <td data-label="Bảo dưỡng" className="p-3.5">
+                    <MaintenanceDueCell
+                      nextDue={cab.next_maintenance_due}
+                      status={cab.maintenance_status}
+                      activeWorkOrderId={cab.active_maintenance_work_order_id}
+                    />
                   </td>
                   <td className="p-3.5 text-right whitespace-nowrap max-md:col-span-2 max-md:static! max-md:w-full max-md:shadow-none max-md:[&>div]:justify-end">
                     <RowActions

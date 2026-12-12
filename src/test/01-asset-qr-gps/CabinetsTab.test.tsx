@@ -27,6 +27,9 @@ import type {
 import type { SegmentListItem } from '../../types/assets/segments'
 import type { WorkbookImportResult } from '../../types/assets/import'
 import type { FeederListItem } from '../../types/assets/feeders'
+import { MemoryRouter } from 'react-router-dom'
+import { addDaysYmd } from '../../utils/dashboard/maintenanceList'
+import { getLocalTodayYmd } from '../../utils/work-schedule/scheduleRules'
 
 
 vi.mock('../../hooks/useShowCommune', () => ({ useShowCommune: () => false }))
@@ -236,6 +239,41 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
 
       // Lọc tủ chưa định vị GIS
       fireEvent.change(filterSelect, { target: { value: 'no_geo' } })
+      expect(screen.getByText('CAB-TL02')).toBeInTheDocument()
+      expect(screen.queryByText('CAB-TL01')).toBeNull()
+    })
+
+    it('cột Bảo dưỡng hiện hạn, số ngày, phiếu đang mở; lọc theo hạn bảo dưỡng; mở sẵn "Chưa rõ hạn"', () => {
+      const today = getLocalTodayYmd()
+      const cabinets: CabinetListItem[] = [
+        {
+          ...mockCabinetWithGeo,
+          next_maintenance_due: addDaysYmd(today, -3),
+          maintenance_status: 'overdue',
+          active_maintenance_work_order_id: 'WO-0123',
+        },
+        { ...mockCabinetNoGeo, next_maintenance_due: null, maintenance_status: 'unknown' },
+      ]
+      const renderTab = (props: Partial<CabinetsTabProps> = {}) =>
+        render(
+          <MemoryRouter>
+            <Provider store={configureStore({ reducer: rootReducer })}>
+              <CabinetsTab {...defaultProps} cabinets={cabinets} {...props} />
+            </Provider>
+          </MemoryRouter>
+        )
+
+      const { unmount } = renderTab()
+      expect(screen.getByText('Quá hạn 3 ngày')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Đang có phiếu WO-0123' })).toBeInTheDocument()
+      expect(screen.getByText('Chưa rõ')).toBeInTheDocument()
+
+      fireEvent.change(screen.getByLabelText('Hạn bảo dưỡng'), { target: { value: 'overdue' } })
+      expect(screen.getByText('CAB-TL01')).toBeInTheDocument()
+      expect(screen.queryByText('CAB-TL02')).toBeNull()
+      unmount()
+
+      renderTab({ initialMaintenanceFilter: 'unknown' })
       expect(screen.getByText('CAB-TL02')).toBeInTheDocument()
       expect(screen.queryByText('CAB-TL01')).toBeNull()
     })

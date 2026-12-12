@@ -5,7 +5,6 @@ import { AlertTriangle, Info } from 'lucide-react'
 import type { RootState } from '../../../redux/rootReducer'
 import type { MaintenanceDueItem } from '../../../types/assets/maintenance-due'
 import type { MaintenanceTarget } from '../../../types/workorders/orders'
-import { DEFAULT_MAINTENANCE_DUE_FILTER, fetchMaintenanceDueRequest } from '../../../feature/assets/assetSlice'
 import { fetchDashboardMaintenanceRequest } from '../../../feature/dashboard/dashboardSlice'
 import { OpsTabs } from '../../../components/ops/OpsTabs'
 import { formatYmdVn } from '../../../utils/assets/assetRegister'
@@ -39,9 +38,10 @@ interface MaintenanceTableCardProps {
 /** Tab "Bảo dưỡng tủ, node" của Dashboard: tủ điện và IoT node quá hạn, sắp đến hạn hoặc đang có phiếu bảo dưỡng */
 export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSegmentFiltered, onCreate }) => {
   const dispatch = useDispatch()
-  const { items, unknownCount, cabinetNames, isLoaded, isLoading, error } = useSelector(
+  const { items, unknownCounts, cabinetNames, isLoaded, isLoading, error } = useSelector(
     (state: RootState) => state.dashboard.maintenance
   )
+  const hasUnknown = Boolean(unknownCounts && unknownCounts.cabinet + unknownCounts.iotNode > 0)
   const [tab, setTab] = useState<MaintenanceListTab>('all')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
@@ -110,7 +110,7 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
         />
       </div>
 
-      {(isSegmentFiltered || Boolean(unknownCount) || error) && (
+      {(isSegmentFiltered || hasUnknown || error) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-6 pb-3 text-[11px] text-slate-500">
           {error && (
             <span role="alert" className="font-semibold text-rose-600">
@@ -126,18 +126,28 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
               Không lọc theo tuyến: đang hiện tủ, node của cả địa bàn
             </span>
           )}
-          {Boolean(unknownCount) && (
-            <Link
-              to="/assets"
-              state={{ category: 'maintenance' }}
-              // Tab Bảo dưỡng ở Quản lý tài sản mở sẵn bộ lọc "Chưa rõ"
-              onClick={() =>
-                dispatch(fetchMaintenanceDueRequest({ ...DEFAULT_MAINTENANCE_DUE_FILTER, statuses: ['unknown'] }))
-              }
-              className="font-semibold text-teal-700 underline hover:text-teal-900"
-            >
-              {unknownCount} thiết bị chưa tính được hạn bảo dưỡng
-            </Link>
+          {hasUnknown && (
+            <span>
+              Chưa tính được hạn bảo dưỡng:{' '}
+              {/* Mở tab Tủ điện / Thiết bị IoT ở Quản lý tài sản, lọc sẵn "Chưa rõ hạn" */}
+              {[
+                { count: unknownCounts?.cabinet ?? 0, category: 'cabinets', label: 'tủ điện' },
+                { count: unknownCounts?.iotNode ?? 0, category: 'iot_nodes', label: 'IoT node' },
+              ]
+                .filter((group) => group.count > 0)
+                .map((group, index) => (
+                  <React.Fragment key={group.category}>
+                    {index > 0 && ', '}
+                    <Link
+                      to="/assets"
+                      state={{ category: group.category, maintenanceFilter: 'unknown' }}
+                      className="font-semibold text-teal-700 underline hover:text-teal-900"
+                    >
+                      {group.count} {group.label}
+                    </Link>
+                  </React.Fragment>
+                ))}
+            </span>
           )}
         </div>
       )}
@@ -170,7 +180,19 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
                       <div className="font-semibold text-slate-800">{label}</div>
                       <div className="text-[10px] text-slate-400">{isNode ? 'IoT node' : 'Tủ điện'}</div>
                     </td>
-                    <td data-label="Vị trí" className="py-3 px-3 text-slate-700">{isNode ? cabinetName(item.cabinet_id) : '-'}</td>
+                    <td data-label="Vị trí" className="py-3 px-3 text-slate-700">
+                      {/* Node: tủ chứa node ở trên, toạ độ ở dưới; tủ: chỉ toạ độ */}
+                      {isNode && <div>{cabinetName(item.cabinet_id)}</div>}
+                      <div className={isNode ? 'text-[10px] text-slate-400' : ''}>
+                        {item.location ? (
+                          <span className="font-mono">
+                            {item.location.lat.toFixed(6)}, {item.location.lng.toFixed(6)}
+                          </span>
+                        ) : (
+                          'Chưa định vị'
+                        )}
+                      </div>
+                    </td>
                     <td className="py-3 px-3">
                       <div className="font-semibold text-slate-700">{formatYmdVn(item.next_maintenance_due)}</div>
                       <div className="text-[10px] text-slate-400">
