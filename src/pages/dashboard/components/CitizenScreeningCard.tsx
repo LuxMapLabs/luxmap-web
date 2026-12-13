@@ -5,6 +5,8 @@ import { useNavigate } from 'react-router-dom'
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
 import { OpsCard } from '../../../components/ops/OpsCard'
 import type {
+  CitizenScreeningOutcome,
+  CitizenScreeningSource,
   CitizenScreeningStatistics,
   CitizenScreeningVerdictCounts,
 } from '../../../types/statistics/citizen-screening'
@@ -45,6 +47,51 @@ const Kpi: React.FC<{ label: string; value: React.ReactNode; sub?: React.ReactNo
     {sub && <p className="text-[11px] text-slate-500 mt-0.5 truncate max-md:whitespace-normal">{sub}</p>}
   </div>
 )
+
+// Trạng thái hiện tại của sự cố đứng sau báo cáo đã nhận hoặc gộp (drift ST-15)
+const OUTCOMES: { key: keyof CitizenScreeningOutcome; label: string; hint: string; color: string }[] = [
+  { key: 'waiting', label: 'Chờ sửa', hint: 'Sự cố chưa được bắt đầu xử lý', color: '#f59e0b' },
+  { key: 'in_progress', label: 'Đang sửa', hint: 'Sự cố đang được xử lý', color: '#0B72D9' },
+  { key: 'resolved', label: 'Đã sửa', hint: 'Sự cố đã khắc phục hoặc đã nghiệm thu', color: '#10b981' },
+  { key: 'fault_rejected', label: 'Sự cố bị bác', hint: 'Đã nhận báo cáo, sau đó sự cố bị từ chối', color: '#94a3b8' },
+]
+
+// Báo cáo Quản lý đã quyết, tách khỏi các ô "đang chờ" ở trên
+const DecidedStrip: React.FC<{ source: CitizenScreeningSource; onOpenTaken: () => void }> = ({ source, onOpenTaken }) => {
+  const { accepted, merged, rejected } = source.by_status
+  const decided = accepted + merged + rejected
+  const taken = accepted + merged
+  if (decided === 0) return null
+
+  return (
+    <div className="rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 space-y-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className="text-xs font-bold text-slate-700">Đã xử lý {decided} báo cáo</p>
+        <p className="text-[11px] text-slate-500">
+          {accepted} nhận · {merged} gộp · {rejected} từ chối
+        </p>
+        {taken > 0 && (
+          <button type="button" onClick={onOpenTaken} className="ml-auto text-[11px] font-semibold text-[#0B72D9] hover:underline">
+            Xem báo cáo đã nhận
+          </button>
+        )}
+      </div>
+      {/* Backend cũ chưa trả outcome thì chỉ hiện dòng trên */}
+      {taken > 0 && source.outcome && (
+        <ul className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-600">
+          <li className="text-[11px] text-slate-500">Sự cố của {taken} báo cáo đã nhận hoặc gộp:</li>
+          {OUTCOMES.map((o) => (
+            <li key={o.key} className="flex items-center gap-1.5" title={o.hint}>
+              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: o.color }} />
+              {o.label}
+              <span className="font-semibold text-slate-800 tabular-nums">{source.outcome[o.key]}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
 
 // Khối số liệu báo cáo QR của người dân và kết quả CV nhận diện đèn ON/OFF trên ảnh họ gửi (drift ST-14)
 export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
@@ -101,7 +148,7 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
           )}
           <button
             type="button"
-            onClick={() => navigate('/citizen-reports')}
+            onClick={() => navigate('/citizen-reports?status=pending')}
             className="text-xs font-semibold text-[#0B72D9] bg-[#eef6fd] hover:bg-[#dcecfb] px-3 py-1 rounded-lg transition-colors"
           >
             Mở hàng chờ duyệt
@@ -129,7 +176,7 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
             <Kpi
               label="Đang chờ duyệt"
               value={source.by_status.pending}
-              sub={`${source.by_status.accepted} nhận · ${source.by_status.merged} gộp · ${source.by_status.rejected} từ chối`}
+              sub="Chờ Quản lý quyết định"
               tone="text-[#0B72D9]"
             />
             {/* Hai thẻ CV chỉ tính báo cáo đang chờ duyệt: việc Quản lý cần làm bây giờ */}
@@ -146,6 +193,8 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
               tone="text-amber-600"
             />
           </div>
+
+          <DecidedStrip source={source} onOpenTaken={() => navigate('/citizen-reports?status=accepted,merged')} />
 
           <div className="grid grid-cols-1 xl:grid-cols-[1.6fr_1fr] gap-5">
             {/* Xu hướng theo đêm */}
