@@ -2,7 +2,7 @@
  * Auto-generated Types for: statistics/citizen-screening
  * Sinh tự động từ endpoint Backend
  */
-import type { CitizenClaim, DataSource } from '../common/enums'
+import type { CitizenClaim, CitizenPoleState, DataSource } from '../common/enums'
 
 export interface CitizenScreeningAgreement {
     decided: number
@@ -51,6 +51,7 @@ export interface CitizenScreeningPole {
     submissions: number
     contradicted: number
     last_night_of: string | null
+    state: CitizenPoleState
 }
 
 export interface CitizenScreeningSource {
