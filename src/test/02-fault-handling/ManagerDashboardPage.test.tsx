@@ -306,6 +306,31 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     expect(screen.getByTestId('queue-query')).toHaveTextContent('?status=pending')
   })
 
+  it('bảng cột bị báo nhiều hiện tình trạng từng cột, backend chưa trả thì hiện dấu gạch', async () => {
+    const states = ['awaiting_review', 'no_work_order', 'has_work_order', 'in_repair', 'repaired', 'no_fault', undefined] as const
+    const stats = screeningStats('cv_off')
+    stats.sources[0] = {
+      ...stats.sources[0],
+      top_poles: states.map((state, i) => ({
+        pole_id: `POLE-000${i + 1}`,
+        segment_id: null,
+        reports: 1,
+        submissions: 1,
+        contradicted: 0,
+        last_night_of: '2026-12-01',
+        state: state as never,
+      })),
+    }
+    api.fetchCitizenScreeningStatistics.mockResolvedValue(stats)
+    renderDashboard()
+    await tick(0)
+    const stateOf = (pole: string) =>
+      screen.getByText(pole).closest('tr')!.querySelector('[data-label="Tình trạng"]')
+    expect(['1', '2', '3', '4', '5', '6', '7'].map((n) => stateOf(`POLE-000${n}`)?.textContent)).toEqual([
+      'Chờ duyệt', 'Chưa có phiếu', 'Đã có phiếu', 'Đang sửa', 'Đã sửa', 'Không có sự cố', '-',
+    ])
+  })
+
   it('tải lại lỗi cùng tuyến thì giữ số liệu cũ, lần sau tải được lại thì cập nhật', async () => {
     api.fetchCitizenScreeningStatistics
       .mockResolvedValueOnce(screeningStats('not_analyzed'))

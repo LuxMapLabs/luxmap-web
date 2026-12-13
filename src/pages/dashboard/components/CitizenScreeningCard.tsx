@@ -10,6 +10,7 @@ import type {
   CitizenScreeningStatistics,
   CitizenScreeningVerdictCounts,
 } from '../../../types/statistics/citizen-screening'
+import type { CitizenPoleState } from '../../../types/common/enums'
 import { formatNightOf } from '../../../utils/citizen-report/citizenReviewFormat'
 import {
   DATA_SOURCE_LABELS_VN,
@@ -55,6 +56,16 @@ const OUTCOMES: { key: keyof CitizenScreeningOutcome; label: string; hint: strin
   { key: 'resolved', label: 'Đã sửa', hint: 'Sự cố đã khắc phục hoặc đã nghiệm thu', color: '#10b981' },
   { key: 'fault_rejected', label: 'Sự cố bị bác', hint: 'Đã nhận báo cáo, sau đó sự cố bị từ chối', color: '#94a3b8' },
 ]
+
+// Việc còn dang dở nhất của từng cột bị báo (drift ST-16); backend xếp ưu tiên, FE chỉ đặt nhãn
+const POLE_STATES: Record<CitizenPoleState, { label: string; hint: string; className: string }> = {
+  awaiting_review: { label: 'Chờ duyệt', hint: 'Còn báo cáo Quản lý chưa quyết', className: 'bg-[#eef6fd] text-[#0B72D9]' },
+  no_work_order: { label: 'Chưa có phiếu', hint: 'Đã nhận sự cố nhưng chưa gắn vào phiếu nào', className: 'bg-red-50 text-red-700' },
+  has_work_order: { label: 'Đã có phiếu', hint: 'Đã gắn phiếu công việc, chưa bắt đầu sửa', className: 'bg-amber-50 text-amber-700' },
+  in_repair: { label: 'Đang sửa', hint: 'Sự cố đang được xử lý', className: 'bg-indigo-50 text-indigo-700' },
+  repaired: { label: 'Đã sửa', hint: 'Sự cố đã khắc phục hoặc đã nghiệm thu', className: 'bg-emerald-50 text-emerald-700' },
+  no_fault: { label: 'Không có sự cố', hint: 'Báo cáo bị từ chối, hoặc sự cố bị bác', className: 'bg-slate-100 text-slate-600' },
+}
 
 // Báo cáo Quản lý đã quyết, tách khỏi các ô "đang chờ" ở trên
 const DecidedStrip: React.FC<{ source: CitizenScreeningSource; onOpenTaken: () => void }> = ({ source, onOpenTaken }) => {
@@ -273,6 +284,7 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
                   <tr className="text-slate-500 text-left">
                     <th className="py-1.5 font-semibold">Cột</th>
                     <th className="py-1.5 font-semibold">Tuyến</th>
+                    <th className="py-1.5 font-semibold">Tình trạng</th>
                     <th className="py-1.5 font-semibold text-right">Báo cáo</th>
                     <th className="py-1.5 font-semibold text-right">Lượt gửi</th>
                     <th className="py-1.5 font-semibold text-right" title="Dân báo tắt, CV thấy sáng">Lệch CV</th>
@@ -285,6 +297,19 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
                       <td className="py-1.5 font-semibold text-slate-800">{code(p.pole_id)}</td>
                       <td className="py-1.5 truncate max-w-[140px]">
                         {p.segment_id ? segmentNameMap[p.segment_id] || p.segment_id : 'Chưa phân tuyến'}
+                      </td>
+                      <td data-label="Tình trạng" className="py-1.5">
+                        {/* Backend cũ chưa trả state thì hiện '-' */}
+                        {POLE_STATES[p.state] ? (
+                          <span
+                            title={POLE_STATES[p.state].hint}
+                            className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${POLE_STATES[p.state].className}`}
+                          >
+                            {POLE_STATES[p.state].label}
+                          </span>
+                        ) : (
+                          '-'
+                        )}
                       </td>
                       <td data-label="Báo cáo" className="py-1.5 text-right font-semibold">{p.reports}</td>
                       <td data-label="Lượt gửi" className="py-1.5 text-right">{p.submissions}</td>

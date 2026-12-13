@@ -13,6 +13,8 @@ export type CitizenClaim = 'lamp_out' | 'lamp_dim' | 'other'
 
 export type CitizenPhotoHint = 'lamp_on' | 'lamp_off' | 'inconclusive'
 
+export type CitizenPoleState = 'awaiting_review' | 'no_work_order' | 'has_work_order' | 'in_repair' | 'repaired' | 'no_fault'
+
 export type CitizenReportKind = 'lamp_out' | 'lamp_dim' | 'pole_damaged' | 'other'
 
 export type CitizenReportStatus = 'pending' | 'accepted' | 'merged' | 'rejected'
