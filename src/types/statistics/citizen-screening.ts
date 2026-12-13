@@ -32,6 +32,13 @@ export interface CitizenScreeningNight {
     contradicted: number
 }
 
+export interface CitizenScreeningOutcome {
+    waiting: number
+    in_progress: number
+    resolved: number
+    fault_rejected: number
+}
+
 export interface CitizenScreeningPending {
     by_verdict: CitizenScreeningVerdictCounts
     contradicted: number
@@ -52,6 +59,7 @@ export interface CitizenScreeningSource {
     submissions: number
     far_from_pole: number
     by_status: CitizenScreeningStatusCounts
+    outcome: CitizenScreeningOutcome
     by_verdict: CitizenScreeningVerdictCounts
     pending: CitizenScreeningPending
     by_claim: CitizenScreeningClaim[]

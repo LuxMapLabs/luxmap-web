@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { renderWithSagaStore } from '../utils/sagaStore'
 import dashboardReducer from '../../feature/dashboard/dashboardSlice'
 import dashboardSaga from '../../feature/dashboard/dashboardSaga'
@@ -52,6 +52,7 @@ const screeningStats = (verdict: 'not_analyzed' | 'cv_off'): CitizenScreeningSta
     submissions: 1,
     far_from_pole: 0,
     by_status: { pending: 1, accepted: 0, merged: 0, rejected: 0 },
+    outcome: { waiting: 0, in_progress: 0, resolved: 0, fault_rejected: 0 },
     by_verdict: {
       cv_off: verdict === 'cv_off' ? 1 : 0,
       cv_on: 0,
@@ -87,11 +88,18 @@ const screeningStats = (verdict: 'not_analyzed' | 'cv_off'): CitizenScreeningSta
   }],
 })
 
+const QueueStub = () => (
+  <>
+    <h1>Hàng chờ duyệt</h1>
+    <p data-testid="queue-query">{useLocation().search}</p>
+  </>
+)
+
 const renderDashboard = () => renderWithSagaStore(
   <MemoryRouter initialEntries={['/dashboard']}>
     <Routes>
       <Route path="/dashboard" element={<ManagerDashboardPage />} />
-      <Route path="/citizen-reports" element={<h1>Hàng chờ duyệt</h1>} />
+      <Route path="/citizen-reports" element={<QueueStub />} />
     </Routes>
   </MemoryRouter>,
   {
@@ -255,6 +263,47 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     expect(screen.getByTitle('CV thấy đèn tắt trên ảnh, chỉ là gợi ý')).toHaveTextContent('3 (60%)')
     // Số đo CV so với quyết định của Quản lý không nằm trên dashboard vận hành
     expect(document.body).not.toHaveTextContent(/Mức khớp|CV so với quyết định|spam|Nghi nhầm/)
+  })
+
+  it('báo cáo đã xử lý: số đã quyết và trạng thái sự cố, mở hàng chờ đúng bộ lọc đã nhận', async () => {
+    const stats = screeningStats('cv_off')
+    stats.sources[0] = {
+      ...stats.sources[0],
+      reports: 13,
+      by_status: { pending: 1, accepted: 7, merged: 3, rejected: 2 },
+      outcome: { waiting: 4, in_progress: 1, resolved: 3, fault_rejected: 2 },
+    }
+    api.fetchCitizenScreeningStatistics.mockResolvedValue(stats)
+    renderDashboard()
+    await tick(0)
+    expect(screen.getByText('Đã xử lý 12 báo cáo')).toBeInTheDocument()
+    expect(screen.getByText('7 nhận · 3 gộp · 2 từ chối')).toBeInTheDocument()
+    expect(screen.getByText('Sự cố của 10 báo cáo đã nhận hoặc gộp:')).toBeInTheDocument()
+    expect(screen.getByTitle('Sự cố chưa được bắt đầu xử lý')).toHaveTextContent('Chờ sửa4')
+    expect(screen.getByTitle('Sự cố đang được xử lý')).toHaveTextContent('Đang sửa1')
+    expect(screen.getByTitle('Sự cố đã khắc phục hoặc đã nghiệm thu')).toHaveTextContent('Đã sửa3')
+    expect(screen.getByTitle('Đã nhận báo cáo, sau đó sự cố bị từ chối')).toHaveTextContent('Sự cố bị bác2')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo đã nhận' }))
+    expect(screen.getByTestId('queue-query')).toHaveTextContent('?status=accepted,merged')
+  })
+
+  it('backend chưa trả outcome thì vẫn hiện số đã quyết, không vỡ thẻ', async () => {
+    const stats = screeningStats('cv_off')
+    stats.sources[0] = {
+      ...stats.sources[0],
+      reports: 2,
+      by_status: { pending: 1, accepted: 1, merged: 0, rejected: 0 },
+      outcome: undefined as never,
+    }
+    api.fetchCitizenScreeningStatistics.mockResolvedValue(stats)
+    renderDashboard()
+    await tick(0)
+    expect(screen.getByText('Đã xử lý 1 báo cáo')).toBeInTheDocument()
+    expect(screen.queryByText(/Sự cố của/)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mở hàng chờ duyệt' }))
+    expect(screen.getByTestId('queue-query')).toHaveTextContent('?status=pending')
   })
 
   it('tải lại lỗi cùng tuyến thì giữ số liệu cũ, lần sau tải được lại thì cập nhật', async () => {
