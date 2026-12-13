@@ -70,6 +70,7 @@ import { RepairVerifyConfirmModal } from './RepairVerifyConfirmModal'
 import { MaintenanceTargetList } from './MaintenanceTargetList'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
+import { evidenceCaption } from '../../../utils/work-schedule/evidenceLabel'
 import { luxAwaitingVerdict, luxVerdict } from '../../../utils/work-schedule/luxVerdict'
 
 interface CaseDetailModalProps {
@@ -1891,26 +1892,40 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       </div>
                     ) : previewEvidence.length > 0 ? (
                       <div className="grid grid-cols-3 gap-2 select-none">
-                        {previewEvidence.slice(0, 3).map((ev, idx) => (
-                          <div
-                            key={ev.evidence_id || idx}
-                            className="relative rounded-xl overflow-hidden aspect-4/3 border border-slate-200 shadow-2xs bg-slate-950"
+                        {/* Quá 3 ảnh: hiện 2 ảnh đầu và ô "+N ảnh" mở báo cáo hiện trường (xem đủ, gom theo cột) */}
+                        {previewEvidence.slice(0, previewEvidence.length > 3 ? 2 : 3).map((ev, idx) => {
+                          const caption = evidenceCaption(ev, code, cabinetCode)
+                          return (
+                            <div
+                              key={ev.evidence_id || idx}
+                              className="relative rounded-xl overflow-hidden aspect-4/3 border border-slate-200 shadow-2xs bg-slate-950"
+                            >
+                              <EvidenceImage
+                                evidenceId={ev.evidence_id}
+                                fallbackSrc={ev.thumbnail_url || ev.original_url || undefined}
+                                alt={`Bằng chứng ${idx + 1}: ${caption}`}
+                                className="w-full h-full object-cover"
+                              />
+                              <span
+                                title={caption}
+                                className="absolute bottom-1 inset-x-1 text-center bg-slate-900/80 text-white text-[9px] font-bold rounded py-0.5 px-1 truncate"
+                              >
+                                {caption}
+                              </span>
+                            </div>
+                          )
+                        })}
+                        {previewEvidence.length > 3 && (
+                          <button
+                            type="button"
+                            onClick={() => setIsFieldReportModalOpen(true)}
+                            title="Mở báo cáo hiện trường để xem đủ ảnh"
+                            className="rounded-xl aspect-4/3 border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 font-black text-sm flex flex-col items-center justify-center gap-0.5 transition cursor-pointer"
                           >
-                            <EvidenceImage
-                              evidenceId={ev.evidence_id}
-                              fallbackSrc={ev.thumbnail_url || ev.original_url || undefined}
-                              alt={`Bằng chứng ${idx + 1}`}
-                              className="w-full h-full object-cover"
-                            />
-                            <span className="absolute bottom-1 inset-x-1 text-center bg-slate-900/80 text-white text-[9px] font-bold rounded py-0.5 truncate">
-                              {ev.kind === 'before'
-                                ? 'Trước sửa chữa'
-                                : ev.kind === 'after'
-                                ? 'Sau sửa chữa'
-                                : 'Hiện trường'}
-                            </span>
-                          </div>
-                        ))}
+                            +{previewEvidence.length - 2} ảnh
+                            <span className="text-[10px] font-semibold text-slate-500">Xem báo cáo</span>
+                          </button>
+                        )}
                       </div>
                     ) : (
                       <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500 text-center">

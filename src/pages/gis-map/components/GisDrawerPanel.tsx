@@ -58,6 +58,7 @@ import { relayWaitClass } from '../../../utils/iot/relayWait'
 import { RelayPendingNote, RelaySpinner } from './RelayPending'
 import { FeederElectricalSummary } from './FeederElectricalSummary'
 import { segmentDisplayCode } from '../../../utils/gis-map/gisSearchUtils'
+import { poleStatusConfidenceText, poleStatusSourceLabel } from '../../../utils/gis-map/poleStatusSource'
 import { formatDate } from '../../../utils/dateUtils'
 import { isManager } from '../../../utils/roleUtils'
 import {
@@ -764,6 +765,28 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                       .join(' · ')
                   : `${segmentDisplayCode(activeSegmentDetail)} · ${activeSegmentDetail.name}`}
               </div>
+              {/* Nguồn đã xác lập trạng thái hiện tại (PSS-1/2). determined_at là lần quan sát gần nhất, có thể mới hơn lúc xác lập nguồn */}
+              {selectedPole && poleId && poleDetail?.pole_id === poleId && poleDetail.current_status && (() => {
+                const status = poleDetail.current_status
+                const confidence = poleStatusConfidenceText(status.status_confidence)
+                return (
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Trạng thái theo:{' '}
+                    <span className="font-semibold text-slate-700 dark:text-slate-300">
+                      {poleStatusSourceLabel(status.source_channel)}
+                    </span>
+                    {status.work_order_id && (
+                      <>
+                        {' · phiếu '}
+                        <span className="font-mono">{status.work_order_id}</span>
+                      </>
+                    )}
+                    {confidence && ` · tin cậy ${confidence}`}
+                    {status.determined_at &&
+                      ` · quan sát gần nhất ${new Date(status.determined_at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}`}
+                  </div>
+                )
+              })()}
             </div>
           </div>
 

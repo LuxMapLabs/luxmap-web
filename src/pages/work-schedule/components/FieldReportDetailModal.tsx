@@ -2128,7 +2128,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                       <Wrench className="w-3.5 h-3.5 text-emerald-600" />
                       {phase.phaseType === 'maintenance'
                         ? 'Vật tư Kỹ sư đã sử dụng khi bảo dưỡng'
-                        : 'Vật tư Kỹ sư thực tế đã thay tại hiện trường'}
+                        : 'Vật tư phụ đã thay (ngoài bộ đèn)'}
                     </span>
                     <div className="text-xs font-bold text-emerald-950 leading-relaxed bg-emerald-50/70 p-2.5 rounded-xl border border-emerald-200">
                       {effectiveUsedMaterials ||
@@ -2139,6 +2139,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                     <p className="text-[11px] text-slate-400">
                       Báo cáo vật tư thực tế do Kỹ sư hiện trường nhập khi hoàn tất{' '}
                       {phase.phaseType === 'maintenance' ? 'bảo dưỡng' : 'sửa chữa'}.
+                      {phase.phaseType === 'repair' && isTargetDetail && ' Bộ đèn thay mới xem ở mục "Khai báo bộ đèn theo cột" phía trên.'}
                     </p>
                   </div>
                 </div>

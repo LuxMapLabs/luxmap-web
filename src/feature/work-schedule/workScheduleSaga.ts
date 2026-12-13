@@ -17,7 +17,6 @@ import type {
   PolePhotoItemPagedResult,
   PolePhotoItem,
   PolePhotoDecisionRequest,
-  EvidenceItemPagedResult,
   AutoDispatchPreview,
 } from '../../types/workorders/orders'
 import { fetchFaultsList, fetchSegmentsList } from '../dashboard/dashboardAPI'
@@ -1041,17 +1040,17 @@ export function* handleFetchCasePreview(action: PayloadAction<CasePreviewRequest
   try {
     if (isMaintenance) {
       // Phiếu bảo dưỡng không có cột: tải danh sách tủ / node thay cho /poles
-      const [assetsRes, evidenceRes]: [WorkOrderAssetItemPagedResult | null, EvidenceItemPagedResult | null] =
+      const [assetsRes, evidenceRes]: [WorkOrderAssetItemPagedResult | null, EvidenceItem[] | null] =
         yield all([
           call(callOrNull<WorkOrderAssetItemPagedResult>, () => workScheduleAPI.getWorkOrderAssets(workOrderId)),
-          call(callOrNull<EvidenceItemPagedResult>, () => workScheduleAPI.getWorkOrderEvidence(workOrderId)),
+          call(callOrNull<EvidenceItem[]>, () => workScheduleAPI.getAllWorkOrderEvidence(workOrderId)),
         ])
       yield put(
         fetchCasePreviewSuccess({
           workOrderId,
           poles: [],
           polePhotos: [],
-          evidence: evidenceRes?.items || [],
+          evidence: evidenceRes || [],
           conflictFaults: [],
           assets: assetsRes?.items || [],
           assetsFailed: assetsRes === null,
@@ -1094,19 +1093,17 @@ export function* handleFetchCasePreview(action: PayloadAction<CasePreviewRequest
         })
       )
     } else {
-      const [polesRes, evidenceRes]: [WorkOrderPolePagedResult | null, EvidenceItemPagedResult | null] =
+      const [polesRes, evidenceRes]: [WorkOrderPolePagedResult | null, EvidenceItem[] | null] =
         yield all([
           call(callOrNull<WorkOrderPolePagedResult>, () => workScheduleAPI.getWorkOrderPoles(workOrderId)),
-          call(callOrNull<EvidenceItemPagedResult>, () =>
-            workScheduleAPI.getWorkOrderEvidence(workOrderId)
-          ),
+          call(callOrNull<EvidenceItem[]>, () => workScheduleAPI.getAllWorkOrderEvidence(workOrderId)),
         ])
       yield put(
         fetchCasePreviewSuccess({
           workOrderId,
           poles: polesRes?.items || [],
           polePhotos: [],
-          evidence: evidenceRes?.items || [],
+          evidence: evidenceRes || [],
           conflictFaults: [],
           assets: [],
           assetsFailed: false,

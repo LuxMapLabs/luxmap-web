@@ -83,7 +83,7 @@ describe('Phiếu bảo dưỡng — tải danh sách tài sản', () => {
 
   it('Chi tiết sự vụ: gọi /assets thay cho /poles', async () => {
     mocked(workScheduleAPI.getWorkOrderAssets).mockResolvedValue({ items: [cabinet, deletedNode] })
-    mocked(workScheduleAPI.getWorkOrderEvidence).mockResolvedValue({ items: [] })
+    mocked(workScheduleAPI.getAllWorkOrderEvidence).mockResolvedValue([])
 
     const out = await runWith(
       handleFetchCasePreview,
@@ -107,7 +107,7 @@ describe('Phiếu bảo dưỡng — tải danh sách tài sản', () => {
 
   it('Chi tiết sự vụ: /assets lỗi thì đánh dấu assetsFailed, phần khác vẫn tải', async () => {
     mocked(workScheduleAPI.getWorkOrderAssets).mockRejectedValue(new Error('boom'))
-    mocked(workScheduleAPI.getWorkOrderEvidence).mockResolvedValue({ items: [] })
+    mocked(workScheduleAPI.getAllWorkOrderEvidence).mockResolvedValue([])
 
     const out = await runWith(
       handleFetchCasePreview,
@@ -145,7 +145,7 @@ describe('Phiếu bảo dưỡng — tải danh sách tài sản', () => {
 
   it('Phiếu loại khác vẫn gọi /poles, không gọi /assets', async () => {
     mocked(workScheduleAPI.getWorkOrderPoles).mockResolvedValue({ items: [] })
-    mocked(workScheduleAPI.getWorkOrderEvidence).mockResolvedValue({ items: [] })
+    mocked(workScheduleAPI.getAllWorkOrderEvidence).mockResolvedValue([])
 
     await runWith(
       handleFetchCasePreview,
