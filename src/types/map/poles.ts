@@ -2,7 +2,7 @@
  * Auto-generated Types for: map/poles
  * Sinh tự động từ endpoint Backend
  */
-import type { FaultStatus, FaultType, FeederPowerState, FixtureStatus, FixtureType, NodeStatus, PowerSource, Severity, SourceChannel, WarrantyStatus } from '../common/enums'
+import type { FaultStatus, FaultType, FeederPowerState, FixtureStatus, FixtureType, NodeStatus, PowerSource, Severity, WarrantyStatus } from '../common/enums'
 import type { PoleAssetPhotoItem } from '../assets/poles'
 import type { Geometry } from '../common/base'
 
@@ -133,7 +133,8 @@ export interface PoleMapStatus {
     fixture_status?: FixtureStatus
     status_confidence?: number | null
     determined_at?: string | null
-    source_channel?: SourceChannel
+    source_channel?: 'cv' | 'iot' | 'field_report' | 'repair' | null
+    work_order_id?: string | null
 }
 
 export interface PoleProperties {
