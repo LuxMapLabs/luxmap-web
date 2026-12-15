@@ -1,7 +1,8 @@
 import React from 'react'
-import { Lightbulb, AlertTriangle, ZapOff, ShieldAlert, type LucideIcon } from 'lucide-react'
+import { Lightbulb, AlertTriangle, Wrench, ShieldAlert, type LucideIcon } from 'lucide-react'
 import { useCountUp } from '../../../hooks/useCountUp'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../../utils/dashboard/warrantyList'
+import { MAINTENANCE_SOON_DAYS } from '../../../utils/dashboard/maintenanceList'
 
 interface DashboardKpiCardsProps {
   fixtureKpis: {
@@ -13,7 +14,21 @@ interface DashboardKpiCardsProps {
     dimPct: string
     outPct: string
   }
-  faultsCount: number
+  /** Sự cố còn mở (detected / confirmed / in_progress) */
+  openFaultKpis: {
+    total: number
+    detected: number
+    confirmed: number
+    inProgress: number
+    unassigned: number
+  }
+  /** Tủ điện, IoT node quá hạn hoặc đến hạn bảo dưỡng trong MAINTENANCE_SOON_DAYS ngày (cả xã) */
+  maintenanceKpis: {
+    overdue: number
+    soon: number
+    isLoaded: boolean
+  }
+  isSegmentFiltered?: boolean
   warrantyKpis: {
     itemsCount: number
     expiringCount: number
@@ -21,7 +36,7 @@ interface DashboardKpiCardsProps {
   }
   onClickNormal?: () => void
   onClickPendingFaults?: () => void
-  onClickSevereFaults?: () => void
+  onClickMaintenance?: () => void
   onClickWarranty?: () => void
 }
 
@@ -103,15 +118,23 @@ const KpiCard: React.FC<KpiCardProps> = ({
 
 export const DashboardKpiCards: React.FC<DashboardKpiCardsProps> = ({
   fixtureKpis,
-  faultsCount,
+  openFaultKpis,
+  maintenanceKpis,
+  isSegmentFiltered = false,
   warrantyKpis,
   onClickNormal,
   onClickPendingFaults,
-  onClickSevereFaults,
+  onClickMaintenance,
   onClickWarranty,
 }) => {
   const hasPoles = fixtureKpis.totalPoles > 0
   const warrantyTotal = warrantyKpis.expiredCount + warrantyKpis.expiringCount
+  const pctOf = (part: number, total: number) => (total > 0 ? (part / total) * 100 : 0)
+  const faultTotal = openFaultKpis.total
+  const maintenanceTotal = maintenanceKpis.overdue + maintenanceKpis.soon
+  const maintenanceHint = maintenanceKpis.isLoaded
+    ? `${maintenanceKpis.overdue} quá hạn${isSegmentFiltered ? ' · toàn xã' : ''}`
+    : 'Đang tải'
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
       <KpiCard
@@ -122,33 +145,49 @@ export const DashboardKpiCards: React.FC<DashboardKpiCardsProps> = ({
         display={hasPoles ? undefined : '-'}
         suffix="%"
         decimals={1}
-        hint={hasPoles ? `${fixtureKpis.totalNormal} / ${fixtureKpis.totalPoles} cột` : 'Chưa có cột đèn'}
+        hint={
+          hasPoles
+            ? `${fixtureKpis.totalNormal} / ${fixtureKpis.totalPoles} cột · ${fixtureKpis.totalOut} mất sáng`
+            : 'Chưa có cột đèn'
+        }
         tone="ok"
-        parts={[{ pct: Number(fixtureKpis.normalPct), color: '#12a37f' }]}
+        parts={[
+          { pct: Number(fixtureKpis.normalPct), color: '#12a37f' },
+          { pct: Number(fixtureKpis.dimPct), color: '#f5a524' },
+          { pct: Number(fixtureKpis.outPct), color: '#e5484d' },
+        ]}
         title="Cuộn xuống xem biểu đồ phân tích chiếu sáng"
         onClick={onClickNormal}
       />
       <KpiCard
         index={1}
         icon={AlertTriangle}
-        label="Sự cố đang tồn đọng"
-        value={faultsCount}
-        hint={faultsCount > 0 ? 'cần khắc phục' : 'không có sự cố'}
-        tone={faultsCount > 0 ? 'bad' : 'ok'}
-        parts={[{ pct: faultsCount > 0 ? 100 : 0, color: '#e5484d' }]}
-        title="Cuộn xuống bảng giám sát sự cố bóng đèn"
+        label="Sự cố đang mở"
+        value={faultTotal}
+        hint={faultTotal > 0 ? `${openFaultKpis.unassigned} chưa phân lịch` : 'không có sự cố'}
+        tone={faultTotal > 0 ? 'bad' : 'ok'}
+        parts={[
+          { pct: pctOf(openFaultKpis.detected, faultTotal), color: '#94a3b8' },
+          { pct: pctOf(openFaultKpis.confirmed, faultTotal), color: '#e5484d' },
+          { pct: pctOf(openFaultKpis.inProgress, faultTotal), color: '#f5a524' },
+        ]}
+        title={`Chờ xác nhận ${openFaultKpis.detected} · Đã xác nhận ${openFaultKpis.confirmed} · Đang sửa ${openFaultKpis.inProgress}. Bấm để xem bảng giám sát sự cố`}
         onClick={onClickPendingFaults}
       />
       <KpiCard
         index={2}
-        icon={ZapOff}
-        label="Mất sáng nghiêm trọng"
-        value={fixtureKpis.totalOut}
-        hint={`${fixtureKpis.outPct}% số cột`}
-        tone={fixtureKpis.totalOut > 0 ? 'bad' : 'ok'}
-        parts={[{ pct: Number(fixtureKpis.outPct), color: '#e5484d' }]}
-        title="Lọc các cột mất sáng hoàn toàn trong bảng sự cố"
-        onClick={onClickSevereFaults}
+        icon={Wrench}
+        label={`Bảo dưỡng cần xử lý (≤ ${MAINTENANCE_SOON_DAYS} ngày)`}
+        value={maintenanceTotal}
+        display={maintenanceKpis.isLoaded ? undefined : '-'}
+        hint={maintenanceHint}
+        tone={maintenanceKpis.overdue > 0 ? 'bad' : 'warn'}
+        parts={[
+          { pct: pctOf(maintenanceKpis.overdue, maintenanceTotal), color: '#e5484d' },
+          { pct: pctOf(maintenanceKpis.soon, maintenanceTotal), color: '#f5a524' },
+        ]}
+        title="Cuộn xuống bảng bảo dưỡng tủ điện, IoT node"
+        onClick={onClickMaintenance}
       />
       <KpiCard
         index={3}

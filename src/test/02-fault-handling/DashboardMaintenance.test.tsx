@@ -187,6 +187,19 @@ describe('Dashboard · tab Bảo dưỡng tủ, node', () => {
     expect(warranty.getAttribute('aria-selected')).toBe('true')
   })
 
+  it('thẻ KPI bảo dưỡng đếm quá hạn + sắp tới, bấm thì quay về tab Bảo dưỡng', async () => {
+    renderPage()
+    // CAB-001 quá hạn, NODE-007 đến hạn hôm nay; CAB-002 còn 12 ngày cũng là sắp tới
+    expect(await screen.findByText('1 quá hạn')).toBeTruthy()
+    const card = screen.getByTitle('Cuộn xuống bảng bảo dưỡng tủ điện, IoT node')
+    await waitFor(() => expect(card.textContent).toContain('3'))
+
+    Element.prototype.scrollIntoView = vi.fn()
+    fireEvent.click(screen.getByTitle('Cuộn xuống bảng theo dõi bảo hành'))
+    fireEvent.click(card)
+    expect(screen.getByRole('tab', { name: /Bảo dưỡng tủ, node/ }).getAttribute('aria-selected')).toBe('true')
+  })
+
   it('hiện tên tủ, số ngày, tiến độ phiếu; không có nút ghi tay hay nút tạo ở đầu tab', async () => {
     renderPage()
     await openTab()
