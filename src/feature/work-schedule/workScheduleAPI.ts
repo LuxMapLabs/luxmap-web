@@ -458,6 +458,25 @@ export const workScheduleAPI = {
   },
 
   /**
+   * Số ca đề xuất của từng loại lịch (chỉ đọc): một lần gọi preview gộp các loại, đếm theo task_kind.
+   * POST /api/v1/work-orders/auto-dispatch/preview
+   */
+  async getAutoDispatchKindCounts(
+    request: AutoDispatchRequest & { task_kinds: TaskKind[] }
+  ): Promise<Record<string, number>> {
+    const preview = await workScheduleAPI.getAutoDispatchPreview(request)
+    const counts: Record<string, number> = {}
+    request.task_kinds.forEach((kind) => {
+      counts[kind] = 0
+    })
+    ;(preview.proposals ?? []).forEach((p) => {
+      const kind = p.task_kind || 'inspection'
+      counts[kind] = (counts[kind] ?? 0) + 1
+    })
+    return counts
+  },
+
+  /**
    * Tạo hàng loạt ca công tác trong một transaction duy nhất (WO-BATCH-1)
    * POST /api/v1/work-orders/batch
    */
