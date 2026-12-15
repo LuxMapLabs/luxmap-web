@@ -148,8 +148,11 @@ describe('Phiếu sửa chữa nhiều tuyến (FaultSelector)', () => {
 
   it('thêm tuyến chỉ tải tuyến đó, không tải lại cả xã; bỏ tuyến thì bỏ luôn sự cố đã chọn', async () => {
     renderWithStore(<RepairHarness />)
-    fireEvent.click(await screen.findByTitle('Thêm tuyến Tuyến B vào phiếu'))
+    await screen.findByTitle('Thêm tuyến Tuyến B vào phiếu')
+    fireEvent.click(screen.getByRole('radio', { name: '10 km' }))
+    fireEvent.click(screen.getByTitle('Thêm tuyến Tuyến B vào phiếu'))
     fireEvent.click(await screen.findByText('Cột POLE-B1'))
+    expect(screen.getByRole('radio', { name: '10 km' })).toHaveProperty('checked', true)
     fireEvent.click(screen.getByText('Cột POLE-A1'))
     expect(lastFaultIds.sort()).toEqual(['F-A1', 'F-B1'])
     expect(screen.getAllByText('Tuyến B').length).toBeGreaterThan(0)
@@ -165,11 +168,15 @@ describe('Phiếu sửa chữa nhiều tuyến (FaultSelector)', () => {
     expect(vi.mocked(faultAPI.getFaults)).toHaveBeenCalledTimes(3)
   })
 
-  it('đủ 3 tuyến thì không gợi ý thêm', async () => {
-    renderWithStore(<RepairHarness />)
+  it('chọn 3 tuyến vẫn có thể gợi ý và thêm tuyến thứ tư', async () => {
+    vi.restoreAllMocks()
+    serveFaults([...repairFaults, fault('F-D', 'SEG-D', 'POLE-D', 10.015)])
+    renderWithStore(<RepairHarness allowed={['SEG-A', 'SEG-B', 'SEG-C', 'SEG-D']} />)
     fireEvent.click(await screen.findByTitle('Thêm tuyến Tuyến B vào phiếu'))
     fireEvent.click(await screen.findByTitle('Thêm tuyến Tuyến C vào phiếu'))
-    expect(await screen.findByText('Đã đủ 3 tuyến cho một phiếu.')).toBeTruthy()
+    fireEvent.click(await screen.findByLabelText('Thêm tuyến SEG-D'))
+    expect(await screen.findByText('Cột POLE-D')).toBeTruthy()
+    expect(screen.getByText('4 tuyến')).toBeTruthy()
   })
 })
 
@@ -187,13 +194,30 @@ describe('Phiếu kiểm tra nhiều tuyến (PoleSelector)', () => {
     vi.restoreAllMocks()
   })
 
-  it('thêm tuyến gần rồi chọn tất cả: cảnh báo khi quá 8 cột nhưng không chặn', async () => {
+  it('9 cột không còn cảnh báo thủ công', async () => {
     renderWithStore(<InspectionHarness />)
     fireEvent.click(await screen.findByTitle('Thêm tuyến Tuyến B vào phiếu'))
     fireEvent.click(await screen.findByText(/Chọn tất cả \(9\)/))
     expect(lastPoleIds).toHaveLength(9)
-    expect(screen.getByText(/Phiếu có 9 cột, nhiều hơn 8 cột/)).toBeTruthy()
+    expect(screen.queryByText(/Phiếu lớn:/)).toBeNull()
     expect(callsOf({ status: 'detected,confirmed', page_size: 200 })).toBe(1)
     expect(callsOf({ segment_id: 'SEG-B', status: 'detected,confirmed', page_size: 200 })).toBe(1)
+  })
+})
+
+
+describe.each(['inspection', 'repair'])('Cảnh báo thủ công %s', (kind) => {
+  afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+  it.each([100, 101])('%i cột: chỉ cảnh báo khi vượt 100, vẫn giữ đủ lựa chọn', async (count) => {
+    const all = Array.from({ length: count }, (_, i) => fault(`F-${i}`, 'SEG-A', `POLE-${i}`, 10, {
+      fault_status: kind === 'inspection' ? 'detected' : 'confirmed',
+    }))
+    serveFaults(all)
+    renderWithStore(kind === 'inspection' ? <InspectionHarness /> : <RepairHarness />)
+    fireEvent.click(await screen.findByText(kind === 'inspection' ? `Chọn tất cả (${count})` : 'Chọn tất cả'))
+    expect(kind === 'inspection' ? lastPoleIds : lastFaultIds).toHaveLength(count)
+    expect(Boolean(screen.queryByText(/Phiếu lớn:/))).toBe(count > 100)
+    if (count > 100) expect(screen.getByText(`Phiếu lớn: ${count} cột, một ca đêm có thể không đủ. Cân nhắc tách phiếu.`)).toBeTruthy()
   })
 })

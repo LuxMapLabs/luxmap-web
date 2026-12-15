@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { useRouteFaultLists } from '../../../hooks/work-schedule/useRouteFaultLists'
 import { severityLabel } from '../../../utils/citizen-report/citizenReviewFormat'
-import { SOFT_MAX_POLES_PER_ORDER, isRepairCandidate } from '../../../utils/work-schedule/nearbySegments'
+import { MANUAL_ORDER_POLE_WARN, isRepairCandidate } from '../../../utils/work-schedule/nearbySegments'
 import { NearbySegmentPicker } from './NearbySegmentPicker'
 
 interface FaultSelectorProps {
@@ -129,11 +129,11 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
     filteredFaults.every((f) => f.fault_id && selectedFaultIds.includes(f.fault_id))
 
   return (
-    <div className="flex flex-col gap-2 p-3.5 bg-emerald-50/40 border border-emerald-200/80 rounded-2xl animate-in fade-in duration-200">
+    <div className="@container flex flex-col gap-2 p-3.5 bg-emerald-50/40 border border-emerald-200/80 rounded-2xl animate-in fade-in duration-200">
       {/* Header khu vực chọn sự cố */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <Wrench className="w-4 h-4 text-emerald-600" />
+          <Wrench className="w-4 h-4 text-blue-600" />
           <label className="text-xs font-black text-slate-900">
             Chỉ định sự cố cần Sửa chữa (*):
           </label>
@@ -151,11 +151,11 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
             >
               {isAllSelected ? (
                 <>
-                  <Square className="w-3 h-3 text-emerald-600" /> Bỏ chọn
+                  <Square className="w-3 h-3 text-blue-600" /> Bỏ chọn
                 </>
               ) : (
                 <>
-                  <CheckSquare className="w-3 h-3 text-emerald-600" /> Chọn tất cả
+                  <CheckSquare className="w-3 h-3 text-blue-600" /> Chọn tất cả
                 </>
               )}
             </button>
@@ -172,7 +172,7 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
       </div>
 
       {/* Tuyến của phiếu và gợi ý tuyến gần đó */}
-      {!isLoading && !error && (
+      <div hidden={isLoading || Boolean(error)}>
         <NearbySegmentPicker
           candidates={nearbyCandidates}
           segmentIds={segmentIds}
@@ -181,12 +181,12 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
           onAdd={handleAddSegment}
           onRemove={handleRemoveSegment}
         />
-      )}
+      </div>
 
       {/* Trạng thái Loading */}
       {isLoading && (
         <div className="flex items-center justify-center p-6 gap-2 text-xs font-semibold text-emerald-700 bg-white rounded-xl border border-emerald-100">
-          <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+          <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
           Đang tải danh sách sự cố...
         </div>
       )}
@@ -195,7 +195,7 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
       {!isLoading && error && (
         <div className="flex items-center justify-between p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-blue-600 shrink-0" />
             <span>{error}</span>
           </div>
           <button
@@ -211,7 +211,7 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
       {/* Trạng thái Tuyến không còn sự cố chưa giao việc */}
       {!isLoading && !error && faults.length === 0 && (
         <div className="py-4 px-3 text-center rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-800 flex flex-col items-center gap-1.5 animate-in fade-in duration-200">
-          <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+          <CheckCircle2 className="w-5 h-5 text-blue-600" />
           <span className="font-extrabold text-emerald-950 text-xs">
             {isMultiSegment
               ? 'Toàn bộ sự cố trên các tuyến đã chọn đều đã được lên lịch xử lý.'
@@ -226,7 +226,7 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
       {/* Ô tìm kiếm khi có nhiều sự cố */}
       {!isLoading && faults.length > 3 && (
         <div className="relative">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-blue-600" />
           <input
             type="text"
             value={searchTerm}
@@ -239,7 +239,7 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
 
       {/* Danh sách thẻ sự cố */}
       {!isLoading && faults.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto custom-scrollbar pr-0.5">
+        <div className="grid grid-cols-1 @min-[560px]:grid-cols-2 gap-2 max-h-56 overflow-y-auto custom-scrollbar pr-0.5">
           {filteredFaults.map((f, index) => {
             const fid = f.fault_id || ''
             const isSelected = selectedFaultIds.includes(fid)
@@ -252,9 +252,10 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
             return (
               <React.Fragment key={fid}>
               {showSegmentHeader && (
-                <div className="sm:col-span-2 text-[11px] font-black text-teal-800 flex items-center gap-1 pt-1">
-                  <MapPin className="w-3 h-3 text-teal-600" />
+                <div className="col-span-full text-[11px] font-black text-teal-800 flex items-center gap-1 pt-1">
+                  <MapPin className="w-3 h-3 text-blue-600" />
                   {segmentName(f.segment_id || '')}
+                  <span className="font-medium text-slate-500">· {filteredFaults.filter((item) => item.segment_id === f.segment_id).length} sự cố</span>
                 </div>
               )}
               <div
@@ -267,19 +268,19 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
               >
                 <div className="mt-0.5 shrink-0">
                   {isSelected ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 fill-emerald-100" />
+                    <CheckCircle2 className="w-4 h-4 text-blue-600 fill-emerald-100" />
                   ) : (
                     <div className="w-4 h-4 rounded-full border border-slate-300 bg-slate-50" />
                   )}
                 </div>
 
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-xs font-extrabold text-slate-900 truncate">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span title={f.pole_id ? code(f.pole_id) : fid} className="w-full whitespace-nowrap text-xs font-bold text-slate-900 truncate">
                       {f.pole_id ? `Cột ${code(f.pole_id)}` : fid}
                     </span>
                     <span
-                      className={`text-[9px] font-black uppercase px-1.5 py-0.2 rounded-md border ${sevColor.bg} ${sevColor.text} ${sevColor.border}`}
+                      className={`shrink-0 whitespace-nowrap text-[9px] font-black uppercase px-1.5 py-0.2 rounded-md border ${sevColor.bg} ${sevColor.text} ${sevColor.border}`}
                     >
                       {severityLabel(f.severity)}
                     </span>
@@ -289,9 +290,9 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
                     {typeLabel}
                   </p>
 
-                  <div className="flex items-center justify-between text-[10px] text-slate-500 mt-1">
-                    <span className="font-mono">{fid}</span>
-                    <span className="font-semibold text-emerald-700 bg-emerald-100/60 px-1 rounded">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-slate-500 mt-1">
+                    <span className="max-w-full truncate whitespace-nowrap font-mono" title={fid}>{fid}</span>
+                    <span className="shrink-0 whitespace-nowrap font-semibold text-emerald-700 bg-emerald-100/60 px-1 rounded">
                       {f.fault_status === 'in_progress' ? 'Đang xử lý' : 'Đã xác nhận'}
                     </span>
                   </div>
@@ -303,13 +304,12 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
         </div>
       )}
 
-      {/* Cảnh báo (không chặn) khi phiếu nhiều cột hơn giới hạn của phân lịch tự động */}
-      {selectedPoleCount > SOFT_MAX_POLES_PER_ORDER && (
+      {/* Cảnh báo mềm cho phiếu thủ công lớn, không chặn tạo */}
+      {selectedPoleCount > MANUAL_ORDER_POLE_WARN && (
         <div className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-xl flex items-center gap-1.5">
-          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+          <AlertTriangle className="w-3.5 h-3.5 text-blue-600 shrink-0" />
           <span>
-            Phiếu có {selectedPoleCount} cột, nhiều hơn {SOFT_MAX_POLES_PER_ORDER} cột của một ca phân lịch tự động. Cân nhắc tách
-            thành nhiều phiếu.
+            Phiếu lớn: {selectedPoleCount} cột, một ca đêm có thể không đủ. Cân nhắc tách phiếu.
           </span>
         </div>
       )}

@@ -462,6 +462,7 @@ export const WorkSchedulePage: React.FC = () => {
   const handleCreateNewCaseSubmit = (payload: {
     title: string
     segment: string
+    segmentIds?: string[]
     initPhase: TaskKind
     assigneeId: string
     assigneeName: string
@@ -501,7 +502,7 @@ export const WorkSchedulePage: React.FC = () => {
     } else if (payload.initPhase === 'survey') {
       // Backend Survey: Yêu cầu commune_id và segment_ids[]
       backendPayload.commune_id = activeCommuneId
-      backendPayload.segment_ids = [segmentId]
+      backendPayload.segment_ids = [...new Set([segmentId, ...(payload.segmentIds || [])])]
     } else if (payload.initPhase === 'inspection') {
       // Backend Inspection: Nếu có fault_ids từ các cột đã chọn thì gửi fault_ids, nếu không có thì gửi segment_id
       if (payload.faultIds && payload.faultIds.length > 0) {
