@@ -24,6 +24,7 @@ import type { TaskKind } from '../../../types/common/enums'
 import type { MaintenanceTarget, WorkOrderAssignee } from '../../../types/workorders/orders'
 import { PoleSelector } from './PoleSelector'
 import { FaultSelector } from './FaultSelector'
+import { NearbySegmentPicker } from './NearbySegmentPicker'
 import { GpsPoleSelector } from './GpsPoleSelector'
 import { IotFaultSelector } from './IotFaultSelector'
 import { MaintenanceAssetSelector } from './MaintenanceAssetSelector'
@@ -70,6 +71,7 @@ interface CreateManualModalProps {
   onSubmit: (payload: {
     title: string
     segment: string
+    segmentIds?: string[]
     initPhase: TaskKind
     assigneeId: string
     assigneeName: string
@@ -136,7 +138,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
   const [selectedCabinetId, setSelectedCabinetId] = useState<string>('__ALL__')
   const [title, setTitle] = useState(initialTitle || '')
   const [segment, setSegment] = useState('')
-  // Sửa chữa / kiểm tra: các tuyến thêm vào phiếu ngoài tuyến chính (tối đa MAX_WORK_ORDER_SEGMENTS tuyến)
+  // Khảo sát / sửa chữa / kiểm tra: các tuyến thêm vào phiếu ngoài tuyến chính (không giới hạn số tuyến)
   const [extraSegmentIds, setExtraSegmentIds] = useState<string[]>([])
   const [selectedPoleIds, setSelectedPoleIds] = useState<string[]>(initialPoleIds || [])
   const [selectedFaultIds, setSelectedFaultIds] = useState<string[]>(initialFaultIds || [])
@@ -178,11 +180,18 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
   // Chỉ gợi ý tuyến cùng xã với tuyến chính: một phiếu thuộc đúng một xã
   const sameCommuneSegmentIds = useMemo(() => {
     const communeId = storeSegments.find((s) => s.segment_id === mainSegmentId)?.commune_id
+    if (initPhase === 'survey' && !communeId) return []
     if (storeSegments.length === 0) return Object.keys(segmentNames || {})
     return storeSegments
       .filter((s) => s.segment_id && (!communeId || s.commune_id === communeId))
       .map((s) => s.segment_id as string)
-  }, [storeSegments, segmentNames, mainSegmentId])
+  }, [storeSegments, segmentNames, mainSegmentId, initPhase])
+  const surveyPoles = useMemo(() => storePoles.map((pole) => ({
+    pole_id: pole.pole_id,
+    segment_id: pole.segment_id,
+    lat: pole.location?.lat ?? null,
+    lng: pole.location?.lng ?? null,
+  })), [storePoles])
   const handleRouteSegmentIdsChange = useCallback((ids: string[]) => setExtraSegmentIds(ids.slice(1)), [])
 
   // Tải danh sách tuyến đường & cột từ Redux Saga khi mở modal
@@ -433,7 +442,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
     let effectiveTitle = title.trim()
     let effectiveNotes = notes.trim()
     const segmentShortName = segment.split(' (')[0]
-    // Sửa chữa / kiểm tra nhiều tuyến: "Tuyến A, Tuyến B" hoặc "Tuyến A, Tuyến B +1 tuyến"
+    // Phiếu nhiều tuyến: "Tuyến A, Tuyến B" hoặc "Tuyến A, Tuyến B +1 tuyến"
     const routeTitle = extraSegmentIds.length > 0 ? segmentTitleList(routeSegmentIds.map(segmentName)) : segmentShortName
 
     if (initPhase === 'pole_gps_update') {
@@ -476,13 +485,16 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
       }
     } else if (!isMaintenance) {
       if (!effectiveTitle) {
-        effectiveTitle = `Khảo sát đêm tuyến ${segmentShortName}`
+        effectiveTitle = extraSegmentIds.length > 0
+          ? `Khảo sát đêm: ${routeTitle}`
+          : `Khảo sát đêm tuyến ${segmentShortName}`
       }
     }
 
     onSubmit({
       title: effectiveTitle,
       segment: isIotCabinetFault || isMaintenance ? '' : segment,
+      segmentIds: initPhase === 'survey' ? routeSegmentIds : undefined,
       initPhase,
       assigneeId,
       assigneeName,
@@ -596,10 +608,10 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
             {/* Tiêu đề vụ việc (ẩn khi là Cập nhật vị trí cột để đúng thứ tự Tuyến -> Cột -> Kỹ sư -> Ngày -> File -> Note) */}
             {initPhase !== 'pole_gps_update' && (
               <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-bold text-slate-700">Tiêu đề sự vụ (*):</label>
+                <label className="text-xs font-bold text-slate-700">Tiêu đề sự vụ{initPhase === 'survey' ? ' (tự sinh nếu để trống)' : ' (*)'}:</label>
                 <input
                   type="text"
-                  required
+                  required={initPhase !== 'survey'}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder={
@@ -788,6 +800,19 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                     }
                   />
                 </div>
+
+                {initPhase === 'survey' && mainSegmentId && (
+                  <div className="@container">
+                    <NearbySegmentPicker
+                      survey={{ poles: surveyPoles, segments: storeSegments }}
+                      segmentIds={routeSegmentIds}
+                      allowedSegmentIds={sameCommuneSegmentIds}
+                      segmentName={segmentName}
+                      onAdd={(id) => handleRouteSegmentIdsChange([...routeSegmentIds, id])}
+                      onRemove={(id) => handleRouteSegmentIdsChange(routeSegmentIds.filter((s) => s !== id))}
+                    />
+                  </div>
+                )}
 
                 {/* Cập nhật vị trí cột: Chọn cột trên tuyến (sort chưa có GPS lên đầu + tìm kiếm) */}
                 {initPhase === 'pole_gps_update' && (
