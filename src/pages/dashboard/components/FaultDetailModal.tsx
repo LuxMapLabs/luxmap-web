@@ -15,6 +15,7 @@ import {
 } from '../../../feature/faults/faultSlice'
 import { getFaultProgressInfo } from './FaultsTableCard'
 import { iotAnomalyLabel } from '../../../constants/iot'
+import { formatFaultNoteLines } from '../../../utils/faults/faultNote'
 import { adminReportLabel, canCompleteAdminReport, canReportFaultToAdmin, isAdminHandledFault } from '../../../utils/faults/adminReport'
 
 /** Nhãn trạng thái email trong phản hồi báo Admin */
@@ -364,9 +365,10 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
               <AlertCircle className="w-3.5 h-3.5 text-slate-400" />
               Mô tả chi tiết:
             </span>
-            <p className="text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-100 leading-relaxed font-sans">
+            {/* Ghi chú backend: mỗi sự kiện (phục hồi / tái phát) một dòng */}
+            <p className="text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-100 leading-relaxed font-sans whitespace-pre-line">
               {fault.note
-                ? fault.note
+                ? formatFaultNoteLines(fault.note, feederCode).join('\n')
                 : fault.iot_anomaly_code
                 ? `Cảnh báo thiết bị IoT: ${iotAnomalyLabel(fault.iot_anomaly_code)} (${fault.iot_anomaly_code}).`
                 : isOffline

@@ -37,18 +37,20 @@ interface TablePagerProps {
   page: number
   totalPages: number
   onPageChange: (page: number) => void
+  /** Đang tải trang mới: khoá cả hai nút */
+  disabled?: boolean
 }
 
 const PAGER_BUTTON =
   'flex h-7 w-7 max-md:h-11 max-md:w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 cursor-pointer disabled:cursor-default disabled:opacity-40'
 
 /** Nút chuyển trang của các bảng trong thẻ "Bảo hành và bảo dưỡng" */
-export const TablePager: React.FC<TablePagerProps> = ({ page, totalPages, onPageChange }) => (
+export const TablePager: React.FC<TablePagerProps> = ({ page, totalPages, onPageChange, disabled = false }) => (
   <div className="flex items-center gap-2">
     <button
       type="button"
       onClick={() => onPageChange(page - 1)}
-      disabled={page <= 1}
+      disabled={disabled || page <= 1}
       aria-label="Trang trước"
       className={PAGER_BUTTON}
     >
@@ -60,7 +62,7 @@ export const TablePager: React.FC<TablePagerProps> = ({ page, totalPages, onPage
     <button
       type="button"
       onClick={() => onPageChange(page + 1)}
-      disabled={page >= totalPages}
+      disabled={disabled || page >= totalPages}
       aria-label="Trang sau"
       className={PAGER_BUTTON}
     >

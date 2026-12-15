@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, Info } from 'lucide-react'
+import { AlertTriangle, Check, Info } from 'lucide-react'
 import type { RootState } from '../../../redux/rootReducer'
 import type { MaintenanceDueItem } from '../../../types/assets/maintenance-due'
 import type { MaintenanceTarget } from '../../../types/workorders/orders'
@@ -12,6 +12,7 @@ import { maintenanceTargetKey, toMaintenanceTarget } from '../../../utils/assets
 import { formatDate } from '../../../utils/dateUtils'
 import {
   MAINTENANCE_SOON_DAYS,
+  MAINTENANCE_SOON_OPTIONS,
   daysUntilDue,
   filterMaintenanceItems,
   maintenanceDueLabel,
@@ -43,6 +44,7 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
   )
   const hasUnknown = Boolean(unknownCounts && unknownCounts.cabinet + unknownCounts.iotNode > 0)
   const [tab, setTab] = useState<MaintenanceListTab>('all')
+  const [soonDays, setSoonDays] = useState<number>(MAINTENANCE_SOON_DAYS)
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [opened, setOpened] = useState<MaintenanceDueItem | null>(null)
@@ -57,10 +59,11 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
   const labelOf = (item: MaintenanceDueItem) =>
     item.asset_kind === 'iot_node' ? item.asset_id || '-' : cabinetName(item.asset_id)
 
-  const countOf = (key: MaintenanceListTab) => filterMaintenanceItems(items, key, '', today, cabinetName).length
+  const countOf = (key: MaintenanceListTab) =>
+    filterMaintenanceItems(items, key, '', today, cabinetName, soonDays).length
   const filtered = useMemo(
-    () => filterMaintenanceItems(items, tab, query, today, cabinetName),
-    [items, tab, query, today, cabinetName]
+    () => filterMaintenanceItems(items, tab, query, today, cabinetName, soonDays),
+    [items, tab, query, today, cabinetName, soonDays]
   )
   const view = paginate(filtered, page)
   const reload = () => dispatch(fetchDashboardMaintenanceRequest())
@@ -96,7 +99,7 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
           items={[
             { key: 'all', label: 'Tất cả', count: items.length },
             { key: 'overdue', label: 'Quá hạn', count: countOf('overdue') },
-            { key: 'soon', label: `Sắp tới ≤ ${MAINTENANCE_SOON_DAYS} ngày`, count: countOf('soon') },
+            { key: 'soon', label: `Sắp tới ≤ ${soonDays} ngày`, count: countOf('soon') },
           ]}
         />
         <TableSearchBox
@@ -109,6 +112,37 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
           ariaLabel="Tìm tủ điện hoặc IoT node theo mã, tên"
         />
       </div>
+
+      {tab === 'soon' && (
+        <div role="group" aria-label="Lọc theo số ngày tới hạn" className="flex flex-wrap items-center gap-2 px-6 pb-4 text-xs">
+          <span className="mr-1 font-bold text-slate-600">Đến hạn trong:</span>
+          {MAINTENANCE_SOON_OPTIONS.map((days) => {
+            const active = soonDays === days
+            return (
+              <button
+                key={days}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setSoonDays(days)
+                  setPage(1)
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-bold cursor-pointer select-none transition-all duration-200 ${
+                  active
+                    ? 'bg-sky-50 text-sky-700 border-sky-300 ring-2 ring-sky-200 shadow-md shadow-sky-200/60 -translate-y-0.5'
+                    : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-white hover:text-slate-700 hover:shadow-xs'
+                }`}
+              >
+                <Check
+                  className={`h-3.5 shrink-0 transition-all duration-200 ${active ? 'w-3.5 opacity-100' : 'w-0 opacity-0 -ml-1.5'}`}
+                  aria-hidden
+                />
+                {days} ngày
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       {(isSegmentFiltered || hasUnknown || error) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-6 pb-3 text-[11px] text-slate-500">
@@ -173,7 +207,7 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
                   <tr
                     key={`${item.asset_kind}-${item.asset_id}`}
                     onClick={() => setOpened(item)}
-                    title="Bấm vào hàng để xem lần bảo dưỡng gần nhất"
+                    title="Bấm vào hàng để xem lịch sử bảo dưỡng"
                     className="group cursor-pointer border-b border-[#eef2f6] transition-colors duration-150 shadow-[inset_3px_0_0_transparent] hover:bg-teal-50/40 hover:shadow-[inset_3px_0_0_var(--color-blue-600)]"
                   >
                     <td className="py-3 px-6">
@@ -242,7 +276,7 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
                         tab === 'overdue'
                           ? 'quá hạn bảo dưỡng'
                           : tab === 'soon'
-                            ? `đến hạn bảo dưỡng trong ${MAINTENANCE_SOON_DAYS} ngày tới`
+                            ? `đến hạn bảo dưỡng trong ${soonDays} ngày tới`
                             : `quá hạn hoặc đến hạn bảo dưỡng trong ${MAINTENANCE_SOON_DAYS} ngày tới`
                       }`}
                 </td>
