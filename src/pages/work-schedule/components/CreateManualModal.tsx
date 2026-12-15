@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import {
   X,
@@ -29,6 +29,7 @@ import { IotFaultSelector } from './IotFaultSelector'
 import { MaintenanceAssetSelector } from './MaintenanceAssetSelector'
 import { maintenanceTargetKey } from '../../../utils/assets/maintenanceWorkOrder'
 import { extractSegmentId } from '../../../utils/work-schedule/poleUtils'
+import { segmentTitleList } from '../../../utils/work-schedule/nearbySegments'
 import { OpsSelect } from '../../../components/ops/OpsSelect'
 import { LateNightScheduleWarning } from './LateNightScheduleWarning'
 import { iotAnomalyLabel } from '../../../constants/iot'
@@ -135,6 +136,8 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
   const [selectedCabinetId, setSelectedCabinetId] = useState<string>('__ALL__')
   const [title, setTitle] = useState(initialTitle || '')
   const [segment, setSegment] = useState('')
+  // Sửa chữa / kiểm tra: các tuyến thêm vào phiếu ngoài tuyến chính (tối đa MAX_WORK_ORDER_SEGMENTS tuyến)
+  const [extraSegmentIds, setExtraSegmentIds] = useState<string[]>([])
   const [selectedPoleIds, setSelectedPoleIds] = useState<string[]>(initialPoleIds || [])
   const [selectedFaultIds, setSelectedFaultIds] = useState<string[]>(initialFaultIds || [])
   const [selectedTargets, setSelectedTargets] = useState<MaintenanceTarget[]>(initialMaintenanceTargets || [])
@@ -162,6 +165,25 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
     }
     return []
   }, [storeSegments, segmentNames])
+
+  const mainSegmentId = extractSegmentId(segment)
+  const routeSegmentIds = useMemo(
+    () => (mainSegmentId ? [mainSegmentId, ...extraSegmentIds] : []),
+    [mainSegmentId, extraSegmentIds]
+  )
+  const segmentName = useCallback(
+    (id: string) => storeSegments.find((s) => s.segment_id === id)?.segment_name || segmentNames?.[id] || id,
+    [storeSegments, segmentNames]
+  )
+  // Chỉ gợi ý tuyến cùng xã với tuyến chính: một phiếu thuộc đúng một xã
+  const sameCommuneSegmentIds = useMemo(() => {
+    const communeId = storeSegments.find((s) => s.segment_id === mainSegmentId)?.commune_id
+    if (storeSegments.length === 0) return Object.keys(segmentNames || {})
+    return storeSegments
+      .filter((s) => s.segment_id && (!communeId || s.commune_id === communeId))
+      .map((s) => s.segment_id as string)
+  }, [storeSegments, segmentNames, mainSegmentId])
+  const handleRouteSegmentIdsChange = useCallback((ids: string[]) => setExtraSegmentIds(ids.slice(1)), [])
 
   // Tải danh sách tuyến đường & cột từ Redux Saga khi mở modal
   // Mỗi lần mở chỉ tải một lần: xã chưa có tuyến hoặc tải lỗi thì danh sách vẫn rỗng, tải lại mãi sẽ gọi API liên tục
@@ -242,6 +264,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
       setMaterialsNote('')
       setSelectedPoleIds(initialPoleIds && initialPoleIds.length > 0 ? initialPoleIds : [])
       setSelectedFaultIds(initialFaultIds && initialFaultIds.length > 0 ? initialFaultIds : [])
+      setExtraSegmentIds([])
       setSelectedTargets(initialMaintenanceTargets || [])
       qrPdfCacheRef.current = null
       prevPhaseRef.current = nextPhase
@@ -277,6 +300,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
     if (prevSegmentRef.current !== segment || prevPhaseRef.current !== initPhase) {
       setSelectedPoleIds([])
       setSelectedFaultIds([])
+      setExtraSegmentIds([])
       prevSegmentRef.current = segment
       prevPhaseRef.current = initPhase
     }
@@ -409,6 +433,8 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
     let effectiveTitle = title.trim()
     let effectiveNotes = notes.trim()
     const segmentShortName = segment.split(' (')[0]
+    // Sửa chữa / kiểm tra nhiều tuyến: "Tuyến A, Tuyến B" hoặc "Tuyến A, Tuyến B +1 tuyến"
+    const routeTitle = extraSegmentIds.length > 0 ? segmentTitleList(routeSegmentIds.map(segmentName)) : segmentShortName
 
     if (initPhase === 'pole_gps_update') {
       if (!effectiveTitle) {
@@ -428,7 +454,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
         }
       } else {
         if (!effectiveTitle) {
-          effectiveTitle = `Kiểm tra cột ${selectedPoleIds.join(', ')} - ${segmentShortName}`
+          effectiveTitle = `Kiểm tra cột ${selectedPoleIds.join(', ')} - ${routeTitle}`
         }
         if (selectedPoleIds.length > 0) {
           const poleNote = `[Chỉ định kiểm tra trọng tâm]: ${selectedPoleIds.join(', ')}`
@@ -445,7 +471,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
             ? `Sửa chữa thiết bị IoT ${iotTargetText}`
             : 'Sửa chữa thiết bị IoT'
         } else {
-          effectiveTitle = `Sửa chữa sự cố trên ${segmentShortName}`
+          effectiveTitle = `Sửa chữa sự cố trên ${routeTitle}`
         }
       }
     } else if (!isMaintenance) {
@@ -775,7 +801,10 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                 {/* 2. Với Kiểm tra: Chọn cột đèn có sự cố trên tuyến */}
                 {initPhase === 'inspection' && (
                   <PoleSelector
-                    segmentStr={segment}
+                    segmentIds={routeSegmentIds}
+                    allowedSegmentIds={sameCommuneSegmentIds}
+                    segmentName={segmentName}
+                    onSegmentIdsChange={handleRouteSegmentIdsChange}
                     selectedPoleIds={selectedPoleIds}
                     onChange={(poleIds, faultIds) => {
                       setSelectedPoleIds(poleIds)
@@ -789,7 +818,10 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                 {/* 3. Với Sửa chữa: Chọn trực tiếp các sự cố đã xác nhận cần sửa */}
                 {initPhase === 'repair' && (
                   <FaultSelector
-                    segmentStr={segment}
+                    segmentIds={routeSegmentIds}
+                    allowedSegmentIds={sameCommuneSegmentIds}
+                    segmentName={segmentName}
+                    onSegmentIdsChange={handleRouteSegmentIdsChange}
                     selectedFaultIds={selectedFaultIds}
                     onChange={(faultIds) => {
                       setSelectedFaultIds(faultIds)
