@@ -7,7 +7,9 @@ export type DispatchTaskKind = Extract<TaskKind, 'inspection' | 'repair' | 'pole
 export const DISPATCH_TASK_KINDS: DispatchTaskKind[] = ['inspection', 'repair', 'pole_gps_update']
 
 /** Mặc định khi mở popup: chỉ Kiểm tra — trùng mặc định của backend, tránh tạo hàng loạt phiếu sửa ngoài ý muốn */
-export const DEFAULT_DISPATCH_TASK_KINDS: DispatchTaskKind[] = ['inspection']
+export const DEFAULT_DISPATCH_TASK_KIND: DispatchTaskKind = 'inspection'
+
+export const DISPATCH_DAILY_QUOTA = 2
 
 /** `POST /work-orders/batch` nhận tối đa 50 phiếu mỗi lần */
 export const BATCH_MAX_ITEMS = 50

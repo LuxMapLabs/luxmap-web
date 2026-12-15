@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
 import createSagaMiddleware from 'redux-saga'
@@ -11,6 +11,7 @@ vi.mock('sonner', () => ({
 vi.mock('../../feature/work-schedule/workScheduleAPI', () => ({
   workScheduleAPI: {
     getAutoDispatchPreview: vi.fn(),
+    getAutoDispatchKindCounts: vi.fn(),
     getAssignees: vi.fn(),
     createBatchWorkOrders: vi.fn(),
   },
@@ -72,46 +73,81 @@ const renderModal = () => {
 beforeEach(() => {
   vi.mocked(workScheduleAPI.getAutoDispatchPreview).mockReset()
   vi.mocked(workScheduleAPI.createBatchWorkOrders).mockReset()
-  vi.mocked(workScheduleAPI.getAssignees).mockResolvedValue({ items: [] } as never)
+  vi.mocked(workScheduleAPI.getAutoDispatchKindCounts).mockResolvedValue({ inspection: 1, repair: 2, pole_gps_update: 3 })
+  vi.mocked(workScheduleAPI.getAssignees).mockResolvedValue({ items: [] })
   vi.mocked(fetchFaultsList).mockResolvedValue([])
   vi.mocked(toast.error).mockReset()
 })
 
 describe('AutoDispatchModal — 3 loại lịch', () => {
-  it('mặc định chỉ xin đề xuất Kiểm tra; tích thêm Sửa chữa thì gửi lại cả hai loại', async () => {
+  it('hiện sẵn số ca của cả ba loại trên tab', async () => {
     vi.mocked(workScheduleAPI.getAutoDispatchPreview).mockResolvedValue(preview([proposal(1)]))
     renderModal()
-    await waitFor(() =>
-      expect(workScheduleAPI.getAutoDispatchPreview).toHaveBeenCalledWith({
-        commune_id: 'COM-001',
-        task_kinds: ['inspection'],
-      })
-    )
+
     await screen.findByText('Kiểm tra ca 1')
-    fireEvent.click(screen.getByRole('button', { name: 'Sửa chữa' }))
-    await waitFor(() =>
-      expect(workScheduleAPI.getAutoDispatchPreview).toHaveBeenLastCalledWith({
-        commune_id: 'COM-001',
-        task_kinds: ['inspection', 'repair'],
-      })
-    )
+    await waitFor(() => {
+      expect(screen.getByRole('radio', { name: 'Sửa chữa' }).closest('label')?.textContent).toContain('2')
+    })
+    expect(screen.getByRole('radio', { name: 'Cập nhật vị trí' }).closest('label')?.textContent).toContain('3')
+    expect(workScheduleAPI.getAutoDispatchKindCounts).toHaveBeenCalledWith({
+      commune_id: 'COM-001',
+      task_kinds: ['inspection', 'repair', 'pole_gps_update'],
+    })
   })
 
-  it('ca cập nhật vị trí: không có nhãn mức nghiêm trọng, hiện số cột cần định vị', async () => {
-    vi.mocked(workScheduleAPI.getAutoDispatchPreview).mockResolvedValue(
-      preview([
+  it('mặc định Kiểm tra, luôn chọn một loại và chỉ tải đề xuất cho loại đang chọn', async () => {
+    vi.mocked(workScheduleAPI.getAutoDispatchPreview)
+      .mockResolvedValueOnce(preview([proposal(1)]))
+      .mockResolvedValueOnce(preview([proposal(2, { task_kind: 'repair', title: 'Sửa chữa ca 2' })]))
+      .mockResolvedValueOnce(preview([]))
+    renderModal()
+
+    expect(screen.getByRole('radio', { name: 'Kiểm tra' })).toHaveProperty('checked', true)
+    await screen.findByText('Kiểm tra ca 1')
+    expect(workScheduleAPI.getAutoDispatchPreview).toHaveBeenCalledWith({
+      commune_id: 'COM-001',
+      task_kinds: ['inspection'],
+    })
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Kiểm tra' }))
+    expect(workScheduleAPI.getAutoDispatchPreview).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Sửa chữa' }))
+    await screen.findByText('Sửa chữa ca 2')
+    expect(screen.getByRole('radio', { checked: true })).toBe(screen.getByRole('radio', { name: 'Sửa chữa' }))
+    expect(screen.queryByText('Kiểm tra ca 1')).toBeNull()
+    expect(workScheduleAPI.getAutoDispatchPreview).toHaveBeenLastCalledWith({
+      commune_id: 'COM-001',
+      task_kinds: ['repair'],
+    })
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Cập nhật vị trí' }))
+    expect(await screen.findByText('Không có ca cập nhật vị trí được đề xuất.')).toBeTruthy()
+    expect(workScheduleAPI.getAutoDispatchPreview).toHaveBeenLastCalledWith({
+      commune_id: 'COM-001',
+      task_kinds: ['pole_gps_update'],
+    })
+    expect(workScheduleAPI.getAssignees).toHaveBeenCalledTimes(1)
+    expect(fetchFaultsList).toHaveBeenCalledTimes(1)
+  })
+
+  it('ca cập nhật vị trí hiện số cột cần định vị', async () => {
+    vi.mocked(workScheduleAPI.getAutoDispatchPreview)
+      .mockResolvedValueOnce(preview([]))
+      .mockResolvedValueOnce(preview([
         proposal(1, {
           task_kind: 'pole_gps_update',
           title: 'Cập nhật vị trí 2 cột - Tuyến A',
           fault_ids: [],
           pole_ids: ['POLE-0001', 'POLE-0002'],
-          max_severity: null as never,
+          max_severity: undefined,
         }),
-      ])
-    )
+      ]))
     renderModal()
+    await screen.findByText('Không có ca kiểm tra được đề xuất.')
+    fireEvent.click(screen.getByRole('radio', { name: 'Cập nhật vị trí' }))
     expect(await screen.findByText('2 cột cần định vị')).toBeTruthy()
-    expect(screen.queryByText('ℹ️ Tiêu chuẩn')).toBeNull()
+    expect(screen.queryByText('Tiêu chuẩn')).toBeNull()
   })
 
   it('hiện mục không phân được kèm lý do tiếng Việt', async () => {
@@ -127,13 +163,15 @@ describe('AutoDispatchModal — 3 loại lịch', () => {
   })
 
   it('cảnh báo ca sửa chữa có sự cố IoT đã tự phục hồi', async () => {
-    vi.mocked(workScheduleAPI.getAutoDispatchPreview).mockResolvedValue(
-      preview([proposal(1, { task_kind: 'repair', fault_ids: ['FAULT-7'] })])
-    )
+    vi.mocked(workScheduleAPI.getAutoDispatchPreview)
+      .mockResolvedValueOnce(preview([]))
+      .mockResolvedValueOnce(preview([proposal(1, { task_kind: 'repair', fault_ids: ['FAULT-7'] })]))
     vi.mocked(fetchFaultsList).mockResolvedValue([
       { fault_id: 'FAULT-7', recovered_at: '2099-01-01T00:00:00Z', location: {}, allowed_actions: [], needs_inspection: false } as FaultItem,
     ])
     renderModal()
+    await screen.findByText('Không có ca kiểm tra được đề xuất.')
+    fireEvent.click(screen.getByRole('radio', { name: 'Sửa chữa' }))
     expect(await screen.findByText('1 sự cố đã tự phục hồi')).toBeTruthy()
   })
 
@@ -150,7 +188,7 @@ describe('AutoDispatchModal — 3 loại lịch', () => {
     expect(vi.mocked(workScheduleAPI.createBatchWorkOrders).mock.calls[1][0]).toHaveLength(10)
     await waitFor(() => expect(toast.error).toHaveBeenCalled())
     expect(String(vi.mocked(toast.error).mock.calls[0][0])).toContain('Đã tạo 50/60 ca')
-  }, 20000) // 60 thẻ ca (mỗi thẻ có DatePicker, ô ghi chú) render chậm khi máy bận
+  }, 20000)
 })
 
 describe('AutoDispatchModal — chọn ca và giữ chỉnh sửa', () => {
@@ -169,20 +207,61 @@ describe('AutoDispatchModal — chọn ca và giữ chỉnh sửa', () => {
     expect(screen.getByText('Kiểm tra ca 2')).toBeTruthy()
   })
 
-  it('đổi loại lịch: chỉ tải lại đề xuất, giữ ghi chú đã sửa', async () => {
+  it('hiện sẵn ghi chú và giữ chỉnh sửa khi hủy đổi loại', async () => {
     vi.mocked(workScheduleAPI.getAutoDispatchPreview)
       .mockResolvedValueOnce(preview([proposal(1)]))
-      .mockResolvedValueOnce(preview([proposal(1), proposal(2, { task_kind: 'repair' })]))
+      .mockResolvedValueOnce(preview([]))
+      .mockResolvedValueOnce(preview([proposal(1)]))
     renderModal()
-    await screen.findByText('Kiểm tra ca 1')
-    const note = screen.getAllByPlaceholderText('Ghi chú cho kỹ sư...')[0]
+
+    const note = await screen.findByPlaceholderText('Ghi chú cho kỹ sư...')
     fireEvent.change(note, { target: { value: 'Mang thêm thang' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Sửa chữa' }))
-    await screen.findByText('Kiểm tra ca 2')
-    expect(screen.getAllByPlaceholderText('Ghi chú cho kỹ sư...')[0]).toHaveProperty('value', 'Mang thêm thang')
-    expect(workScheduleAPI.getAssignees).toHaveBeenCalledTimes(1)
-    expect(fetchFaultsList).toHaveBeenCalledTimes(1)
+
+    const repair = () => screen.getByRole('radio', { name: 'Sửa chữa' })
+    fireEvent.click(repair())
+    expect(screen.getByText('Đổi loại sẽ mất các thay đổi chưa duyệt')).toBeTruthy()
+    expect(workScheduleAPI.getAutoDispatchPreview).toHaveBeenCalledTimes(1)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Huỷ' }))
+    expect(screen.getByRole('radio', { checked: true })).toBe(screen.getByRole('radio', { name: 'Kiểm tra' }))
+    expect(note).toHaveProperty('value', 'Mang thêm thang')
+
+    fireEvent.click(repair())
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Đổi loại' }))
+    await screen.findByText('Không có ca sửa chữa được đề xuất.')
+    fireEvent.click(screen.getByRole('radio', { name: 'Kiểm tra' }))
+    expect(await screen.findByPlaceholderText('Ghi chú cho kỹ sư...')).not.toHaveProperty('value', 'Mang thêm thang')
   })
+
+  it('xác nhận loại ca riêng lẻ và hàng loạt, giữ lựa chọn khi quay lại loại cũ', async () => {
+    const inspection = preview([proposal(1), proposal(2), proposal(3)])
+    vi.mocked(workScheduleAPI.getAutoDispatchPreview)
+      .mockResolvedValueOnce(inspection)
+      .mockResolvedValueOnce(preview([]))
+      .mockResolvedValueOnce(inspection)
+    renderModal()
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Chọn ca Kiểm tra ca 2' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Loại bỏ ca Kiểm tra ca 1' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Huỷ' }))
+    expect(screen.getByText('Kiểm tra ca 1')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Loại bỏ ca Kiểm tra ca 1' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Loại bỏ' }))
+    expect(screen.queryByText('Kiểm tra ca 1')).toBeNull()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Sửa chữa' }))
+    await screen.findByText('Không có ca sửa chữa được đề xuất.')
+    fireEvent.click(screen.getByRole('radio', { name: 'Kiểm tra' }))
+    const unchecked = await screen.findByRole('checkbox', { name: 'Chọn ca Kiểm tra ca 2' })
+    expect(unchecked).toHaveProperty('checked', false)
+    expect(screen.queryByText('Kiểm tra ca 1')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Loại bỏ (1)' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Loại bỏ' }))
+    expect(screen.queryByText('Kiểm tra ca 3')).toBeNull()
+    expect(screen.getByText('Kiểm tra ca 2')).toBeTruthy()
+    expect(workScheduleAPI.createBatchWorkOrders).not.toHaveBeenCalled()
+  })
+
 })
 
 describe('AutoDispatchModal — lỗi tải đề xuất', () => {
@@ -198,14 +277,22 @@ describe('AutoDispatchModal — lỗi tải đề xuất', () => {
     expect(screen.queryByText('Không tải được đề xuất phân lịch')).toBeNull()
   })
 
-  it('đổi loại lịch bị lỗi: giữ danh sách cũ và báo lỗi kèm nút Tải lại', async () => {
+  it('đổi loại lịch bị lỗi: ẩn ca cũ và tải lại đúng loại đang chọn', async () => {
     vi.mocked(workScheduleAPI.getAutoDispatchPreview)
       .mockResolvedValueOnce(preview([proposal(1)]))
       .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce(preview([]))
     renderModal()
     await screen.findByText('Kiểm tra ca 1')
-    fireEvent.click(screen.getByRole('button', { name: 'Sửa chữa' }))
-    expect(await screen.findByText(/Không tính lại được đề xuất/)).toBeTruthy()
-    expect(screen.getByText('Kiểm tra ca 1')).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: 'Sửa chữa' }))
+    expect(await screen.findByText('Không tải được đề xuất phân lịch')).toBeTruthy()
+    expect(screen.queryByText('Kiểm tra ca 1')).toBeNull()
+    expect((screen.getByRole('button', { name: 'Phê duyệt (0 ca)' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Tải lại' }))
+    expect(await screen.findByText('Không có ca sửa chữa được đề xuất.')).toBeTruthy()
+    expect(workScheduleAPI.getAutoDispatchPreview).toHaveBeenLastCalledWith({
+      commune_id: 'COM-001',
+      task_kinds: ['repair'],
+    })
   })
 })
