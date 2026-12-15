@@ -174,6 +174,7 @@ export function AutoDispatchProposalRow({
               onChange={onDateChange}
               minDate={minDate}
               clearable={false}
+              className="py-1!"
               fullWidth
               placeholder="Chọn ngày thực hiện"
             />
@@ -185,7 +186,7 @@ export function AutoDispatchProposalRow({
                 options={getEngineerOptions()}
                 icon={<User className="size-3.5" />}
                 ariaLabel="Kỹ sư phụ trách"
-                triggerClassName="w-full"
+                triggerClassName="w-full min-h-[42px]!"
                 popoverClassName="w-full"
                 showTriggerBadge={false}
               />
