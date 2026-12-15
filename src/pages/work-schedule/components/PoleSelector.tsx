@@ -1,6 +1,6 @@
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React, { useState, useMemo, useEffect } from 'react'
-import { useDispatch, useSelector } from 'react-redux'
+import { useSelector } from 'react-redux'
 import {
   Search,
   CheckSquare,
@@ -11,15 +11,23 @@ import {
   ChevronDown,
   ChevronUp,
   Loader2,
+  AlertTriangle,
 } from 'lucide-react'
-import { extractSegmentId, PoleItem } from '../../../utils/work-schedule/poleUtils'
-import { clearFaultList, fetchFaultListRequest } from '../../../feature/faults/faultSlice'
+import { PoleItem } from '../../../utils/work-schedule/poleUtils'
+import { useRouteFaultLists } from '../../../hooks/work-schedule/useRouteFaultLists'
 import type { RootState } from '../../../redux/rootReducer'
+import { SOFT_MAX_POLES_PER_ORDER, isInspectionCandidate } from '../../../utils/work-schedule/nearbySegments'
+import { NearbySegmentPicker } from './NearbySegmentPicker'
 
 const POLE_FAULT_LIST_KEY = 'manual-pole-selector'
 
 interface PoleSelectorProps {
-  segmentStr: string
+  /** Tuyến của phiếu, tuyến chính đứng đầu */
+  segmentIds: string[]
+  /** Tuyến được gợi ý thêm (cùng xã với tuyến chính) */
+  allowedSegmentIds: string[]
+  segmentName: (segmentId: string) => string
+  onSegmentIdsChange: (segmentIds: string[]) => void
   selectedPoleIds: string[]
   onChange: (poleIds: string[], faultIds?: string[]) => void
   taskKindName?: string // 'Kiểm tra' hoặc 'Sửa chữa'
@@ -36,7 +44,10 @@ const FAULT_TYPE_TEXT: Record<string, string> = {
 const faultTypeText = (type?: string) => (type ? FAULT_TYPE_TEXT[type] || type : 'Sự cố')
 
 export const PoleSelector: React.FC<PoleSelectorProps> = ({
-  segmentStr,
+  segmentIds,
+  allowedSegmentIds,
+  segmentName,
+  onSegmentIdsChange,
   selectedPoleIds,
   onChange,
   taskKindName = 'Kiểm tra',
@@ -44,43 +55,25 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('')
   const [visibleCount, setVisibleCount] = useState<number>(4)
-  const dispatch = useDispatch()
   const code = usePoleCode()
-  const entry = useSelector((state: RootState) => state.faults.lists[POLE_FAULT_LIST_KEY])
-  const isLoading = entry?.isLoading ?? false
 
-  // Sự cố cần kiểm tra, chưa nằm trong lệnh công tác nào (!f.work_order_id): mới phát hiện (detected),
-  // hoặc sự cố QR đã confirmed nhưng chưa qua kiểm tra (needs_inspection, WSR-2 / WSR-7)
-  const faults = useMemo(
-    () =>
-      (entry?.faults || []).filter(
-        (f) =>
-          !f.work_order_id &&
-          (f.fault_status === 'detected' || (f.fault_status === 'confirmed' && f.needs_inspection))
-      ),
-    [entry?.faults]
-  )
+  // Sự cố cần kiểm tra, chưa nằm trong lệnh công tác nào: mới phát hiện (detected),
+  // hoặc sự cố QR đã confirmed nhưng chưa qua kiểm tra (needs_inspection, WSR-2 / WSR-7).
+  // Mỗi tuyến đã chọn tải riêng; danh sách cả xã chỉ để gợi ý tuyến gần
+  const {
+    routeFaults: faults,
+    nearbyCandidates,
+    isLoading,
+  } = useRouteFaultLists(POLE_FAULT_LIST_KEY, 'detected,confirmed', segmentIds, isInspectionCandidate)
 
-  const segmentId = useMemo(() => extractSegmentId(segmentStr), [segmentStr])
-
-  // Tải danh sách sự cố trên tuyến từ Backend để lọc ra các cột đèn đang có fault
-  useEffect(() => {
-    if (!segmentId) {
-      dispatch(clearFaultList(POLE_FAULT_LIST_KEY))
-      return
-    }
-    dispatch(
-      fetchFaultListRequest({
-        key: POLE_FAULT_LIST_KEY,
-        filter: { segment_id: segmentId, status: 'detected,confirmed', page_size: 200 },
-      })
-    )
-  }, [segmentId, dispatch])
+  const segmentId = segmentIds[0] || ''
+  const segmentKey = segmentIds.join(',')
+  const isMultiSegment = segmentIds.length > 1
 
   // Reset về hiển thị 4 bóng đèn khi đổi tuyến đường hoặc thay đổi từ khóa tìm kiếm
   useEffect(() => {
     setVisibleCount(4)
-  }, [segmentStr, searchTerm])
+  }, [segmentKey, searchTerm])
 
   // Ánh xạ giữa mã cột và danh sách mã sự cố đang mở trên cột (poleId -> faultIds[])
   const poleFaultMap = useMemo(() => {
@@ -102,22 +95,32 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
 
   // Lấy danh sách các cột đèn ĐANG CÓ SỰ CỐ trên tuyến (mỗi cột lấy sự cố đầu tiên, thông số đọc từ assets.poles)
   const poles: PoleItem[] = useMemo(() => {
-    const segmentShortName = segmentStr ? segmentStr.split(' (')[0] : segmentId || '-'
     const byPole = new Map<string, PoleItem>()
     faults.forEach((f) => {
       if (!f.pole_id || byPole.has(f.pole_id)) return
       const assetPole = storePoles.find((p) => p.pole_id === f.pole_id)
       const fixture = assetPole?.active_fixture || assetPole?.active_fixtures?.[0]
+      // Gom theo tuyến của sự cố để cột đứng đúng nhóm tuyến đã chọn
+      const poleSegmentId = f.segment_id || assetPole?.segment_id || segmentId
       byPole.set(f.pole_id, {
         poleId: f.pole_id,
-        segmentId: assetPole?.segment_id || segmentId,
+        segmentId: poleSegmentId,
         faultType: f.fault_type,
         lampWatt: typeof fixture?.lamp_watt === 'number' ? fixture.lamp_watt : null,
-        atlas: f.note?.trim() || assetPole?.note || `${code(f.pole_id)} (${segmentShortName})`,
+        atlas: f.note?.trim() || assetPole?.note || `${code(f.pole_id)} (${segmentName(poleSegmentId) || '-'})`,
       })
     })
     return [...byPole.values()]
-  }, [faults, segmentStr, segmentId, storePoles, code])
+  }, [faults, segmentId, segmentName, storePoles, code])
+
+  const handleAddSegment = (id: string) => onSegmentIdsChange([...segmentIds, id])
+
+  // Bỏ tuyến thì bỏ luôn các cột đã chọn trên tuyến đó
+  const handleRemoveSegment = (id: string) => {
+    onSegmentIdsChange(segmentIds.filter((s) => s !== id))
+    const dropped = new Set(poles.filter((p) => p.segmentId === id).map((p) => p.poleId))
+    emitChange(selectedPoleIds.filter((pid) => !dropped.has(pid)))
+  }
 
   // Lọc theo từ khóa tìm kiếm
   const filteredPoles = useMemo(() => {
@@ -211,11 +214,23 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
         )}
       </div>
 
+      {/* Tuyến của phiếu và gợi ý tuyến gần đó */}
+      {!isLoading && (
+        <NearbySegmentPicker
+          candidates={nearbyCandidates}
+          segmentIds={segmentIds}
+          allowedSegmentIds={allowedSegmentIds}
+          segmentName={segmentName}
+          onAdd={handleAddSegment}
+          onRemove={handleRemoveSegment}
+        />
+      )}
+
       {/* Trạng thái đang tải */}
       {isLoading && (
         <div className="py-4 flex items-center justify-center gap-2 text-xs font-medium text-slate-500">
           <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
-          <span>Đang kiểm tra dữ liệu sự cố trên tuyến {segmentId}...</span>
+          <span>Đang kiểm tra dữ liệu sự cố...</span>
         </div>
       )}
 
@@ -224,7 +239,9 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
         <div className="py-4 px-3 text-center rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-800 flex flex-col items-center gap-1.5 animate-in fade-in duration-200">
           <CheckCircle2 className="w-5 h-5 text-emerald-600" />
           <span className="font-extrabold text-emerald-950 text-xs">
-            Toàn bộ sự cố trên tuyến này đều đã được lên lịch xử lý.
+            {isMultiSegment
+              ? 'Toàn bộ sự cố trên các tuyến đã chọn đều đã được lên lịch xử lý.'
+              : 'Toàn bộ sự cố trên tuyến này đều đã được lên lịch xử lý.'}
           </span>
           <span className="text-[11px] text-emerald-700">
             Hiện không còn sự cố nào tồn đọng cần giao việc.
@@ -258,12 +275,20 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
       {/* Danh sách lưới cột đèn: Chỉ hiển thị các cột có sự cố */}
       {!isLoading && poles.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-0.5">
-          {displayedPoles.map((pole) => {
+          {displayedPoles.map((pole, index) => {
             const isSelected = selectedPoleIds.includes(pole.poleId)
+            // Nhiều tuyến: tiêu đề tuyến trước cột đầu tiên của mỗi tuyến
+            const showSegmentHeader = isMultiSegment && pole.segmentId !== displayedPoles[index - 1]?.segmentId
 
             return (
+              <React.Fragment key={pole.poleId}>
+              {showSegmentHeader && (
+                <div className="col-span-full text-[11px] font-black text-teal-800 flex items-center gap-1 pt-1">
+                  <MapPin className="w-3 h-3 text-teal-600" />
+                  {segmentName(pole.segmentId)}
+                </div>
+              )}
               <div
-                key={pole.poleId}
                 onClick={() => handleTogglePole(pole.poleId)}
                 className={`p-2.5 rounded-xl border text-xs cursor-pointer transition-all duration-150 flex items-start gap-2 select-none ${
                   isSelected
@@ -297,6 +322,7 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
                   </div>
                 </div>
               </div>
+              </React.Fragment>
             )
           })}
 
@@ -348,6 +374,17 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
           <span className="truncate">
             Đã chỉ định: <strong>{selectedPoleIds.join(', ')}</strong>
+          </span>
+        </div>
+      )}
+
+      {/* Cảnh báo (không chặn) khi phiếu nhiều cột hơn giới hạn của phân lịch tự động */}
+      {selectedPoleIds.length > SOFT_MAX_POLES_PER_ORDER && (
+        <div className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-xl flex items-center gap-1.5">
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+          <span>
+            Phiếu có {selectedPoleIds.length} cột, nhiều hơn {SOFT_MAX_POLES_PER_ORDER} cột của một ca phân lịch tự động. Cân nhắc tách
+            thành nhiều phiếu.
           </span>
         </div>
       )}

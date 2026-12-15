@@ -344,7 +344,8 @@ function mergeDetailIntoCases(state: WorkScheduleState, detail: WorkOrderDetail)
       [
         detail.segment_id,
         ...(detail.segment_ids ?? []),
-        ...(detail.segment_id || detail.segment_ids?.length ? [] : [detail.faults?.[0]?.segment_id]),
+        // Phiếu sửa chữa / kiểm tra có thể gồm sự cố ở nhiều tuyến: hiện đủ các tuyến, tuyến chính trước
+        ...(detail.faults ?? []).map((f) => f.segment_id),
       ],
       state.segmentNames
     )
