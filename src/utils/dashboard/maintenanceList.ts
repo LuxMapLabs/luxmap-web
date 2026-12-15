@@ -89,3 +89,16 @@ export function filterMaintenanceItems(
     return [item.asset_id, cabinetId, cabinetName(cabinetId)].some((text) => text && normalizeSearchText(text).includes(q))
   })
 }
+
+/** Số thiết bị quá hạn và sắp tới (trong MAINTENANCE_SOON_DAYS ngày) cho thẻ KPI; thiết bị chưa có hạn không tính */
+export function countMaintenanceDue(items: MaintenanceDueItem[], todayYmd: string): { overdue: number; soon: number } {
+  let overdue = 0
+  let soon = 0
+  for (const item of items) {
+    const days = daysUntilDue(item, todayYmd)
+    if (days === null || days > MAINTENANCE_SOON_DAYS) continue
+    if (days < 0) overdue++
+    else soon++
+  }
+  return { overdue, soon }
+}

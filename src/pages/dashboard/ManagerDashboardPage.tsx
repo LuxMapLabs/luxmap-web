@@ -34,8 +34,9 @@ import {
 } from './components/report/DashboardReportTemplate'
 import { defaultSourceOf, sourceOf } from '../../utils/dashboard/citizenScreening'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
-import { MAINTENANCE_SOON_DAYS } from '../../utils/dashboard/maintenanceList'
-import { isAdminHandledFault } from '../../utils/faults/adminReport'
+import { MAINTENANCE_SOON_DAYS, countMaintenanceDue } from '../../utils/dashboard/maintenanceList'
+import { isAdminHandledFault, isOpenFault } from '../../utils/faults/adminReport'
+import { getLocalTodayYmd } from '../../utils/work-schedule/scheduleRules'
 
 export const CITIZEN_SCREENING_REFRESH_MS = 60_000
 /**
@@ -100,6 +101,11 @@ export const ManagerDashboardPage: React.FC = () => {
 
   const handleScrollToWarranty = () => {
     setCareTab('warranty')
+    warrantyTableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  const handleScrollToMaintenance = () => {
+    setCareTab('maintenance')
     warrantyTableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
@@ -418,6 +424,24 @@ export const ManagerDashboardPage: React.FC = () => {
     )
   }, [faultsList, selectedSegment, selectedSegmentFeeders])
 
+  // KPI "Sự cố đang mở": bỏ sự cố đã xử lý xong (resolved / verified) và bị từ chối
+  const openFaultKpis = useMemo(() => {
+    const open = segmentFaults.filter(isOpenFault)
+    return {
+      total: open.length,
+      detected: open.filter((f) => f.fault_status === 'detected').length,
+      confirmed: open.filter((f) => f.fault_status === 'confirmed').length,
+      inProgress: open.filter((f) => f.fault_status === 'in_progress').length,
+      unassigned: open.filter((f) => getFaultProgressInfo(f).key === 'unassigned').length,
+    }
+  }, [segmentFaults])
+
+  // KPI bảo dưỡng tủ, node: tính cho cả xã vì tủ và node không gắn theo tuyến
+  const maintenanceKpis = useMemo(
+    () => ({ ...countMaintenanceDue(maintenance.items, getLocalTodayYmd()), isLoaded: maintenance.isLoaded }),
+    [maintenance.items, maintenance.isLoaded]
+  )
+
   const isIotCategoryFault = (faultType?: string | null) => {
     const type = String(faultType || '').toLowerCase()
     return (
@@ -639,7 +663,9 @@ export const ManagerDashboardPage: React.FC = () => {
         {/* 2. Dải 4 Thẻ KPI (Click để cuộn xuống bảng tương ứng) */}
         <DashboardKpiCards
           fixtureKpis={fixtureKpis}
-          faultsCount={segmentFaults.length}
+          openFaultKpis={openFaultKpis}
+          maintenanceKpis={maintenanceKpis}
+          isSegmentFiltered={selectedSegment !== 'all'}
           warrantyKpis={{
             itemsCount: warrantyKpis.items.length,
             expiringCount: warrantyKpis.expiringCount,
@@ -647,7 +673,7 @@ export const ManagerDashboardPage: React.FC = () => {
           }}
           onClickNormal={handleScrollToCharts}
           onClickPendingFaults={() => handleScrollToFaults('all')}
-          onClickSevereFaults={() => handleScrollToFaults('blackout')}
+          onClickMaintenance={handleScrollToMaintenance}
           onClickWarranty={handleScrollToWarranty}
         />
 
