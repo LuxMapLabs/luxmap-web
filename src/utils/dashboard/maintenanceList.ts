@@ -7,6 +7,9 @@ export const MAINTENANCE_SOON_DAYS = 90
 
 export type MaintenanceListTab = 'all' | 'overdue' | 'soon'
 
+/** Các mức lọc của tab "Sắp tới" trên Dashboard; mức lớn nhất bằng MAINTENANCE_SOON_DAYS */
+export const MAINTENANCE_SOON_OPTIONS = [30, 60, MAINTENANCE_SOON_DAYS] as const
+
 const DAY_MS = 86_400_000
 
 /** YYYY-MM-DD → mốc UTC, để cộng trừ ngày không lệch múi giờ */
@@ -76,13 +79,17 @@ export function filterMaintenanceItems(
   tab: MaintenanceListTab,
   query: string,
   todayYmd: string,
-  cabinetName: (cabinetId?: string | null) => string
+  cabinetName: (cabinetId?: string | null) => string,
+  /** Tab "Sắp tới": chỉ giữ thiết bị đến hạn trong số ngày này (không quá MAINTENANCE_SOON_DAYS) */
+  soonDays: number = MAINTENANCE_SOON_DAYS
 ): MaintenanceDueItem[] {
   const q = normalizeSearchText(query)
+  const maxSoonDays = Math.min(soonDays, MAINTENANCE_SOON_DAYS)
   return items.filter((item) => {
     if (tab !== 'all') {
       const days = daysUntilDue(item, todayYmd)
-      if (days === null || days > MAINTENANCE_SOON_DAYS || days < 0 !== (tab === 'overdue')) return false
+      const maxDays = tab === 'soon' ? maxSoonDays : MAINTENANCE_SOON_DAYS
+      if (days === null || days > maxDays || days < 0 !== (tab === 'overdue')) return false
     }
     if (!q) return true
     const cabinetId = item.asset_kind === 'iot_node' ? item.cabinet_id : item.asset_id

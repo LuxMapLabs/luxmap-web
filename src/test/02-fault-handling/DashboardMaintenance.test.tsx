@@ -65,6 +65,18 @@ describe('maintenanceList', () => {
     expect(ids('all', 'tinh lo 8')).toEqual(['CAB-001', 'NODE-007'])
   })
 
+  it('tab "Sắp tới" lọc theo số ngày chọn; không vượt quá 90 ngày', () => {
+    const far = cabinet('CAB-004', 45)
+    const ids = (days: number) =>
+      filterMaintenanceItems([overdue, dueToday, held, far], 'soon', '', today, name, days).map((i) => i.asset_id)
+    expect(ids(30)).toEqual(['NODE-007', 'CAB-002'])
+    expect(ids(60)).toEqual(['NODE-007', 'CAB-002', 'CAB-004'])
+    expect(ids(10)).toEqual(['NODE-007'])
+    expect(filterMaintenanceItems([cabinet('X', 100)], 'soon', '', today, name, 365)).toHaveLength(0)
+    // Quá hạn không phụ thuộc mức lọc
+    expect(filterMaintenanceItems([overdue], 'overdue', '', today, name, 30)).toHaveLength(1)
+  })
+
   it('chỉ hiện thiết bị có hạn trong 90 ngày, trừ khi đang có phiếu', () => {
     expect([cabinet('A', 90), cabinet('B', 91), cabinet('C', 0, { next_maintenance_due: null })].map((i) => isShownOnDashboard(i, today))).toEqual([true, false, false])
     const far = { ...held, next_maintenance_due: addDaysYmd(today, 180) }
@@ -226,7 +238,7 @@ describe('Dashboard · tab Bảo dưỡng tủ, node', () => {
     expect(await screen.findByRole('link', { name: 'Chờ duyệt nghiệm thu (WO-0123)' })).toBeTruthy()
   })
 
-  it('bấm vào hàng: chỉ hiện lần gần nhất và nguồn của nó (theo phiếu hoặc ghi tay)', async () => {
+  it('bấm vào hàng: hiện mọi lần đã bảo dưỡng, mới nhất đánh dấu "Gần nhất", kèm nguồn từng lần', async () => {
     const entry = { asset_kind: 'cabinet', asset_id: 'CAB-001', performed_by_name: 'Kỹ sư B' }
     history = [
       { ...entry, maintenance_id: 'AMT-000002', performed_at: '2026-01-10T03:00:00Z', note: 'Siết lại đầu cốt', work_order_id: 'WO-0076' },
@@ -234,13 +246,61 @@ describe('Dashboard · tab Bảo dưỡng tủ, node', () => {
     ]
     renderPage()
     fireEvent.click(await screen.findByText('Quá hạn 5 ngày'))
-    const latest = within(await screen.findByRole('region', { name: 'Lần bảo dưỡng gần nhất' }))
-    expect(await latest.findByText('Siết lại đầu cốt')).toBeTruthy()
-    expect(latest.getByRole('link', { name: 'Theo phiếu WO-0076' }).getAttribute('href')).toBe(
+    expect(await screen.findByText('Lịch sử bảo dưỡng')).toBeTruthy()
+    const list = within(await screen.findByRole('region', { name: 'Các lần bảo dưỡng' }))
+    expect(await list.findByText('Siết lại đầu cốt')).toBeTruthy()
+    expect(list.getByText('Lần cũ hơn')).toBeTruthy()
+    expect(list.getByText('2 lần')).toBeTruthy()
+    const [first, second] = list.getAllByRole('listitem')
+    expect(within(first).getByText('Gần nhất')).toBeTruthy()
+    expect(within(first).getByRole('link', { name: 'Theo phiếu WO-0076' }).getAttribute('href')).toBe(
       '/work-schedule?work_order=WO-0076'
     )
-    expect(screen.queryByText('Lần cũ hơn')).toBeNull()
+    expect(within(second).getByText('Ghi tay')).toBeTruthy()
+    expect(within(second).queryByText('Gần nhất')).toBeNull()
     expect(screen.queryByRole('button', { name: /Ghi nhận/ })).toBeNull()
+  })
+
+  it('popup chia trang: đang tải trang mới thì khoá nút chuyển trang', async () => {
+    history = Array.from({ length: 11 }, (_, i) => ({
+      maintenance_id: `AMT-${String(i).padStart(6, '0')}`,
+      asset_kind: 'cabinet',
+      asset_id: 'CAB-001',
+      performed_at: '2026-01-10T03:00:00Z',
+      performed_by_name: 'Kỹ sư B',
+      note: `Lần ${i}`,
+      work_order_id: null,
+    }))
+    renderPage()
+    fireEvent.click(await screen.findByText('Quá hạn 5 ngày'))
+    const list = within(await screen.findByRole('region', { name: 'Các lần bảo dưỡng' }))
+    const next = await list.findByRole('button', { name: 'Trang sau' })
+    await waitFor(() => expect((next as HTMLButtonElement).disabled).toBe(false))
+
+    fireEvent.click(next)
+    expect((list.getByRole('button', { name: 'Trang trước' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((next as HTMLButtonElement).disabled).toBe(true)
+    expect(await list.findByText('Trang 2/2')).toBeTruthy()
+    await waitFor(() => expect((list.getByRole('button', { name: 'Trang trước' }) as HTMLButtonElement).disabled).toBe(false))
+  })
+
+  it('tab "Sắp tới": nút 30 / 60 / 90 ngày lọc bảng và đổi nhãn tab', async () => {
+    items = [overdue, dueToday, held, cabinet('CAB-004', 45)]
+    renderPage()
+    await openTab()
+    expect(screen.queryByRole('group', { name: 'Lọc theo số ngày tới hạn' })).toBeNull()
+    fireEvent.click(await screen.findByRole('tab', { name: /Sắp tới ≤ 90 ngày/ }))
+
+    const group = within(screen.getByRole('group', { name: 'Lọc theo số ngày tới hạn' }))
+    expect(group.getByRole('button', { name: '90 ngày' }).getAttribute('aria-pressed')).toBe('true')
+    const table = within(screen.getByRole('table', { name: 'Bảo dưỡng tủ điện và IoT node' }))
+    expect(table.getByText('Còn 45 ngày')).toBeTruthy()
+
+    fireEvent.click(group.getByRole('button', { name: '30 ngày' }))
+    expect(group.getByRole('button', { name: '30 ngày' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('tab', { name: /Sắp tới ≤ 30 ngày/ })).toBeTruthy()
+    expect(table.queryByText('Còn 45 ngày')).toBeNull()
+    expect(table.getByText('Còn 12 ngày')).toBeTruthy()
   })
 
   it('popup ghi rõ "Ghi tay", hoặc chưa có lần nào', async () => {
@@ -271,7 +331,7 @@ describe('Dashboard · tab Bảo dưỡng tủ, node', () => {
 
     expect(screen.getByRole('heading', { name: 'Tạo lịch bảo dưỡng' })).toBeTruthy()
     // Bấm nút trong hàng thì không mở thêm popup của hàng
-    expect(screen.queryByText('Bảo dưỡng gần nhất')).toBeNull()
+    expect(screen.queryByText('Lịch sử bảo dưỡng')).toBeNull()
     expect(screen.queryByText('Khởi động tại giai đoạn (*):')).toBeNull()
     expect(screen.getByDisplayValue('Bảo dưỡng Tủ A - Tỉnh Lộ 8')).toBeTruthy()
 
