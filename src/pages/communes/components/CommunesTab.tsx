@@ -29,6 +29,7 @@ import {
   fetchCommunesRequest,
   createCommuneRequest,
   updateCommuneRequest,
+  updateCommuneStatusRequest,
   fetchCommuneBoundaryRequest,
   clearCommuneBoundary,
   clearCommuneActionStatus,
@@ -64,7 +65,8 @@ export const CommunesTab: React.FC = () => {
   const [isMapPopupOpen, setIsMapPopupOpen] = useState(false)
   const [isFormModalOpen, setIsFormModalOpen] = useState(false)
   const [editingCommune, setEditingCommune] = useState<CommuneItem | null>(null)
-  const [viewingCommune, setViewingCommune] = useState<CommuneItem | null>(null)
+  const [viewingCommuneId, setViewingCommuneId] = useState<string | null>(null)
+  const viewingCommune = communes.find((commune) => commune.commune_id === viewingCommuneId) ?? null
 
   useEffect(() => {
     if (!actionSuccessMessage) return
@@ -396,6 +398,9 @@ export const CommunesTab: React.FC = () => {
                       >
                         {item.name || 'Chưa đặt tên'}
                       </h4>
+                      {item.is_active === false && (
+                        <span className="text-[11px] font-semibold text-rose-700">Đã ngừng hoạt động</span>
+                      )}
                       <p className="text-[10.5px] text-slate-400 flex items-center gap-1 mt-0.5">
                         <Calendar className="w-3 h-3 text-slate-400" />
                         <span>Cập nhật: {formatDate(item.updated_at || item.created_at)}</span>
@@ -441,7 +446,7 @@ export const CommunesTab: React.FC = () => {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation()
-                          setViewingCommune(item)
+                          setViewingCommuneId(item.commune_id ?? null)
                         }}
                         className="px-2.5 py-1.5 max-lg:justify-center max-lg:px-1.5 max-lg:py-2.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 text-[11px] font-medium flex items-center gap-1.5 transition cursor-pointer shadow-2xs active:scale-95"
                         title="Xem chi tiết đầy đủ"
@@ -546,7 +551,7 @@ export const CommunesTab: React.FC = () => {
                   <div className="flex items-center gap-2 shrink-0 ml-auto">
                     <button
                       type="button"
-                      onClick={() => setViewingCommune(activeCommune)}
+                      onClick={() => setViewingCommuneId(activeCommune.commune_id ?? null)}
                       className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs transition shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95"
                     >
                       <Eye className="w-3.5 h-3.5 text-slate-500" />
@@ -677,7 +682,7 @@ export const CommunesTab: React.FC = () => {
                 type="button"
                 onClick={() => {
                   closeMapPopup()
-                  setViewingCommune(activeCommune)
+                  setViewingCommuneId(activeCommune.commune_id ?? null)
                 }}
                 className="h-11 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold text-sm flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95 active:bg-slate-100"
               >
@@ -717,11 +722,14 @@ export const CommunesTab: React.FC = () => {
       />
 
       <CommuneDetailModal
+        key={viewingCommuneId}
         isOpen={Boolean(viewingCommune)}
         commune={viewingCommune}
-        onClose={() => setViewingCommune(null)}
+        isSubmitting={isSubmitting}
+        onStatusChange={(id, isActive) => dispatch(updateCommuneStatusRequest({ id, data: { is_active: isActive } }))}
+        onClose={() => setViewingCommuneId(null)}
         onEdit={(commune) => {
-          setViewingCommune(null)
+          setViewingCommuneId(null)
           openEditForm(commune)
         }}
       />

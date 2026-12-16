@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tiến độ LuxMap Web</title>
+  <style>
+    body { max-width: 54rem; margin: 3rem auto; padding: 0 1.25rem; font: 1rem/1.6 system-ui, sans-serif; color: #18233a; }
+    section { border-top: 1px solid #d9e2ef; margin-top: 1.5rem; }
+    progress { width: 100%; accent-color: #275f54; }
+    h2 { margin-bottom: 0.35rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Tiến độ LuxMap Web</h1>
+    <p>Giao diện quản lý địa bàn, chiếu sáng và công việc hiện trường của LuxMap.</p>
+    <label for="communes-progress">Bản thử quản lý trạng thái địa bàn · 1/1 hạng mục</label>
+    <progress id="communes-progress" value="1" max="1">1/1</progress>
+
+    <section>
+      <h2>Đã hoàn thành</h2>
+      <p><time datetime="2026-12-16">16/12/2026</time> · Thêm thao tác ngừng hoạt động, kích hoạt lại và hiển thị trạng thái trong danh mục địa bàn.</p>
+      <p>Thay đổi trong <code>src/pages/communes</code>, <code>src/feature/communes</code> và kiểu API sinh từ OpenAPI.
+      Commit <code>feat(communes): add activity controls to the admin web</code>.</p>
+      <p>Đã thử bật và tắt trên web local. Build, kiểm tra kiểu và bộ test web đều đạt.</p>
+    </section>
+
+    <section>
+      <h2>Còn lại</h2>
+      <p>Chờ quyết định phát hành cùng backend.</p>
+    </section>
+
+    <section>
+      <h2>Vấn đề đã biết</h2>
+      <p>Bản thử cần backend cung cấp trường <code>is_active</code> để hiển thị thao tác đổi trạng thái.</p>
+    </section>
+  </main>
+</body>
+</html>
