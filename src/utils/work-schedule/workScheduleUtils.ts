@@ -205,7 +205,7 @@ export function mapWorkOrdersToScheduleCases(
     const phaseName = isMaintenance
       ? 'Bảo dưỡng'
       : isPoleGpsUpdate
-        ? 'Cập nhật vị trí cột'
+        ? 'Cập nhật vị trí và trạng thái đèn'
         : isRepair
           ? '3. Sửa chữa'
           : isSurvey

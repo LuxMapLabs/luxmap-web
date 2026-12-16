@@ -20,7 +20,7 @@ export const DISPATCH_KIND_META: Record<
 > = {
   inspection: { label: 'Kiểm tra', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200' },
   repair: { label: 'Sửa chữa', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  pole_gps_update: { label: 'Cập nhật vị trí', badgeClass: 'bg-violet-50 text-violet-700 border-violet-200' },
+  pole_gps_update: { label: 'Cập nhật vị trí và trạng thái đèn', badgeClass: 'bg-violet-50 text-violet-700 border-violet-200' },
 }
 
 export const dispatchKindLabel = (kind?: string | null): string =>

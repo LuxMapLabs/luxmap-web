@@ -6,6 +6,7 @@ import {
   CalendarCheck,
   MapPin,
   User,
+  Route,
   FileText,
   Cpu,
   Wrench,
@@ -36,6 +37,27 @@ import { LateNightScheduleWarning } from './LateNightScheduleWarning'
 import { iotAnomalyLabel } from '../../../constants/iot'
 import { usePoleQrLabelsPdf } from '../../../hooks/work-schedule/usePoleQrLabelsPdf'
 import { useSegmentFaultCounts } from '../../../hooks/work-schedule/useSegmentFaultCounts'
+
+// Chữ cái đầu của hai từ cuối trong tên (cùng cách với ô tài khoản ở thanh bên), bỏ phần chú thích trong ngoặc
+function nameInitials(name: string) {
+  const initials = name
+    .split(' (')[0]
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.charAt(0))
+    .slice(-2)
+    .join('')
+    .toUpperCase()
+  return initials ? <span className="text-[10px] font-extrabold leading-none">{initials}</span> : undefined
+}
+
+const PHASE_ICON_CLASSES: Record<TaskKind, string> = {
+  survey: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400',
+  inspection: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400',
+  repair: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400',
+  pole_gps_update: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400',
+  maintenance: 'bg-cyan-50 text-cyan-600 dark:bg-cyan-950/50 dark:text-cyan-400',
+}
 
 const PHASE_ICONS: Partial<Record<TaskKind, React.ReactNode>> = {
   survey: <ScanLine className="w-3.5 h-3.5" />,
@@ -479,7 +501,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
 
     if (initPhase === 'pole_gps_update') {
       if (!effectiveTitle) {
-        effectiveTitle = `Cập nhật vị trí GPS ${selectedPoleIds.length} cột - ${segmentShortName}`
+        effectiveTitle = `Cập nhật vị trí và trạng thái đèn ${selectedPoleIds.length} cột - ${segmentShortName}`
       }
     } else if (initPhase === 'inspection') {
       if (isIotCabinetFault) {
@@ -594,7 +616,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                       subLabel: 'Rà quét camera AI & đo kiểm toàn tuyến ban đêm',
                       badge: 'Bước 1',
                       icon: PHASE_ICONS.survey,
-                      iconClassName: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400',
+                      iconClassName: PHASE_ICON_CLASSES.survey,
                     },
                     {
                       value: 'inspection',
@@ -603,7 +625,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                       subLabel: 'Kiểm tra xác minh thực địa các cột có sự cố',
                       badge: 'Bước 2',
                       icon: PHASE_ICONS.inspection,
-                      iconClassName: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400',
+                      iconClassName: PHASE_ICON_CLASSES.inspection,
                     },
                     {
                       value: 'repair',
@@ -612,16 +634,16 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                       subLabel: 'Khắc phục & thay thế thiết bị cho sự cố đã xác nhận',
                       badge: 'Bước 3',
                       icon: PHASE_ICONS.repair,
-                      iconClassName: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400',
+                      iconClassName: PHASE_ICON_CLASSES.repair,
                     },
                     {
                       value: 'pole_gps_update',
-                      label: 'Cập nhật vị trí cột',
-                      nativeLabel: 'Cập nhật vị trí cột (Độc lập)',
-                      subLabel: 'Dán tem QR & thu thập tọa độ GPS cột',
+                      label: 'Cập nhật vị trí và trạng thái đèn',
+                      nativeLabel: 'Cập nhật vị trí và trạng thái đèn (Độc lập)',
+                      subLabel: 'Dán tem QR, lấy tọa độ GPS & ghi trạng thái đèn',
                       badge: 'Độc lập',
                       icon: PHASE_ICONS.pole_gps_update,
-                      iconClassName: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400',
+                      iconClassName: PHASE_ICON_CLASSES.pole_gps_update,
                     },
                     {
                       value: 'maintenance',
@@ -630,7 +652,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                       subLabel: 'Bảo dưỡng định kỳ tủ điện & IoT node',
                       badge: 'Độc lập',
                       icon: PHASE_ICONS.maintenance,
-                      iconClassName: 'bg-cyan-50 text-cyan-600 dark:bg-cyan-950/50 dark:text-cyan-400',
+                      iconClassName: PHASE_ICON_CLASSES.maintenance,
                     },
                   ]}
                 />
@@ -797,7 +819,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                 {/* Tuyến đường */}
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-slate-500" />
+                    <Route className="w-3.5 h-3.5 text-slate-500" />
                     Tuyến đường (*):
                   </label>
                   <OpsSelect
@@ -806,7 +828,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                       userPickedSegmentRef.current = true
                       setSegment(val)
                     }}
-                    icon={<MapPin className="w-3.5 h-3.5" />}
+                    icon={<Route className="w-3.5 h-3.5" />}
                     headerLabel="Danh sách tuyến đường"
                     headerBadge={`${segmentsList.length} tuyến`}
                     ariaLabel="Tuyến đường"
@@ -832,7 +854,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                               value: s,
                               label: s,
                               nativeLabel: faultCount > 0 ? `${s}, ${faultCount} lỗi` : s,
-                              dotColor: 'bg-teal-500',
+                              iconClassName: PHASE_ICON_CLASSES[initPhase],
                               badge: faultCount > 0 ? `${faultCount} lỗi` : undefined,
                             }
                           })
@@ -904,7 +926,11 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
               <OpsSelect
                 value={assigneeId}
                 onChange={(val) => setAssigneeId(val)}
-                icon={<User className="w-3.5 h-3.5" />}
+                icon={
+                  nameInitials(engineers.find((a) => a.user_id === assigneeId)?.full_name || '') || (
+                    <User className="w-3.5 h-3.5" />
+                  )
+                }
                 headerLabel="Kỹ sư hiện trường"
                 headerBadge={`${engineers.length} kỹ sư`}
                 ariaLabel="Kỹ sư hiện trường phụ trách"
@@ -929,7 +955,8 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                         value: a.user_id || '',
                         label: a.full_name || a.user_id || '',
                         nativeLabel: a.full_name || a.user_id || '',
-                        dotColor: 'bg-blue-500',
+                        icon: nameInitials(a.full_name || ''),
+                        iconClassName: `${PHASE_ICON_CLASSES[initPhase]} rounded-full!`,
                       }))
                 }
               />

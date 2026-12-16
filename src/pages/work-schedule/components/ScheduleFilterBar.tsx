@@ -327,9 +327,9 @@ export const ScheduleFilterBar: React.FC<ScheduleFilterBarProps> = ({
             },
             {
               value: 'pole_gps_update',
-              label: 'Cập nhật vị trí cột',
-              nativeLabel: '🟣 Cập nhật vị trí cột',
-              subLabel: 'Giai đoạn độc lập: Gắn QR & cập nhật GPS cột',
+              label: 'Cập nhật vị trí và trạng thái đèn',
+              nativeLabel: '🟣 Cập nhật vị trí và trạng thái đèn',
+              subLabel: 'Giai đoạn độc lập: Gắn QR, cập nhật GPS và trạng thái đèn',
               dotColor: 'bg-violet-500',
               badge: metrics.poleGpsUpdate,
             },
