@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  segmentPoleNumbers,
   buildSegmentGeometry,
   deriveInitialOrder,
   insertPoleInRoute,
@@ -173,5 +174,32 @@ describe('insertPoleInRoute trên đường có góc rẽ', () => {
   it('đường chữ U: bỏ cột ở giữa (không đụng hai đầu) đều ra đúng thứ tự gốc', () => {
     const interiorOnly = (removed: number[]) => !removed.includes(0) && !removed.includes(uShape.length - 1)
     expect(reinsertFailures(uShape, interiorOnly)).toEqual([])
+  })
+})
+
+describe('segmentPoleNumbers: số đọc nhanh của danh sách', () => {
+  it('chiếu lên tuyến gấp khúc, giữ đầy đủ POLE-10000 và bỏ thứ tự tạo / mã', () => {
+    const poles: OrderedPole[] = [
+      { id: 'POLE-0002', coord: [106.801, 10.8018] },
+      { id: 'POLE-10000', coord: [106.8003, 10.8001] },
+      { id: 'POLE-0099', coord: [106.8011, 10.8008] },
+    ]
+    expect([...segmentPoleNumbers(poles, 'LINESTRING(106.8 10.8, 106.801 10.8, 106.801 10.802)')]).toEqual([
+      ['POLE-10000', 1], ['POLE-0099', 2], ['POLE-0002', 3],
+    ])
+    expect(poles[0].id).toBe('POLE-0002')
+  })
+
+  it('đổi số theo hướng tuyến, các cột trùng vị trí giữ thứ tự đầu vào', () => {
+    const poles = [A, B, { ...B, id: 'POLE-10000' }, C]
+    const numbers = segmentPoleNumbers(poles, 'LINESTRING(106.802 10.8, 106.8 10.8)')
+    expect([...numbers.keys()]).toEqual(['POLE-0003', 'POLE-0002', 'POLE-10000', 'POLE-0001'])
+  })
+
+  it('không đánh số khi thiếu / sai / thoái hóa hình tuyến; bỏ tọa độ không hợp lệ', () => {
+    for (const wkt of [null, '', 'POINT(106.8 10.8)', 'LINESTRING(106.8 10.8, 106.8 10.8)']) {
+      expect(segmentPoleNumbers([A, B], wkt).size).toBe(0)
+    }
+    expect([...segmentPoleNumbers([A, { id: 'bad', coord: [NaN, 10.8] }], 'LINESTRING(106.8 10.8, 106.801 10.8)').keys()]).toEqual([A.id])
   })
 })

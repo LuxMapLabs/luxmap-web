@@ -197,10 +197,10 @@ export const SegmentsTab: React.FC<SegmentsTabProps> = ({
         />
       )}
 
-      <SegmentDetailModal
+      {detailSegment && <SegmentDetailModal
         segment={detailSegment}
         onClose={() => setDetailSegment(null)}
-      />
+      />}
 
       <EditSegmentModal
         isOpen={!!editSegment}

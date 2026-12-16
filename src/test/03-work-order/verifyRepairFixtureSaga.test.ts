@@ -76,7 +76,7 @@ describe('handleVerifyWorkOrder — phiếu sửa chữa có khai báo bộ đè
   it('duyệt xong nhắc cột chưa sửa được vẫn còn sự cố', async () => {
     mocked(workScheduleAPI.verifyWorkOrder).mockResolvedValue({ ...detail, wo_status: 'verified' })
     await run()
-    expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('Còn 1 cột chưa sửa được (CT-015)'))
+    expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('Còn 1 cột chưa sửa được (POLE-15)'))
   })
 
   it('lỗi theo cột thì báo đúng mã cột và lưu ghi chú gợi ý để trả lại', async () => {
@@ -85,10 +85,10 @@ describe('handleVerifyWorkOrder — phiếu sửa chữa có khai báo bộ đè
     })
     const dispatched = await run()
     const failure = dispatched.find((a) => a.type === verifyWorkOrderFailure.type) as ReturnType<typeof verifyWorkOrderFailure>
-    expect(failure.payload).toContain('Cột CT-012: bộ đèn trên cột đã thay đổi')
+    expect(failure.payload).toContain('Cột POLE-12: bộ đèn trên cột đã thay đổi')
     const issue = dispatched.find((a) => a.type === setVerifyFixtureIssue.type) as ReturnType<typeof setVerifyFixtureIssue>
     expect(issue.payload).toMatchObject({ workOrderId: 'WO-R' })
-    expect(issue.payload?.returnNote).toContain('Cột CT-012:')
+    expect(issue.payload?.returnNote).toContain('Cột POLE-12:')
   })
 
   it('lỗi không gắn với cột thì giữ thông báo chung, không lưu lỗi theo cột', async () => {

@@ -92,6 +92,7 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
   }, [faults])
 
   const storePoles = useSelector((state: RootState) => state.assets.poles)
+  const surveyCodes = useSelector((state: RootState) => state.assets.poleCodes)
 
   // Lấy danh sách các cột đèn ĐANG CÓ SỰ CỐ trên tuyến (mỗi cột lấy sự cố đầu tiên, thông số đọc từ assets.poles)
   const poles: PoleItem[] = useMemo(() => {
@@ -129,11 +130,11 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
     return poles.filter(
       (p) =>
         p.poleId.toLowerCase().includes(q) ||
-        code(p.poleId).toLowerCase().includes(q) ||
+        (surveyCodes?.[p.poleId] || storePoles.find((asset) => asset.pole_id === p.poleId)?.external_ref || '').toLowerCase().includes(q) ||
         p.atlas.toLowerCase().includes(q) ||
         faultTypeText(p.faultType).toLowerCase().includes(q)
     )
-  }, [poles, searchTerm, code])
+  }, [poles, searchTerm, storePoles, surveyCodes])
 
   // Lấy danh sách cột đèn được hiển thị theo phân trang visibleCount
   const displayedPoles = useMemo(() => {

@@ -1,5 +1,8 @@
+import { useNavigate } from 'react-router-dom'
+import { useSegmentPanel } from '../../../../../hooks/gis-map/useSegmentPanel'
+import { POLE_LAMP_UI, poleFeatureLampState } from '../../../../../utils/gis-map/poleLampState'
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useSelector } from 'react-redux'
 import { X, Route } from 'lucide-react'
@@ -19,6 +22,9 @@ export const SegmentDetailModal: React.FC<SegmentDetailModalProps> = ({
   onClose,
 }) => {
   const showCommune = useShowCommune()
+  const navigate = useNavigate()
+  const { panel, numbers } = useSegmentPanel(segment?.segment_id)
+  const [onlyFaults, setOnlyFaults] = useState(false)
   const allPoles = useSelector((state: RootState) => state.assets.poles)
   const feeders = useSelector((state: RootState) => state.assets.feeders)
 
@@ -27,9 +33,9 @@ export const SegmentDetailModal: React.FC<SegmentDetailModalProps> = ({
     return allPoles
       .filter((p) => p.segment_id === segment.segment_id)
       .sort((a, b) =>
-        (a.external_ref || '').localeCompare(b.external_ref || '', undefined, { numeric: true })
+        (numbers.get(a.pole_id || '') ?? Infinity) - (numbers.get(b.pole_id || '') ?? Infinity)
       )
-  }, [allPoles, segment?.segment_id])
+  }, [allPoles, segment?.segment_id, numbers])
 
   if (!segment) return null
 
@@ -115,19 +121,29 @@ export const SegmentDetailModal: React.FC<SegmentDetailModalProps> = ({
             Danh sách cột trên tuyến ({segmentPoles.length}):
           </h3>
 
+          <div className="flex gap-2">
+            <button type="button" aria-pressed={!onlyFaults} onClick={() => setOnlyFaults(false)} className="px-3 py-1 rounded-lg border aria-pressed:bg-blue-100 dark:aria-pressed:bg-blue-950">Tất cả</button>
+            <button type="button" aria-pressed={onlyFaults} onClick={() => setOnlyFaults(true)} className="px-3 py-1 rounded-lg border aria-pressed:bg-blue-100 dark:aria-pressed:bg-blue-950">Có sự cố</button>
+          </div>
+          {!panel || panel.loading ? <p role="status">Đang tải trạng thái cột…</p> : panel.error ? <p role="alert">{panel.error}</p> : null}
+          {onlyFaults && panel && !panel.loading && !panel.error && !panel.poles.some((p) => p.properties.open_fault_count > 0) && <p>Không có cột có sự cố.</p>}
           {segmentPoles.length === 0 ? (
             <div className="p-6 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl text-center">
               <p className="text-xs text-slate-400 italic">Tuyến chưa có cột đèn nào.</p>
             </div>
           ) : (
             <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800">
-              {segmentPoles.map((p) => (
-                <div
+              {segmentPoles.filter((p) => !onlyFaults || (panel?.poles.find((f) => f.properties.pole_id === p.pole_id)?.properties.open_fault_count || 0) > 0).map((p) => (
+                <button
+                  type="button"
+                  title={p.external_ref || undefined}
+                  onClick={() => { navigate(`/gis-map?pole=${encodeURIComponent(p.pole_id || '')}`); onClose() }}
+                  disabled={!p.location}
                   key={p.pole_id}
-                  className="p-2.5 px-3 flex items-center justify-between gap-3 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                  className="w-full text-left disabled:opacity-60 p-2.5 px-3 flex items-center justify-between gap-3 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/50"
                 >
                   <span className="font-bold font-mono text-slate-900 dark:text-slate-100">
-                    {p.external_ref || 'Chưa cấp mã'}
+                    {numbers.has(p.pole_id || '') && `Cột ${numbers.get(p.pole_id || '')} · `}{p.pole_id || '-'}
                   </span>
                   <div className="flex items-center gap-3">
                     {p.feeder_id && (
@@ -136,10 +152,15 @@ export const SegmentDetailModal: React.FC<SegmentDetailModalProps> = ({
                       </span>
                     )}
                     <span className="font-mono text-[10px] text-slate-400">
-                      {p.location ? `${p.location.lat.toFixed(5)}, ${p.location.lng.toFixed(5)}` : 'Chưa có GPS'}
+                      {(() => {
+                        const status = !panel?.loading && !panel?.error ? panel?.poles.find((f) => f.properties.pole_id === p.pole_id)?.properties : null
+                        if (!status) return 'Chưa rõ · — sự cố mở'
+                        const ui = POLE_LAMP_UI[poleFeatureLampState(status)]
+                        return `${status.fixture_status === 'unknown' ? 'Chưa rõ' : status.fixture_status === 'out' ? 'Tắt' : ui.short} · ${status.open_fault_count} sự cố mở`
+                      })()}
                     </span>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}

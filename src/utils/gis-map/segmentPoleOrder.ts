@@ -264,3 +264,12 @@ export const orderedPolesOfSegment = (
   poles
     .filter((p) => p.pole_id && p.pole_id !== exceptId && p.segment_id === segmentId && p.location)
     .map((p) => ({ id: p.pole_id as string, coord: [p.location.lng, p.location.lat] as [number, number] }))
+
+/** Số đọc nhanh theo hướng hình tuyến; không suy thứ tự từ mã hoặc ngày tạo. */
+export const segmentPoleNumbers = (poles: OrderedPole[], geomWkt?: string | null): Map<string, number> => {
+  const line = geomWkt ? parseLineStringWkt(geomWkt) : []
+  if (line.length < 2 || line.some((c) => !c.every(Number.isFinite)) ||
+      !line.some((c, i) => i > 0 && calculateDistanceMeters(line[i - 1], c) > 0)) return new Map()
+  const located = poles.filter((p) => p.coord.every(Number.isFinite))
+  return new Map(orderPolesAlongLine(located, line).map((p, i) => [p.id, i + 1]))
+}

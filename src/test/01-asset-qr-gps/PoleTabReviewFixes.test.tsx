@@ -97,8 +97,8 @@ describe('Tab Cột: các lỗi đã sửa sau review', () => {
     (query) => {
       renderPolesTab()
       fireEvent.change(screen.getByPlaceholderText(/Tìm theo mã cột/), { target: { value: query } })
-      expect(screen.getByText('POLE-A')).toBeInTheDocument()
-      expect(screen.queryByText('POLE-B')).not.toBeInTheDocument()
+      expect(screen.getByText('pole_01')).toBeInTheDocument()
+      expect(screen.queryByText('pole_02')).not.toBeInTheDocument()
     }
   )
 

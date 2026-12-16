@@ -1,3 +1,5 @@
+import assetAPI from '../assets/assetAPI'
+import type { SegmentDetail } from '../../types/assets/segments'
 import { all, call, put, select, takeLatest } from 'redux-saga/effects'
 import type { RootState } from '../../redux/store'
 import type { MapBounds } from '../../types/auth/me'
@@ -16,6 +18,9 @@ import type { PoleAssetPhotoItem } from '../../types/assets/poles'
 import { toast } from 'sonner'
 import { newClientOpId } from '../../utils/clientOpId'
 import {
+  fetchSegmentPanelRequest,
+  fetchSegmentPanelSuccess,
+  fetchSegmentPanelFailure,
   fetchCommuneBoundariesRequest,
   fetchCommuneBoundariesSuccess,
   fetchCommuneBoundariesFailure,
@@ -35,6 +40,29 @@ import {
   hidePolePhotoSuccess,
   hidePolePhotoDone,
 } from './mapSlice'
+
+/** Dữ liệu toàn tuyến, độc lập với bbox / bộ lọc đang xem trên bản đồ. */
+export function* handleFetchSegmentPanel(action: PayloadAction<string>) {
+  const segmentId = action.payload
+  try {
+    const bounds: MapBounds | null | undefined = yield select((state: RootState) => state.auth.user?.map_bounds)
+    const bbox = toBboxParam(bounds?.bbox)
+    if (!bbox) throw new Error('Chưa có phạm vi bản đồ của tài khoản để tải trạng thái cột.')
+    const [detail, poles]: [SegmentDetail | null, PolePropertiesFeatureCollection] = yield all([
+      call(function* () {
+        try {
+          const detail: SegmentDetail = yield call(assetAPI.getSegmentDetail, segmentId)
+          return detail
+        }
+        catch { return null }
+      }),
+      call(mapAPI.getPoles, { bbox, segment_id: segmentId }),
+    ])
+    yield put(fetchSegmentPanelSuccess({ segmentId, geomWkt: detail?.geom_wkt || null, poles: poles.features || [], loading: false, error: null }))
+  } catch (error) {
+    yield put(fetchSegmentPanelFailure({ segmentId, error: error instanceof Error ? error.message : 'Không thể tải danh sách cột.' }))
+  }
+}
 
 /**
  * Worker saga tải toàn bộ các lớp dữ liệu bản đồ không gian từ Backend
@@ -233,6 +261,7 @@ function* handleFetchCommuneBoundaries() {
 }
 
 export default function* mapSaga() {
+  yield takeLatest(fetchSegmentPanelRequest.type, handleFetchSegmentPanel)
   yield takeLatest(fetchCommuneBoundariesRequest.type, handleFetchCommuneBoundaries)
   yield takeLatest(fetchMapLayersRequest.type, handleFetchMapLayers)
   yield takeLatest(fetchCabinetTopologyRequest.type, handleFetchCabinetTopology)

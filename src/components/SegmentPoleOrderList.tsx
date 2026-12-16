@@ -153,7 +153,7 @@ export const SegmentPoleOrderList: React.FC<SegmentPoleOrderListProps> = ({
                 <button
                   type="button"
                   onClick={() => onFocus(pole.id)}
-                  title={bend ? 'Xem điểm uốn này trên bản đồ' : 'Xem cột này trên bản đồ'}
+                  title={bend ? 'Xem điểm uốn này trên bản đồ' : codes[pole.id] || 'Xem cột này trên bản đồ'}
                   className="flex-1 min-w-0 flex items-center gap-1.5 text-left cursor-pointer"
                 >
                   {bend ? (
@@ -163,7 +163,7 @@ export const SegmentPoleOrderList: React.FC<SegmentPoleOrderListProps> = ({
                     </span>
                   ) : (
                     <span className="font-mono font-semibold text-slate-800 dark:text-slate-100 truncate">
-                      {codes[pole.id] || pole.id}
+                      {pole.id}
                     </span>
                   )}
                   {onMove && isFirst && (
@@ -183,7 +183,7 @@ export const SegmentPoleOrderList: React.FC<SegmentPoleOrderListProps> = ({
                       type="button"
                       onClick={() => moveAndClear(index, index - 1)}
                       disabled={index === 0}
-                      aria-label={`Đưa ${bend ? 'điểm uốn' : codes[pole.id] || pole.id} lên`}
+                      aria-label={`Đưa ${bend ? 'điểm uốn' : pole.id} lên`}
                       className={iconButton}
                     >
                       <ChevronUp className="w-4 h-4" />
@@ -192,7 +192,7 @@ export const SegmentPoleOrderList: React.FC<SegmentPoleOrderListProps> = ({
                       type="button"
                       onClick={() => moveAndClear(index, index + 1)}
                       disabled={index === route.length - 1}
-                      aria-label={`Đưa ${bend ? 'điểm uốn' : codes[pole.id] || pole.id} xuống`}
+                      aria-label={`Đưa ${bend ? 'điểm uốn' : pole.id} xuống`}
                       className={iconButton}
                     >
                       <ChevronDown className="w-4 h-4" />
@@ -206,7 +206,7 @@ export const SegmentPoleOrderList: React.FC<SegmentPoleOrderListProps> = ({
                     onHover(null)
                   }}
                   title={bend ? 'Xóa điểm uốn' : 'Bỏ khỏi tuyến'}
-                  aria-label={bend ? 'Xóa điểm uốn' : `Bỏ ${codes[pole.id] || pole.id} khỏi tuyến`}
+                  aria-label={bend ? 'Xóa điểm uốn' : `Bỏ ${pole.id} khỏi tuyến`}
                   className={`${iconButton} hover:text-rose-500`}
                 >
                   <X className="w-3.5 h-3.5" />

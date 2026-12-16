@@ -1,3 +1,4 @@
+import { useSegmentPanel } from '../../../hooks/gis-map/useSegmentPanel'
 import React, { useState, useMemo, useEffect, useRef } from 'react'
 import {
   AlertTriangle,
@@ -22,6 +23,8 @@ import {
   PlugZap,
   Upload,
   Loader2,
+  Copy,
+  ChevronLeft,
 } from 'lucide-react'
 
 import type { SegmentInfo, PoleFeature } from '../GisMapPage'
@@ -29,6 +32,7 @@ import cabinetSvg from '../../../assets/icons/cabinet.svg'
 import { useDispatch, useSelector } from 'react-redux'
 import type { RootState, AppDispatch } from '../../../redux/store'
 import {
+  fetchSegmentPanelRequest,
   fetchPoleDetailRequest,
   clearPoleDetail,
   uploadPolePhotoRequest,
@@ -142,6 +146,7 @@ export interface GisDrawerPanelProps {
   setSelectedSegmentId: (s: string | null) => void
   activeSegmentDetail: SegmentInfo
   handleSelectPole: (f: PoleFeature) => void
+  onHoverPole?: (id: string | null) => void
   selectedCabinet?: any
   setSelectedCabinet?: (c: any) => void
   selectedFeeder?: any
@@ -197,6 +202,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
   setSelectedSegmentId,
   activeSegmentDetail,
   handleSelectPole,
+  onHoverPole,
   selectedCabinet,
   setSelectedCabinet,
   selectedFeeder,
@@ -242,13 +248,33 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
   // Maintenance Status
   const poleId = selectedPole?.properties?.pole_id || ''
   const dispatch = useDispatch<AppDispatch>()
-  const { poleDetail, isUploadingPolePhoto, hidingPolePhotoId } = useSelector((state: RootState) => state.map)
+  const { poleDetail: fetchedPoleDetail, isLoadingPoleDetail, poleDetailError, isUploadingPolePhoto, hidingPolePhotoId } = useSelector((state: RootState) => state.map)
+  const poleDetail = fetchedPoleDetail?.pole_id === poleId ? fetchedPoleDetail : null
   const {
     feeders: assetFeeders,
     poles: assetPoles,
     segments: assetSegments,
     cabinets: assetCabinets,
   } = useSelector((state: RootState) => state.assets)
+  const { panel: segmentPanel, numbers: poleNumbers } = useSegmentPanel(activeSegmentDetail.id)
+  const [onlyFaults, setOnlyFaults] = useState(false)
+  useEffect(() => setOnlyFaults(false), [activeSegmentDetail.id])
+  const segmentPoles = useMemo(() => {
+    if (!segmentPanel || segmentPanel.loading || segmentPanel.error) return []
+    return segmentPanel.poles.flatMap((f) => {
+      const id = f.properties.pole_id
+      const coordinates = f.geometry?.coordinates
+      if (!id || !Array.isArray(coordinates) || typeof coordinates[0] !== 'number' || typeof coordinates[1] !== 'number') return []
+      const existing = propsEffectivePoles.find((p) => p.properties.pole_id === id)
+      return [{
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [coordinates[0], coordinates[1]] as [number, number] },
+        properties: { ...existing?.properties, ...f.properties, lamp_watt: f.properties.lamp_watt ?? undefined, pole_id: id, segment_id: f.properties.segment_id || activeSegmentDetail.id },
+      }]
+    }).sort((a, b) => (poleNumbers.get(a.properties.pole_id) ?? Infinity) - (poleNumbers.get(b.properties.pole_id) ?? Infinity))
+  }, [segmentPanel, propsEffectivePoles, poleNumbers, activeSegmentDetail.id])
+  const poleIndex = segmentPoles.findIndex((p) => p.properties.pole_id === poleId)
+  const poleNumber = poleNumbers.get(poleId)
   // Bật/Tắt/Auto là capability ControlLighting: chỉ Quản lý; Cấp giám sát chỉ xem
   const canControlLighting = useSelector((state: RootState) => isManager(state.auth.user?.role))
   // Dời cột (EditPoleLocation), tháo bóng và sửa hình tuyến (ManageAssets): trên web chỉ Quản lý có các quyền này
@@ -405,7 +431,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
       ? [detailOfThisPole.fixture]
       : []
     : []
-  const poleLabel = selectedPole?.properties?.external_ref || poleId
+  const poleLabel = poleId
   // Sửa bộ đèn: cùng form gắn, điền sẵn từ chi tiết cột
   const editingFixture = editingFixtureId ? poleFixtures.find((f) => f.fixture_id === editingFixtureId) : undefined
   const editFixtureTarget =
@@ -730,7 +756,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
               <div className="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-1.5">
                 <span>
                   {selectedPole
-                    ? selectedPole.properties?.external_ref || selectedPole.properties?.pole_id
+                    ? selectedPole.properties?.pole_id
                     : selectedCabinet
                     ? selectedCabinet.cabinet_name || selectedCabinet.external_ref || selectedCabinet.cabinet_id
                     : selectedFeeder
@@ -745,7 +771,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
                 {selectedPole
-                  ? activeSegmentDetail.name
+                  ? `${poleDetail?.pole_id === poleId ? poleDetail.segment_name || activeSegmentDetail.name : activeSegmentDetail.name}${poleNumber ? ` · Cột ${poleNumber}/${segmentPoles.length}` : ''}`
                   : selectedCabinet
                   ? [
                       selectedCabinet.external_ref || selectedCabinet.cabinet_name || selectedCabinet.cabinet_id,
@@ -766,7 +792,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                   : `${segmentDisplayCode(activeSegmentDetail)} · ${activeSegmentDetail.name}`}
               </div>
               {/* Nguồn đã xác lập trạng thái hiện tại (PSS-1/2). determined_at là lần quan sát gần nhất, có thể mới hơn lúc xác lập nguồn */}
-              {selectedPole && poleId && poleDetail?.pole_id === poleId && poleDetail.current_status && (() => {
+              {selectedPole && poleId && poleDetail?.pole_id === poleId && poleDetail.current_status?.source_channel && (() => {
                 const status = poleDetail.current_status
                 const confidence = poleStatusConfidenceText(status.status_confidence)
                 return (
@@ -809,8 +835,16 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
         <div className="flex-1 p-4 overflow-y-auto space-y-4 custom-scrollbar">
           {selectedPole ? (
             <div className="space-y-4 text-xs">
-              {/* Cascade Fault Alert Banner */}
+              <div className="flex items-center justify-between gap-2">
+                <button type="button" onClick={openSegmentPanel} className="text-blue-700 dark:text-blue-400 font-semibold">‹ Quay lại tuyến</button>
+                <div className="flex gap-2">
+                  <button type="button" aria-label="Cột trước" disabled={!poleNumber || poleIndex <= 0} onClick={() => handleSelectPole(segmentPoles[poleIndex - 1])} className="p-1 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-30"><ChevronLeft className="w-4 h-4" /></button>
+                  <button type="button" aria-label="Cột sau" disabled={!poleNumber || poleIndex < 0 || poleIndex >= segmentPoles.length - 1} onClick={() => handleSelectPole(segmentPoles[poleIndex + 1])} className="p-1 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-30"><ChevronRight className="w-4 h-4" /></button>
+                </div>
+              </div>
 
+              {isLoadingPoleDetail && <p role="status">Đang tải chi tiết cột…</p>}
+              {poleDetailError && <p role="alert">{poleDetailError}</p>}
               {/* 1. Actual Pole Photo */}
               {canUploadPolePhoto && (
                 <input
@@ -828,14 +862,14 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                     setWantsAssetOriginal(!!assetPhoto)
                     setLightboxImage({
                       url: polePhotoUrl,
-                      title: `Ảnh cột đèn: ${selectedPole.properties.external_ref || selectedPole.properties.pole_id}`,
+                      title: `Ảnh cột đèn: ${selectedPole.properties.pole_id}`,
                     })
                   }}
                   className={`relative ${isPortraitPhoto ? 'h-72' : 'h-44'} rounded-xl overflow-hidden cursor-pointer group border border-slate-200 dark:border-slate-800 bg-slate-900 shadow-2xs`}
                 >
                   <img
                     src={polePhotoUrl}
-                    alt={selectedPole.properties.external_ref || selectedPole.properties.pole_id}
+                    alt={selectedPole.properties.pole_id}
                     onLoad={(e) =>
                       setIsPortraitPhoto(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth)
                     }
@@ -858,9 +892,6 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                     </button>
                   )}
                   <div className="absolute inset-0 bg-linear-to-t from-black/50 via-transparent to-transparent flex items-end justify-between p-2.5 text-white">
-                    <span className="text-[11px] font-medium drop-shadow-sm font-mono">
-                      {selectedPole.properties.external_ref || selectedPole.properties.pole_id}
-                    </span>
                     <div className="p-1 rounded bg-black/40 group-hover:bg-blue-600 text-white transition">
                       <Maximize2 className="w-3.5 h-3.5" />
                     </div>
@@ -908,6 +939,98 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                 </div>
               )}
 
+                  {/* Sự cố đang mở trước thông số kỹ thuật */}
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-700/60 overflow-hidden bg-white dark:bg-slate-800/50 shadow-2xs">
+                    <button
+                      type="button"
+                      onClick={() => setIsHistoryOpen(!isHistoryOpen)}
+                      className="w-full flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100/80 dark:hover:bg-slate-700/80 transition cursor-pointer text-xs font-bold text-slate-800 dark:text-slate-200 select-none"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        {openFaults.length > 0 ? (
+                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                        ) : (
+                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        )}
+                        <span>Sự cố đang ghi nhận</span>
+                        {openFaults.length > 0 ? (
+                          <span className="ml-1.5 px-2 py-0.2 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 text-[10px] font-bold">
+                            {openFaults.length} sự cố
+                          </span>
+                        ) : (
+                          <span className="ml-1.5 px-2 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                            {!poleDetail ? 'Chưa có dữ liệu sự cố' : 'Không có sự cố'}
+                          </span>
+                        )}
+                      </span>
+                      {isHistoryOpen ? (
+                        <ChevronUp className="w-4 h-4 text-slate-400 dark:text-slate-400" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-slate-400 dark:text-slate-400" />
+                      )}
+                    </button>
+
+                    {isHistoryOpen && (
+                      <div className="p-3 pt-2 space-y-2.5 border-t border-slate-100 dark:border-slate-700/60 bg-white dark:bg-slate-900/40">
+                        {openFaults.length > 0 ? (
+                          openFaults.map((fault: PoleMapOpenFault, idx: number) => {
+                            const faultType = fault.fault_type
+                            const severity = fault.severity
+                            const faultStatus = fault.fault_status
+                            const sevConfig = severity ? SEVERITY_BADGES[severity] : null
+
+                            return (
+                              <div
+                                key={fault.fault_id || idx}
+                                className="p-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700/60 bg-slate-50/80 dark:bg-slate-800/60 space-y-1.5"
+                              >
+                                <div className="flex items-center justify-between">
+                                  <span className="font-mono text-[11px] font-bold text-blue-900 dark:text-blue-300">
+                                    {fault.fault_id || `FAULT-#${idx + 1}`}
+                                  </span>
+                                  <div className="flex items-center gap-1.5">
+                                    {sevConfig && (
+                                      <span
+                                        className={`text-[9.5px] px-1.5 py-0.2 rounded border font-semibold ${sevConfig.className}`}
+                                      >
+                                        {sevConfig.label}
+                                      </span>
+                                    )}
+                                    {faultStatus && (
+                                      <span className="text-[9.5px] px-1.5 py-0.2 rounded font-medium bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
+                                        {FAULT_STATUS_LABELS[faultStatus] || faultStatus}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="text-[11.5px] text-slate-800 dark:text-slate-200 font-semibold flex items-center justify-between">
+                                  <span>
+                                    {faultType ? FAULT_TYPE_LABELS[faultType] || faultType : 'Sự cố chiếu sáng'}
+                                  </span>
+                                  {typeof fault.priority_score === 'number' && (
+                                    <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                                      Ưu tiên: {fault.priority_score}đ
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            )
+                          })
+                        ) : (
+                          <div className="py-4 px-3 flex flex-col items-center justify-center text-center space-y-1.5 text-slate-500 dark:text-slate-400">
+                            <div className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+                              <ShieldCheck className="w-4.5 h-4.5" />
+                            </div>
+                            <span className="font-bold text-slate-800 dark:text-slate-200 text-xs">
+                              Không có sự cố nào đang ghi nhận
+                            </span>
+
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                   {/* 2. Technical Specs Card (Core Asset Identity) */}
                   <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700/60 space-y-2">
                     <div className="font-bold text-slate-800 dark:text-slate-200 text-xs border-b border-slate-200/80 dark:border-slate-700/60 pb-1 flex items-center gap-1.5">
@@ -916,6 +1039,13 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                     </div>
 
                     <div className="space-y-1.5 text-[11.5px] text-slate-600 dark:text-slate-400">
+                      <div className="flex justify-between items-center gap-2">
+                        <span>Mã khảo sát:</span>
+                        <span className="flex items-center gap-1 font-mono text-slate-900 dark:text-white">
+                          {poleItem?.external_ref || '-'}
+                          {poleItem?.external_ref && <button type="button" aria-label="Sao chép mã khảo sát" onClick={() => navigator.clipboard?.writeText(poleItem.external_ref || '').then(() => toast.success('Đã sao chép mã khảo sát'), () => toast.error('Không thể sao chép mã khảo sát'))}><Copy className="w-3.5 h-3.5" /></button>}
+                        </span>
+                      </div>
                       <div className="flex justify-between">
                         <span>Tuyến:</span>
                         {selectedPole.properties.segment_id === activeSegmentDetail.id ? (
@@ -1052,6 +1182,9 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                                 <Pencil className="w-3 h-3" />
                                 Sửa
                               </button>
+                              <details className="relative">
+                                <summary aria-label="Thao tác khác với bộ đèn" className="cursor-pointer list-none px-2 py-1 rounded border border-slate-200 dark:border-slate-700">⋯</summary>
+                                <div className="absolute right-0 top-full z-10 p-1 bg-white dark:bg-slate-900 rounded-lg shadow-lg whitespace-nowrap">
                               <button
                                 type="button"
                                 onClick={() =>
@@ -1070,6 +1203,8 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                                 <Unplug className="w-3 h-3" />
                                 Tháo bộ đèn
                               </button>
+                                </div>
+                              </details>
                               </span>
                             </div>
                           ))
@@ -1092,100 +1227,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                     </div>
                   )}
 
-                  {/* 4. Collapsible Active Faults & Issues (Accordion at the bottom) */}
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-700/60 overflow-hidden bg-white dark:bg-slate-800/50 shadow-2xs">
-                    <button
-                      type="button"
-                      onClick={() => setIsHistoryOpen(!isHistoryOpen)}
-                      className="w-full flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100/80 dark:hover:bg-slate-700/80 transition cursor-pointer text-xs font-bold text-slate-800 dark:text-slate-200 select-none"
-                    >
-                      <span className="flex items-center gap-1.5">
-                        {openFaults.length > 0 ? (
-                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                        ) : (
-                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        )}
-                        <span>Sự cố đang ghi nhận</span>
-                        {openFaults.length > 0 ? (
-                          <span className="ml-1.5 px-2 py-0.2 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 text-[10px] font-bold">
-                            {openFaults.length} sự cố
-                          </span>
-                        ) : (
-                          <span className="ml-1.5 px-2 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
-                            Không có sự cố
-                          </span>
-                        )}
-                      </span>
-                      {isHistoryOpen ? (
-                        <ChevronUp className="w-4 h-4 text-slate-400 dark:text-slate-400" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4 text-slate-400 dark:text-slate-400" />
-                      )}
-                    </button>
 
-                    {isHistoryOpen && (
-                      <div className="p-3 pt-2 space-y-2.5 border-t border-slate-100 dark:border-slate-700/60 bg-white dark:bg-slate-900/40">
-                        {openFaults.length > 0 ? (
-                          openFaults.map((fault: PoleMapOpenFault, idx: number) => {
-                            const faultType = fault.fault_type
-                            const severity = fault.severity
-                            const faultStatus = fault.fault_status
-                            const sevConfig = severity ? SEVERITY_BADGES[severity] : null
-
-                            return (
-                              <div
-                                key={fault.fault_id || idx}
-                                className="p-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700/60 bg-slate-50/80 dark:bg-slate-800/60 space-y-1.5"
-                              >
-                                <div className="flex items-center justify-between">
-                                  <span className="font-mono text-[11px] font-bold text-blue-900 dark:text-blue-300">
-                                    {fault.fault_id || `FAULT-#${idx + 1}`}
-                                  </span>
-                                  <div className="flex items-center gap-1.5">
-                                    {sevConfig && (
-                                      <span
-                                        className={`text-[9.5px] px-1.5 py-0.2 rounded border font-semibold ${sevConfig.className}`}
-                                      >
-                                        {sevConfig.label}
-                                      </span>
-                                    )}
-                                    {faultStatus && (
-                                      <span className="text-[9.5px] px-1.5 py-0.2 rounded font-medium bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
-                                        {FAULT_STATUS_LABELS[faultStatus] || faultStatus}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-
-                                <div className="text-[11.5px] text-slate-800 dark:text-slate-200 font-semibold flex items-center justify-between">
-                                  <span>
-                                    {faultType ? FAULT_TYPE_LABELS[faultType] || faultType : 'Sự cố chiếu sáng'}
-                                  </span>
-                                  {typeof fault.priority_score === 'number' && (
-                                    <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
-                                      Ưu tiên: {fault.priority_score}đ
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            )
-                          })
-                        ) : (
-                          <div className="py-4 px-3 flex flex-col items-center justify-center text-center space-y-1.5 text-slate-500 dark:text-slate-400">
-                            <div className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-                              <ShieldCheck className="w-4.5 h-4.5" />
-                            </div>
-                            <span className="font-bold text-slate-800 dark:text-slate-200 text-xs">
-                              Không có sự cố nào đang ghi nhận
-                            </span>
-                            <p className="text-[10.5px] text-slate-400 dark:text-slate-500 max-w-60 leading-relaxed">
-                              Cột đèn hoạt động bình thường, không có cảnh báo bất thường từ các đợt khảo sát và vận hành.
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
             </div>
           ) : selectedCabinet ? (
             <div className="space-y-4 text-xs">
@@ -1664,7 +1706,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                 </div>
 
                 <div className="space-y-1.5 text-[11.5px] text-slate-600 dark:text-slate-400">
-                  <div className="flex justify-between">
+                      <div className="flex justify-between">
                     <span>Mã hiệu mạch:</span>
                     <strong className="text-slate-900 dark:text-white font-mono">
                       {selectedFeeder.external_ref || selectedFeeder.feeder_id}
@@ -1739,12 +1781,13 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                       return (
                         <div
                           key={f.properties.pole_id}
+                          title={assetPoles.find((p) => p.pole_id === f.properties.pole_id)?.external_ref || undefined}
                           onClick={() => handleSelectPole(f)}
                           className="p-2 bg-slate-50 dark:bg-slate-800/60 hover:bg-blue-50/80 dark:hover:bg-slate-700/60 rounded-lg cursor-pointer flex items-center justify-between border border-slate-100 dark:border-slate-700/60 hover:border-blue-200 dark:hover:border-blue-700/50 transition group"
                         >
                           <div className="flex items-center gap-2">
                             <span className="font-bold font-mono text-slate-800 dark:text-slate-200 text-xs group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors">
-                              {f.properties.external_ref || f.properties.pole_id}
+                              {f.properties.pole_id}
                             </span>
                             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                               {lampLabel}
@@ -1816,18 +1859,29 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                     {activeSegmentDetail.poleCount} cột
                   </span>
                 </div>
+                <div className="flex gap-2">
+                  <button type="button" aria-pressed={!onlyFaults} onClick={() => setOnlyFaults(false)} className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 aria-pressed:bg-blue-100 dark:aria-pressed:bg-blue-950">Tất cả</button>
+                  <button type="button" aria-pressed={onlyFaults} onClick={() => setOnlyFaults(true)} className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 aria-pressed:bg-blue-100 dark:aria-pressed:bg-blue-950">Có sự cố</button>
+                </div>
+                {!segmentPanel || segmentPanel.loading ? <p role="status">Đang tải danh sách cột…</p> : segmentPanel.error ? <p role="alert">{segmentPanel.error} <button type="button" onClick={() => dispatch(fetchSegmentPanelRequest(activeSegmentDetail.id))}>Thử lại</button></p> : !segmentPoles.some((f) => !onlyFaults || (f.properties.open_fault_count || 0) > 0) && <p>Không có cột phù hợp.</p>}
                 <div className="space-y-1.5 max-h-80 overflow-y-auto custom-scrollbar pr-0.5">
-                  {(propsEffectivePoles || [])
-                    .filter((f: PoleFeature) => f.properties?.segment_id === activeSegmentDetail.id)
+                  {segmentPoles
+                    .filter((f) => !onlyFaults || (f.properties.open_fault_count || 0) > 0)
                     .map((f: PoleFeature) => (
-                      <div
+                      <button
+                        type="button"
+                        onMouseEnter={() => onHoverPole?.(f.properties.pole_id)}
+                        onMouseLeave={() => onHoverPole?.(null)}
+                        onFocus={() => onHoverPole?.(f.properties.pole_id)}
+                        onBlur={() => onHoverPole?.(null)}
                         key={f.properties.pole_id}
+                        title={assetPoles.find((p) => p.pole_id === f.properties.pole_id)?.external_ref || undefined}
                         onClick={() => handleSelectPole(f)}
-                        className="p-2.5 bg-slate-50 dark:bg-slate-800/60 hover:bg-blue-50/80 dark:hover:bg-slate-700/60 rounded-lg cursor-pointer flex items-center justify-between border border-slate-100 dark:border-slate-700/60 hover:border-blue-200 dark:hover:border-blue-700/50 transition group"
+                        className="w-full text-left p-2.5 bg-slate-50 dark:bg-slate-800/60 hover:bg-blue-50/80 dark:hover:bg-slate-700/60 rounded-lg cursor-pointer flex items-center justify-between border border-slate-100 dark:border-slate-700/60 hover:border-blue-200 dark:hover:border-blue-700/50 transition group"
                       >
                         <div className="flex items-center gap-2">
                           <span className="font-bold font-mono text-slate-800 dark:text-slate-200 text-xs group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors">
-                            {f.properties.external_ref || f.properties.pole_id}
+                            {poleNumbers.has(f.properties.pole_id) && `Cột ${poleNumbers.get(f.properties.pole_id)} · `}{f.properties.pole_id}
                           </span>
                           {f.properties.near_sensitive_poi && (
                             <span
@@ -1838,10 +1892,11 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                             </span>
                           )}
                         </div>
+                        <span className="text-[10px] text-rose-600 dark:text-rose-400">{f.properties.open_fault_count ?? '-'} sự cố mở</span>
                         <span className={`text-[10px] px-2 py-0.5 rounded font-medium ${poleStatusBadge(f.properties).className}`}>
-                          {poleStatusBadge(f.properties).short}
+                          {poleFeatureLampState(f.properties) === 'unknown' ? 'Chưa rõ' : f.properties.fixture_status === 'out' ? 'Tắt' : poleStatusBadge(f.properties).short}
                         </span>
-                      </div>
+                      </button>
                     ))}
                 </div>
               </div>
@@ -1885,7 +1940,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
       {selectedPole && (
         <PolePhotoGalleryModal
           isOpen={isPhotoGalleryOpen}
-          poleLabel={selectedPole.properties.external_ref || selectedPole.properties.pole_id || '-'}
+          poleLabel={selectedPole.properties.pole_id || '-'}
           photos={thisPolePhotos}
           canHide={canEditAssets}
           hidingPhotoId={hidingPolePhotoId}

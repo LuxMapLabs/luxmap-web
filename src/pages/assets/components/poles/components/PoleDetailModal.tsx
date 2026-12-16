@@ -1,3 +1,5 @@
+import { Copy } from 'lucide-react'
+import { toast } from 'sonner'
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React from 'react'
 import { createPortal } from 'react-dom'
@@ -89,7 +91,7 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-bold text-white text-base">{pole.external_ref}</h3>
+                <h3 className="font-bold text-white text-base">{pole.pole_id}</h3>
                 <StatusBadge type="fixture" status={displayFixtureStatus} label={displayFixtureLabel} size="sm" />
               </div>
               <p className="text-xs text-slate-200 dark:text-slate-400 mt-0.5">
@@ -109,6 +111,12 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
 
         {/* Body Info Cards */}
         <div className="p-6 space-y-4 max-h-[75dvh] md:max-h-[75vh] max-md:max-h-[65dvh] overflow-y-auto">
+          <div className="flex justify-between items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+            <span>Mã khảo sát:</span>
+            <span className="font-mono flex items-center gap-2">{pole.external_ref || '-'}
+              {pole.external_ref && <button type="button" aria-label="Sao chép mã khảo sát" onClick={() => navigator.clipboard?.writeText(pole.external_ref || '').then(() => toast.success('Đã sao chép mã khảo sát'), () => toast.error('Không thể sao chép mã khảo sát'))}><Copy className="w-3.5 h-3.5" /></button>}
+            </span>
+          </div>
           {/* Bộ đèn đang gắn: chỉ tóm tắt, chi tiết xem ở popup bộ đèn */}
           <div className="p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
             <div className="flex flex-col gap-1 min-w-0 text-xs">

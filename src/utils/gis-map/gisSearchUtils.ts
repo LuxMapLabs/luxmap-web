@@ -16,12 +16,8 @@ export interface SearchResultItem {
   atlasNote?: string
 }
 
-/**
- * Mã người dùng thấy (mã hiển thị `external_ref`), không phải mã nội bộ. Hai loại mã trùng dạng nhau
- * (`POLE-0056` nội bộ có mã hiển thị `POLE-0002`; tuyến nội bộ `SEG-003` hiển thị `SEG-002`), nên tìm theo mã nội bộ
- * là mở nhầm. Chưa có mã hiển thị thì mới dùng mã nội bộ.
- */
-export const poleDisplayCode = (p: any): string => p?.external_ref || p?.pole_id || ''
+/** Cột dùng pole_id làm tên; mã khảo sát vẫn có thể tìm kiếm. */
+export const poleDisplayCode = (p: any): string => p?.pole_id || ''
 export const segmentDisplayCode = (s: SegmentInfo | undefined): string => s?.externalRef || s?.id || ''
 export const cabinetDisplayCode = (p: any): string => p?.external_ref || p?.cabinet_code || p?.cabinet_id || ''
 
@@ -113,7 +109,7 @@ export function searchAllCategories({
     const segCode = segmentDisplayCode(segInfo)
     const atlas = p.atlas || p.atlas_note || ''
 
-    const idMatch = code.toLowerCase().includes(trimmed)
+    const idMatch = code.toLowerCase().includes(trimmed) || (p.external_ref || '').toLowerCase().includes(trimmed)
     const segMatch = segCode.toLowerCase().includes(trimmed)
     const atlasMatch = atlas.toLowerCase().includes(trimmed)
 

@@ -50,7 +50,9 @@ export const PoleQrModal: React.FC<PoleQrModalProps> = ({
   const [showReissueConfirm, setShowReissueConfirm] = useState(false)
 
   const poleId = pole?.pole_id || ''
-  const poleCode = pole?.external_ref || ''
+  const poleCode = pole?.pole_id || ''
+  // Tem in dán lên cột dùng mã khảo sát (vĩnh viễn), không dùng pole_id
+  const labelCode = pole?.external_ref || ''
 
   // 1. Khi mở Modal: Gửi action truy vấn mã QR của cột đèn từ Backend
   useEffect(() => {
@@ -137,7 +139,7 @@ export const PoleQrModal: React.FC<PoleQrModalProps> = ({
 
       // Vẽ tem decal trực tiếp lên Canvas độ nét cao
       const canvas = await renderDecalToCanvas({
-        poleCode,
+        poleCode: labelCode,
         segmentName,
         communeName,
         note: pole.note || '',
@@ -164,7 +166,7 @@ export const PoleQrModal: React.FC<PoleQrModalProps> = ({
       const posY = (pageHeight - decalHeightMm) / 2
 
       doc.addImage(imgData, 'PNG', posX, posY, decalWidthMm, decalHeightMm, undefined, 'FAST')
-      doc.save(`Tem_QR_A6_${poleCode}.pdf`)
+      doc.save(`Tem_QR_A6_${labelCode}.pdf`)
       toast.success(`Đã xuất file PDF Decal A6 tem QR cho ${poleCode}!`)
     } catch (err) {
       console.error('Lỗi xuất PDF:', err)
