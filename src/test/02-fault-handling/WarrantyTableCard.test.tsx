@@ -1,9 +1,10 @@
+import { useState } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
 import assetReducer, { fetchPoleCodesSuccess } from '../../feature/assets/assetSlice'
-import { WarrantyTableCard } from '../../pages/dashboard/components/WarrantyTableCard'
+import { WarrantyTableCard, type WarrantyFilter } from '../../pages/dashboard/components/WarrantyTableCard'
 import { fetchAllWarranty } from '../../feature/dashboard/warrantyPaging'
 import { filterWarrantyItems, paginate } from '../../utils/dashboard/warrantyList'
 import type { WarrantyItem, WarrantyList } from '../../types/statistics/warranty'
@@ -54,19 +55,11 @@ describe('warrantyList — tìm kiếm và phân trang', () => {
 const renderCard = (list: WarrantyItem[], codes: Record<string, string> = {}) => {
   const store = configureStore({ reducer: { assets: assetReducer } })
   store.dispatch(fetchPoleCodesSuccess(codes))
-  return render(
-    <Provider store={store}>
-      <WarrantyTableCard
-        items={list}
-        activeTab="all"
-        onTabChange={vi.fn()}
-        segmentNameMap={segmentNameMap}
-        expiredCount={list.length}
-        expiringCount={0}
-        totalCount={list.length}
-      />
-    </Provider>
-  )
+  function Card() {
+    const [tab, setTab] = useState<WarrantyFilter>('all')
+    return <WarrantyTableCard items={list} activeTab={tab} onTabChange={setTab} segmentNameMap={segmentNameMap} />
+  }
+  return render(<Provider store={store}><Card /></Provider>)
 }
 
 describe('WarrantyTableCard', () => {
@@ -76,7 +69,7 @@ describe('WarrantyTableCard', () => {
     renderCard(list)
     expect(screen.getAllByRole('row')).toHaveLength(11) // 1 hàng tiêu đề + 10 hàng
     expect(screen.getByText('Trang 1/3')).toBeInTheDocument()
-    expect(screen.getByText(/1–10/)).toBeInTheDocument()
+    expect(screen.getByText('1–10 trong tổng số 25 bóng đèn')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Trang trước' })).toBeDisabled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }))
@@ -86,18 +79,35 @@ describe('WarrantyTableCard', () => {
     expect(screen.getByRole('button', { name: 'Trang sau' })).toBeDisabled()
   })
 
+  it('lọc bảo hành theo mốc cộng dồn, tính cả hôm nay và ngày cuối của mốc', () => {
+    renderCard([-1, 0, 30, 31, 60, 61, 90].map((days, i) => item(i + 1, { days_remaining: days })))
+    fireEvent.click(screen.getByRole('tab', { name: /Trong 30 ngày\s*2/ }))
+    expect(screen.getByText('Hết hạn hôm nay')).toBeInTheDocument()
+    expect(screen.getByText('Còn 30 ngày')).toBeInTheDocument()
+    expect(screen.queryByText('Còn 31 ngày')).not.toBeInTheDocument()
+    expect(screen.queryByText('Hết hạn 1 ngày')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: /Trong 60 ngày\s*4/ }))
+    expect(screen.getByText('Còn 60 ngày')).toBeInTheDocument()
+    expect(screen.queryByText('Còn 61 ngày')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: /Trong 90 ngày\s*6/ }))
+    expect(screen.getByText('Còn 90 ngày')).toBeInTheDocument()
+  })
+
   it('tìm theo mã cột external_ref, quay về trang 1 và báo khi không có kết quả', () => {
     renderCard(list, { 'POLE-0003': 'EXT-CAY-03' })
     fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }))
     const box = screen.getByRole('searchbox', { name: /Tìm bóng/ })
     fireEvent.change(box, { target: { value: 'ext-cay-03' } })
-    expect(screen.getByText('Trang 1/1')).toBeInTheDocument()
+    expect(screen.getByText('1 bóng đèn')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Trang sau' })).not.toBeInTheDocument()
     const rows = screen.getAllByRole('row')
     expect(rows).toHaveLength(2)
     expect(within(rows[1]).getByText('EXT-CAY-03')).toBeInTheDocument()
 
     fireEvent.change(box, { target: { value: 'không có mã này' } })
     expect(screen.getByText('Không có bóng nào khớp với từ khóa tìm kiếm')).toBeInTheDocument()
+    expect(screen.queryByText(/trong tổng số|^[0-9]+ bóng đèn$/)).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Xóa tìm kiếm' }))
     expect(screen.getByText('Trang 1/3')).toBeInTheDocument()

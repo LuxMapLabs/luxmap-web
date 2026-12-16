@@ -72,9 +72,6 @@ const renderCard = (items: WarrantyItem[]) => {
         activeTab="all"
         onTabChange={vi.fn()}
         segmentNameMap={{ 'SEG-1': 'Tuyến 1' }}
-        expiredCount={1}
-        expiringCount={0}
-        totalCount={items.length}
       />
     </Provider>
   )

@@ -15,7 +15,7 @@
   <main>
     <h1>Tiến độ LuxMap Web</h1>
     <p>Giao diện quản lý địa bàn, chiếu sáng và công việc hiện trường của LuxMap.</p>
-    <label for="communes-progress">Bản thử quản lý trạng thái địa bàn · 1/1 hạng mục</label>
+    <label for="communes-progress">Bộ lọc và phân trang bảo hành, bảo dưỡng · 1/1 hạng mục</label>
     <progress id="communes-progress" value="1" max="1">1/1</progress>
 
     <section>
@@ -26,6 +26,11 @@
       <p>Đã thử bật và tắt trên web local. Build, kiểm tra kiểu và bộ test web đều đạt.</p>
       <p><time datetime="2026-12-16">16/12/2026</time> · Popup xác nhận cho cả ngừng hoạt động và kích hoạt lại địa bàn
       (<code>CommuneDetailModal.tsx</code> và test). Commit <code>feat(communes): confirm status changes in a popup</code>; chưa xem trên trình duyệt.</p>
+      <p><time datetime="2026-12-16">16/12/2026</time> · Tổng quan có bộ lọc 30, 60 và 90 ngày cho bảo dưỡng tủ, node
+      và bảo hành bóng đèn. Chân bảng hiện số mục, thêm điều hướng khi có nhiều trang và ẩn khi rỗng.</p>
+      <p>Thay đổi trong <code>src/pages/dashboard</code> và các test Tổng quan trong <code>src/test/02-fault-handling</code>.
+      Commit <code>feat(dashboard): simplify warranty and maintenance lists</code>.</p>
+      <p>Build đạt, lint không có lỗi và 1.500 test đạt. Đã thử bộ lọc, chuyển trang và trạng thái rỗng trên bản xem thử local dùng dữ liệu mẫu.</p>
     </section>
 
     <section>

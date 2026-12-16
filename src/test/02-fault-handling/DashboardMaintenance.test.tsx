@@ -284,23 +284,34 @@ describe('Dashboard · tab Bảo dưỡng tủ, node', () => {
     await waitFor(() => expect((list.getByRole('button', { name: 'Trang trước' }) as HTMLButtonElement).disabled).toBe(false))
   })
 
-  it('tab "Sắp tới": nút 30 / 60 / 90 ngày lọc bảng và đổi nhãn tab', async () => {
-    items = [overdue, dueToday, held, cabinet('CAB-004', 45)]
+  it('lọc trực tiếp theo mốc 30 / 60 / 90 ngày và thu gọn chân bảng khi chỉ có một trang', async () => {
+    items = [overdue, dueToday, held, cabinet('CAB-004', 45), cabinet('CAB-005', 80)]
     renderPage()
     await openTab()
-    expect(screen.queryByRole('group', { name: 'Lọc theo số ngày tới hạn' })).toBeNull()
-    fireEvent.click(await screen.findByRole('tab', { name: /Sắp tới ≤ 90 ngày/ }))
-
-    const group = within(screen.getByRole('group', { name: 'Lọc theo số ngày tới hạn' }))
-    expect(group.getByRole('button', { name: '90 ngày' }).getAttribute('aria-pressed')).toBe('true')
     const table = within(screen.getByRole('table', { name: 'Bảo dưỡng tủ điện và IoT node' }))
+
+    expect(table.getByText('Quá hạn 5 ngày')).toBeTruthy()
+    expect(screen.getByText('5 thiết bị')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('tab', { name: /Quá hạn/ }))
+    expect(table.getByText('Quá hạn 5 ngày')).toBeTruthy()
+    expect(screen.getByText('1 thiết bị')).toBeTruthy()
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Trong 90 ngày/ }))
+    expect(table.getByText('Còn 80 ngày')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('tab', { name: /Trong 60 ngày/ }))
+    expect(table.queryByText('Còn 80 ngày')).toBeNull()
     expect(table.getByText('Còn 45 ngày')).toBeTruthy()
 
-    fireEvent.click(group.getByRole('button', { name: '30 ngày' }))
-    expect(group.getByRole('button', { name: '30 ngày' }).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByRole('tab', { name: /Sắp tới ≤ 30 ngày/ })).toBeTruthy()
+    const next30Days = screen.getByRole('tab', { name: /Trong 30 ngày/ })
+    fireEvent.click(next30Days)
+    expect(next30Days).toHaveAttribute('aria-selected', 'true')
     expect(table.queryByText('Còn 45 ngày')).toBeNull()
     expect(table.getByText('Còn 12 ngày')).toBeTruthy()
+    expect(table.getByText('Đến hạn hôm nay')).toBeTruthy()
+    expect(screen.getByText('2 thiết bị')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Trang sau' })).toBeNull()
   })
 
   it('popup ghi rõ "Ghi tay", hoặc chưa có lần nào', async () => {

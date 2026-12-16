@@ -1,5 +1,6 @@
 import React from 'react'
 import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react'
+import type { PageSlice } from '../../../utils/dashboard/warrantyList'
 
 interface TableSearchBoxProps {
   value: string
@@ -70,3 +71,24 @@ export const TablePager: React.FC<TablePagerProps> = ({ page, totalPages, onPage
     </button>
   </div>
 )
+
+interface TableResultsFooterProps {
+  view: PageSlice<unknown>
+  total: number
+  itemLabel: string
+  onPageChange: (page: number) => void
+}
+
+export function TableResultsFooter({ view, total, itemLabel, onPageChange }: TableResultsFooterProps) {
+  if (total === 0) return null
+
+  const hasMultiplePages = view.totalPages > 1
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-6 py-3.5 text-xs text-slate-500">
+      <span className="tabular-nums">
+        {hasMultiplePages ? `${view.from}–${view.to} trong tổng số ${total} ${itemLabel}` : `${total} ${itemLabel}`}
+      </span>
+      {hasMultiplePages && <TablePager page={view.page} totalPages={view.totalPages} onPageChange={onPageChange} />}
+    </div>
+  )
+}
