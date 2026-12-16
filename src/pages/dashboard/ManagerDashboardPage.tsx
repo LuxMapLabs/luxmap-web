@@ -16,7 +16,7 @@ import { summarizeLabels } from '../../utils/work-schedule/dispatchNote'
 import { DashboardToolbar } from './components/DashboardToolbar'
 import { DashboardKpiCards } from './components/DashboardKpiCards'
 import { LightingStatusCard } from './components/DashboardCharts'
-import { WarrantyTableCard } from './components/WarrantyTableCard'
+import { WarrantyTableCard, type WarrantyFilter } from './components/WarrantyTableCard'
 import { MaintenanceTableCard, type MaintenancePrefill } from './components/MaintenanceTableCard'
 import { MaintenanceCreateDialog } from './components/MaintenanceCreateDialog'
 import { OpsCard } from '../../components/ops/OpsCard'
@@ -77,7 +77,7 @@ export const ManagerDashboardPage: React.FC = () => {
   // State Filters
   const [selectedSegment, setSelectedSegment] = useState<string>('all')
   const [faultTab, setFaultTab] = useState<'all' | 'blackout' | 'dim' | 'offline'>('all')
-  const [warrantyTab, setWarrantyTab] = useState<'all' | 'expired' | 'expiring'>('all')
+  const [warrantyTab, setWarrantyTab] = useState<WarrantyFilter>('all')
 
   const [careTab, setCareTab] = useState<'maintenance' | 'warranty'>('maintenance')
 
@@ -392,17 +392,6 @@ export const ManagerDashboardPage: React.FC = () => {
       { name: 'Chưa quét', value: fixtureKpis.totalUnknown, color: '#cbd5e1' },
     ]
   }, [fixtureKpis])
-
-  // 6. Lọc Danh sách Bảo hành (Khung trái)
-  const filteredWarrantyItems = useMemo(() => {
-    let items = warrantyKpis.items
-    if (warrantyTab === 'expired') {
-      items = items.filter((i) => i.days_remaining != null && i.days_remaining < 0)
-    } else if (warrantyTab === 'expiring') {
-      items = items.filter((i) => i.days_remaining != null && i.days_remaining >= 0 && i.days_remaining <= WARRANTY_EXPIRING_WITHIN_DAYS)
-    }
-    return items
-  }, [warrantyKpis.items, warrantyTab])
 
   // 7. Lọc Danh sách Sự cố & Node IoT theo Tuyến đường
   const selectedSegmentFeeders = useMemo(() => {
@@ -766,13 +755,10 @@ export const ManagerDashboardPage: React.FC = () => {
               <WarrantyTableCard
                 // đổi tuyến thì tìm kiếm và số trang của thẻ bắt đầu lại
                 key={selectedSegment}
-                items={filteredWarrantyItems}
+                items={warrantyKpis.items}
                 activeTab={warrantyTab}
                 onTabChange={setWarrantyTab}
                 segmentNameMap={segmentNameMap}
-                totalCount={warrantyKpis.items.length}
-                expiredCount={warrantyKpis.expiredCount}
-                expiringCount={warrantyKpis.expiringCount}
               />
             ) : (
               <MaintenanceTableCard isSegmentFiltered={selectedSegment !== 'all'} onCreate={setMaintenancePrefill} />

@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, Check, Info } from 'lucide-react'
+import { AlertTriangle, Info } from 'lucide-react'
 import type { RootState } from '../../../redux/rootReducer'
 import type { MaintenanceDueItem } from '../../../types/assets/maintenance-due'
 import type { MaintenanceTarget } from '../../../types/workorders/orders'
@@ -16,19 +16,20 @@ import {
   daysUntilDue,
   filterMaintenanceItems,
   maintenanceDueLabel,
-  type MaintenanceListTab,
 } from '../../../utils/dashboard/maintenanceList'
 import { paginate } from '../../../utils/dashboard/warrantyList'
 import { MOBILE_CARD_TABLE } from '../../../utils/ui/mobileTable'
 import { getLocalTodayYmd } from '../../../utils/work-schedule/scheduleRules'
 import { MaintenanceLatestModal, MaintenanceProgressBadge } from './MaintenanceLatestModal'
-import { TablePager, TableSearchBox } from './TableCardControls'
+import { TableResultsFooter, TableSearchBox } from './TableCardControls'
 
 /** Nội dung điền sẵn cho form tạo lịch bảo dưỡng */
 export interface MaintenancePrefill {
   title: string
   targets: MaintenanceTarget[]
 }
+
+type MaintenanceFilter = 'all' | 'overdue' | `${(typeof MAINTENANCE_SOON_OPTIONS)[number]}`
 
 interface MaintenanceTableCardProps {
   /** Dashboard đang lọc theo tuyến: bảng này vẫn hiện toàn địa bàn */
@@ -43,8 +44,9 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
     (state: RootState) => state.dashboard.maintenance
   )
   const hasUnknown = Boolean(unknownCounts && unknownCounts.cabinet + unknownCounts.iotNode > 0)
-  const [tab, setTab] = useState<MaintenanceListTab>('all')
-  const [soonDays, setSoonDays] = useState<number>(MAINTENANCE_SOON_DAYS)
+  const [tab, setTab] = useState<MaintenanceFilter>('all')
+  const filterKind = tab === 'all' || tab === 'overdue' ? tab : 'soon'
+  const soonDays = filterKind === 'soon' ? Number(tab) : undefined
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [opened, setOpened] = useState<MaintenanceDueItem | null>(null)
@@ -59,11 +61,9 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
   const labelOf = (item: MaintenanceDueItem) =>
     item.asset_kind === 'iot_node' ? item.asset_id || '-' : cabinetName(item.asset_id)
 
-  const countOf = (key: MaintenanceListTab) =>
-    filterMaintenanceItems(items, key, '', today, cabinetName, soonDays).length
   const filtered = useMemo(
-    () => filterMaintenanceItems(items, tab, query, today, cabinetName, soonDays),
-    [items, tab, query, today, cabinetName, soonDays]
+    () => filterMaintenanceItems(items, filterKind, query, today, cabinetName, soonDays),
+    [items, filterKind, query, today, cabinetName, soonDays]
   )
   const view = paginate(filtered, page)
   const reload = () => dispatch(fetchDashboardMaintenanceRequest())
@@ -98,8 +98,12 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
           }}
           items={[
             { key: 'all', label: 'Tất cả', count: items.length },
-            { key: 'overdue', label: 'Quá hạn', count: countOf('overdue') },
-            { key: 'soon', label: `Sắp tới ≤ ${soonDays} ngày`, count: countOf('soon') },
+            { key: 'overdue', label: 'Quá hạn', count: filterMaintenanceItems(items, 'overdue', '', today, cabinetName).length },
+            ...MAINTENANCE_SOON_OPTIONS.map((days) => ({
+              key: `${days}` as const,
+              label: `Trong ${days} ngày`,
+              count: filterMaintenanceItems(items, 'soon', '', today, cabinetName, days).length,
+            })),
           ]}
         />
         <TableSearchBox
@@ -112,37 +116,6 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
           ariaLabel="Tìm tủ điện hoặc IoT node theo mã, tên"
         />
       </div>
-
-      {tab === 'soon' && (
-        <div role="group" aria-label="Lọc theo số ngày tới hạn" className="flex flex-wrap items-center gap-2 px-6 pb-4 text-xs">
-          <span className="mr-1 font-bold text-slate-600">Đến hạn trong:</span>
-          {MAINTENANCE_SOON_OPTIONS.map((days) => {
-            const active = soonDays === days
-            return (
-              <button
-                key={days}
-                type="button"
-                aria-pressed={active}
-                onClick={() => {
-                  setSoonDays(days)
-                  setPage(1)
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-bold cursor-pointer select-none transition-all duration-200 ${
-                  active
-                    ? 'bg-sky-50 text-sky-700 border-sky-300 ring-2 ring-sky-200 shadow-md shadow-sky-200/60 -translate-y-0.5'
-                    : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-white hover:text-slate-700 hover:shadow-xs'
-                }`}
-              >
-                <Check
-                  className={`h-3.5 shrink-0 transition-all duration-200 ${active ? 'w-3.5 opacity-100' : 'w-0 opacity-0 -ml-1.5'}`}
-                  aria-hidden
-                />
-                {days} ngày
-              </button>
-            )
-          })}
-        </div>
-      )}
 
       {(isSegmentFiltered || hasUnknown || error) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-6 pb-3 text-[11px] text-slate-500">
@@ -275,7 +248,7 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
                     : `Không có tủ điện hoặc IoT node nào ${
                         tab === 'overdue'
                           ? 'quá hạn bảo dưỡng'
-                          : tab === 'soon'
+                          : filterKind === 'soon'
                             ? `đến hạn bảo dưỡng trong ${soonDays} ngày tới`
                             : `quá hạn hoặc đến hạn bảo dưỡng trong ${MAINTENANCE_SOON_DAYS} ngày tới`
                       }`}
@@ -286,16 +259,7 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
         </table>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-6 py-3.5 text-xs text-slate-500">
-        <span>
-          Hiển thị{' '}
-          <strong className="text-slate-800 tabular-nums">
-            {view.from}–{view.to}
-          </strong>{' '}
-          / <strong className="text-slate-800 tabular-nums">{filtered.length}</strong> thiết bị
-        </span>
-        <TablePager page={view.page} totalPages={view.totalPages} onPageChange={setPage} />
-      </div>
+      <TableResultsFooter view={view} total={filtered.length} itemLabel="thiết bị" onPageChange={setPage} />
 
       {openedItem && (
         <MaintenanceLatestModal

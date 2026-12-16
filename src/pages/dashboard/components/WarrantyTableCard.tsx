@@ -5,17 +5,22 @@ import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import type { WarrantyItem } from '../../../types/statistics/warranty'
 import { formatDate } from '../../../utils/dateUtils'
 import { filterWarrantyItems, paginate, WARRANTY_EXPIRING_WITHIN_DAYS } from '../../../utils/dashboard/warrantyList'
-import { TablePager, TableSearchBox } from './TableCardControls'
+import { TableResultsFooter, TableSearchBox } from './TableCardControls'
 import { WarrantyFixtureDialog } from './WarrantyFixtureDialog'
+
+const WARRANTY_WINDOW_OPTIONS = [30, 60, WARRANTY_EXPIRING_WITHIN_DAYS] as const
+
+export type WarrantyFilter = 'all' | 'expired' | `${(typeof WARRANTY_WINDOW_OPTIONS)[number]}`
+
+function isExpiringWithin(item: WarrantyItem, days: number): boolean {
+  return item.days_remaining != null && item.days_remaining >= 0 && item.days_remaining <= days
+}
 
 interface WarrantyTableCardProps {
   items: WarrantyItem[]
-  activeTab: 'all' | 'expired' | 'expiring'
-  onTabChange: (tab: 'all' | 'expired' | 'expiring') => void
+  activeTab: WarrantyFilter
+  onTabChange: (tab: WarrantyFilter) => void
   segmentNameMap: Record<string, string>
-  expiredCount: number
-  expiringCount: number
-  totalCount: number
 }
 
 /** Tab "Bảo hành bóng đèn" của thẻ "Bảo hành và bảo dưỡng" */
@@ -24,41 +29,50 @@ export const WarrantyTableCard: React.FC<WarrantyTableCardProps> = ({
   activeTab,
   onTabChange,
   segmentNameMap,
-  expiredCount,
-  expiringCount,
-  totalCount,
 }) => {
   const code = usePoleCode()
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [opened, setOpened] = useState<WarrantyItem | null>(null)
 
-  const filtered = useMemo(
-    () =>
-      filterWarrantyItems(items, query, {
-        poleCode: code,
-        segmentName: (segmentId) => segmentNameMap[segmentId || ''] || '',
-      }),
-    [items, query, code, segmentNameMap]
-  )
-  const view = paginate(filtered, page)
-  const isSearching = query.trim() !== ''
+  const expired = useMemo(() => items.filter((item) => item.days_remaining != null && item.days_remaining < 0), [items])
+  const expiringDays = activeTab === 'all' || activeTab === 'expired' ? null : Number(activeTab)
+  const filtered = useMemo(() => {
+    const matchingStatus = expiringDays !== null
+      ? items.filter((item) => isExpiringWithin(item, expiringDays))
+      : activeTab === 'expired' ? expired : items
 
-  const handleTabChange = (tab: 'all' | 'expired' | 'expiring') => {
-    setPage(1)
-    onTabChange(tab)
-  }
+    return filterWarrantyItems(matchingStatus, query, {
+      poleCode: code,
+      segmentName: (segmentId) => segmentNameMap[segmentId || ''] || '',
+    })
+  }, [items, expired, activeTab, expiringDays, query, code, segmentNameMap])
+  const view = paginate(filtered, page)
+  const emptyMessage = query.trim()
+    ? 'Không có bóng nào khớp với từ khóa tìm kiếm'
+    : expiringDays !== null
+      ? `Không có bóng đèn nào hết hạn bảo hành trong ${expiringDays} ngày tới`
+      : activeTab === 'expired'
+        ? 'Không có bóng đèn nào đã hết hạn bảo hành'
+        : 'Không có bóng đèn nào trong diện cần xử lý bảo hành'
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 px-6 pb-4 pt-4">
         <OpsTabs
           value={activeTab}
-          onChange={handleTabChange}
+          onChange={(tab) => {
+            setPage(1)
+            onTabChange(tab)
+          }}
           items={[
-            { key: 'all', label: 'Tất cả', count: totalCount },
-            { key: 'expired', label: 'Quá hạn', count: expiredCount },
-            { key: 'expiring', label: `Sắp hết ≤ ${WARRANTY_EXPIRING_WITHIN_DAYS} ngày`, count: expiringCount },
+            { key: 'all', label: 'Tất cả', count: items.length },
+            { key: 'expired', label: 'Đã hết hạn', count: expired.length },
+            ...WARRANTY_WINDOW_OPTIONS.map((days) => ({
+              key: `${days}` as const,
+              label: `Trong ${days} ngày`,
+              count: items.filter((item) => isExpiringWithin(item, days)).length,
+            })),
           ]}
         />
         <TableSearchBox
@@ -131,11 +145,11 @@ export const WarrantyTableCard: React.FC<WarrantyTableCardProps> = ({
                     <td className="py-3 px-6">
                       {isOverdue ? (
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-50 text-red-700 border border-red-200/60 whitespace-nowrap">
-                          Quá hạn {Math.abs(item.days_remaining!)} ngày
+                          Hết hạn {Math.abs(item.days_remaining!)} ngày
                         </span>
                       ) : (
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200/60 whitespace-nowrap">
-                          Còn {item.days_remaining} ngày
+                          {item.days_remaining === 0 ? 'Hết hạn hôm nay' : `Còn ${item.days_remaining} ngày`}
                         </span>
                       )}
                     </td>
@@ -145,9 +159,7 @@ export const WarrantyTableCard: React.FC<WarrantyTableCardProps> = ({
             ) : (
               <tr>
                 <td colSpan={4} className="py-12 text-center text-xs text-slate-400">
-                  {isSearching
-                    ? 'Không có bóng nào khớp với từ khóa tìm kiếm'
-                    : 'Không có bóng đèn nào trong diện cần xử lý bảo hành trên tuyến này'}
+                  {emptyMessage}
                 </td>
               </tr>
             )}
@@ -155,25 +167,7 @@ export const WarrantyTableCard: React.FC<WarrantyTableCardProps> = ({
         </table>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-6 py-3.5 text-xs text-slate-500">
-        <span>
-          {filtered.length > 0 ? (
-            <>
-              Hiển thị{' '}
-              <strong className="text-slate-800 tabular-nums">
-                {view.from}–{view.to}
-              </strong>{' '}
-              / <strong className="text-slate-800 tabular-nums">{filtered.length}</strong> bóng
-              {isSearching && <> (trong {totalCount} bóng theo dõi)</>}
-            </>
-          ) : (
-            <>
-              Tổng số bóng theo dõi: <strong className="text-slate-800 tabular-nums">{totalCount}</strong>
-            </>
-          )}
-        </span>
-        <TablePager page={view.page} totalPages={view.totalPages} onPageChange={setPage} />
-      </div>
+      <TableResultsFooter view={view} total={filtered.length} itemLabel="bóng đèn" onPageChange={setPage} />
 
       {opened && <WarrantyFixtureDialog item={opened} onClose={() => setOpened(null)} />}
     </>
