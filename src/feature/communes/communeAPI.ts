@@ -4,6 +4,7 @@ import type {
   CommuneItem,
   CreateCommuneRequest,
   UpdateCommuneRequest,
+  UpdateCommuneStatusRequest,
 } from '../../types/admin/communes'
 import type { Geometry } from '../../types/common/base'
 import type { CommunePropertiesFeatureCollection } from '../../types/map/communes'
@@ -14,6 +15,11 @@ export interface CommuneQueryParams {
 }
 
 export const communeAPI = {
+  updateCommuneStatus: async (id: string, payload: UpdateCommuneStatusRequest): Promise<CommuneItem> => {
+    const response = await apiClient.put<CommuneItem>(`/admin/communes/${id}/status`, payload)
+    return response.data
+  },
+
   /**
    * Lấy danh sách địa bàn xã/thị trấn
    * GET /api/v1/admin/communes

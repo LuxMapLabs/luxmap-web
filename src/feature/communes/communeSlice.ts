@@ -4,6 +4,7 @@ import type {
   CommuneItemPagedResult,
   CreateCommuneRequest,
   UpdateCommuneRequest,
+  UpdateCommuneStatusRequest,
 } from '../../types/admin/communes'
 import type { Geometry } from '../../types/common/base'
 import type { CommuneQueryParams } from './communeAPI'
@@ -149,6 +150,11 @@ const adminCommuneSlice = createSlice({
       state.actionError = null
       state.actionSuccessMessage = null
     },
+    updateCommuneStatusRequest: (state, _action: PayloadAction<{ id: string; data: UpdateCommuneStatusRequest }>) => {
+      state.isSubmitting = true
+      state.actionError = null
+      state.actionSuccessMessage = null
+    },
     updateCommuneSuccess: (state, action: PayloadAction<CommuneItem>) => {
       state.isSubmitting = false
       const updated = action.payload
@@ -159,7 +165,7 @@ const adminCommuneSlice = createSlice({
       if (state.selectedCommune && state.selectedCommune.commune_id === updated.commune_id) {
         state.selectedCommune = updated
       }
-      state.actionSuccessMessage = 'Cập nhật địa bàn và khung bản đồ thành công'
+      state.actionSuccessMessage = 'Cập nhật địa bàn thành công'
     },
     updateCommuneFailure: (state, action: PayloadAction<string>) => {
       state.isSubmitting = false
@@ -202,6 +208,7 @@ export const {
   createCommuneSuccess,
   createCommuneFailure,
   updateCommuneRequest,
+  updateCommuneStatusRequest,
   updateCommuneSuccess,
   updateCommuneFailure,
   setSelectedCommune,

@@ -26,6 +26,7 @@ import {
   createCommuneSuccess,
   createCommuneFailure,
   updateCommuneRequest,
+  updateCommuneStatusRequest,
   updateCommuneSuccess,
   updateCommuneFailure,
   type CreateCommunePayload,
@@ -113,6 +114,19 @@ function* handleUpdateCommune(action: PayloadAction<UpdateCommunePayload>) {
   }
 }
 
+function* handleUpdateCommuneStatus(action: ReturnType<typeof updateCommuneStatusRequest>) {
+  const { id, data } = action.payload
+  try {
+    const commune: CommuneItem = yield call(adminCommuneAPI.updateCommuneStatus, id, data)
+    yield put(updateCommuneSuccess(commune))
+    toast.success(commune.is_active ? 'Đã kích hoạt lại địa bàn.' : 'Đã ngừng hoạt động địa bàn.')
+  } catch (error) {
+    const message = communeSaveError(error, 'Không thể cập nhật trạng thái địa bàn. Vui lòng thử lại.')
+    yield put(updateCommuneFailure(message))
+    toast.error(message)
+  }
+}
+
 export function* adminCommuneSaga() {
   yield all([
     takeLatest(fetchCommunesRequest.type, handleFetchCommunes),
@@ -120,6 +134,7 @@ export function* adminCommuneSaga() {
     takeLatest(fetchCommuneBoundaryRequest.type, handleFetchCommuneBoundary),
     takeLatest(createCommuneRequest.type, handleCreateCommune),
     takeLatest(updateCommuneRequest.type, handleUpdateCommune),
+    takeLatest(updateCommuneStatusRequest.type, handleUpdateCommuneStatus),
   ])
 }
 
