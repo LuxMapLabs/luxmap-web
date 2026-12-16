@@ -90,6 +90,7 @@ import {
 import { useCabinetIotStatus } from '../../../hooks/iot/useCabinetIotStatus'
 import { FixtureLifetime } from '../../assets/components/fixtures/components/FixtureLifetime'
 import { getFixtureLifetime, isLifetimeAlert } from '../../../utils/assets/fixtureLifetime'
+import { CabinetMaintenanceSection } from './CabinetMaintenanceSection'
 
 const IOT_TONE_ORDER: Record<IotTone, number> = {
   bad: 0,
@@ -531,6 +532,14 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
 
   // Dàn đèn do tủ phụ trách được xác định qua topology edges từ Redux Store
   const { cabinetTopologyEdges } = useSelector((state: RootState) => state.map)
+
+  const selectedCabinetAsset = useMemo(
+    () =>
+      selectedCabinet?.cabinet_id
+        ? (assetCabinets ?? []).find((c) => c.cabinet_id === selectedCabinet.cabinet_id) ?? null
+        : null,
+    [assetCabinets, selectedCabinet?.cabinet_id]
+  )
 
   const cabinetConnectedPoles = useMemo(() => {
     if (!selectedCabinet) return []
@@ -1552,6 +1561,22 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                 </div>
               </div>
 
+              {selectedCabinet.cabinet_id ? (
+                <CabinetMaintenanceSection
+                  cabinetId={selectedCabinet.cabinet_id}
+                  cabinetLabel={
+                    selectedCabinet.cabinet_name || selectedCabinet.external_ref || selectedCabinet.cabinet_id
+                  }
+                  communeId={selectedCabinetAsset?.commune_id ?? selectedCabinet.commune_id ?? null}
+                  canManage={canEditAssets}
+                  hasAssetMeta={selectedCabinetAsset !== null}
+                  intervalMonths={selectedCabinetAsset?.maintenance_interval_months}
+                  lastMaintainedAt={selectedCabinetAsset?.last_maintained_at}
+                  nextMaintenanceDue={selectedCabinetAsset?.next_maintenance_due}
+                  maintenanceStatus={selectedCabinetAsset?.maintenance_status}
+                  activeWorkOrderId={selectedCabinetAsset?.active_maintenance_work_order_id}
+                />
+              ) : null}
               </div>
           ) : selectedFeeder ? (
             <div className="space-y-4 text-xs">
