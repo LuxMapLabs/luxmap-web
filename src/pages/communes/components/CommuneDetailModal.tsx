@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X, MapPin, Compass, Calendar, Clock, CheckCircle2, AlertTriangle, Edit2 } from 'lucide-react'
 import type { CommuneItem } from '../../../types/admin/communes'
@@ -6,6 +6,8 @@ import type { CommuneItem } from '../../../types/admin/communes'
 export interface CommuneDetailModalProps {
   isOpen: boolean
   commune: CommuneItem | null
+  isSubmitting: boolean
+  onStatusChange: (id: string, isActive: boolean) => void
   onClose: () => void
   onEdit?: (commune: CommuneItem) => void
 }
@@ -13,9 +15,12 @@ export interface CommuneDetailModalProps {
 export const CommuneDetailModal: React.FC<CommuneDetailModalProps> = ({
   isOpen,
   commune,
+  isSubmitting,
+  onStatusChange,
   onClose,
   onEdit,
 }) => {
+  const [confirmDeactivate, setConfirmDeactivate] = useState(false)
   if (!isOpen || !commune) return null
 
   const hasBbox = Boolean(commune.bbox)
@@ -184,8 +189,33 @@ export const CommuneDetailModal: React.FC<CommuneDetailModalProps> = ({
           </div>
         </div>
 
+        {confirmDeactivate && (
+          <div className="px-4 pb-4 space-y-2">
+            <p className="text-xs text-slate-700">
+              Kỹ sư chỉ được gán địa bàn này sẽ không thể đăng nhập hoặc làm mới phiên.
+            </p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" onClick={() => setConfirmDeactivate(false)} className="px-3 py-1.5 text-xs font-semibold text-slate-700">
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => {
+                  if (!commune.commune_id) return
+                  onStatusChange(commune.commune_id, false)
+                  setConfirmDeactivate(false)
+                }}
+                className="px-3 py-1.5 rounded-xl bg-rose-700 text-white text-xs font-semibold disabled:opacity-50"
+              >
+                Xác nhận ngừng hoạt động
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Footer Modal */}
-        <div className="p-4 border-t border-slate-100 bg-white/50 flex items-center justify-between gap-2">
+        <div className="p-4 border-t border-slate-100 bg-white/50 flex flex-wrap items-center gap-2">
           {onEdit ? (
             <button
               type="button"
@@ -202,10 +232,25 @@ export const CommuneDetailModal: React.FC<CommuneDetailModalProps> = ({
             <div />
           )}
 
+          {commune.commune_id && typeof commune.is_active === 'boolean' && !confirmDeactivate && (
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => {
+                if (!commune.commune_id) return
+                if (commune.is_active) setConfirmDeactivate(true)
+                else onStatusChange(commune.commune_id, true)
+              }}
+              className="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 disabled:opacity-50"
+            >
+              {commune.is_active ? 'Ngừng hoạt động' : 'Kích hoạt lại'}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-white/60 border border-slate-200 hover:bg-slate-100 transition cursor-pointer shadow-2xs"
+            className="ml-auto px-4 py-1.5 rounded-xl text-xs font-semibold text-slate-700 bg-white/60 border border-slate-200 hover:bg-slate-100 transition cursor-pointer shadow-2xs"
           >
             Đóng
           </button>

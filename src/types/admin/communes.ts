@@ -15,6 +15,7 @@ export interface CommuneItem {
     bbox?: CommuneBbox
     center?: MapCenter
     has_boundary?: boolean
+    is_active?: boolean
     created_at?: string | null
     updated_at?: string | null
 }
@@ -45,5 +46,9 @@ export interface UpdateCommuneRequest {
     name: string | null
     bbox: CommuneBbox
     boundary?: any
+}
+
+export interface UpdateCommuneStatusRequest {
+    is_active: boolean
 }
 
