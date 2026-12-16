@@ -10,6 +10,7 @@ export interface FaultListEntry {
   /** Bộ lọc của lượt tải mới nhất (JSON), dùng để bỏ qua kết quả của lượt tải cũ */
   filterKey: string
   faults: FaultItem[]
+  total?: number
   isLoading: boolean
   error: string | null
 }
@@ -83,17 +84,19 @@ export const faultSlice = createSlice({
       state.lists[key] = {
         filterKey: faultFilterKey(filter),
         faults: state.lists[key]?.faults || [],
+        total: state.lists[key]?.total,
         isLoading: true,
         error: null,
       }
     },
     fetchFaultListSuccess(
       state,
-      action: PayloadAction<{ key: string; filterKey: string; faults: FaultItem[] }>
+      action: PayloadAction<{ key: string; filterKey: string; faults: FaultItem[]; total?: number }>
     ) {
       const entry = state.lists[action.payload.key]
       if (!entry || entry.filterKey !== action.payload.filterKey) return
       entry.faults = action.payload.faults
+      entry.total = action.payload.total ?? action.payload.faults.length
       entry.isLoading = false
       entry.error = null
     },
@@ -104,6 +107,7 @@ export const faultSlice = createSlice({
       const entry = state.lists[action.payload.key]
       if (!entry || entry.filterKey !== action.payload.filterKey) return
       entry.faults = []
+      entry.total = 0
       entry.isLoading = false
       entry.error = action.payload.error
     },
