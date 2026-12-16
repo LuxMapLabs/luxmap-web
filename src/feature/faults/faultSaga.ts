@@ -64,7 +64,15 @@ function* handleFetchFaultList(action: PayloadAction<{ key: string; filter: GetF
   const filterKey = faultFilterKey(filter)
   try {
     const res: FaultItemPagedResult = yield call([faultAPI, faultAPI.getFaults], filter)
-    yield put(fetchFaultListSuccess({ key, filterKey, faults: res.items || [] }))
+    const items = res.items || []
+    yield put(
+      fetchFaultListSuccess({
+        key,
+        filterKey,
+        faults: items,
+        total: res.total ?? items.length,
+      })
+    )
   } catch (error: unknown) {
     const errorMsg = extractApiErrorMessage(error, 'Không thể tải danh sách sự cố từ máy chủ.')
     yield put(fetchFaultListFailure({ key, filterKey, error: errorMsg }))

@@ -656,10 +656,14 @@ describe('Tên cột và điều hướng theo tuyến', () => {
     expect(props.setSelectedSegmentId).toHaveBeenCalledWith('SEG-001')
   })
 
-  it('hiện nguồn CV khi có, mã khảo sát có nút chép; sự cố ở trước thông số', () => {
+  it('hiện nguồn CV khi có, mã khảo sát có nút chép; lịch sử sự cố ở dưới Thao tác', () => {
     setup('manager', {}, { ...DETAIL, current_status: { fixture_status: 'normal', source_channel: 'cv' } })
     expect(screen.getByText(/Trạng thái theo:/)).toHaveTextContent('AI/CV')
     expect(screen.getByRole('button', { name: 'Sao chép mã khảo sát' })).toBeInTheDocument()
-    expect(screen.getByText('Sự cố đang ghi nhận').compareDocumentPosition(screen.getByText('Thông số kỹ thuật')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const specs = screen.getByText('Thông số kỹ thuật')
+    const actions = screen.getByText('Thao tác')
+    const faultHistory = screen.getByText('Lịch sử sự cố')
+    expect(specs.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(actions.compareDocumentPosition(faultHistory) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })

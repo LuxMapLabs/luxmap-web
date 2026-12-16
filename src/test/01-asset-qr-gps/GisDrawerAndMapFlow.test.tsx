@@ -10,6 +10,13 @@ vi.mock('../../feature/iot/iotAPI', () => ({
     getCommandHistory: vi.fn(() => Promise.resolve({ items: [] })),
   },
 }))
+const mockGetFaults = vi.hoisted(() =>
+  vi.fn(async () => ({ page: 1, page_size: 10, total: 0, items: [] }))
+)
+vi.mock('../../feature/faults/faultAPI', () => ({
+  default: { getFaults: mockGetFaults },
+  faultAPI: { getFaults: mockGetFaults },
+}))
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { store } from '../../redux/store'
@@ -286,7 +293,8 @@ describe('GIS Map Flow, Topology & Drawer Panel Test Suite (Task 1)', () => {
       expect(screen.getAllByText('Chưa quét').length).toBeGreaterThan(0)
     })
 
-    it('GisDrawerPanel Zero-Mock: render đúng placeholder khi không có ảnh khảo sát và badge "Không có sự cố" khi không có lỗi', () => {
+    it('GisDrawerPanel Zero-Mock: render đúng placeholder khi không có ảnh khảo sát và badge "Chưa có sự cố" khi không có lỗi', async () => {
+      mockGetFaults.mockResolvedValueOnce({ page: 1, page_size: 10, total: 0, items: [] })
       const normalPole: PoleFeature = {
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [106.4899, 10.9705] },
@@ -323,9 +331,10 @@ describe('GIS Map Flow, Topology & Drawer Panel Test Suite (Task 1)', () => {
       // 1. Kiểm tra placeholder khi không có ảnh (không còn ảnh Unsplash ngẫu nhiên)
       expect(screen.getByText('Chưa có ảnh cột đèn')).toBeInTheDocument()
 
-      // 2. Kiểm tra badge "Không có sự cố" trên accordion khi không có lỗi
-      expect(screen.getByText('Sự cố đang ghi nhận')).toBeInTheDocument()
-      expect(screen.getByText('Không có sự cố')).toBeInTheDocument()
+      // 2. Kiểm tra khối Lịch sử sự cố hiển thị đúng khi không có lỗi
+      expect(screen.getByText('Lịch sử sự cố')).toBeInTheDocument()
+      expect(await screen.findByText('Chưa có sự cố')).toBeInTheDocument()
+      expect(screen.getByText('Chưa ghi nhận sự cố nào trên cột này.')).toBeInTheDocument()
 
       // 3. Không còn bất kỳ dấu vết nào của mock data incidentHistory cũ
       expect(screen.queryByText(/Cháy chấn lưu LED 60W/i)).toBeNull()
@@ -333,7 +342,39 @@ describe('GIS Map Flow, Topology & Drawer Panel Test Suite (Task 1)', () => {
       expect(screen.queryByText(/WO-2026-0824/i)).toBeNull()
     })
 
-    it('GisDrawerPanel Zero-Mock: render đúng danh sách open_faults thực tế từ Backend và tự động mở accordion', () => {
+    it('GisDrawerPanel Zero-Mock: render đúng lịch sử sự cố thực tế từ Backend dưới mục Thao tác', async () => {
+      mockGetFaults.mockResolvedValueOnce({
+        page: 1,
+        page_size: 10,
+        total: 2,
+        items: [
+          {
+            fault_id: 'FLT-2026-001',
+            pole_id: 'POL-001',
+            fault_type: 'lamp_out',
+            severity: 'critical',
+            fault_status: 'detected',
+            source_channel: 'cv',
+            detected_at: '2026-10-10T12:00:00Z',
+            location: {},
+            allowed_actions: [],
+            needs_inspection: false,
+          },
+          {
+            fault_id: 'FLT-2026-002',
+            pole_id: 'POL-001',
+            fault_type: 'node_offline',
+            severity: 'medium',
+            fault_status: 'confirmed',
+            source_channel: 'iot',
+            detected_at: '2026-10-08T12:00:00Z',
+            location: {},
+            allowed_actions: [],
+            needs_inspection: false,
+          },
+        ] as never,
+      })
+
       const faultyPole: PoleFeature = {
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [106.4896, 10.9701] },
@@ -391,21 +432,20 @@ describe('GIS Map Flow, Topology & Drawer Panel Test Suite (Task 1)', () => {
       const actualImg = screen.getByRole('img', { name: 'POL-001' })
       expect(actualImg).toHaveAttribute('src', 'https://cdn.luxmap.vn/frames/frm-001-thumb.jpg')
 
-      // 2. Kiểm tra header Accordion hiển thị đúng số lượng sự cố
-      expect(screen.getByText('2 sự cố')).toBeInTheDocument()
+      // 2. Kiểm tra header Lịch sử sự cố hiển thị đúng số lượng chưa xử lý và tổng sự cố
+      expect(await screen.findByText('Lịch sử sự cố (2)')).toBeInTheDocument()
+      expect(screen.getByText('2 chưa xử lý')).toBeInTheDocument()
 
-      // 3. Kiểm tra danh sách open_faults render với mã sự cố và tên tiếng Việt
+      // 3. Kiểm tra danh sách lịch sử sự cố render với mã sự cố và nhãn tiếng Việt
       expect(screen.getByText('FLT-2026-001')).toBeInTheDocument()
       expect(screen.getByText('Đèn tắt hoàn toàn')).toBeInTheDocument()
       expect(screen.getByText('Khẩn cấp')).toBeInTheDocument()
       expect(screen.getByText('Mới phát hiện')).toBeInTheDocument()
-      expect(screen.getByText('Ưu tiên: 95đ')).toBeInTheDocument()
 
       expect(screen.getByText('FLT-2026-002')).toBeInTheDocument()
       expect(screen.getByText('Cảm biến IoT mất tín hiệu')).toBeInTheDocument()
       expect(screen.getByText('Trung bình')).toBeInTheDocument()
       expect(screen.getByText('Đã xác nhận')).toBeInTheDocument()
-      expect(screen.getByText('Ưu tiên: 60đ')).toBeInTheDocument()
     })
 
     it('GisDrawerPanel dùng ảnh tài sản (tải qua blob có token) khi cột chưa có khung quét, và mở ảnh gốc ở lightbox', async () => {

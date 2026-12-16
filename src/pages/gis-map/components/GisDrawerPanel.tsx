@@ -9,9 +9,7 @@ import {
   Wrench,
   Maximize2,
   ChevronDown,
-  ChevronUp,
   MapPin,
-  ShieldCheck,
   CameraOff,
   Sun,
   Moon,
@@ -54,8 +52,7 @@ import {
 } from '../../../feature/iot/iotMonitorSlice'
 import { autoBody, commandBody, type IotAutoType } from '../../../utils/iot/iotCommand'
 import { toast } from 'sonner'
-import type { FaultType, Severity, FaultStatus, FeederControlMode } from '../../../types/common/enums'
-import type { PoleMapOpenFault } from '../../../types/map/poles'
+import type { FeederControlMode } from '../../../types/common/enums'
 import { FeederCommandDialog, type FeederCommandTarget } from './FeederCommandDialog'
 import { useFeederCommandModes } from '../../../hooks/iot/useFeederCommandModes'
 import { relayWaitClass } from '../../../utils/iot/relayWait'
@@ -91,6 +88,7 @@ import { useCabinetIotStatus } from '../../../hooks/iot/useCabinetIotStatus'
 import { FixtureLifetime } from '../../assets/components/fixtures/components/FixtureLifetime'
 import { getFixtureLifetime, isLifetimeAlert } from '../../../utils/assets/fixtureLifetime'
 import { CabinetMaintenanceSection } from './CabinetMaintenanceSection'
+import { PoleFaultHistorySection } from './PoleFaultHistorySection'
 
 const IOT_TONE_ORDER: Record<IotTone, number> = {
   bad: 0,
@@ -156,45 +154,6 @@ export interface GisDrawerPanelProps {
   effectivePoles?: PoleFeature[]
   /** Bắt đầu dời vị trí cột đang chọn trên bản đồ (Quản lý). */
   /** Quản lý: bật chế độ lấy hình tuyến theo đường trên bản đồ nền cho tuyến đang mở. */
-}
-
-const FAULT_TYPE_LABELS: Record<FaultType, string> = {
-  lamp_out: 'Đèn tắt hoàn toàn',
-  lamp_dim: 'Đèn mờ / Sụt quang thông',
-  segment_outage: 'Mất điện toàn tuyến',
-  node_offline: 'Cảm biến IoT mất tín hiệu',
-  runtime_decline: 'Suy giảm thời gian chiếu sáng',
-  voltage_anomaly: 'Bất thường điện áp',
-  current_anomaly: 'Bất thường dòng điện',
-  iot_hardware_fault: 'Lỗi phần cứng IoT',
-}
-
-const SEVERITY_BADGES: Record<Severity, { label: string; className: string }> = {
-  critical: {
-    label: 'Khẩn cấp',
-    className: 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border-rose-200 dark:border-rose-800',
-  },
-  high: {
-    label: 'Cao',
-    className: 'bg-orange-100 text-orange-800 dark:bg-orange-950/80 dark:text-orange-300 border-orange-200 dark:border-orange-800',
-  },
-  medium: {
-    label: 'Trung bình',
-    className: 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border-amber-200 dark:border-amber-800',
-  },
-  low: {
-    label: 'Thấp',
-    className: 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300 border-blue-200 dark:border-blue-800',
-  },
-}
-
-const FAULT_STATUS_LABELS: Record<FaultStatus, string> = {
-  detected: 'Mới phát hiện',
-  confirmed: 'Đã xác nhận',
-  in_progress: 'Đang sửa chữa',
-  resolved: 'Đã khắc phục',
-  verified: 'Đã nghiệm thu',
-  rejected: 'Đã từ chối',
 }
 
 export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
@@ -420,9 +379,6 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
     dispatch(fetchPoleDetailRequest(poleId))
   }, [dispatch, poleId, liveFixtureStatus])
 
-  // Real open faults from poleDetail
-  const openFaults = poleDetail?.open_faults || []
-
   // Bộ đèn đang dùng của cột đang mở (luật web: 1 bộ / cột; bóng trong bộ giống nhau). Chi tiết cột của cột trước còn trong store thì chưa tính.
   const detailOfThisPole = poleDetail?.pole_id === poleId ? poleDetail : null
   const poleFixtures = detailOfThisPole
@@ -470,20 +426,6 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
     )
   /** Chỉ gắn khi cột chưa có bộ đèn đang dùng; bộ cũ phải tháo trước (như trang Tài sản). */
   const canAddFixture = !!detailOfThisPole && !!poleItem && poleFixtures.length === 0
-
-  // Accordion state: auto-open if pole has issue, otherwise collapsed
-  const hasIssue =
-    selectedPole?.properties?.fixture_status === 'out' ||
-    selectedPole?.properties?.fixture_status === 'dim' ||
-    openFaults.length > 0 ||
-    (selectedPole?.properties?.open_fault_count || 0) > 0
-
-  const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(hasIssue)
-
-  // Sync accordion state when a new pole is selected
-  React.useEffect(() => {
-    setIsHistoryOpen(hasIssue)
-  }, [selectedPole?.properties?.pole_id, hasIssue])
 
   // Ảnh khung quét ưu tiên; cột chưa được quét thì dùng ảnh tài sản (cần token nên tải qua blob).
   // Backend trả asset_photos theo thứ tự cũ nhất trước nên lấy phần tử cuối để hiện ảnh mới nhất.
@@ -948,98 +890,6 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                 </div>
               )}
 
-                  {/* Sự cố đang mở trước thông số kỹ thuật */}
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-700/60 overflow-hidden bg-white dark:bg-slate-800/50 shadow-2xs">
-                    <button
-                      type="button"
-                      onClick={() => setIsHistoryOpen(!isHistoryOpen)}
-                      className="w-full flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100/80 dark:hover:bg-slate-700/80 transition cursor-pointer text-xs font-bold text-slate-800 dark:text-slate-200 select-none"
-                    >
-                      <span className="flex items-center gap-1.5">
-                        {openFaults.length > 0 ? (
-                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                        ) : (
-                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        )}
-                        <span>Sự cố đang ghi nhận</span>
-                        {openFaults.length > 0 ? (
-                          <span className="ml-1.5 px-2 py-0.2 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 text-[10px] font-bold">
-                            {openFaults.length} sự cố
-                          </span>
-                        ) : (
-                          <span className="ml-1.5 px-2 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
-                            {!poleDetail ? 'Chưa có dữ liệu sự cố' : 'Không có sự cố'}
-                          </span>
-                        )}
-                      </span>
-                      {isHistoryOpen ? (
-                        <ChevronUp className="w-4 h-4 text-slate-400 dark:text-slate-400" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4 text-slate-400 dark:text-slate-400" />
-                      )}
-                    </button>
-
-                    {isHistoryOpen && (
-                      <div className="p-3 pt-2 space-y-2.5 border-t border-slate-100 dark:border-slate-700/60 bg-white dark:bg-slate-900/40">
-                        {openFaults.length > 0 ? (
-                          openFaults.map((fault: PoleMapOpenFault, idx: number) => {
-                            const faultType = fault.fault_type
-                            const severity = fault.severity
-                            const faultStatus = fault.fault_status
-                            const sevConfig = severity ? SEVERITY_BADGES[severity] : null
-
-                            return (
-                              <div
-                                key={fault.fault_id || idx}
-                                className="p-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700/60 bg-slate-50/80 dark:bg-slate-800/60 space-y-1.5"
-                              >
-                                <div className="flex items-center justify-between">
-                                  <span className="font-mono text-[11px] font-bold text-blue-900 dark:text-blue-300">
-                                    {fault.fault_id || `FAULT-#${idx + 1}`}
-                                  </span>
-                                  <div className="flex items-center gap-1.5">
-                                    {sevConfig && (
-                                      <span
-                                        className={`text-[9.5px] px-1.5 py-0.2 rounded border font-semibold ${sevConfig.className}`}
-                                      >
-                                        {sevConfig.label}
-                                      </span>
-                                    )}
-                                    {faultStatus && (
-                                      <span className="text-[9.5px] px-1.5 py-0.2 rounded font-medium bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
-                                        {FAULT_STATUS_LABELS[faultStatus] || faultStatus}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-
-                                <div className="text-[11.5px] text-slate-800 dark:text-slate-200 font-semibold flex items-center justify-between">
-                                  <span>
-                                    {faultType ? FAULT_TYPE_LABELS[faultType] || faultType : 'Sự cố chiếu sáng'}
-                                  </span>
-                                  {typeof fault.priority_score === 'number' && (
-                                    <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
-                                      Ưu tiên: {fault.priority_score}đ
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            )
-                          })
-                        ) : (
-                          <div className="py-4 px-3 flex flex-col items-center justify-center text-center space-y-1.5 text-slate-500 dark:text-slate-400">
-                            <div className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-                              <ShieldCheck className="w-4.5 h-4.5" />
-                            </div>
-                            <span className="font-bold text-slate-800 dark:text-slate-200 text-xs">
-                              Không có sự cố nào đang ghi nhận
-                            </span>
-
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
                   {/* 2. Technical Specs Card (Core Asset Identity) */}
                   <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700/60 space-y-2">
                     <div className="font-bold text-slate-800 dark:text-slate-200 text-xs border-b border-slate-200/80 dark:border-slate-700/60 pb-1 flex items-center gap-1.5">
@@ -1236,6 +1086,14 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                     </div>
                   )}
 
+                  {poleId ? (
+                    <PoleFaultHistorySection
+                      poleId={poleId}
+                      canManage={canEditAssets}
+                      openFaultCount={openFaultCount}
+                      liveFixtureStatus={liveFixtureStatus}
+                    />
+                  ) : null}
 
             </div>
           ) : selectedCabinet ? (
