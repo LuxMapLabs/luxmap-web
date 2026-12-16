@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ClipboardList,
   History,
+  Maximize2,
   RotateCcw,
   ShieldCheck,
 } from 'lucide-react'
@@ -18,7 +19,12 @@ import { iotAnomalyLabel } from '../../../constants/iot'
 import { formatFaultNoteLines } from '../../../utils/faults/faultNote'
 import { workOrderPath } from '../../../utils/assets/maintenanceWorkOrder'
 
+import type { PoleMapRepairPhoto } from '../../../types/map/poles'
+import { EvidenceImage } from '../../work-schedule/components/EvidenceImage'
+
 export interface PoleFaultHistorySectionProps {
+  repairPhotos?: PoleMapRepairPhoto[]
+  onOpenRepairPhoto: (photo: PoleMapRepairPhoto) => void
   poleId: string
   canManage: boolean
   openFaultCount: number
@@ -182,7 +188,7 @@ const WorkOrderBadge: React.FC<{
  * Tải toàn bộ sự cố của cột (mở + đã đóng) qua Redux-Saga `faultSlice` (`GET /api/v1/faults`).
  */
 export const PoleFaultHistorySection: React.FC<PoleFaultHistorySectionProps> = memo(
-  ({ poleId, canManage, openFaultCount, liveFixtureStatus }) => {
+  ({ poleId, canManage, openFaultCount, liveFixtureStatus, repairPhotos, onOpenRepairPhoto }) => {
     const dispatch = useDispatch<AppDispatch>()
     const inRouter = useInRouterContext()
     const listKey = `gis-pole-faults:${poleId}`
@@ -327,6 +333,8 @@ export const PoleFaultHistorySection: React.FC<PoleFaultHistorySectionProps> = m
               const sourceLabel = fault.source_channel
                 ? SOURCE_CHANNEL_LABELS[fault.source_channel] || fault.source_channel
                 : null
+              const repairPhoto = repairPhotos?.find((photo) => photo.fault_id === fault.fault_id)
+              const workOrderId = repairPhoto?.work_order_id ?? fault.work_order_id
               const isClosed = CLOSED_FAULT_STATUSES.has(fault.fault_status || '')
               const rawNote = fault.review_note || fault.note || ''
               const noteLines = rawNote ? formatFaultNoteLines(rawNote) : []
@@ -381,9 +389,9 @@ export const PoleFaultHistorySection: React.FC<PoleFaultHistorySectionProps> = m
                           {sourceLabel}
                         </span>
                       ) : null}
-                      {fault.work_order_id ? (
+                      {workOrderId ? (
                         <WorkOrderBadge
-                          workOrderId={fault.work_order_id}
+                          workOrderId={workOrderId}
                           canManage={canManage}
                           inRouter={inRouter}
                         />
@@ -410,6 +418,28 @@ export const PoleFaultHistorySection: React.FC<PoleFaultHistorySectionProps> = m
                         </>
                       ) : null}
                     </div>
+
+                    {repairPhoto && (
+                      <figure className="space-y-1">
+                        <button
+                          type="button"
+                          aria-label={`Phóng to ảnh sau sửa chữa · ${repairPhoto.fault_id}`}
+                          onClick={() => onOpenRepairPhoto(repairPhoto)}
+                          className="relative block cursor-zoom-in rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+                        >
+                          <EvidenceImage
+                            key={repairPhoto.evidence_id}
+                            evidenceId={repairPhoto.evidence_id}
+                            alt={`Ảnh sau sửa chữa · ${repairPhoto.fault_id}`}
+                            className="h-24 w-36 rounded-md object-cover"
+                          />
+                          <Maximize2 aria-hidden="true" className="absolute bottom-1 right-1 size-5 rounded bg-black/60 p-1 text-white" />
+                        </button>
+                        <figcaption className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                          Ảnh sau sửa chữa · {formatDateTime(repairPhoto.captured_at)}
+                        </figcaption>
+                      </figure>
+                    )}
 
                     {noteLines.length > 0 ? (
                       <div className="pt-1 border-t border-slate-100 dark:border-slate-800 space-y-0.5 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">

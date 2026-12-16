@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { X, Images, Trash2, Loader2, AlertTriangle, ImageOff, ArrowLeft } from 'lucide-react'
 import type { PoleAssetPhotoItem } from '../../../types/assets/poles'
 import { useAuthImage } from '../../../hooks/useAuthImage'
+import type { PoleMapRepairPhoto } from '../../../types/map/poles'
 import { formatDate } from '../../../utils/dateUtils'
 
 /** Số ảnh tối đa backend giữ cho một cột (AssetPhotoService.MaxPhotos); ảnh đã gỡ không tính */
@@ -13,6 +14,7 @@ export interface PolePhotoGalleryModalProps {
   poleLabel: string
   /** Danh sách đúng thứ tự backend trả (cũ nhất trước); modal tự đảo để hiện mới nhất trước */
   photos: PoleAssetPhotoItem[]
+  repairPhoto?: PoleMapRepairPhoto
   /** Quản lý mới gỡ được ảnh (ManageAssets) */
   canHide: boolean
   hidingPhotoId: string | null
@@ -70,6 +72,7 @@ export const PolePhotoGalleryModal: React.FC<PolePhotoGalleryModalProps> = ({
   isOpen,
   poleLabel,
   photos,
+  repairPhoto,
   canHide,
   hidingPhotoId,
   onHide,
@@ -78,7 +81,19 @@ export const PolePhotoGalleryModal: React.FC<PolePhotoGalleryModalProps> = ({
   const [viewingId, setViewingId] = useState<string | null>(null)
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
 
-  const newestFirst = useMemo(() => [...photos].reverse(), [photos])
+  const newestFirst = useMemo(() => {
+    const assets = [...photos].reverse()
+    if (!repairPhoto) return assets
+    const repair = {
+      photo_id: repairPhoto.evidence_id,
+      created_at: repairPhoto.captured_at,
+      thumbnail_url: repairPhoto.thumbnail_url,
+      original_url: repairPhoto.original_url,
+    }
+    return [repair, ...assets].sort((a, b) =>
+      (Date.parse(b.created_at || '') || 0) - (Date.parse(a.created_at || '') || 0)
+    )
+  }, [photos, repairPhoto])
   const viewing = newestFirst.find((p) => p.photo_id === viewingId) || null
   const confirming = newestFirst.find((p) => p.photo_id === confirmingId) || null
 
@@ -98,7 +113,9 @@ export const PolePhotoGalleryModal: React.FC<PolePhotoGalleryModalProps> = ({
   if (!isOpen) return null
 
   const isHiding = !!hidingPhotoId
-  const photoLabel = (p: PoleAssetPhotoItem) => `Ảnh cột ${poleLabel} ${formatDate(p.created_at) || '-'}`
+  const isRepairPhoto = (p: PoleAssetPhotoItem) => p.photo_id === repairPhoto?.evidence_id && !!repairPhoto
+  const photoLabel = (p: PoleAssetPhotoItem) =>
+    `${isRepairPhoto(p) ? 'Ảnh sau sửa chữa' : 'Ảnh cột'} ${poleLabel} ${formatDate(p.created_at) || '-'}`
 
   return (
     <div
@@ -130,7 +147,7 @@ export const PolePhotoGalleryModal: React.FC<PolePhotoGalleryModalProps> = ({
               Ảnh cột <span className="font-mono">{poleLabel}</span>
             </h3>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              {photos.length}/{MAX_POLE_PHOTOS}
+              {repairPhoto ? 'Ảnh tải lên: ' : ''}{photos.length}/{MAX_POLE_PHOTOS}
             </span>
           </div>
           <button
@@ -150,7 +167,7 @@ export const PolePhotoGalleryModal: React.FC<PolePhotoGalleryModalProps> = ({
             <div className="space-y-2">
               <PhotoViewer photo={viewing} label={photoLabel(viewing)} />
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Ngày tải: {formatDate(viewing.created_at) || '-'}
+                {isRepairPhoto(viewing) ? 'Ngày chụp' : 'Ngày tải'}: {formatDate(viewing.created_at) || '-'}
               </p>
             </div>
           ) : newestFirst.length === 0 ? (
@@ -166,9 +183,10 @@ export const PolePhotoGalleryModal: React.FC<PolePhotoGalleryModalProps> = ({
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-[10.5px] text-slate-500 dark:text-slate-400">
                       {i === 0 ? 'Mới nhất · ' : ''}
+                      {isRepairPhoto(p) ? 'Sau sửa chữa · ' : ''}
                       {formatDate(p.created_at) || '-'}
                     </span>
-                    {canHide && p.photo_id && (
+                    {canHide && p.photo_id && !isRepairPhoto(p) && (
                       <button
                         type="button"
                         onClick={() => setConfirmingId(p.photo_id || null)}
