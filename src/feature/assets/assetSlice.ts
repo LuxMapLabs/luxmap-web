@@ -4,7 +4,7 @@ import type { MaintenanceDueItem } from '../../types/assets/maintenance-due'
 import type { AssetMaintenanceItem, CreateAssetMaintenanceRequest } from '../../types/assets/maintenance'
 import type { WorkOrderAssignee } from '../../types/workorders/orders'
 import type { MaintenanceAssetKind } from '../../types/common/enums'
-import type { PoleListItem, CreatePoleRequest, UpdatePoleRequest } from '../../types/assets/poles'
+import type { PoleListItem, PoleDetail, CreatePoleRequest, UpdatePoleRequest } from '../../types/assets/poles'
 import type { CabinetListItem, CreateCabinetRequest, UpdateCabinetRequest } from '../../types/assets/cabinets'
 import type { SegmentListItem, CreateSegmentRequest, UpdateSegmentRequest } from '../../types/assets/segments'
 import type { FeederListItem, CreateFeederRequest, UpdateFeederRequest } from '../../types/assets/feeders'
@@ -23,6 +23,13 @@ export interface SegmentDetailState {
   isLoading: boolean
   /** true khi đã có kết quả (thành công hoặc lỗi) cho segmentId hiện tại */
   isSettled: boolean
+}
+
+export interface PoleAssetDetailState {
+  poleId: string | null
+  data: PoleDetail | null
+  isLoading: boolean
+  error: string | null
 }
 
 export interface IotNodeDetailState {
@@ -86,6 +93,9 @@ export interface AssetState {
   // Bản ghi tài sản của node IoT đang mở chi tiết (sổ tài sản + bảo dưỡng; /iot/nodes không có các trường này)
   iotNodeDetail?: IotNodeDetailState
 
+  // Chi tiết cột (kèm bộ đèn) cho popup bóng ở thẻ bảo hành của Dashboard
+  poleAssetDetail?: PoleAssetDetailState
+
   // Lịch sử bảo dưỡng của tài sản đang mở chi tiết, và người thực hiện cho form ghi nhận
   maintenanceHistory?: MaintenanceHistoryState
   maintenancePerformers?: MaintenancePerformersState
@@ -126,6 +136,7 @@ const initialState: AssetState = {
 
   segmentDetail: { segmentId: null, geomWkt: null, isLoading: false, isSettled: false },
   iotNodeDetail: { nodeId: null, data: null, isLoading: false, error: null },
+  poleAssetDetail: { poleId: null, data: null, isLoading: false, error: null },
   maintenanceHistory: { query: null, items: [], total: 0, isLoading: false, error: null },
   maintenancePerformers: { communeId: null, items: [], isLoading: false, error: null },
   maintenanceTargets: { items: [], isLoading: false, error: null },
@@ -365,6 +376,28 @@ const assetSlice = createSlice({
     clearIotNodeDetail: (state) => {
       state.iotNodeDetail = { nodeId: null, data: null, isLoading: false, error: null }
     },
+    fetchPoleAssetDetailRequest: (state, action: PayloadAction<string>) => {
+      const samePole = state.poleAssetDetail?.poleId === action.payload
+      state.poleAssetDetail = {
+        poleId: action.payload,
+        data: samePole ? state.poleAssetDetail?.data ?? null : null,
+        isLoading: true,
+        error: null,
+      }
+    },
+    fetchPoleAssetDetailSuccess: (state, action: PayloadAction<PoleDetail>) => {
+      // Bỏ kết quả về muộn của cột đã đóng hoặc đã đổi sang cột khác
+      const poleId = action.payload.pole?.pole_id ?? null
+      if (state.poleAssetDetail?.poleId !== poleId) return
+      state.poleAssetDetail = { poleId, data: action.payload, isLoading: false, error: null }
+    },
+    fetchPoleAssetDetailFailure: (state, action: PayloadAction<{ poleId: string; error: string }>) => {
+      if (state.poleAssetDetail?.poleId !== action.payload.poleId) return
+      state.poleAssetDetail = { poleId: action.payload.poleId, data: null, isLoading: false, error: action.payload.error }
+    },
+    clearPoleAssetDetail: (state) => {
+      state.poleAssetDetail = { poleId: null, data: null, isLoading: false, error: null }
+    },
     fetchMaintenanceHistoryRequest: (state, action: PayloadAction<MaintenanceHistoryQuery>) => {
       const prev = state.maintenanceHistory
       const sameAsset =
@@ -597,6 +630,10 @@ export const {
   fetchIotNodeDetailSuccess,
   fetchIotNodeDetailFailure,
   clearIotNodeDetail,
+  fetchPoleAssetDetailRequest,
+  fetchPoleAssetDetailSuccess,
+  fetchPoleAssetDetailFailure,
+  clearPoleAssetDetail,
   createSegmentRequest,
   updateSegmentRequest,
   deleteSegmentRequest,

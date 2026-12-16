@@ -15,6 +15,7 @@ import type { FeederListItem, CreateFeederRequest } from '../../types/assets/fee
 import type {
   PoleListItem,
   PoleListItemPagedResult,
+  PoleDetail,
 } from '../../types/assets/poles'
 import type { RootState } from '../../redux/rootReducer'
 import { fetchMapLayersRequest, fetchPoleDetailRequest } from '../map/mapSlice'
@@ -96,6 +97,9 @@ import {
   fetchIotNodeDetailRequest,
   fetchIotNodeDetailSuccess,
   fetchIotNodeDetailFailure,
+  fetchPoleAssetDetailRequest,
+  fetchPoleAssetDetailSuccess,
+  fetchPoleAssetDetailFailure,
   createSegmentRequest,
   updateSegmentRequest,
   deleteSegmentRequest,
@@ -847,6 +851,17 @@ function* handleFetchIotNodeDetail(action: PayloadAction<string>) {
   }
 }
 
+// Lỗi hiện ngay trong popup chi tiết bóng, không bật toast
+function* handleFetchPoleAssetDetail(action: PayloadAction<string>) {
+  const poleId = action.payload
+  try {
+    const detail = (yield call(assetAPI.getPoleAssetDetail, poleId)) as PoleDetail
+    yield put(fetchPoleAssetDetailSuccess(detail))
+  } catch (error: unknown) {
+    yield put(fetchPoleAssetDetailFailure({ poleId, error: getErrorMessage(error, 'Không tải được thông tin bóng đèn') }))
+  }
+}
+
 // Lỗi hiện ngay trong khối lịch sử, không bật toast
 export function* handleFetchMaintenanceHistory(action: PayloadAction<MaintenanceHistoryQuery>) {
   const { assetKind, assetId, page } = action.payload
@@ -1162,6 +1177,7 @@ export default function* assetSaga() {
   yield takeLatest(deleteFeederRequest.type, handleDeleteFeeder)
   yield takeLatest(fetchSegmentDetailRequest.type, handleFetchSegmentDetail)
   yield takeLatest(fetchIotNodeDetailRequest.type, handleFetchIotNodeDetail)
+  yield takeLatest(fetchPoleAssetDetailRequest.type, handleFetchPoleAssetDetail)
   yield takeLatest(fetchMaintenanceHistoryRequest.type, handleFetchMaintenanceHistory)
   yield takeLatest(fetchMaintenancePerformersRequest.type, handleFetchMaintenancePerformers)
   yield takeLatest(fetchMaintenanceTargetsRequest.type, handleFetchMaintenanceTargets)

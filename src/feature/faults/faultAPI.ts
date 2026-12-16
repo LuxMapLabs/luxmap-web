@@ -20,6 +20,8 @@ export interface GetFaultsFilter {
   commune_id?: string[]
   page?: number
   page_size?: number
+  /** Khoá sắp xếp của backend, thêm `-` để giảm dần (vd. `-detected_at`: mới nhất trước) */
+  sort?: string
 }
 
 export const faultAPI = {
@@ -38,6 +40,7 @@ export const faultAPI = {
     params.data_source = filter?.data_source || ALL_FAULT_DATA_SOURCES
     if (filter?.page) params.page = filter.page
     if (filter?.page_size) params.page_size = filter.page_size
+    if (filter?.sort) params.sort = filter.sort
 
     const response = await apiClient.get<FaultItemPagedResult>('/faults', { params })
     return response.data
