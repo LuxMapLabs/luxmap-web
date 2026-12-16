@@ -17,6 +17,7 @@ import { getFaultProgressInfo } from './FaultsTableCard'
 import { iotAnomalyLabel } from '../../../constants/iot'
 import { formatFaultNoteLines } from '../../../utils/faults/faultNote'
 import { adminReportLabel, canCompleteAdminReport, canReportFaultToAdmin, isAdminHandledFault } from '../../../utils/faults/adminReport'
+import { FaultCitizenPhotos } from './FaultCitizenPhotos'
 
 /** Nhãn trạng thái email trong phản hồi báo Admin */
 const ADMIN_EMAIL_STATUS_LABELS: Record<string, string> = {
@@ -384,6 +385,11 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
                 : 'Sự cố được phát hiện tự động qua phiên khảo sát hình ảnh/AI. Cần kiểm tra thực địa điện áp và bóng đèn.'}
             </p>
           </div>
+
+          {/* Ảnh người dân gửi: chỉ tài khoản duyệt phản ánh (Quản lý) mới được BE cho xem ảnh */}
+          {!readOnly && fault.pole_id && (
+            <FaultCitizenPhotos faultId={faultId} poleId={fault.pole_id} isCitizen={isCitizen} />
+          )}
 
           {/* Ghi chú duyệt từ dân (nếu có) */}
           {fault.review_note && (
