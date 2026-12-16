@@ -147,7 +147,7 @@ export const PolePhotoGalleryModal: React.FC<PolePhotoGalleryModalProps> = ({
               Ảnh cột <span className="font-mono">{poleLabel}</span>
             </h3>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Ảnh tải lên: {photos.length}/{MAX_POLE_PHOTOS}
+              {repairPhoto ? 'Ảnh tải lên: ' : ''}{photos.length}/{MAX_POLE_PHOTOS}
             </span>
           </div>
           <button

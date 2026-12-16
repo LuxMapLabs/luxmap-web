@@ -881,7 +881,8 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
               {(thisPolePhotos.length > 0 || latestRepairPhoto) && (
                 <div className="-mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                   <span>
-                    Ảnh tải lên: {thisPolePhotos.length}/{MAX_POLE_PHOTOS}{latestRepairPhoto ? ' · Có ảnh sau sửa' : ''}
+                    {latestRepairPhoto ? 'Ảnh tải lên' : 'Ảnh cột'}: {thisPolePhotos.length}/{MAX_POLE_PHOTOS}
+                    {latestRepairPhoto ? ' · Có ảnh sau sửa' : ''}
                     {canUploadPolePhoto && isPolePhotoFull && (
                       <span className="ml-1 text-amber-600 dark:text-amber-400">· {polePhotoFullHint}</span>
                     )}
