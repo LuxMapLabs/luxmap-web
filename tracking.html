@@ -18,6 +18,16 @@
     <label for="communes-progress">Nhãn cột và điều hướng panel · 1/1 hạng mục</label>
     <progress id="communes-progress" value="1" max="1">1/1</progress>
 
+    <section id="gis-repair-photos">
+      <h2>Ảnh sau nghiệm thu trên GIS · 16/12/2026</h2>
+      <p>Lịch sử sự cố hiển thị ảnh sau sửa theo mã sự cố. Ảnh mới nhất được ưu tiên trên thẻ cột và có trong bộ ảnh.</p>
+      <p>Các file liên quan gồm <code>GisDrawerPanel.tsx</code>, <code>PoleFaultHistorySection.tsx</code>,
+      <code>PolePhotoGalleryModal.tsx</code> và <code>useAuthImage.ts</code>.
+      Commit <code>feat(gis): show verified repair photos on pole details</code>.</p>
+      <p>Đã kiểm bằng Chrome local trên cột <code>POLE-0058</code> sau nghiệm thu <code>WO-0011</code>.
+      27 test GIS và build đạt.</p>
+    </section>
+
     <section>
       <h2>Công việc hiện tại · 16/12/2026</h2>
       <p>Đổi tên cột thành pole_id; mã khảo sát ở tooltip và dòng sao chép. Danh sách tuyến có trạng thái,

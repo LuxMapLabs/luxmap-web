@@ -12,37 +12,38 @@ export interface AuthImageState {
  * Truyền `null` (hoặc enabled=false) thì không tải gì. Blob URL tự thu hồi khi đổi ảnh hoặc unmount.
  */
 export const useAuthImage = (path: string | null | undefined, enabled = true): AuthImageState => {
-  const [state, setState] = useState<AuthImageState>({ url: null, isLoading: false, hasError: false })
+  const activePath = enabled ? path || null : null
+  const [result, setResult] = useState<(AuthImageState & { path: string }) | null>(null)
 
   useEffect(() => {
-    if (!path || !enabled) {
-      setState({ url: null, isLoading: false, hasError: false })
-      return
-    }
+    setResult(null)
+    if (!activePath) return
 
     let cancelled = false
     let objectUrl: string | null = null
-    setState({ url: null, isLoading: true, hasError: false })
 
     mapAPI
-      .fetchPhotoBlob(path)
+      .fetchPhotoBlob(activePath)
       .then((blob) => {
         objectUrl = URL.createObjectURL(blob)
         if (cancelled) {
           URL.revokeObjectURL(objectUrl)
           return
         }
-        setState({ url: objectUrl, isLoading: false, hasError: false })
+        setResult({ path: activePath, url: objectUrl, isLoading: false, hasError: false })
       })
       .catch(() => {
-        if (!cancelled) setState({ url: null, isLoading: false, hasError: true })
+        if (!cancelled) setResult({ path: activePath, url: null, isLoading: false, hasError: true })
       })
 
     return () => {
       cancelled = true
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [path, enabled])
+  }, [activePath])
 
-  return state
+  // Khi đổi cột, không dùng lại URL của ảnh cũ trong lúc ảnh mới đang tải.
+  return result && result.path === activePath
+    ? result
+    : { url: null, isLoading: !!activePath, hasError: false }
 }

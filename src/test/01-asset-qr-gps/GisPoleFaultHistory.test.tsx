@@ -7,6 +7,8 @@ import faultReducer from '../../feature/faults/faultSlice'
 import faultSaga from '../../feature/faults/faultSaga'
 import { faultAPI } from '../../feature/faults/faultAPI'
 import assetReducer, { fetchAssetsSuccess } from '../../feature/assets/assetSlice'
+import { mapAPI } from '../../feature/map/mapAPI'
+import { workScheduleAPI } from '../../feature/work-schedule/workScheduleAPI'
 import mapReducer, { fetchPoleDetailSuccess } from '../../feature/map/mapSlice'
 import iotMonitorReducer from '../../feature/iot/iotMonitorSlice'
 import { GisDrawerPanel, type GisDrawerPanelProps } from '../../pages/gis-map/components/GisDrawerPanel'
@@ -111,7 +113,11 @@ const defaultDrawerProps: GisDrawerPanelProps = {
   effectivePoles: [POLE_FEATURE],
 }
 
-function renderPoleDrawer(role: 'manager' | 'superior' = 'manager', poleOverride: PoleFeature = POLE_FEATURE) {
+function renderPoleDrawer(
+  role: 'manager' | 'superior' = 'manager',
+  poleOverride: PoleFeature = POLE_FEATURE,
+  detail: Partial<PoleMapDetail> = {},
+) {
   const store = makeSagaStore({
     role,
     reducers: {
@@ -123,7 +129,7 @@ function renderPoleDrawer(role: 'manager' | 'superior' = 'manager', poleOverride
     sagas: [faultSaga],
   })
 
-  store.dispatch(fetchPoleDetailSuccess({ ...POLE_DETAIL, pole_id: poleOverride.properties.pole_id }))
+  store.dispatch(fetchPoleDetailSuccess({ ...POLE_DETAIL, ...detail, pole_id: poleOverride.properties.pole_id }))
   store.dispatch(
     fetchAssetsSuccess({
       poles: [{ ...POLE_ITEM, pole_id: poleOverride.properties.pole_id }],
@@ -153,6 +159,39 @@ describe('GIS Drawer Cột đèn - Lịch sử sự cố', () => {
 
   afterEach(() => {
     cleanup()
+  })
+
+  it('hiện ảnh đúng sự cố và ưu tiên ảnh sau sửa mới hơn khung khảo sát', async () => {
+    const thumbnail = '/api/v1/evidence/EVD-001/thumbnail'
+    const fetchPhoto = vi.spyOn(mapAPI, 'fetchPhotoBlob').mockResolvedValue(new Blob())
+    const fetchEvidence = vi.spyOn(workScheduleAPI, 'fetchEvidenceBlob').mockResolvedValue('blob:evidence')
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+      createObjectURL: () => 'blob:gis-repair', revokeObjectURL: vi.fn(),
+    }))
+    try {
+      api.getFaults.mockResolvedValue({
+        page: 1, page_size: 10, total: 2, items: [makeFault(), makeFault({ fault_id: 'FLT-002' })],
+      })
+      renderPoleDrawer('manager', POLE_FEATURE, {
+        recent_frames: [{ frame_id: 'FRM-001', sweep_id: 'SWP-001', captured_at: '2026-10-01T12:00:00Z', thumbnail_url: '/survey.jpg' }],
+        repair_photos: [{
+          fault_id: 'FLT-001', work_order_id: 'WO-0101', evidence_id: 'EVD-001',
+          captured_at: '2026-10-02T03:00:00Z', thumbnail_url: thumbnail,
+          original_url: '/api/v1/evidence/EVD-001/original',
+        }],
+      })
+
+      const figure = await screen.findByRole('img', { name: 'Ảnh sau sửa chữa · FLT-001' })
+      expect(figure).toHaveAttribute('src', 'blob:evidence')
+      expect(screen.queryByRole('img', { name: 'Ảnh sau sửa chữa · FLT-002' })).not.toBeInTheDocument()
+      expect(screen.getByRole('img', { name: 'POLE-001' })).toHaveAttribute('src', 'blob:gis-repair')
+      expect(fetchPhoto).toHaveBeenCalledWith(thumbnail)
+    } finally {
+      cleanup()
+      vi.unstubAllGlobals()
+      fetchPhoto.mockRestore()
+      fetchEvidence.mockRestore()
+    }
   })
 
   it('tải toàn bộ lịch sử sự cố (mở + đã đóng) đặt dưới Thao tác và không hiện lịch sử bảo dưỡng', async () => {

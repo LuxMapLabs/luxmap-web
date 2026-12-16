@@ -38,6 +38,7 @@ export interface PoleMapDetail {
     runtime_history: PoleMapRuntimePoint[]
     open_faults: PoleMapOpenFault[]
     recent_frames: PoleMapFrame[]
+    repair_photos?: PoleMapRepairPhoto[]
     note?: string | null
 }
 
@@ -60,6 +61,15 @@ export interface PoleMapFixture {
     warranty_expiry?: string | null
     warranty_status?: WarrantyStatus
     note?: string | null
+}
+
+export interface PoleMapRepairPhoto {
+    fault_id: string
+    work_order_id: string
+    evidence_id: string
+    captured_at: string
+    thumbnail_url: string
+    original_url: string
 }
 
 export interface PoleMapFrame {

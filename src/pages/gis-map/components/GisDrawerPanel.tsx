@@ -427,14 +427,23 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
   /** Chỉ gắn khi cột chưa có bộ đèn đang dùng; bộ cũ phải tháo trước (như trang Tài sản). */
   const canAddFixture = !!detailOfThisPole && !!poleItem && poleFixtures.length === 0
 
-  // Ảnh khung quét ưu tiên; cột chưa được quét thì dùng ảnh tài sản (cần token nên tải qua blob).
-  // Backend trả asset_photos theo thứ tự cũ nhất trước nên lấy phần tử cuối để hiện ảnh mới nhất.
-  const frameThumbUrl = poleDetail?.recent_frames?.[0]?.thumbnail_url || null
-  const assetPhotos = poleDetail?.asset_photos || []
-  const assetPhoto = frameThumbUrl ? undefined : assetPhotos[assetPhotos.length - 1]
+  const repairPhotos = detailOfThisPole?.repair_photos
+  const latestRepairPhoto = repairPhotos?.[0]
+  const latestFrame = detailOfThisPole?.recent_frames?.[0]
+  const frameThumbUrl = latestFrame?.thumbnail_url || null
+  const assetPhotos = detailOfThisPole?.asset_photos || []
+  const latestAssetPhoto = assetPhotos[assetPhotos.length - 1]
+  const assetPhoto = frameThumbUrl ? undefined : latestAssetPhoto
+  const repairIsNewest = latestRepairPhoto && [latestFrame?.captured_at, latestAssetPhoto?.created_at].every(
+    (date) => !date || Date.parse(date) <= Date.parse(latestRepairPhoto.captured_at)
+  )
+  const repairThumb = useAuthImage(repairIsNewest ? latestRepairPhoto.thumbnail_url : null)
   const assetThumb = useAuthImage(assetPhoto?.thumbnail_url)
-  const assetOriginal = useAuthImage(assetPhoto?.original_url, wantsAssetOriginal)
-  const polePhotoUrl = frameThumbUrl || assetThumb.url
+  const assetOriginal = useAuthImage(
+    repairIsNewest && repairThumb.url ? latestRepairPhoto.original_url : assetPhoto?.original_url,
+    wantsAssetOriginal
+  )
+  const polePhotoUrl = repairThumb.url || frameThumbUrl || assetThumb.url
 
   React.useEffect(() => {
     setWantsAssetOriginal(false)
@@ -810,7 +819,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
               {polePhotoUrl ? (
                 <div
                   onClick={() => {
-                    setWantsAssetOriginal(!!assetPhoto)
+                    setWantsAssetOriginal(!!repairThumb.url || !!assetPhoto)
                     setLightboxImage({
                       url: polePhotoUrl,
                       title: `Ảnh cột đèn: ${selectedPole.properties.pole_id}`,
@@ -848,7 +857,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                     </div>
                   </div>
                 </div>
-              ) : assetThumb.isLoading ? (
+              ) : repairThumb.isLoading || assetThumb.isLoading ? (
                 <div className="h-28 rounded-xl bg-slate-100 dark:bg-slate-800 animate-pulse" />
               ) : (
                 <div className="h-28 rounded-xl border border-dashed border-slate-200 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-800/40 flex flex-col items-center justify-center p-3 text-center text-slate-400 dark:text-slate-500 text-xs">
@@ -872,10 +881,10 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                   )}
                 </div>
               )}
-              {thisPolePhotos.length > 0 && (
+              {(thisPolePhotos.length > 0 || latestRepairPhoto) && (
                 <div className="-mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                   <span>
-                    Ảnh cột: {thisPolePhotos.length}/{MAX_POLE_PHOTOS}
+                    Ảnh tải lên: {thisPolePhotos.length}/{MAX_POLE_PHOTOS}{latestRepairPhoto ? ' · Có ảnh sau sửa' : ''}
                     {canUploadPolePhoto && isPolePhotoFull && (
                       <span className="ml-1 text-amber-600 dark:text-amber-400">· {polePhotoFullHint}</span>
                     )}
@@ -1092,6 +1101,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                       canManage={canEditAssets}
                       openFaultCount={openFaultCount}
                       liveFixtureStatus={liveFixtureStatus}
+                      repairPhotos={repairPhotos}
                     />
                   ) : null}
 
@@ -1825,6 +1835,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
           isOpen={isPhotoGalleryOpen}
           poleLabel={selectedPole.properties.pole_id || '-'}
           photos={thisPolePhotos}
+          repairPhoto={latestRepairPhoto}
           canHide={canEditAssets}
           hidingPhotoId={hidingPolePhotoId}
           onHide={(photoId) => poleId && dispatch(hidePolePhotoRequest({ poleId, photoId }))}
