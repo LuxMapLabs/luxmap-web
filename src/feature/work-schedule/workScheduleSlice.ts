@@ -216,6 +216,8 @@ export interface AutoDispatchState {
   loadId: number
   /** Kết quả lần tạo ca gần nhất (id tăng dần) để popup biết lúc đóng / tải lại */
   result: { id: number; kind: 'batch' | 'single'; created: number; failed: boolean } | null
+  /** Số ca đề xuất của từng loại lịch để hiện sẵn trên tab; null = chưa có (đang tải hoặc tải lỗi) */
+  kindCounts: Record<string, number> | null
 }
 
 export interface AutoDispatchFetchRequest {
@@ -314,6 +316,7 @@ const initialState: WorkScheduleState = {
     batchProgress: null,
     loadId: 0,
     result: null,
+    kindCounts: null,
   },
   unassignedFaultsCount: 0,
   isReassigning: false,
@@ -965,6 +968,14 @@ export const workScheduleSlice = createSlice({
       state.autoDispatch.isLoading = false
       state.autoDispatch.loadError = true
     },
+    // Tải lại thì giữ số cũ đến khi có số mới; lỗi thì bỏ qua (tab loại chưa chọn không có số)
+    fetchAutoDispatchKindCountsRequest(_state, _action: PayloadAction<{ communeId?: string }>) {},
+    fetchAutoDispatchKindCountsSuccess(state, action: PayloadAction<Record<string, number>>) {
+      state.autoDispatch.kindCounts = action.payload
+    },
+    clearAutoDispatchKindCounts(state) {
+      state.autoDispatch.kindCounts = null
+    },
     submitAutoDispatchBatchRequest(state, _action: PayloadAction<CreateWorkOrderRequest[]>) {
       state.autoDispatch.isSubmitting = true
       state.autoDispatch.batchProgress = null
@@ -1115,6 +1126,9 @@ export const {
   fetchAutoDispatchPreviewRequest,
   fetchAutoDispatchPreviewSuccess,
   fetchAutoDispatchPreviewFailure,
+  fetchAutoDispatchKindCountsRequest,
+  fetchAutoDispatchKindCountsSuccess,
+  clearAutoDispatchKindCounts,
   submitAutoDispatchBatchRequest,
   approveSingleProposalRequest,
   setAutoDispatchProgress,

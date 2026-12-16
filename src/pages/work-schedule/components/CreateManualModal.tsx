@@ -35,6 +35,7 @@ import { OpsSelect } from '../../../components/ops/OpsSelect'
 import { LateNightScheduleWarning } from './LateNightScheduleWarning'
 import { iotAnomalyLabel } from '../../../constants/iot'
 import { usePoleQrLabelsPdf } from '../../../hooks/work-schedule/usePoleQrLabelsPdf'
+import { useSegmentFaultCounts } from '../../../hooks/work-schedule/useSegmentFaultCounts'
 
 const PHASE_ICONS: Partial<Record<TaskKind, React.ReactNode>> = {
   survey: <ScanLine className="w-3.5 h-3.5" />,
@@ -386,6 +387,37 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
     targetMode === 'iot_cabinet' &&
     (initPhase === 'inspection' || initPhase === 'repair')
   const isIotCabinetFault = isPrefilledIotTarget || isManualIotMode
+
+  // Kiểm tra / Sửa chữa theo tuyến: hiện số sự cố chờ xử lý của từng tuyến và chọn sẵn tuyến có sự cố mới nhất
+  const faultCountPhase =
+    isOpen && !isIotCabinetFault && (initPhase === 'inspection' || initPhase === 'repair') ? initPhase : null
+  const {
+    counts: segmentFaultCounts,
+    latestSegmentId,
+    isLoaded: isFaultCountLoaded,
+  } = useSegmentFaultCounts(faultCountPhase)
+  const hasPrefilledTarget = Boolean(
+    initialSegmentId || initialPoleIds?.length || initialFaultIds?.length
+  )
+  // Mỗi giai đoạn chỉ chọn sẵn một lần trong một lần mở.
+  // Quản lý đã tự chọn tuyến hoặc đã tích cột / sự cố (mạng chậm, số đếm về sau) thì không ghi đè, tránh mất lựa chọn.
+  const autoSegmentPhaseRef = React.useRef<TaskKind | null>(null)
+  const userPickedSegmentRef = React.useRef(false)
+  const hasSelection = selectedPoleIds.length > 0 || selectedFaultIds.length > 0
+  useEffect(() => {
+    if (!isOpen) {
+      autoSegmentPhaseRef.current = null
+      userPickedSegmentRef.current = false
+      return
+    }
+    // Chờ cả danh sách tuyến: số đếm về trước danh sách tuyến thì lần sau mới chọn, không đánh dấu đã chọn
+    if (!faultCountPhase || hasPrefilledTarget || !isFaultCountLoaded || segmentsList.length === 0) return
+    if (autoSegmentPhaseRef.current === faultCountPhase) return
+    autoSegmentPhaseRef.current = faultCountPhase
+    if (!latestSegmentId || userPickedSegmentRef.current || hasSelection) return
+    const found = segmentsList.find((s) => extractSegmentId(s) === latestSegmentId)
+    if (found) setSegment(found)
+  }, [isOpen, faultCountPhase, hasPrefilledTarget, isFaultCountLoaded, latestSegmentId, segmentsList, hasSelection])
 
   const isSubmitDisabled =
     isSubmitting ||
@@ -770,7 +802,10 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                   </label>
                   <OpsSelect
                     value={segment}
-                    onChange={(val) => setSegment(val)}
+                    onChange={(val) => {
+                      userPickedSegmentRef.current = true
+                      setSegment(val)
+                    }}
                     icon={<MapPin className="w-3.5 h-3.5" />}
                     headerLabel="Danh sách tuyến đường"
                     headerBadge={`${segmentsList.length} tuyến`}
@@ -791,12 +826,16 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                                   : 'Chưa có tuyến đường trong địa bàn',
                             },
                           ]
-                        : segmentsList.map((s) => ({
-                            value: s,
-                            label: s,
-                            nativeLabel: s,
-                            dotColor: 'bg-teal-500',
-                          }))
+                        : segmentsList.map((s) => {
+                            const faultCount = faultCountPhase ? segmentFaultCounts[extractSegmentId(s)] ?? 0 : 0
+                            return {
+                              value: s,
+                              label: s,
+                              nativeLabel: faultCount > 0 ? `${s}, ${faultCount} lỗi` : s,
+                              dotColor: 'bg-teal-500',
+                              badge: faultCount > 0 ? `${faultCount} lỗi` : undefined,
+                            }
+                          })
                     }
                   />
                 </div>

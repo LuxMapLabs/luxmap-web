@@ -23,7 +23,7 @@ import { fetchFaultsList, fetchSegmentsList } from '../dashboard/dashboardAPI'
 import type { SurveyRecurringItemPagedResult } from '../../types/survey-schedules/recurring'
 
 import { executeSave, type SaveOp, type SaveResult } from '../../utils/work-schedule/recurringGrid'
-import { createInBatches } from '../../utils/work-schedule/autoDispatch'
+import { createInBatches, DISPATCH_TASK_KINDS } from '../../utils/work-schedule/autoDispatch'
 import type { FaultItem, FaultItemPagedResult } from '../../types/faults/faults'
 import { faultAPI } from '../faults/faultAPI'
 import { surveyFaultPoleIds, surveyConflictSegmentIds } from '../../utils/work-schedule/surveyPreview'
@@ -104,6 +104,9 @@ import {
   fetchAutoDispatchPreviewRequest,
   fetchAutoDispatchPreviewSuccess,
   fetchAutoDispatchPreviewFailure,
+  fetchAutoDispatchKindCountsRequest,
+  fetchAutoDispatchKindCountsSuccess,
+  clearAutoDispatchKindCounts,
   submitAutoDispatchBatchRequest,
   approveSingleProposalRequest,
   setAutoDispatchProgress,
@@ -1229,6 +1232,22 @@ function* handleFetchAutoDispatchPreview(action: PayloadAction<AutoDispatchFetch
   }
 }
 
+/** Số ca của cả ba loại cho tab popup phân lịch: một lần gọi đề xuất gộp, đếm theo task_kind. Chỉ đọc, lỗi thì bỏ qua. */
+function* handleFetchAutoDispatchKindCounts(action: PayloadAction<{ communeId?: string } | undefined>) {
+  // Đóng popup (clear) cũng đi qua takeLatest: chỉ để huỷ lượt đếm đang chạy
+  if (action.type === clearAutoDispatchKindCounts.type || !action.payload) return
+  const { communeId } = action.payload
+  try {
+    const counts: Record<string, number> = yield call(
+      [workScheduleAPI, workScheduleAPI.getAutoDispatchKindCounts],
+      { ...(communeId ? { commune_id: communeId } : {}), task_kinds: [...DISPATCH_TASK_KINDS] }
+    )
+    yield put(fetchAutoDispatchKindCountsSuccess(counts))
+  } catch {
+    // Tab chưa chọn không hiện số là đủ, không báo lỗi
+  }
+}
+
 /** Tạo hàng loạt theo lô 50, gửi lần lượt; lô lỗi thì dừng, không tự gửi lại (BE WO-AUTODISPATCH-3) */
 function* handleSubmitAutoDispatchBatch(action: PayloadAction<CreateWorkOrderRequest[]>) {
   const items = action.payload
@@ -1461,6 +1480,10 @@ export default function* workScheduleSaga() {
     takeLatest(fetchFieldReportDataRequest.type, handleFetchFieldReportData),
     takeLeading(decidePolePhotoRequest.type, handleDecidePolePhoto),
     takeLatest(fetchAutoDispatchPreviewRequest.type, handleFetchAutoDispatchPreview),
+    takeLatest(
+      [fetchAutoDispatchKindCountsRequest.type, clearAutoDispatchKindCounts.type],
+      handleFetchAutoDispatchKindCounts
+    ),
     takeLeading(submitAutoDispatchBatchRequest.type, handleSubmitAutoDispatchBatch),
     takeLeading(approveSingleProposalRequest.type, handleApproveSingleProposal),
     takeLatest(fetchUnassignedFaultsCountRequest.type, handleFetchUnassignedFaultsCount),

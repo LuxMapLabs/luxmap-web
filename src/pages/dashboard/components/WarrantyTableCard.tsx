@@ -6,6 +6,7 @@ import type { WarrantyItem } from '../../../types/statistics/warranty'
 import { formatDate } from '../../../utils/dateUtils'
 import { filterWarrantyItems, paginate, WARRANTY_EXPIRING_WITHIN_DAYS } from '../../../utils/dashboard/warrantyList'
 import { TablePager, TableSearchBox } from './TableCardControls'
+import { WarrantyFixtureDialog } from './WarrantyFixtureDialog'
 
 interface WarrantyTableCardProps {
   items: WarrantyItem[]
@@ -30,6 +31,7 @@ export const WarrantyTableCard: React.FC<WarrantyTableCardProps> = ({
   const code = usePoleCode()
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
+  const [opened, setOpened] = useState<WarrantyItem | null>(null)
 
   const filtered = useMemo(
     () =>
@@ -85,11 +87,25 @@ export const WarrantyTableCard: React.FC<WarrantyTableCardProps> = ({
               view.rows.map((item, rowIdx) => {
                 const isOverdue = item.days_remaining != null && item.days_remaining < 0
                 const segmentName = segmentNameMap[item.segment_id || ''] || item.segment_id || 'Chưa rõ tuyến'
+                const canOpen = Boolean(item.pole_id && item.fixture_id)
 
                 return (
                   <tr
                     key={`${item.pole_id ?? ''}-${item.fixture_id ?? ''}-${rowIdx}`}
-                    className="group border-b border-[#eef2f6] transition-colors duration-150 shadow-[inset_3px_0_0_transparent] hover:bg-teal-50/40 hover:shadow-[inset_3px_0_0_var(--color-blue-600)]"
+                    onClick={canOpen ? () => setOpened(item) : undefined}
+                    onKeyDown={
+                      canOpen
+                        ? (e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              setOpened(item)
+                            }
+                          }
+                        : undefined
+                    }
+                    tabIndex={canOpen ? 0 : undefined}
+                    title={canOpen ? 'Bấm vào hàng để xem chi tiết bóng' : undefined}
+                    className={`group border-b ${canOpen ? 'cursor-pointer focus-visible:outline-2 focus-visible:outline-teal-500' : ''} border-[#eef2f6] transition-colors duration-150 shadow-[inset_3px_0_0_transparent] hover:bg-teal-50/40 hover:shadow-[inset_3px_0_0_var(--color-blue-600)]`}
                   >
                     <td className="py-3 px-6">
                       <span className="font-mono text-xs font-semibold px-1.5 py-0.5 rounded bg-[#f1f5f9] text-slate-700 transition-colors group-hover:bg-teal-100 group-hover:text-teal-800">
@@ -158,6 +174,8 @@ export const WarrantyTableCard: React.FC<WarrantyTableCardProps> = ({
         </span>
         <TablePager page={view.page} totalPages={view.totalPages} onPageChange={setPage} />
       </div>
+
+      {opened && <WarrantyFixtureDialog item={opened} onClose={() => setOpened(null)} />}
     </>
   )
 }

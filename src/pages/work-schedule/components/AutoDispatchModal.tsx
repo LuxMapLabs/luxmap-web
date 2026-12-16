@@ -14,10 +14,11 @@ import { toast } from 'sonner'
 import { useDispatch, useSelector } from 'react-redux'
 import type { RootState } from '../../../redux/rootReducer'
 import {
+  clearAutoDispatchKindCounts,
+  fetchAutoDispatchKindCountsRequest,
   fetchAutoDispatchPreviewRequest,
   submitAutoDispatchBatchRequest,
 } from '../../../feature/work-schedule/workScheduleSlice'
-import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
 import { AutoDispatchProposalRow, type ProposalEdit } from './AutoDispatchProposalRow'
 import { ConfirmModal } from '../../iot-bridge/components/IotBridgeModal'
 import { ProposalFaultsModal } from './ProposalFaultsModal'
@@ -87,12 +88,12 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
     batchProgress,
     loadId,
     result: autoDispatchResult,
+    kindCounts,
   } = useSelector((state: RootState) => state.workSchedule.autoDispatch)
   const [viewingFaultsProposal, setViewingFaultsProposal] = useState<DispatchProposal | null>(null)
   const [rows, setRows] = useState<ProposalRow[]>([])
   const hasContextRef = useRef(false)
   const [loadedKind, setLoadedKind] = useState<DispatchTaskKind | null>(null)
-  const [kindCounts, setKindCounts] = useState<Partial<Record<DispatchTaskKind, number>>>({})
   // Đã gửi yêu cầu tải cho lần mở này: tránh hiện lỗi cũ của lần mở trước trong khung hình đầu
   const [requested, setRequested] = useState(false)
   // Ca Quản lý bỏ chọn / loại khỏi đợt — giữ qua các lần tải lại khi đổi loại lịch
@@ -118,7 +119,7 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
       setShowSkipped(false)
       setRows([])
       setLoadedKind(null)
-      setKindCounts({})
+      dispatch(clearAutoDispatchKindCounts())
       hasContextRef.current = false
       setRequested(false)
       setDeselected(new Set())
@@ -126,10 +127,10 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
       editsRef.current = {}
       submittedKeysRef.current = []
     }
-  }, [isOpen])
+  }, [isOpen, dispatch])
 
   const tabCount = (kind: DispatchTaskKind) =>
-    kind === selectedKind && hasCurrentPreview ? orderCount : (kindCounts[kind] ?? null)
+    kind === selectedKind && hasCurrentPreview ? orderCount : (kindCounts?.[kind] ?? null)
 
   const switchKind = (kind: DispatchTaskKind) => {
     editsRef.current = {}
@@ -163,22 +164,11 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
     setRequested(true)
   }, [isOpen, communeId, selectedKind, reloadTick, dispatch])
 
-  // Số ca của cả ba loại để hiện sẵn trên tab: một lần gọi đề xuất gộp, đếm theo task_kind.
-  // Chỉ đọc, lỗi thì bỏ qua (tab loại chưa chọn không có số).
+  // Số ca của cả ba loại để hiện sẵn trên tab (saga gọi đề xuất gộp, đếm theo task_kind)
   useEffect(() => {
     if (!isOpen) return
-    let cancelled = false
-    workScheduleAPI
-      .getAutoDispatchKindCounts({
-        ...(communeId && communeId !== '*' ? { commune_id: communeId } : {}),
-        task_kinds: [...DISPATCH_TASK_KINDS],
-      })
-      .then((counts) => {
-        if (!cancelled) setKindCounts(counts)
-      })
-      .catch(() => {})
-    return () => { cancelled = true }
-  }, [isOpen, communeId, reloadTick])
+    dispatch(fetchAutoDispatchKindCountsRequest({ communeId: communeId && communeId !== '*' ? communeId : undefined }))
+  }, [isOpen, communeId, reloadTick, dispatch])
 
   // Tải lại cùng loại giữ chỉnh sửa; ca đã loại được ghi nhớ theo khóa trong lần mở này.
   useEffect(() => {
@@ -339,7 +329,7 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
-      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200/90 w-full max-w-4xl min-h-[min(60dvh,32rem)] md:min-h-[min(60vh,32rem)] max-h-[92dvh] md:max-h-[92vh] flex flex-col animate-in zoom-in-95">
+      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200/90 w-full max-w-4xl h-[min(92dvh,46rem)] md:h-[min(92vh,46rem)] flex flex-col animate-in zoom-in-95">
         {/* HEADER */}
         <div className="rounded-t-3xl px-5 py-4 sm:px-6 border-b border-slate-100 flex items-center justify-between gap-3 bg-linear-to-r from-teal-50/70 to-slate-50 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -391,31 +381,30 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
           </fieldset>
         </div>
 
-        {hasCurrentPreview && preview && (
-          <dl className={`grid shrink-0 grid-cols-3 gap-2 border-b border-slate-200/70 bg-slate-50 px-5 py-3 sm:px-6 ${loading ? 'opacity-60' : ''}`}>
-            <div className="rounded-xl border border-slate-200/70 bg-white p-2.5">
-              <dt className="text-[11px] font-medium text-slate-600">Ca đề xuất</dt>
-              <dd className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums text-slate-900 sm:text-base">
-                <Layers className="size-4 shrink-0 text-teal-600" aria-hidden />
-                {orderCount}
-              </dd>
-            </div>
-            <div className="rounded-xl border border-slate-200/70 bg-white p-2.5">
-              <dt className="text-[11px] font-medium text-slate-600">Sự cố được lên lịch xử lý</dt>
-              <dd className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums text-slate-900 sm:text-base">
-                <Flame className="size-4 shrink-0 text-rose-500" aria-hidden />
-                {preview.fault_count ?? 0}
-              </dd>
-            </div>
-            <div className="rounded-xl border border-slate-200/70 bg-white p-2.5">
-              <dt className="text-[11px] font-medium text-slate-600">Ngày bắt đầu dự kiến</dt>
-              <dd className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums text-slate-900 sm:text-base">
-                <Calendar className="hidden size-4 shrink-0 text-blue-600 sm:block" aria-hidden />
-                {displayDate(preview.start_date)}
-              </dd>
-            </div>
-          </dl>
-        )}
+        {/* Luôn giữ ô thống kê (đang tải thì hiện '-') để đổi loại lịch không làm popup co giãn */}
+        <dl className={`grid shrink-0 grid-cols-3 gap-2 border-b border-slate-200/70 bg-slate-50 px-5 py-3 sm:px-6 ${loading || !hasCurrentPreview ? 'opacity-60' : ''}`}>
+          <div className="rounded-xl border border-slate-200/70 bg-white p-2.5">
+            <dt className="text-[11px] font-medium text-slate-600">Ca đề xuất</dt>
+            <dd className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums text-slate-900 sm:text-base">
+              <Layers className="size-4 shrink-0 text-teal-600" aria-hidden />
+              {hasCurrentPreview ? orderCount : '-'}
+            </dd>
+          </div>
+          <div className="rounded-xl border border-slate-200/70 bg-white p-2.5">
+            <dt className="text-[11px] font-medium text-slate-600">Sự cố được lên lịch xử lý</dt>
+            <dd className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums text-slate-900 sm:text-base">
+              <Flame className="size-4 shrink-0 text-rose-500" aria-hidden />
+              {hasCurrentPreview ? preview?.fault_count ?? 0 : '-'}
+            </dd>
+          </div>
+          <div className="rounded-xl border border-slate-200/70 bg-white p-2.5">
+            <dt className="text-[11px] font-medium text-slate-600">Ngày bắt đầu dự kiến</dt>
+            <dd className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums text-slate-900 sm:text-base">
+              <Calendar className="hidden size-4 shrink-0 text-blue-600 sm:block" aria-hidden />
+              {hasCurrentPreview ? displayDate(preview?.start_date) : '-'}
+            </dd>
+          </div>
+        </dl>
 
         {/* KHÔNG PHÂN ĐƯỢC: cột / sự cố bị bỏ qua kèm lý do */}
         {hasCurrentPreview && (preview?.skipped?.length || 0) > 0 && (
@@ -442,8 +431,9 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
           </div>
         )}
 
-        {hasCurrentPreview && rows.length > 0 && (
-          <fieldset disabled={busy} className="min-w-0 shrink-0 border-b border-slate-200/70 bg-white px-5 py-2.5 text-xs sm:px-6">
+        {/* Đang tải loại lịch mới vẫn giữ thanh chọn (bị khoá) để danh sách không nhảy */}
+        {(hasCurrentPreview ? rows.length > 0 : showInitialLoading) && (
+          <fieldset disabled={busy || !hasCurrentPreview} className="min-w-0 shrink-0 border-b border-slate-200/70 bg-white px-5 py-2.5 text-xs sm:px-6">
             <legend className="sr-only">Thao tác trên ca đề xuất</legend>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="inline-flex cursor-pointer select-none items-center gap-2 font-bold text-slate-700">

@@ -27,6 +27,7 @@ import type {
   UpdatePoleRequest,
   SetPoleLocationRequest,
   PoleLocationResponse,
+  PoleDetail,
 } from '../../types/assets/poles'
 import type {
   CreateFixtureRequest,
@@ -338,6 +339,15 @@ export const assetAPI = {
    */
   createMaintenance: async (data: CreateAssetMaintenanceRequest): Promise<AssetMaintenanceItem> => {
     const response = await apiClient.post<AssetMaintenanceItem>('/assets/maintenance', data)
+    return response.data
+  },
+
+  /**
+   * Chi tiết một cột kèm bộ đèn đang lắp (popup chi tiết bóng ở Dashboard)
+   * GET /api/v1/assets/poles/{poleId}
+   */
+  getPoleAssetDetail: async (poleId: string): Promise<PoleDetail> => {
+    const response = await apiClient.get<PoleDetail>(`/assets/poles/${encodeURIComponent(poleId)}`)
     return response.data
   },
 
