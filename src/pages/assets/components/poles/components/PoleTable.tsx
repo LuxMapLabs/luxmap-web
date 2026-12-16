@@ -176,14 +176,14 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                     <td className="p-3.5 w-10 max-md:-order-1 max-md:justify-self-end max-md:w-auto">
                       <input
                         type="checkbox"
-                        aria-label={`Chọn cột ${pole.external_ref || 'chưa cấp mã'} để in tem QR`}
+                        aria-label={`Chọn cột ${pole.pole_id || '-'} để in tem QR`}
                         checked={isPoleSelected(pole)}
                         onChange={() => onToggleSelect?.(pole)}
                         className="w-4 h-4 rounded border-slate-300 accent-primary cursor-pointer"
                       />
                     </td>
-                    <td className="p-3.5 font-bold font-mono text-slate-900 dark:text-white max-md:order-first">
-                      {pole.external_ref}
+                    <td title={pole.external_ref || undefined} className="p-3.5 font-bold font-mono text-slate-900 dark:text-white max-md:order-first">
+                      {pole.pole_id}
                     </td>
                     <td data-label="Tuyến đường" className="p-3.5 font-medium text-slate-700 dark:text-slate-200 max-w-45 truncate" title={segmentName}>
                       {segmentName}
@@ -282,7 +282,7 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                           type="button"
                           onClick={() => onAttachFixture(pole)}
                           className="cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 text-[11px] font-semibold hover:border-teal-400 hover:text-teal-700 hover:bg-teal-50 transition"
-                          title={`Gắn bộ đèn cho cột ${pole.external_ref || ''}`}
+                          title={`Gắn bộ đèn cho cột ${pole.pole_id || ''}`}
                         >
                           <Plus className="w-3.5 h-3.5" />
                           Gắn bộ đèn

@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom'
 import React, { useRef, useState, useMemo, useCallback, useEffect } from 'react'
 import { useSelector } from 'react-redux'
 import type { RootState } from '../../redux/store'
@@ -299,6 +300,18 @@ export const GisMapPage: React.FC = () => {
     [mapRef]
   )
 
+  const [searchParams] = useSearchParams()
+  const openedPoleParam = useRef<string | null>(null)
+  useEffect(() => {
+    const id = searchParams.get('pole')
+    if (!id || openedPoleParam.current === id || !isMapLoaded) return
+    const pole = effectivePoles.find((p: PoleFeature) => p.properties.pole_id === id)
+    if (pole) {
+      openedPoleParam.current = id
+      handleSelectPole(pole)
+    }
+  }, [searchParams, effectivePoles, isMapLoaded, handleSelectPole])
+
   // 6. Chọn tủ điện
   const handleSelectCabinet = useCallback(
     (cabinetData: any, coords: [number, number]) => {
@@ -356,7 +369,7 @@ export const GisMapPage: React.FC = () => {
   })
 
   // 9. Hook quản lý Marker Cột đèn & Tủ điện + Phân cấp Zoom (LOD)
-  useGisMarkers({
+  const highlightPole = useGisMarkers({
     map: mapRef.current,
     isMapLoaded,
     filteredFeatures,
@@ -519,6 +532,7 @@ export const GisMapPage: React.FC = () => {
           setSelectedSegmentId={setSelectedSegmentId}
           activeSegmentDetail={activeSegmentDetail}
           handleSelectPole={handleSelectPole}
+          onHoverPole={highlightPole}
           selectedCabinet={selectedCabinet}
           setSelectedCabinet={setSelectedCabinet}
           selectedFeeder={selectedFeeder}

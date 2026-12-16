@@ -1,3 +1,5 @@
+import { useSelector } from 'react-redux'
+import type { RootState } from '../../../redux/store'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React, { useState, useEffect, useMemo } from 'react'
 import {
@@ -53,6 +55,7 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
   onChange,
 }) => {
   const code = usePoleCode()
+  const surveyCodes = useSelector((state: RootState) => state.assets?.poleCodes)
   const [searchTerm, setSearchTerm] = useState('')
 
   // Sự cố chọn được: chưa vào lệnh công tác nào, không còn chờ kiểm tra
@@ -98,12 +101,12 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
       const idMatch = f.fault_id?.toLowerCase().includes(q)
       const poleMatch =
         f.pole_id?.toLowerCase().includes(q) ||
-        (f.pole_id ? code(f.pole_id).toLowerCase().includes(q) : false)
+        (f.pole_id ? (surveyCodes?.[f.pole_id] || '').toLowerCase().includes(q) : false)
       const typeMatch = f.fault_type?.toLowerCase().includes(q)
       const noteMatch = f.note?.toLowerCase().includes(q)
       return idMatch || poleMatch || typeMatch || noteMatch
     })
-  }, [faults, searchTerm, code])
+  }, [faults, searchTerm, surveyCodes])
 
   const handleToggleFault = (faultId: string) => {
     if (selectedFaultIds.includes(faultId)) {

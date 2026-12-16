@@ -46,6 +46,7 @@ export function useGisMarkers({
   onSelectCabinet,
 }: UseGisMarkersProps) {
   // Khoá = pole_id (hoặc toạ độ nếu thiếu): chỉ dựng lại marker có chữ ký đổi
+  const hoveredPoleRef = useRef<string | null>(null)
   const poleMarkersRef = useRef<Map<string, { marker: maplibregl.Marker; signature: string }>>(new Map())
   const cabinetMarkersRef = useRef<Map<string, { marker: maplibregl.Marker; signature: string }>>(new Map())
   const lastShowPolesAndLinesRef = useRef<boolean | null>(null)
@@ -128,7 +129,9 @@ export function useGisMarkers({
       })
     )
 
-    filteredFeatures.forEach((f: PoleFeature) => {
+    const visiblePoles = selectedPole && !filteredFeatures.some((p) => p.properties.pole_id === selectedPole.properties.pole_id)
+      ? [...filteredFeatures, selectedPole] : filteredFeatures
+    visiblePoles.forEach((f: PoleFeature) => {
       const coords = f.geometry.coordinates as [number, number]
       const coordKey = `${coords[0].toFixed(5)},${coords[1].toFixed(5)}`
       const isSelected = selectedPole && selectedPole.properties?.pole_id === f.properties?.pole_id
@@ -275,5 +278,13 @@ export function useGisMarkers({
       cabinetMarkersRef.current.forEach(({ marker }) => marker.remove())
       cabinetMarkersRef.current = new Map()
     }
+  }, [])
+  // Chỉ đổi quầng sáng của marker cũ / mới, không tải lại hay dựng marker.
+  return useCallback((id: string | null) => {
+    const previous = hoveredPoleRef.current && poleMarkersRef.current.get(hoveredPoleRef.current)
+    if (previous) previous.marker.getElement().style.filter = ''
+    const current = id && poleMarkersRef.current.get(id)
+    if (current) current.marker.getElement().style.filter = 'drop-shadow(0 0 6px #2563eb)'
+    hoveredPoleRef.current = id
   }, [])
 }

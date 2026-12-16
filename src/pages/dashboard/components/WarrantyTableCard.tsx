@@ -1,3 +1,5 @@
+import { useSelector } from 'react-redux'
+import type { RootState } from '../../../redux/store'
 import { MOBILE_CARD_TABLE } from '../../../utils/ui/mobileTable'
 import React, { useMemo, useState } from 'react'
 import { OpsTabs } from '../../../components/ops/OpsTabs'
@@ -31,6 +33,7 @@ export const WarrantyTableCard: React.FC<WarrantyTableCardProps> = ({
   segmentNameMap,
 }) => {
   const code = usePoleCode()
+  const surveyCodes = useSelector((state: RootState) => state.assets?.poleCodes)
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [opened, setOpened] = useState<WarrantyItem | null>(null)
@@ -43,10 +46,10 @@ export const WarrantyTableCard: React.FC<WarrantyTableCardProps> = ({
       : activeTab === 'expired' ? expired : items
 
     return filterWarrantyItems(matchingStatus, query, {
-      poleCode: code,
+      poleCode: (id) => surveyCodes?.[id || ''] || code(id),
       segmentName: (segmentId) => segmentNameMap[segmentId || ''] || '',
     })
-  }, [items, expired, activeTab, expiringDays, query, code, segmentNameMap])
+  }, [items, expired, activeTab, expiringDays, query, code, surveyCodes, segmentNameMap])
   const view = paginate(filtered, page)
   const emptyMessage = query.trim()
     ? 'Không có bóng nào khớp với từ khóa tìm kiếm'

@@ -53,7 +53,7 @@ export function useFeederLinesLayer({
   const displayLookupRef = useRef<(p: any) => any>((p) => p)
   displayLookupRef.current = (p: any) => {
     const poleRef = new Map<string, string>()
-    ;(assetPoles || []).forEach((x: any) => x.pole_id && x.external_ref && poleRef.set(x.pole_id, x.external_ref))
+    ;(assetPoles || []).forEach((x: any) => x.pole_id && poleRef.set(x.pole_id, x.pole_id))
     const cab = (assetCabinets || []).find((x: any) => x.cabinet_id === (p.cabinet_id || p.from_id))
     const fdr = (assetFeeders || []).find((x: any) => x.feeder_id === p.feeder_id)
     const seg = (assetSegments || []).find((x: any) => x.segment_id === p.segment_id)

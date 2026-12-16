@@ -72,7 +72,7 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
       const count = polesInSeg.length
       const showPlus = polesCapped && arr.length === 1 && idx === 0
       const singlePoleCode =
-        count === 1 && !showPlus ? polesInSeg[0].external_ref || polesInSeg[0].pole_id : null
+        count === 1 && !showPlus ? polesInSeg[0].pole_id : null
       const primaryText = singlePoleCode
         ? `1 cột chưa có GPS • ${singlePoleCode}`
         : `${count}${showPlus ? '+' : ''} cột chưa có GPS`

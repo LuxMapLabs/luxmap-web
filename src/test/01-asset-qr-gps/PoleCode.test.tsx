@@ -18,9 +18,9 @@ import { usePoleCode } from '../../hooks/assets/usePoleCode'
 const pole = (i: number) => ({ pole_id: `POLE-${String(i).padStart(4, '0')}`, external_ref: `P-${i}` })
 
 describe('poleCode', () => {
-  it('shows external_ref, falls back to pole_id, and "-" without an id', () => {
+  it('shows pole_id even with a survey code, and "-" without an id', () => {
     const codes = { 'POLE-0001': 'P-1' }
-    expect(poleCode(codes, 'POLE-0001')).toBe('P-1')
+    expect(poleCode(codes, 'POLE-0001')).toBe('POLE-0001')
     expect(poleCode(codes, 'POLE-0002')).toBe('POLE-0002')
     expect(poleCode(undefined, 'POLE-0002')).toBe('POLE-0002')
     expect(poleCode(codes, null)).toBe('-')
@@ -38,7 +38,7 @@ describe('usePoleCode', () => {
     vi.mocked(assetAPI.getPoles).mockReset()
   })
 
-  it('loads every page (backend caps page_size at 200) and then shows external_ref', async () => {
+  it('loads every page (backend caps page_size at 200) and keeps pole_id as the title', async () => {
     const page1 = Array.from({ length: 200 }, (_, i) => pole(i + 1))
     const page2 = [pole(201)]
     vi.mocked(assetAPI.getPoles)
@@ -57,7 +57,8 @@ describe('usePoleCode', () => {
     )
     // Trước khi tải xong: rơi về pole_id
     expect(screen.getByTestId('code').textContent).toBe('POLE-0201')
-    await waitFor(() => expect(screen.getByTestId('code').textContent).toBe('P-201'))
+    await waitFor(() => expect(assetAPI.getPoles).toHaveBeenCalledTimes(2))
+    expect(screen.getByTestId('code').textContent).toBe('POLE-0201')
     expect(assetAPI.getPoles).toHaveBeenCalledTimes(2)
     expect(vi.mocked(assetAPI.getPoles).mock.calls[1][0]).toEqual({ page: 2, page_size: 200 })
   })

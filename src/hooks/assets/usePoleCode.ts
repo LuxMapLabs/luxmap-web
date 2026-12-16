@@ -4,10 +4,7 @@ import type { RootState } from '../../redux/rootReducer'
 import { fetchPoleCodesRequest } from '../../feature/assets/assetSlice'
 import { poleCode } from '../../utils/assets/poleCode'
 
-/**
- * Hàm đổi pole_id sang mã cột (external_ref) để hiển thị. Lần đầu dùng sẽ tải bảng tra từ máy chủ;
- * chưa có mã thì hiện lại pole_id (xem `poleCode`).
- */
+/** Tên cột là pole_id. Vẫn tải bảng mã khảo sát cho các ô tìm kiếm dùng chung. */
 export function usePoleCode(): (poleId?: string | null) => string {
   const dispatch = useDispatch()
   const codes = useSelector((state: RootState) => state.assets?.poleCodes)

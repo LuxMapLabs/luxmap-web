@@ -242,7 +242,7 @@ describe('Fixture & Pole Lamp Count (Số lượng bóng đèn trên cột) Test
     // Chỉ POLE-0003 (chưa gắn bộ đèn) xuất hiện trong dropdown Cột điện
     expect(screen.queryByText(/POLE-0001/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/POLE-0002/i)).not.toBeInTheDocument()
-    expect(screen.getByText(/POLE-0003/i)).toBeInTheDocument()
+    expect(screen.getByText(/POLE-003/i)).toBeInTheDocument()
   })
 
   it('6b. AddFixtureModal gắn một cấu hình chung cho nhiều cột đã tick, mỗi cột một bộ đèn', () => {
@@ -480,7 +480,7 @@ describe('Fixture & Pole Lamp Count (Số lượng bóng đèn trên cột) Test
     )
 
     expect(screen.getByText('Tháo Dỡ Bộ Đèn')).toBeInTheDocument()
-    expect(screen.getByText('POLE-0001')).toBeInTheDocument()
+    expect(screen.getByText('POLE-001')).toBeInTheDocument()
     expect(screen.getByText('Ngày Tháo Dỡ')).toBeInTheDocument()
 
     // Bấm xác nhận tháo dỡ
@@ -524,7 +524,7 @@ describe('Fixture & Pole Lamp Count (Số lượng bóng đèn trên cột) Test
     expect(screen.getByText("Đèn LED Chiếu Sáng Đường Phố")).toBeInTheDocument()
     expect(screen.getByText("2 bóng")).toBeInTheDocument()
     expect(screen.getByText("200 W")).toBeInTheDocument()
-    expect(screen.getByText("POLE-0001")).toBeInTheDocument()
+    expect(screen.getByText("POLE-001")).toBeInTheDocument()
     expect(screen.queryByText("Chỉnh sửa thông số")).not.toBeInTheDocument()
     const closeBtn = screen.getByText("Đóng")
     fireEvent.click(closeBtn)

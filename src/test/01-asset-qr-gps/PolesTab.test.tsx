@@ -621,8 +621,8 @@ describe('PolesTab & Warranty Status Test Suite (BE-31 / 2026-10-12)', () => {
       )
 
       await waitFor(() => {
-        expect(screen.getByAltText('Tem QR POLE-ACTIVE')).toBeInTheDocument()
-        expect(screen.getByAltText('Tem QR POLE-EXPIRING')).toBeInTheDocument()
+        expect(screen.getByAltText('Tem QR pole_active_01')).toBeInTheDocument()
+        expect(screen.getByAltText('Tem QR pole_expiring_02')).toBeInTheDocument()
       })
 
       expect(getQrSpy).toHaveBeenCalledTimes(2)

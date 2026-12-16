@@ -5,7 +5,16 @@ import type { SegmentPropertiesFeature } from '../../types/map/segments'
 import type { CommunePropertiesFeature } from '../../types/map/communes'
 import type { PoleAssetPhotoItem } from '../../types/assets/poles'
 
+export interface SegmentPanelState {
+  segmentId: string
+  poles: PolePropertiesFeature[]
+  geomWkt: string | null
+  loading: boolean
+  error: string | null
+}
+
 export interface MapState {
+  segmentPanel: SegmentPanelState | null
   poles: PolePropertiesFeature[]
   cabinets: CabinetPropertiesFeature[]
   segments: SegmentPropertiesFeature[]
@@ -36,6 +45,7 @@ export interface MapState {
 }
 
 const initialState: MapState = {
+  segmentPanel: null,
   poles: [],
   cabinets: [],
   segments: [],
@@ -72,6 +82,17 @@ const mapSlice = createSlice({
   name: 'map',
   initialState,
   reducers: {
+    fetchSegmentPanelRequest: (state, action: PayloadAction<string>) => {
+      state.segmentPanel = { segmentId: action.payload, poles: [], geomWkt: null, loading: true, error: null }
+    },
+    fetchSegmentPanelSuccess: (state, action: PayloadAction<SegmentPanelState>) => {
+      if (state.segmentPanel?.segmentId === action.payload.segmentId) state.segmentPanel = action.payload
+    },
+    fetchSegmentPanelFailure: (state, action: PayloadAction<{ segmentId: string; error: string }>) => {
+      if (state.segmentPanel?.segmentId !== action.payload.segmentId) return
+      state.segmentPanel.loading = false
+      state.segmentPanel.error = action.payload.error
+    },
     // 1. Fetch Map Layers (Poles, Cabinets, Segments)
     fetchMapLayersRequest: (state, _action: PayloadAction<{ bbox?: string } | undefined>) => {
       state.isLoadingMap = true
@@ -186,6 +207,9 @@ const mapSlice = createSlice({
 })
 
 export const {
+  fetchSegmentPanelRequest,
+  fetchSegmentPanelSuccess,
+  fetchSegmentPanelFailure,
   fetchCommuneBoundariesRequest,
   fetchCommuneBoundariesSuccess,
   fetchCommuneBoundariesFailure,

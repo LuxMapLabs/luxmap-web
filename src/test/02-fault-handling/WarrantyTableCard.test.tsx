@@ -103,7 +103,7 @@ describe('WarrantyTableCard', () => {
     expect(screen.queryByRole('button', { name: 'Trang sau' })).not.toBeInTheDocument()
     const rows = screen.getAllByRole('row')
     expect(rows).toHaveLength(2)
-    expect(within(rows[1]).getByText('EXT-CAY-03')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('POLE-0003')).toBeInTheDocument()
 
     fireEvent.change(box, { target: { value: 'không có mã này' } })
     expect(screen.getByText('Không có bóng nào khớp với từ khóa tìm kiếm')).toBeInTheDocument()

@@ -61,7 +61,7 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
               </h3>
               {fixture.pole_external_ref && (
                 <p className="text-xs text-teal-50/90 mt-0.5">
-                  Cột <span className="font-mono font-bold">{fixture.pole_external_ref}</span>
+                  Cột <span className="font-mono font-bold">{fixture.pole_id}</span>
                 </p>
               )}
             </div>

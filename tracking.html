@@ -15,8 +15,90 @@
   <main>
     <h1>Tiến độ LuxMap Web</h1>
     <p>Giao diện quản lý địa bàn, chiếu sáng và công việc hiện trường của LuxMap.</p>
-    <label for="communes-progress">Bộ lọc và phân trang bảo hành, bảo dưỡng · 1/1 hạng mục</label>
+    <label for="communes-progress">Nhãn cột và điều hướng panel · 1/1 hạng mục</label>
     <progress id="communes-progress" value="1" max="1">1/1</progress>
+
+    <section>
+      <h2>Công việc hiện tại · 16/12/2026</h2>
+      <p>Đổi tên cột thành pole_id; mã khảo sát ở tooltip và dòng sao chép. Danh sách tuyến có trạng thái,
+      số sự cố mở, bộ lọc và số thứ tự chiếu dọc geom_wkt. Panel có trước/sau, quay lại tuyến,
+      sự cố trước thông số và thao tác tháo bộ đèn trong menu ⋯.</p>
+      <p>Dữ liệu trạng thái tải qua Saga với bbox tài khoản và segment_id, độc lập bộ lọc bản đồ.
+      Thiếu hình tuyến thì không đánh số. Dòng nguồn ẩn khi current_status.source_channel rỗng;
+      nhãn bật/tắt vẫn theo fixture_status và power_state.</p>
+      <p>Khung GIS tiếp tục là side panel. Popup Tài sản giữ modal vì trang này không có bản đồ;
+      bấm cột có GPS mở và định vị cột trên GIS.</p>
+      <p>Tem QR in ra (một cột, hàng loạt, phiếu công việc) giữ mã khảo sát external_ref vì đó là mã vĩnh viễn; chỉ tên trên màn hình đổi sang pole_id. Không đổi backend, types hay dependencies.</p>
+      <details><summary>Nhóm file thay đổi</summary>
+        <p>feature/map/{mapSlice,mapSaga}.ts; hooks/gis-map/{useSegmentPanel,useGisMarkers}.ts;
+        pages/gis-map/GisMapPage.tsx và components/{GisDrawerPanel,PolePhotoGalleryModal}.tsx;
+        utils/gis-map/{segmentPoleOrder,gisSearchUtils,tooltipUtils}.ts.</p>
+        <p>Các component tên cột trong pages/assets (tuyến/cột/bộ đèn/QR), citizen-review,
+        dashboard, work-schedule; hooks/assets/{usePoleCode,useSegmentPoleSelection}.ts;
+        utils/assets/poleCode.ts; test tương ứng.</p>
+      </details>
+      <p>Kiểm chứng: build, TypeScript và lint đạt (32 cảnh báo lint hiện có).
+      Test tương tác DOM kiểm tra lọc/hover/click, trước/sau, nguồn trạng thái và thứ tự hình học;
+      test Saga kiểm tra bbox bắt buộc. Bộ test đầy đủ: 1.508 test / 153 file đạt. Lệnh: npm test -- --configLoader runner (tránh cache trong node_modules dùng chung).</p>
+      <details><summary>Danh sách file đã sửa (51)</summary>
+        <ul>
+          <li><code>src/components/SegmentPoleOrderList.tsx</code></li>
+          <li><code>src/components/SegmentPolePickerMap.tsx</code></li>
+          <li><code>src/feature/map/mapSaga.ts</code></li>
+          <li><code>src/feature/map/mapSlice.ts</code></li>
+          <li><code>src/hooks/assets/usePoleCode.ts</code></li>
+          <li><code>src/hooks/assets/useSegmentPoleSelection.ts</code></li>
+          <li><code>src/hooks/gis-map/useFeederLinesLayer.ts</code></li>
+          <li><code>src/hooks/gis-map/useGisMarkers.ts</code></li>
+          <li><code>src/hooks/gis-map/useSegmentPanel.ts</code></li>
+          <li><code>src/pages/assets/components/fixtures/FixturesTab.tsx</code></li>
+          <li><code>src/pages/assets/components/fixtures/components/AddFixtureModal.tsx</code></li>
+          <li><code>src/pages/assets/components/fixtures/components/FixtureDetailModal.tsx</code></li>
+          <li><code>src/pages/assets/components/fixtures/components/FixtureTable.tsx</code></li>
+          <li><code>src/pages/assets/components/fixtures/components/RetireFixtureModal.tsx</code></li>
+          <li><code>src/pages/assets/components/poles/PolesTab.tsx</code></li>
+          <li><code>src/pages/assets/components/poles/components/AddPoleModal.tsx</code></li>
+          <li><code>src/pages/assets/components/poles/components/BulkPoleQrPrintModal.tsx</code></li>
+          <li><code>src/pages/assets/components/poles/components/EditPoleModal.tsx</code></li>
+          <li><code>src/pages/assets/components/poles/components/PoleDetailModal.tsx</code></li>
+          <li><code>src/pages/assets/components/poles/components/PoleQrModal.tsx</code></li>
+          <li><code>src/pages/assets/components/poles/components/PoleTable.tsx</code></li>
+          <li><code>src/pages/assets/components/segments/SegmentsTab.tsx</code></li>
+          <li><code>src/pages/assets/components/segments/components/SegmentDetailModal.tsx</code></li>
+          <li><code>src/pages/citizen-review/components/CitizenReviewTable.tsx</code></li>
+          <li><code>src/pages/dashboard/components/UrgentFaultsCard.tsx</code></li>
+          <li><code>src/pages/dashboard/components/WarrantyTableCard.tsx</code></li>
+          <li><code>src/pages/gis-map/GisMapPage.tsx</code></li>
+          <li><code>src/pages/gis-map/components/GisDrawerPanel.tsx</code></li>
+          <li><code>src/pages/gis-map/components/PolePhotoGalleryModal.tsx</code></li>
+          <li><code>src/pages/work-schedule/components/FaultSelector.tsx</code></li>
+          <li><code>src/pages/work-schedule/components/GpsPoleSelector.tsx</code></li>
+          <li><code>src/pages/work-schedule/components/PoleSelector.tsx</code></li>
+          <li><code>src/test/01-asset-qr-gps/FixtureLampCount.test.tsx</code></li>
+          <li><code>src/test/01-asset-qr-gps/GisPoleActions.test.tsx</code></li>
+          <li><code>src/test/01-asset-qr-gps/GisPolePhotoUpload.test.tsx</code></li>
+          <li><code>src/test/01-asset-qr-gps/PoleCode.test.tsx</code></li>
+          <li><code>src/test/01-asset-qr-gps/PoleTabReviewFixes.test.tsx</code></li>
+          <li><code>src/test/01-asset-qr-gps/PolesTab.test.tsx</code></li>
+          <li><code>src/test/01-asset-qr-gps/SegmentPoleOrderList.test.tsx</code></li>
+          <li><code>src/test/01-asset-qr-gps/gisSearchDisplayCode.test.ts</code></li>
+          <li><code>src/test/01-asset-qr-gps/segmentPanelSaga.test.ts</code></li>
+          <li><code>src/test/01-asset-qr-gps/segmentPoleOrder.test.ts</code></li>
+          <li><code>src/test/02-fault-handling/CitizenReviewPage.test.tsx</code></li>
+          <li><code>src/test/02-fault-handling/WarrantyTableCard.test.tsx</code></li>
+          <li><code>src/test/02-fault-handling/dashboardReport.test.tsx</code></li>
+          <li><code>src/test/03-work-order/verifyRepairFixtureSaga.test.ts</code></li>
+          <li><code>src/utils/assets/poleCode.ts</code></li>
+          <li><code>src/utils/gis-map/gisSearchUtils.ts</code></li>
+          <li><code>src/utils/gis-map/segmentPoleOrder.ts</code></li>
+          <li><code>src/utils/gis-map/tooltipUtils.ts</code></li>
+          <li><code>tracking.html</code></li>
+        </ul>
+      </details>
+      <p>Giới hạn: chưa kiểm tra bằng mắt trên trình duyệt vì sandbox chặn cổng preview và không cấp được quyền.
+      API QR công khai chỉ trả external_ref, không có pole_id nên thẻ QR công khai giữ nguyên để không bịa mã.
+      Cột thiếu GPS không thể định vị trên GIS.</p>
+    </section>
 
     <section>
       <h2>Đã hoàn thành</h2>
