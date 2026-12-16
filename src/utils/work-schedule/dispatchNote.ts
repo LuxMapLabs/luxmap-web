@@ -54,7 +54,7 @@ export function buildDispatchNote(
   if (proposal.task_kind === 'pole_gps_update') {
     const poleCount = proposal.pole_ids?.length || proposal.pole_count || 0
     const road = proposal.segment_name || proposal.segment_id
-    return `Cập nhật vị trí ${poleCount} cột${road ? ` trên tuyến ${road}` : ''}`
+    return `Cập nhật vị trí và trạng thái đèn ${poleCount} cột${road ? ` trên tuyến ${road}` : ''}`
   }
 
   const faults = (proposal.fault_ids || [])

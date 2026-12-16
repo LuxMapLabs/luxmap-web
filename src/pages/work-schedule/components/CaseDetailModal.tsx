@@ -499,7 +499,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
               </span>
               <div>
                 <div className="text-xs font-extrabold text-violet-950">
-                  Giai đoạn độc lập: Cập nhật vị trí cột (GPS)
+                  Giai đoạn độc lập: Cập nhật vị trí và trạng thái đèn
                 </div>
                 <div className="text-[11px] text-violet-700 mt-0.5">
                   Nhiệm vụ tách biệt hoàn toàn khỏi quy trình Khảo sát / Kiểm tra / Sửa chữa. Khi Quản lý duyệt, tọa độ GPS của các cột sẽ được import thẳng vào Bản đồ GIS.

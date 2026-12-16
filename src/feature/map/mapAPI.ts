@@ -16,6 +16,7 @@ export interface MapPolesQueryParams {
   status?: string
   segment_id?: string
   commune_id?: string[]
+  data_source?: string
 }
 
 export interface MapCommonQueryParams {

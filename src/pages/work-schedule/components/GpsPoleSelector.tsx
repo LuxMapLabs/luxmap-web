@@ -19,6 +19,7 @@ import { fetchAssetsRequest } from '../../../feature/assets/assetSlice'
 import {
   fetchBusyGpsPolesRequest,
   clearBusyGpsPoles,
+  fetchNoStatusPolesRequest,
 } from '../../../feature/work-schedule/workScheduleSlice'
 import type { PoleListItem } from '../../../types/assets/poles'
 
@@ -36,6 +37,16 @@ function hasPoleGps(pole: PoleListItem): boolean {
   )
 }
 
+// bbox "minLng,minLat,maxLng,maxLat" ôm các cột đã có GPS, nới thêm để một cột đơn lẻ vẫn thành khung hợp lệ
+function poleBbox(poles: PoleListItem[]): string {
+  const points = poles.filter(hasPoleGps).map((p) => p.location)
+  if (points.length === 0) return ''
+  const lngs = points.map((p) => p.lng as number)
+  const lats = points.map((p) => p.lat as number)
+  const pad = 0.001
+  return [Math.min(...lngs) - pad, Math.min(...lats) - pad, Math.max(...lngs) + pad, Math.max(...lats) + pad].join(',')
+}
+
 export const GpsPoleSelector: React.FC<GpsPoleSelectorProps> = ({
   segmentId,
   selectedPoleIds,
@@ -44,9 +55,11 @@ export const GpsPoleSelector: React.FC<GpsPoleSelectorProps> = ({
   const dispatch = useDispatch()
   const code = usePoleCode()
   const { poles, isLoadingAssets, loadAssetsError } = useSelector((state: RootState) => state.assets)
-  const { busyGpsPoleIds, isLoadingBusyGpsPoles: isLoadingBusyPoles } = useSelector(
-    (state: RootState) => state.workSchedule
-  )
+  const {
+    busyGpsPoleIds,
+    isLoadingBusyGpsPoles: isLoadingBusyPoles,
+    noStatusPoleIds: loadedNoStatusIds,
+  } = useSelector((state: RootState) => state.workSchedule)
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
@@ -66,6 +79,17 @@ export const GpsPoleSelector: React.FC<GpsPoleSelectorProps> = ({
     dispatch(fetchBusyGpsPolesRequest(segmentId))
   }, [dispatch, segmentId])
 
+  const segmentBbox = useMemo(
+    () => poleBbox(poles.filter((p) => p.segment_id === segmentId)),
+    [poles, segmentId]
+  )
+
+  useEffect(() => {
+    if (segmentId && segmentBbox) dispatch(fetchNoStatusPolesRequest({ segmentId, bbox: segmentBbox }))
+  }, [dispatch, segmentId, segmentBbox])
+
+  const noStatusSet = useMemo(() => new Set(loadedNoStatusIds ?? []), [loadedNoStatusIds])
+
   const busyPoleIds = useMemo(() => new Set(busyGpsPoleIds), [busyGpsPoleIds])
 
   // Nếu danh sách chọn hiện tại có cột đang bận (ví dụ từ prefill), tự động loại bỏ
@@ -82,23 +106,22 @@ export const GpsPoleSelector: React.FC<GpsPoleSelectorProps> = ({
     return poles.filter((p) => p.pole_id && p.segment_id === segmentId).length
   }, [poles, segmentId])
 
-  // Lọc cột thuộc tuyến đang chọn, ẩn các cột đang nằm trong phiếu khác, và sort cột chưa có GPS lên đầu
+  // Lọc cột thuộc tuyến đang chọn, ẩn các cột đang nằm trong phiếu khác, và sort cột còn thiếu GPS / trạng thái lên đầu
   const sortedSegmentPoles = useMemo(() => {
     if (!segmentId) return []
     const inSegment = poles.filter(
       (p) => p.pole_id && p.segment_id === segmentId && !busyPoleIds.has(p.pole_id)
     )
     return [...inSegment].sort((a, b) => {
-      const aHasGps = hasPoleGps(a)
-      const bHasGps = hasPoleGps(b)
-      if (aHasGps !== bHasGps) {
-        return aHasGps ? 1 : -1
-      }
+      // Chưa có GPS lên đầu, rồi đến đã có GPS nhưng chưa có trạng thái đèn
+      const rank = (p: PoleListItem) => (!hasPoleGps(p) ? 0 : noStatusSet.has(p.pole_id as string) ? 1 : 2)
+      const priority = rank(a) - rank(b)
+      if (priority !== 0) return priority
       const codeA = (a.external_ref || a.pole_id || '').toLowerCase()
       const codeB = (b.external_ref || b.pole_id || '').toLowerCase()
       return codeA.localeCompare(codeB)
     })
-  }, [poles, segmentId, busyPoleIds])
+  }, [poles, segmentId, busyPoleIds, noStatusSet])
 
   const noGpsPoleIds = useMemo(
     () =>
@@ -106,6 +129,11 @@ export const GpsPoleSelector: React.FC<GpsPoleSelectorProps> = ({
         .filter((p) => !hasPoleGps(p))
         .map((p) => p.pole_id as string),
     [sortedSegmentPoles]
+  )
+
+  const noStatusPoleIds = useMemo(
+    () => sortedSegmentPoles.map((p) => p.pole_id as string).filter((id) => noStatusSet.has(id)),
+    [sortedSegmentPoles, noStatusSet]
   )
 
   const filteredPoles = useMemo(() => {
@@ -133,8 +161,8 @@ export const GpsPoleSelector: React.FC<GpsPoleSelectorProps> = ({
     }
   }
 
-  const handleSelectAllNoGps = () => {
-    const merged = Array.from(new Set([...selectedPoleIds, ...noGpsPoleIds]))
+  const selectAll = (poleIds: string[]) => {
+    const merged = Array.from(new Set([...selectedPoleIds, ...poleIds]))
     if (merged.length > MAX_POLES_PER_ORDER) {
       toast.warning(`Đã chọn tối đa ${MAX_POLES_PER_ORDER} cột cho một phiếu cập nhật vị trí cột.`)
       onChange(merged.slice(0, MAX_POLES_PER_ORDER))
@@ -196,7 +224,8 @@ export const GpsPoleSelector: React.FC<GpsPoleSelectorProps> = ({
       </div>
 
       <p className="text-[11px] text-slate-500">
-        Tự động ưu tiên đưa <strong>các cột chưa có GPS</strong> lên đầu danh sách. Có thể chọn 1 hoặc nhiều cột.
+        Tự động ưu tiên đưa <strong>các cột chưa có GPS</strong>, rồi đến <strong>cột chưa có trạng thái đèn</strong> lên đầu
+        danh sách. Có thể chọn 1 hoặc nhiều cột.
       </p>
 
       {/* Trạng thái Loading */}
@@ -260,18 +289,30 @@ export const GpsPoleSelector: React.FC<GpsPoleSelectorProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-1.5">
-              {noGpsPoleIds.length > 0 ? (
+              {noGpsPoleIds.length === 0 && noStatusPoleIds.length === 0 && (
+                <span className="text-[11px] text-emerald-700 font-semibold">
+                  {loadedNoStatusIds ? 'Tất cả cột trên tuyến đã có GPS và trạng thái' : 'Tất cả cột trên tuyến đã có GPS'}
+                </span>
+              )}
+
+              {noGpsPoleIds.length > 0 && (
                 <button
                   type="button"
-                  onClick={handleSelectAllNoGps}
+                  onClick={() => selectAll(noGpsPoleIds)}
                   className="px-2.5 py-1 text-[11px] font-extrabold text-amber-800 bg-amber-100 hover:bg-amber-200/80 border border-amber-300 rounded-lg transition cursor-pointer"
                 >
                   + Chọn tất cả chưa có GPS ({noGpsPoleIds.length})
                 </button>
-              ) : (
-                <span className="text-[11px] text-emerald-700 font-semibold">
-                  Tất cả cột trên tuyến đã có GPS
-                </span>
+              )}
+
+              {noStatusPoleIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => selectAll(noStatusPoleIds)}
+                  className="px-2.5 py-1 text-[11px] font-extrabold text-sky-800 bg-sky-100 hover:bg-sky-200/80 border border-sky-300 rounded-lg transition cursor-pointer"
+                >
+                  + Chọn tất cả chưa có trạng thái ({noStatusPoleIds.length})
+                </button>
               )}
 
               {filteredPoles.length > 0 && (
@@ -327,6 +368,11 @@ export const GpsPoleSelector: React.FC<GpsPoleSelectorProps> = ({
                           ) : (
                             <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 font-mono">
                               {pole.location.lat?.toFixed(5)}, {pole.location.lng?.toFixed(5)}
+                            </span>
+                          )}
+                          {noStatusSet.has(poleId) && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-100 text-sky-800 border border-sky-300">
+                              Chưa có trạng thái
                             </span>
                           )}
                         </div>

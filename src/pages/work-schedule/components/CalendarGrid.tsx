@@ -278,7 +278,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                     phaseTitle = '🟢 3. Sửa chữa'
                   } else if (phase.phaseType === 'pole_gps_update') {
                     badgeBg = 'bg-violet-50 text-violet-900 border-violet-300'
-                    phaseTitle = '🟣 Cập nhật GPS'
+                    phaseTitle = '🟣 Vị trí & đèn'
                   } else if (phase.phaseType === 'maintenance') {
                     badgeBg = 'bg-cyan-50 text-cyan-900 border-cyan-300'
                     phaseTitle = '🔧 Bảo dưỡng'
@@ -494,7 +494,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
           </span>
           <span className="flex items-center gap-1.5 font-medium text-violet-800">
             <span className="w-2.5 h-2.5 rounded-sm bg-violet-100 border border-violet-400" />
-            <span>Cập nhật vị trí cột</span>
+            <span>Cập nhật vị trí và trạng thái đèn</span>
           </span>
           <span className="flex items-center gap-1.5 font-medium text-cyan-800">
             <span className="w-2.5 h-2.5 rounded-sm bg-cyan-100 border border-cyan-400" />

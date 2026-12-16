@@ -98,7 +98,7 @@ describe('buildDispatchNote', () => {
       fault_ids: [],
       note: 'Phân lịch tự động',
     }
-    expect(buildDispatchNote(proposal, {})).toBe('Cập nhật vị trí 3 cột trên tuyến Phước Thiện 2')
+    expect(buildDispatchNote(proposal, {})).toBe('Cập nhật vị trí và trạng thái đèn 3 cột trên tuyến Phước Thiện 2')
   })
 
   it('giữ nguyên ghi chú backend nếu không còn là chuỗi mặc định', () => {

@@ -88,7 +88,7 @@ describe('AutoDispatchModal — 3 loại lịch', () => {
     await waitFor(() => {
       expect(screen.getByRole('radio', { name: 'Sửa chữa' }).closest('label')?.textContent).toContain('2')
     })
-    expect(screen.getByRole('radio', { name: 'Cập nhật vị trí' }).closest('label')?.textContent).toContain('3')
+    expect(screen.getByRole('radio', { name: 'Cập nhật vị trí và trạng thái đèn' }).closest('label')?.textContent).toContain('3')
     expect(workScheduleAPI.getAutoDispatchKindCounts).toHaveBeenCalledWith({
       commune_id: 'COM-001',
       task_kinds: ['inspection', 'repair', 'pole_gps_update'],
@@ -121,7 +121,7 @@ describe('AutoDispatchModal — 3 loại lịch', () => {
       task_kinds: ['repair'],
     })
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Cập nhật vị trí' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Cập nhật vị trí và trạng thái đèn' }))
     expect(await screen.findByText('Không có ca cập nhật vị trí được đề xuất.')).toBeTruthy()
     expect(workScheduleAPI.getAutoDispatchPreview).toHaveBeenLastCalledWith({
       commune_id: 'COM-001',
@@ -137,7 +137,7 @@ describe('AutoDispatchModal — 3 loại lịch', () => {
       .mockResolvedValueOnce(preview([
         proposal(1, {
           task_kind: 'pole_gps_update',
-          title: 'Cập nhật vị trí 2 cột - Tuyến A',
+          title: 'Cập nhật vị trí và trạng thái đèn 2 cột - Tuyến A',
           fault_ids: [],
           pole_ids: ['POLE-0001', 'POLE-0002'],
           max_severity: undefined,
@@ -145,7 +145,7 @@ describe('AutoDispatchModal — 3 loại lịch', () => {
       ]))
     renderModal()
     await screen.findByText('Không có ca kiểm tra được đề xuất.')
-    fireEvent.click(screen.getByRole('radio', { name: 'Cập nhật vị trí' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Cập nhật vị trí và trạng thái đèn' }))
     expect(await screen.findByText('2 cột cần định vị')).toBeTruthy()
     expect(screen.queryByText('Tiêu chuẩn')).toBeNull()
   })

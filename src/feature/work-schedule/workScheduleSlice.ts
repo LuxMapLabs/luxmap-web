@@ -101,6 +101,8 @@ export interface WorkScheduleState {
   busyGpsPoleIds: string[]
   isLoadingBusyGpsPoles: boolean
   busyGpsPolesError: string | null
+  /** Cột đã có GPS nhưng chưa có trạng thái đèn trên tuyến đang chọn; null = chưa biết (chưa tải hoặc tải lỗi) */
+  noStatusPoleIds: string[] | null
   isSubmitting: boolean
   actionError: string | null
   /** Sự cố QR chưa kiểm tra khiến tạo phiếu sửa bị 409 INSPECTION_REQUIRED (WSR-2); trang Lịch gợi ý tạo phiếu kiểm tra */
@@ -263,6 +265,7 @@ const initialState: WorkScheduleState = {
   busyGpsPoleIds: [],
   isLoadingBusyGpsPoles: false,
   busyGpsPolesError: null,
+  noStatusPoleIds: null,
   isSubmitting: false,
   actionError: null,
   inspectionRequiredFaultIds: [],
@@ -771,6 +774,12 @@ export const workScheduleSlice = createSlice({
       state.busyGpsPolesError = null
       state.busyGpsPoleIds = []
     },
+    fetchNoStatusPolesRequest(state, _action: PayloadAction<{ segmentId: string; bbox: string }>) {
+      state.noStatusPoleIds = null
+    },
+    fetchNoStatusPolesSuccess(state, action: PayloadAction<string[]>) {
+      state.noStatusPoleIds = action.payload
+    },
     saveEditedGpsLocations(
       state,
       action: PayloadAction<{
@@ -1107,6 +1116,8 @@ export const {
   fetchBusyGpsPolesSuccess,
   fetchBusyGpsPolesFailure,
   clearBusyGpsPoles,
+  fetchNoStatusPolesRequest,
+  fetchNoStatusPolesSuccess,
   saveEditedGpsLocations,
   clearEditedGpsLocations,
   fetchFieldReportDataRequest,

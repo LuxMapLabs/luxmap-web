@@ -2,6 +2,8 @@ import { channel, type Channel, type Task } from 'redux-saga'
 import { all, call, cancel, fork, put, select, take, takeLatest, takeLeading } from 'redux-saga/effects'
 import type { PayloadAction } from '@reduxjs/toolkit'
 import { toast } from 'sonner'
+import { mapAPI } from '../map/mapAPI'
+import type { PolePropertiesFeatureCollection } from '../../types/map/poles'
 import { workScheduleAPI, type GetWorkOrdersFilter } from './workScheduleAPI'
 import type {
   WorkOrderItemPagedResult,
@@ -63,6 +65,8 @@ import {
   fetchBusyGpsPolesRequest,
   fetchBusyGpsPolesSuccess,
   fetchBusyGpsPolesFailure,
+  fetchNoStatusPolesRequest,
+  fetchNoStatusPolesSuccess,
   clearEditedGpsLocations,
   createWorkOrderRequest,
   createWorkOrderSuccess,
@@ -912,6 +916,25 @@ function* handleRejectCancellation(
 /**
  * Worker saga tải danh sách cột đang nằm trong phiếu pole_gps_update chưa đóng theo tuyến
  */
+// Danh sách tài sản không mang trạng thái đèn (đó là dữ liệu của bản đồ) nên đọc từ /map/poles.
+// Bản đồ mặc định bỏ calibration_rig, phải hỏi đủ nguồn để cột testbed không bị sót.
+function* handleFetchNoStatusPoles(action: PayloadAction<{ segmentId: string; bbox: string }>) {
+  try {
+    const res: PolePropertiesFeatureCollection = yield call(mapAPI.getPoles, {
+      bbox: action.payload.bbox,
+      segment_id: action.payload.segmentId,
+      data_source: 'field,public_imagery,calibration_rig,simulated',
+    })
+    const ids = (res.features || [])
+      .filter((f) => f.properties?.fixture_status === 'unknown')
+      .map((f) => f.properties?.pole_id)
+      .filter((id): id is string => Boolean(id))
+    yield put(fetchNoStatusPolesSuccess(ids))
+  } catch {
+    // Chỉ là gợi ý thứ tự: lỗi thì để null, danh sách vẫn chọn được và không khẳng định gì về trạng thái
+  }
+}
+
 function* handleFetchBusyGpsPoles(action: PayloadAction<string>) {
   const segmentId = action.payload
   try {
@@ -1499,6 +1522,7 @@ export default function* workScheduleSaga() {
     takeLatest(fetchWorkOrderDetailRequest.type, handleFetchWorkOrderDetail),
     takeLatest(fetchAssigneesRequest.type, handleFetchAssignees),
     takeLatest(fetchBusyGpsPolesRequest.type, handleFetchBusyGpsPoles),
+    takeLatest(fetchNoStatusPolesRequest.type, handleFetchNoStatusPoles),
     takeLatest(createWorkOrderRequest.type, handleCreateWorkOrder),
     takeLatest(patchWorkOrderRequest.type, handlePatchWorkOrder),
     takeLatest(followUpWorkOrderRequest.type, handleFollowUpWorkOrder),

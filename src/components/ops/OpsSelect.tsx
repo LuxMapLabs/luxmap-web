@@ -121,9 +121,11 @@ export const OpsSelect: React.FC<OpsSelectProps> = ({
         <span className="flex items-center gap-2 min-w-0">
           <span
             className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-colors ${
-              isOpen || isFiltered
-                ? 'bg-blue-600 text-white shadow-2xs'
-                : 'bg-white dark:bg-slate-800 text-blue-600 dark:text-sky-400 border border-slate-200/80 dark:border-slate-700 group-hover:border-blue-200 group-hover:bg-blue-50/80'
+              selectedOption?.iconClassName
+                ? selectedOption.iconClassName
+                : isOpen || isFiltered
+                  ? 'bg-blue-600 text-white shadow-2xs'
+                  : 'bg-white dark:bg-slate-800 text-blue-600 dark:text-sky-400 border border-slate-200/80 dark:border-slate-700 group-hover:border-blue-200 group-hover:bg-blue-50/80'
             }`}
           >
             {icon || <Filter className="h-3.5 w-3.5" />}
