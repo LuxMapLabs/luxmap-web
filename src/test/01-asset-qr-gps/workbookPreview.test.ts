@@ -417,6 +417,38 @@ describe('workbookPreview (Task 7a)', { timeout: 30000 }, () => {
     expect(geomIssues).toHaveLength(0)
   })
 
+  it('sheet Cột điện với 5 cột thông số trụ tiếng Việt mới → hợp lệ, totalRows = 1, issues = []', async () => {
+    const buffer = await createWorkbookBuffer({
+      'Cột điện': {
+        headers: [
+          'Mã cột',
+          'Vị trí cột',
+          'Thuộc đơn vị quản lý',
+          'Chất liệu trụ',
+          'Chiều cao trụ (m)',
+          'Kích thước ngang trụ (mm)',
+          'Hình dạng tiết diện trụ',
+        ],
+        rows: [
+          [
+            'CTA-001',
+            'POINT(106.7015 10.7768)',
+            'Có',
+            'Bê tông cốt thép',
+            8.5,
+            200,
+            'Tròn',
+          ],
+        ],
+      },
+    })
+
+    const result = await previewAssetWorkbook(buffer)
+
+    expect(result.totalRows).toBe(1)
+    expect(result.issues).toEqual([])
+  })
+
   it('buffer không phải xlsx → reject', async () => {
     const invalidBuffer = new ArrayBuffer(32)
     await expect(previewAssetWorkbook(invalidBuffer)).rejects.toThrow()

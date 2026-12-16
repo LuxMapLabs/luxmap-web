@@ -29,6 +29,11 @@ describe('translateImportMessage Test Suite', () => {
       "'abc' không phải số nguyên.",
     ],
     [
+      'Positive finite number (double.MaxValue)',
+      'Nhập số dương không vượt quá 1.7976931348623157E+308.',
+      'Nhập số lớn hơn 0.',
+    ],
+    [
       'Not a date in YYYY-MM-DD form',
       "'31/01/2026' is not a date in YYYY-MM-DD form.",
       "'31/01/2026' không đúng dạng ngày YYYY-MM-DD, ví dụ 2026-01-31.",
