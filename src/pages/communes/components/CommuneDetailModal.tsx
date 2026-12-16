@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X, MapPin, Compass, Calendar, Clock, CheckCircle2, AlertTriangle, Edit2 } from 'lucide-react'
 import type { CommuneItem } from '../../../types/admin/communes'
+import { Modal } from '../../../components/Modal'
 
 export interface CommuneDetailModalProps {
   isOpen: boolean
@@ -20,7 +21,7 @@ export const CommuneDetailModal: React.FC<CommuneDetailModalProps> = ({
   onClose,
   onEdit,
 }) => {
-  const [confirmDeactivate, setConfirmDeactivate] = useState(false)
+  const [confirmStatus, setConfirmStatus] = useState(false)
   if (!isOpen || !commune) return null
 
   const hasBbox = Boolean(commune.bbox)
@@ -42,7 +43,11 @@ export const CommuneDetailModal: React.FC<CommuneDetailModalProps> = ({
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-900/30 backdrop-blur-md animate-in fade-in duration-200">
+    <div
+      // Popup xác nhận (Modal z-[9999]) nằm trên lớp này; khi nó mở, Esc chỉ đóng popup
+      data-esc-self={confirmStatus || undefined}
+      className="fixed inset-0 z-[9998] flex items-center justify-center p-4 bg-slate-900/30 backdrop-blur-md animate-in fade-in duration-200"
+    >
       <div className="bg-white/80 backdrop-blur-2xl rounded-[28px] border border-white/80 shadow-2xl shadow-primary/30 w-full max-w-lg overflow-hidden flex flex-col max-h-[90dvh] md:max-h-[90vh]">
         {/* Header Modal */}
         <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-white/50">
@@ -189,31 +194,6 @@ export const CommuneDetailModal: React.FC<CommuneDetailModalProps> = ({
           </div>
         </div>
 
-        {confirmDeactivate && (
-          <div className="px-4 pb-4 space-y-2">
-            <p className="text-xs text-slate-700">
-              Kỹ sư chỉ được gán địa bàn này sẽ không thể đăng nhập hoặc làm mới phiên.
-            </p>
-            <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" onClick={() => setConfirmDeactivate(false)} className="px-3 py-1.5 text-xs font-semibold text-slate-700">
-                Hủy
-              </button>
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => {
-                  if (!commune.commune_id) return
-                  onStatusChange(commune.commune_id, false)
-                  setConfirmDeactivate(false)
-                }}
-                className="px-3 py-1.5 rounded-xl bg-rose-700 text-white text-xs font-semibold disabled:opacity-50"
-              >
-                Xác nhận ngừng hoạt động
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* Footer Modal */}
         <div className="p-4 border-t border-slate-100 bg-white/50 flex flex-wrap items-center gap-2">
           {onEdit ? (
@@ -232,15 +212,11 @@ export const CommuneDetailModal: React.FC<CommuneDetailModalProps> = ({
             <div />
           )}
 
-          {commune.commune_id && typeof commune.is_active === 'boolean' && !confirmDeactivate && (
+          {commune.commune_id && typeof commune.is_active === 'boolean' && (
             <button
               type="button"
               disabled={isSubmitting}
-              onClick={() => {
-                if (!commune.commune_id) return
-                if (commune.is_active) setConfirmDeactivate(true)
-                else onStatusChange(commune.commune_id, true)
-              }}
+              onClick={() => setConfirmStatus(true)}
               className="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 disabled:opacity-50"
             >
               {commune.is_active ? 'Ngừng hoạt động' : 'Kích hoạt lại'}
@@ -256,6 +232,36 @@ export const CommuneDetailModal: React.FC<CommuneDetailModalProps> = ({
           </button>
         </div>
       </div>
+
+      <Modal
+        isOpen={confirmStatus}
+        onClose={() => setConfirmStatus(false)}
+        maxWidth="sm"
+        title={`${commune.is_active ? 'Ngừng hoạt động' : 'Kích hoạt lại'} ${commune.name || commune.commune_id}?`}
+        footer={
+          <>
+            <button type="button" onClick={() => setConfirmStatus(false)} className="px-3 py-1.5 text-xs font-semibold text-slate-700">
+              Hủy
+            </button>
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => {
+                if (!commune.commune_id) return
+                onStatusChange(commune.commune_id, !commune.is_active)
+                setConfirmStatus(false)
+              }}
+              className={`px-3 py-1.5 rounded-xl text-white text-xs font-semibold disabled:opacity-50 ${commune.is_active ? 'bg-rose-700' : 'bg-emerald-700'}`}
+            >
+              {commune.is_active ? 'Xác nhận ngừng hoạt động' : 'Xác nhận kích hoạt lại'}
+            </button>
+          </>
+        }
+      >
+        {commune.is_active
+          ? 'Kỹ sư chỉ được gán địa bàn này sẽ không thể đăng nhập hoặc làm mới phiên.'
+          : 'Kỹ sư được gán địa bàn này sẽ đăng nhập lại được.'}
+      </Modal>
     </div>,
     document.body
   )
