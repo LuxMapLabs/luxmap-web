@@ -195,11 +195,10 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
 
   // Lightbox Modal state
   const [lightboxImage, setLightboxImage] = useState<{
-    url: string
+    url?: string
+    originalUrl?: string | null
     title: string
   } | null>(null)
-  // Ảnh gốc của ảnh tài sản chỉ được tải khi người dùng mở lightbox
-  const [wantsAssetOriginal, setWantsAssetOriginal] = useState(false)
   // Modal xem toàn bộ ảnh tài sản của cột (và gỡ ảnh với Quản lý)
   const [isPhotoGalleryOpen, setIsPhotoGalleryOpen] = useState(false)
   // Ảnh dọc hiện nguyên khung (object-contain) để không bị cắt mất bóng đèn ở đầu cột
@@ -439,14 +438,12 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
   )
   const repairThumb = useAuthImage(repairIsNewest ? latestRepairPhoto.thumbnail_url : null)
   const assetThumb = useAuthImage(assetPhoto?.thumbnail_url)
-  const assetOriginal = useAuthImage(
-    repairIsNewest && repairThumb.url ? latestRepairPhoto.original_url : assetPhoto?.original_url,
-    wantsAssetOriginal
-  )
+  const lightboxOriginal = useAuthImage(lightboxImage?.originalUrl)
+  const lightboxUrl = lightboxOriginal.url || lightboxImage?.url
   const polePhotoUrl = repairThumb.url || frameThumbUrl || assetThumb.url
 
   React.useEffect(() => {
-    setWantsAssetOriginal(false)
+    setLightboxImage(null)
     setIsPhotoGalleryOpen(false)
   }, [selectedPole?.properties?.pole_id])
 
@@ -819,9 +816,9 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
               {polePhotoUrl ? (
                 <div
                   onClick={() => {
-                    setWantsAssetOriginal(!!repairThumb.url || !!assetPhoto)
                     setLightboxImage({
                       url: polePhotoUrl,
+                      originalUrl: repairThumb.url ? latestRepairPhoto?.original_url : assetPhoto?.original_url,
                       title: `Ảnh cột đèn: ${selectedPole.properties.pole_id}`,
                     })
                   }}
@@ -1102,6 +1099,10 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                       openFaultCount={openFaultCount}
                       liveFixtureStatus={liveFixtureStatus}
                       repairPhotos={repairPhotos}
+                      onOpenRepairPhoto={(photo) => setLightboxImage({
+                        originalUrl: photo.original_url,
+                        title: `Ảnh sau sửa chữa · ${photo.fault_id}`,
+                      })}
                     />
                   ) : null}
 
@@ -1806,25 +1807,42 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
           className="fixed inset-0 z-[10000] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={lightboxImage.title}
             onClick={(e) => e.stopPropagation()}
-            className="relative max-w-2xl w-full bg-slate-950 rounded-xl overflow-hidden border border-slate-800 shadow-2xl flex flex-col"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.stopPropagation()
+                setLightboxImage(null)
+              }
+            }}
+            className="relative max-w-4xl w-full bg-slate-950 rounded-xl overflow-hidden border border-slate-800 shadow-2xl flex flex-col"
           >
             <div className="p-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between text-white">
               <h3 className="font-semibold text-xs text-slate-200">{lightboxImage.title}</h3>
               <button
                 type="button"
                 onClick={() => setLightboxImage(null)}
+                aria-label="Đóng ảnh"
+                autoFocus
                 className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer transition"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="p-2 flex items-center justify-center bg-black min-h-72 max-h-[70dvh] md:max-h-[70vh]">
-              <img
-                src={assetOriginal.url || lightboxImage.url}
-                alt={lightboxImage.title}
-                className="max-h-[65dvh] md:max-h-[65vh] w-auto object-contain rounded"
-              />
+              {lightboxUrl ? (
+                <img
+                  src={lightboxUrl}
+                  alt={lightboxImage.title}
+                  className="max-h-[65dvh] md:max-h-[65vh] w-auto object-contain rounded"
+                />
+              ) : (
+                <p role="status" className="text-sm text-slate-300">
+                  {lightboxOriginal.hasError ? 'Không tải được ảnh gốc' : 'Đang tải ảnh gốc…'}
+                </p>
+              )}
             </div>
           </div>
         </div>

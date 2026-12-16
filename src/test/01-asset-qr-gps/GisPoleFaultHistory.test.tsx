@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { screen, fireEvent, within, cleanup } from '@testing-library/react'
+import { screen, fireEvent, within, cleanup, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { makeSagaStore, renderWithSagaStore } from '../utils/sagaStore'
 import faultReducer from '../../feature/faults/faultSlice'
@@ -186,6 +186,13 @@ describe('GIS Drawer Cột đèn - Lịch sử sự cố', () => {
       expect(screen.queryByRole('img', { name: 'Ảnh sau sửa chữa · FLT-002' })).not.toBeInTheDocument()
       expect(screen.getByRole('img', { name: 'POLE-001' })).toHaveAttribute('src', 'blob:gis-repair')
       expect(fetchPhoto).toHaveBeenCalledWith(thumbnail)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Phóng to ảnh sau sửa chữa · FLT-001' }))
+      const dialog = screen.getByRole('dialog', { name: 'Ảnh sau sửa chữa · FLT-001' })
+      expect(await within(dialog).findByRole('img')).toHaveAttribute('src', 'blob:gis-repair')
+      expect(fetchPhoto).toHaveBeenCalledWith('/api/v1/evidence/EVD-001/original')
+      fireEvent.keyDown(within(dialog).getByRole('button', { name: 'Đóng ảnh' }), { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     } finally {
       cleanup()
       vi.unstubAllGlobals()

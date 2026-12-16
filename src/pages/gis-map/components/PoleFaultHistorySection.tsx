@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ClipboardList,
   History,
+  Maximize2,
   RotateCcw,
   ShieldCheck,
 } from 'lucide-react'
@@ -23,6 +24,7 @@ import { EvidenceImage } from '../../work-schedule/components/EvidenceImage'
 
 export interface PoleFaultHistorySectionProps {
   repairPhotos?: PoleMapRepairPhoto[]
+  onOpenRepairPhoto: (photo: PoleMapRepairPhoto) => void
   poleId: string
   canManage: boolean
   openFaultCount: number
@@ -186,7 +188,7 @@ const WorkOrderBadge: React.FC<{
  * Tải toàn bộ sự cố của cột (mở + đã đóng) qua Redux-Saga `faultSlice` (`GET /api/v1/faults`).
  */
 export const PoleFaultHistorySection: React.FC<PoleFaultHistorySectionProps> = memo(
-  ({ poleId, canManage, openFaultCount, liveFixtureStatus, repairPhotos }) => {
+  ({ poleId, canManage, openFaultCount, liveFixtureStatus, repairPhotos, onOpenRepairPhoto }) => {
     const dispatch = useDispatch<AppDispatch>()
     const inRouter = useInRouterContext()
     const listKey = `gis-pole-faults:${poleId}`
@@ -419,12 +421,20 @@ export const PoleFaultHistorySection: React.FC<PoleFaultHistorySectionProps> = m
 
                     {repairPhoto && (
                       <figure className="space-y-1">
-                        <EvidenceImage
-                          key={repairPhoto.evidence_id}
-                          evidenceId={repairPhoto.evidence_id}
-                          alt={`Ảnh sau sửa chữa · ${repairPhoto.fault_id}`}
-                          className="h-24 w-36 rounded-md object-cover"
-                        />
+                        <button
+                          type="button"
+                          aria-label={`Phóng to ảnh sau sửa chữa · ${repairPhoto.fault_id}`}
+                          onClick={() => onOpenRepairPhoto(repairPhoto)}
+                          className="relative block cursor-zoom-in rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+                        >
+                          <EvidenceImage
+                            key={repairPhoto.evidence_id}
+                            evidenceId={repairPhoto.evidence_id}
+                            alt={`Ảnh sau sửa chữa · ${repairPhoto.fault_id}`}
+                            className="h-24 w-36 rounded-md object-cover"
+                          />
+                          <Maximize2 aria-hidden="true" className="absolute bottom-1 right-1 size-5 rounded bg-black/60 p-1 text-white" />
+                        </button>
                         <figcaption className="text-[10.5px] text-slate-500 dark:text-slate-400">
                           Ảnh sau sửa chữa · {formatDateTime(repairPhoto.captured_at)}
                         </figcaption>
