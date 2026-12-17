@@ -54,7 +54,7 @@ const renderTab = (ui: React.ReactElement) =>
 
 describe('IotNodesTab (GET /iot/nodes)', () => {
   const cabinets = [
-    { cabinet_id: 'CAB-001', external_ref: 'CAB-TL8-A', cabinet_name: 'Tủ A - Tỉnh Lộ 8', commune_id: 'COM-001' },
+    { cabinet_id: 'CAB-001', external_ref: 'CAB-TL8-A', cabinet_name: 'Tủ A - Tỉnh Lộ 8', commune_id: 'COM-001', commune_name: 'Phường Long Bình' },
     { cabinet_id: 'CAB-002', external_ref: 'CAB-TL8-B', cabinet_name: 'Tủ B - Tỉnh Lộ 8', commune_id: 'COM-002' },
   ] as CabinetListItem[]
 
@@ -177,7 +177,7 @@ describe('IotNodesTab (GET /iot/nodes)', () => {
     expect(screen.queryByText('Chưa có thiết bị IoT nào')).not.toBeInTheDocument()
   })
 
-  it.each(['iot-server-01', ' CAB-TL8-A ', 'tu a - tinh lo 8', 'FDR-CAB-TL8-A'])(
+  it.each(['iot-server-01', ' CAB-TL8-A ', 'tu a - tinh lo 8', 'FDR-CAB-TL8-A', 'phuong long binh'])(
     'filters by %s',
     async (query) => {
       renderTab(<IotNodesTab cabinets={cabinets} feeders={feeders} />)

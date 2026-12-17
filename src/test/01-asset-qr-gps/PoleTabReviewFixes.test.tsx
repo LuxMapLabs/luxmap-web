@@ -119,6 +119,10 @@ describe('Tab Cột: các lỗi đã sửa sau review', () => {
     expect(screen.getByText('POLE-0182')).toBeInTheDocument()
     expect(screen.queryByText('POLE-0178')).not.toBeInTheDocument()
 
+    fireEvent.change(search, { target: { value: 'FIX-0182' } })
+    expect(screen.getByText('POLE-0178')).toBeInTheDocument()
+    expect(screen.queryByText('POLE-0182')).not.toBeInTheDocument()
+
     fireEvent.change(search, { target: { value: '0182' } })
     expect(screen.getByText('POLE-0182')).toBeInTheDocument()
     expect(screen.getByText('POLE-0178')).toBeInTheDocument()

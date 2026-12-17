@@ -47,7 +47,7 @@ export const SegmentsTab: React.FC<SegmentsTabProps> = ({
   const filteredSegments = useMemo(() => {
     const q = normalizeSearchText(searchQuery)
     const list = segments.filter((seg) => {
-      const matchesQuery = matchesSearchText(q, [seg.external_ref, seg.segment_id, seg.segment_name, seg.commune_id])
+      const matchesQuery = matchesSearchText(q, [seg.external_ref, seg.segment_name])
 
       const matchesRoadClass =
         roadClassFilter === 'all' || seg.road_class === roadClassFilter
@@ -99,7 +99,7 @@ export const SegmentsTab: React.FC<SegmentsTabProps> = ({
           <div className="flex-1 min-w-60 relative">
             <input
               type="text"
-              placeholder="Tìm theo mã tuyến (SEG-001), tên tuyến đường..."
+              placeholder="Tìm theo mã hiển thị hoặc tên tuyến đường..."
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value)

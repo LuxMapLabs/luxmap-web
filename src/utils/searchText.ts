@@ -8,5 +8,5 @@ export const normalizeSearchText = (value: string): string =>
     .toLowerCase()
     .trim()
 
-export const matchesSearchText = (query: string, fields: readonly (string | null | undefined)[]): boolean =>
-  !query || fields.some((field) => field && normalizeSearchText(field).includes(query))
+export const matchesSearchText = (normalizedQuery: string, fields: readonly (string | null | undefined)[]): boolean =>
+  !normalizedQuery || fields.some((field) => field && normalizeSearchText(field).includes(normalizedQuery))

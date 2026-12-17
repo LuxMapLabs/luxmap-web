@@ -20,7 +20,7 @@
 
     <section id="asset-search">
       <h2>Tìm kiếm tài sản · 17/12/2026</h2>
-      <p>Hoàn thành sửa tìm theo mã cột, mã tuyến, mã tủ và mã mạch ở tab IoT. Năm tab tài sản
+      <p>Hoàn thành sửa tìm theo mã cột, mã tuyến hiển thị, mã tủ và mã mạch ở tab IoT. Năm tab tài sản
       hỗ trợ từ khóa tiếng Việt không dấu. Bộ lọc Cột điện đếm theo kết quả tìm kiếm,
       còn tab Mạch điện báo khi từ khóa hoặc bộ lọc không khớp.</p>
       <p>Các file liên quan gồm <code>PolesTab.tsx</code>, <code>SegmentsTab.tsx</code>,
@@ -29,6 +29,9 @@
       Commit <code>fix(assets): match displayed codes in asset search</code>.</p>
       <p>Build, TypeScript và 1548 test đạt. Đã thử 12 ca tìm trên Chrome local với dữ liệu kiểm thử,
       kèm kiểm tra số kết quả và kết hợp bộ lọc trạng thái cột.</p>
+      <p>Sau lượt review River, ô tuyến ghi rõ mã hiển thị, số trong bộ lọc GIS của tab Tủ điện
+      tính theo kết quả tìm kiếm và hạn bảo dưỡng. Đã bổ sung test cho các trường hợp này.
+      Commit <code>fix(assets): align search labels and filter counts</code>.</p>
     </section>
 
     <section id="survey-weekly-cutoff">
