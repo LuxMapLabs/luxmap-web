@@ -18,6 +18,17 @@
     <label for="communes-progress">Nhãn cột và điều hướng panel · 1/1 hạng mục</label>
     <progress id="communes-progress" value="1" max="1">1/1</progress>
 
+    <section id="segment-geometry-spike">
+      <h2>FW-SEGMENT-GEOM-SPIKE · 17/12/2026</h2>
+      <p>Lưu cột chỉ đổi mạch / tủ không còn ghi hình tuyến. Saga chặn hình dài hơn 1,5 lần chiều dài đang lưu
+      hoặc có đỉnh cách mọi cột của tuyến quá 25 m; cột vẫn lưu và hiện cảnh báo sửa tuyến.</p>
+      <p>File: <code>assetSaga.ts</code>, <code>segmentShapeSyncSaga.test.ts</code>.
+      Chốt chặn chỉ kiểm đỉnh mới (đỉnh đã lưu sẵn không bị chặn) và so chiều dài với hình đang lưu.</p>
+      <p>660 test / 57 file đạt với <code>--configLoader runner</code>; TypeScript, build và lint đạt (32 cảnh báo).
+      Loader mặc định bị chặn ghi cache trong node_modules dùng chung. Chưa kiểm form / DB và chưa xác định
+      nguồn tọa độ lạc trong dữ liệu sự cố gốc; hình mới dài hơn 1,5 lần hình đang lưu sẽ không tự ghi (phải sửa ở "Sửa tuyến").</p>
+    </section>
+
     <section id="survey-weekly-cutoff">
       <h2>Chốt lịch khảo sát theo tuần · 17/12/2026</h2>
       <p>Bảng định kỳ hiện tuần đã chốt và tuần áp dụng thay đổi theo 17:00 thứ Năm giờ Việt Nam.
