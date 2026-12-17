@@ -177,15 +177,18 @@ describe('IotNodesTab (GET /iot/nodes)', () => {
     expect(screen.queryByText('Chưa có thiết bị IoT nào')).not.toBeInTheDocument()
   })
 
-  it('filters by server id', async () => {
-    renderTab(<IotNodesTab cabinets={cabinets} feeders={feeders} />)
-    await screen.findByText('IOT-NODE-001')
+  it.each(['iot-server-01', ' CAB-TL8-A ', 'tu a - tinh lo 8', 'FDR-CAB-TL8-A'])(
+    'filters by %s',
+    async (query) => {
+      renderTab(<IotNodesTab cabinets={cabinets} feeders={feeders} />)
+      await screen.findByText('IOT-NODE-001')
 
-    fireEvent.change(screen.getByPlaceholderText(/Tìm theo mã thiết bị/), { target: { value: 'iot-server-01' } })
+      fireEvent.change(screen.getByPlaceholderText(/Tìm theo mã thiết bị/), { target: { value: query } })
 
-    expect(screen.getByText('IOT-NODE-001')).toBeInTheDocument()
-    expect(screen.queryByText('IOT-NODE-002')).not.toBeInTheDocument()
-  })
+      expect(screen.getByText('IOT-NODE-001')).toBeInTheDocument()
+      expect(screen.queryByText('IOT-NODE-002')).not.toBeInTheDocument()
+    }
+  )
 
   it('shows the API error message', async () => {
     api.getNodes.mockRejectedValue({ response: { data: { error: { message: 'Bạn không có quyền.' } } } })

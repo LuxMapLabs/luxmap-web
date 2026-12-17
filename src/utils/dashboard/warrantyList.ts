@@ -1,3 +1,4 @@
+import { normalizeSearchText } from '../searchText'
 import type { WarrantyItem } from '../../types/statistics/warranty'
 
 /**
@@ -8,16 +9,6 @@ export const WARRANTY_EXPIRING_WITHIN_DAYS = 90
 
 /** Số hàng mỗi trang của thẻ Bảo hành */
 export const WARRANTY_ROWS_PER_PAGE = 10
-
-/** Bỏ dấu tiếng Việt, hạ chữ thường: gõ "tuyen b" vẫn tìm ra "Tuyến B" */
-export const normalizeSearchText = (value: string): string =>
-  value
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .trim()
 
 /**
  * Lọc danh sách bảo hành theo ô tìm kiếm: mã cột (external_ref), mã nội bộ pole_id, mã bóng hoặc tên / mã tuyến.

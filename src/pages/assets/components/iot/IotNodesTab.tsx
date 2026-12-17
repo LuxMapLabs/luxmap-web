@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react'
+import { matchesSearchText, normalizeSearchText } from '../../../../utils/searchText'
 import { useDispatch, useSelector } from 'react-redux'
 import type { AppDispatch } from '../../../../redux/store'
 import { Search, Wrench } from 'lucide-react'
@@ -68,15 +69,15 @@ export const IotNodesTab: React.FC<IotNodesTabProps> = ({ cabinets, feeders, ini
   }, [load])
 
   const cabinetMap = useMemo(() => {
-    const map = new Map<string, string>()
+    const map = new Map<string, CabinetListItem>()
     cabinets.forEach((c) => {
-      if (c.cabinet_id) map.set(c.cabinet_id, c.cabinet_name || c.external_ref || '')
+      if (c.cabinet_id) map.set(c.cabinet_id, c)
     })
     return map
   }, [cabinets])
 
   const filteredNodes = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim()
+    const q = normalizeSearchText(searchQuery)
     return nodes.filter((node) => {
       // Node chưa có dữ liệu bảo dưỡng (đang tải) chỉ hiện khi không lọc theo hạn
       const maintenance = node.node_id ? maintenanceByNode[node.node_id] : undefined
@@ -85,11 +86,20 @@ export const IotNodesTab: React.FC<IotNodesTabProps> = ({ cabinets, feeders, ini
         Boolean(maintenance && matchesMaintenanceFilter(maintenance.next_maintenance_due, maintenanceFilter, today))
       if (!matchesMaintenance) return false
       if (!q) return true
-      const cabName = node.cabinet_id ? cabinetMap.get(node.cabinet_id)?.toLowerCase() || '' : ''
-      return [node.node_id, node.cabinet_id, node.commune_id, node.server_id]
-        .some((value) => value?.toLowerCase().includes(q)) || cabName.includes(q)
+      const cabinet = node.cabinet_id ? cabinetMap.get(node.cabinet_id) : undefined
+      const feeder = feederOfNode(feeders, node.node_id)
+      return matchesSearchText(q, [
+        node.node_id,
+        node.cabinet_id,
+        node.commune_id,
+        node.server_id,
+        cabinet?.external_ref,
+        cabinet?.cabinet_name,
+        cabinet?.commune_name,
+        feeder?.external_ref,
+      ])
     })
-  }, [nodes, searchQuery, cabinetMap, maintenanceByNode, maintenanceFilter, today])
+  }, [nodes, searchQuery, cabinetMap, feeders, maintenanceByNode, maintenanceFilter, today])
 
   const totalPages = Math.max(1, Math.ceil(filteredNodes.length / pageSize))
   const paginatedNodes = useMemo(() => {
@@ -108,7 +118,7 @@ export const IotNodesTab: React.FC<IotNodesTabProps> = ({ cabinets, feeders, ini
               setSearchQuery(e.target.value)
               setCurrentPage(1)
             }}
-            placeholder="Tìm theo mã thiết bị, mã tủ, tên tủ, địa bàn, server..."
+            placeholder="Tìm theo mã thiết bị, mã tủ, tên tủ, mã mạch, địa bàn, server..."
             className="w-full pl-8 pr-4 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-xl text-xs focus:outline-none focus:border-primary dark:focus:border-blue-500 font-medium transition"
           />
           <Search className="w-4 h-4 text-slate-400 dark:text-slate-400 absolute left-2.5 top-2.5" />

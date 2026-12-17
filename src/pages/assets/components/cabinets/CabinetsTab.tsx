@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react'
+import { matchesSearchText, normalizeSearchText } from '../../../../utils/searchText'
 import { Button } from '../../../../components/Button'
 import { Search, Plus, MapPin, Wrench } from 'lucide-react'
 import {
@@ -65,20 +66,18 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
 
   // Filtered Cabinets
   const filteredCabinets = useMemo(() => {
+    const q = normalizeSearchText(searchQuery)
     const list = cabinets.filter((cab) => {
-      const q = searchQuery.toLowerCase().trim()
       // Chỉ tìm theo thông tin đang hiển thị: mã, tên tủ, mã và tên mạch, mã IoT
       const cabFeeders = feeders.filter(
         (f) => f.cabinet?.cabinet_id === cab.cabinet_id || (f.feeder_id && cab.feeder_ids?.includes(f.feeder_id))
       )
-      const matchesQuery =
-        !q ||
-        [
-          cab.external_ref,
-          cab.cabinet_name,
-          ...cab.iot_node_ids,
-          ...cabFeeders.flatMap((f) => [f.external_ref, f.feeder_name]),
-        ].some((v) => v?.toLowerCase().includes(q))
+      const matchesQuery = matchesSearchText(q, [
+        cab.external_ref,
+        cab.cabinet_name,
+        ...cab.iot_node_ids,
+        ...cabFeeders.flatMap((f) => [f.external_ref, f.feeder_name]),
+      ])
 
       const hasGeo = Boolean(cab.location?.lat && cab.location?.lng)
       const matchesStatus =

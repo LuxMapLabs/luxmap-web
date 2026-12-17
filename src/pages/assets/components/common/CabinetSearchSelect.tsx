@@ -1,3 +1,4 @@
+import { matchesSearchText, normalizeSearchText } from '../../../../utils/searchText'
 import React, { useState, useMemo, useRef, useEffect } from 'react'
 import { Search, ChevronDown, Check, Zap, X, SearchX } from 'lucide-react'
 import type { CabinetListItem } from '../../../../types/assets/cabinets'
@@ -16,16 +17,6 @@ export interface CabinetSearchSelectProps {
   getId?: (cab: CabinetListItem) => string
   isOptionDisabled?: (cab: CabinetListItem) => boolean
   getOptionBadge?: (cab: CabinetListItem) => string | null
-}
-
-const removeVietnameseTones = (str: string): string => {
-  return str
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .trim()
 }
 
 export const CabinetSearchSelect: React.FC<CabinetSearchSelectProps> = ({
@@ -63,14 +54,9 @@ export const CabinetSearchSelect: React.FC<CabinetSearchSelectProps> = ({
 
   // Lọc danh sách tủ theo từ khóa tìm kiếm (chỉ tìm thông tin tủ: tên, mã/ref, id)
   const filteredCabinets = useMemo(() => {
-    if (!searchQuery.trim()) return cabinets
-    const q = removeVietnameseTones(searchQuery)
-    return cabinets.filter((cab) => {
-      const name = removeVietnameseTones(cab.cabinet_name || '')
-      const ext = removeVietnameseTones(cab.external_ref || '')
-      const id = removeVietnameseTones(cab.cabinet_id || '')
-      return name.includes(q) || ext.includes(q) || id.includes(q)
-    })
+    const q = normalizeSearchText(searchQuery)
+    if (!q) return cabinets
+    return cabinets.filter((cab) => matchesSearchText(q, [cab.cabinet_name, cab.external_ref, cab.cabinet_id]))
   }, [cabinets, searchQuery])
 
   // Click outside to close

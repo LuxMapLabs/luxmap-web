@@ -18,6 +18,19 @@
     <label for="communes-progress">Nhãn cột và điều hướng panel · 1/1 hạng mục</label>
     <progress id="communes-progress" value="1" max="1">1/1</progress>
 
+    <section id="asset-search">
+      <h2>Tìm kiếm tài sản · 17/12/2026</h2>
+      <p>Hoàn thành sửa tìm theo mã cột, mã tuyến, mã tủ và mã mạch ở tab IoT. Năm tab tài sản
+      hỗ trợ từ khóa tiếng Việt không dấu. Bộ lọc Cột điện đếm theo kết quả tìm kiếm,
+      còn tab Mạch điện báo khi từ khóa hoặc bộ lọc không khớp.</p>
+      <p>Các file liên quan gồm <code>PolesTab.tsx</code>, <code>SegmentsTab.tsx</code>,
+      <code>IotNodesTab.tsx</code>, <code>CabinetsTab.tsx</code>, <code>CabinetSearchSelect.tsx</code>,
+      <code>FeedersTab.tsx</code>, <code>FeederTable.tsx</code>, tiện ích tìm kiếm và test tương ứng.
+      Commit <code>fix(assets): match displayed codes in asset search</code>.</p>
+      <p>Build, TypeScript và 1548 test đạt. Đã thử 12 ca tìm trên Chrome local với dữ liệu kiểm thử,
+      kèm kiểm tra số kết quả và kết hợp bộ lọc trạng thái cột.</p>
+    </section>
+
     <section id="survey-weekly-cutoff">
       <h2>Chốt lịch khảo sát theo tuần · 17/12/2026</h2>
       <p>Bảng định kỳ hiện tuần đã chốt và tuần áp dụng thay đổi theo 17:00 thứ Năm giờ Việt Nam.

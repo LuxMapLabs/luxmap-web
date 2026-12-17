@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react'
+import { matchesSearchText, normalizeSearchText } from '../../../../utils/searchText'
 import { Button } from '../../../../components/Button'
 import { Search, Plus, Route } from 'lucide-react'
 import { OpsSelect } from '../../../../components/ops/OpsSelect'
@@ -44,13 +45,9 @@ export const SegmentsTab: React.FC<SegmentsTabProps> = ({
 
   // Filtered Segments
   const filteredSegments = useMemo(() => {
+    const q = normalizeSearchText(searchQuery)
     const list = segments.filter((seg) => {
-      const q = searchQuery.toLowerCase().trim()
-      const matchesQuery =
-        !q ||
-        (seg.external_ref && seg.external_ref.toLowerCase().includes(q)) ||
-        (seg.segment_name && seg.segment_name.toLowerCase().includes(q)) ||
-        (seg.commune_id && seg.commune_id.toLowerCase().includes(q))
+      const matchesQuery = matchesSearchText(q, [seg.external_ref, seg.segment_id, seg.segment_name, seg.commune_id])
 
       const matchesRoadClass =
         roadClassFilter === 'all' || seg.road_class === roadClassFilter
