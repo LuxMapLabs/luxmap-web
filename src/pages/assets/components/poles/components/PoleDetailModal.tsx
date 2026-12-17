@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React from 'react'
 import { createPortal } from 'react-dom'
-import { X, MapPin, Lightbulb, AlertTriangle, Bookmark, QrCode, Boxes, ChevronRight, Wrench } from 'lucide-react'
+import { X, MapPin, Lightbulb, AlertTriangle, Bookmark, QrCode, Boxes, ChevronRight, Wrench, Ruler } from 'lucide-react'
 import { StatusBadge } from '../../../../../components/StatusBadge'
 import type { PoleListItem } from '../../../../../types/assets/poles'
 import type { SegmentListItem } from '../../../../../types/assets/segments'
@@ -13,6 +13,13 @@ import type { FixtureStatus } from '../../../../../types/common/enums'
 import { formatFriendlyCommuneName } from '../../../../../utils/assets/communeUtils'
 import { findByIdOrRef, cabinetOfPole } from '../../../../../utils/assets/findByIdOrRef'
 import { POLE_MAINTENANCE_SOURCE_LABEL, formatYmdVn } from '../../../../../utils/assets/assetRegister'
+import {
+  formatPoleHeight,
+  formatPoleMaterial,
+  formatPoleOwnership,
+  formatPoleShape,
+  getPoleShapeMeasurementLabel,
+} from '../../../../../utils/assets/polePhysical'
 
 interface PoleDetailModalProps {
   isOpen: boolean
@@ -90,9 +97,18 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
               <Boxes className="w-5 h-5 text-white" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-bold text-white text-base">{pole.pole_id}</h3>
                 <StatusBadge type="fixture" status={displayFixtureStatus} label={displayFixtureLabel} size="sm" />
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                    pole.is_owned
+                      ? 'bg-teal-50 text-teal-800 border-teal-200/80'
+                      : 'bg-amber-50 text-amber-800 border-amber-200/80'
+                  }`}
+                >
+                  {formatPoleOwnership(pole.is_owned ?? false)}
+                </span>
               </div>
               <p className="text-xs text-slate-200 dark:text-slate-400 mt-0.5">
                 {segmentName}
@@ -211,11 +227,70 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
             </div>
           </div>
 
+          {/* Kết cấu & kích thước trụ */}
+          <div className="p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <Ruler className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                <span>Kết cấu & kích thước trụ</span>
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-slate-600 dark:text-slate-300">
+              <div className="min-w-0">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Chất liệu trụ</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <strong className="text-slate-800 dark:text-slate-100 break-words">
+                    {formatPoleMaterial(pole.material, pole.material_other)}
+                  </strong>
+                  {pole.material === 'other' && pole.material_other?.trim() && (
+                    <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700/70 text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                      Khác
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Chiều cao trụ</span>
+                <strong className="text-slate-800 dark:text-slate-100 tabular-nums">
+                  {formatPoleHeight(pole.height_m)}
+                </strong>
+              </div>
+              <div className="min-w-0">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Tiết diện trụ</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <strong className="text-slate-800 dark:text-slate-100 break-words">
+                    {formatPoleShape(pole.cross_section_shape, pole.cross_section_shape_other)}
+                  </strong>
+                  {pole.cross_section_shape === 'other' && pole.cross_section_shape_other?.trim() && (
+                    <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700/70 text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                      Khác
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Kích thước ngang</span>
+                <strong className="text-slate-800 dark:text-slate-100 tabular-nums">
+                  {pole.cross_section_size_mm != null ? `${pole.cross_section_size_mm} mm` : '-'}
+                </strong>
+                {pole.cross_section_size_mm != null &&
+                  getPoleShapeMeasurementLabel(pole.cross_section_shape) && (
+                    <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      ({getPoleShapeMeasurementLabel(pole.cross_section_shape)})
+                    </span>
+                  )}
+              </div>
+            </div>
+          </div>
+
           {/* Sổ tài sản của thân cột & mốc bảo dưỡng gần nhất (sửa chữa hoặc ghi sổ, lấy mốc muộn hơn) */}
           <div className="p-4 bg-cyan-50/40 dark:bg-cyan-950/10 rounded-2xl border border-cyan-200/70 dark:border-cyan-900/50 space-y-1.5 text-xs">
-            <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Wrench className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-              <span>Quản lý & bảo dưỡng</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <Wrench className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                <span>Quản lý & bảo dưỡng</span>
+              </span>
             </div>
             <div className="text-slate-600 dark:text-slate-300 space-y-1">
               <div>

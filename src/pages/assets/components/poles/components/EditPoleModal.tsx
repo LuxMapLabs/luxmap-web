@@ -28,6 +28,7 @@ import {
 } from '../../../../../feature/assets/assetSlice'
 import { DEFAULT_MAP_CENTER } from '../../../../../utils/gis-map/mapUtils'
 import { CabinetSearchSelect } from '../../common/CabinetSearchSelect'
+import { OpsSelect } from '../../../../../components/ops/OpsSelect'
 import { EditPoleMap } from './EditPoleMap'
 import { findByIdOrRef } from '../../../../../utils/assets/findByIdOrRef'
 import { AssetRegisterFields } from '../../common/AssetRegisterFields'
@@ -37,6 +38,13 @@ import {
   type AssetRegisterDraft,
   type AssetRegisterField,
 } from '../../../../../utils/assets/assetRegister'
+import {
+  parsePolePhysical,
+  toPolePhysicalDraft,
+  updatePolePhysicalDraft,
+  type PolePhysicalDraft,
+} from '../../../../../utils/assets/polePhysical'
+import { PoleOwnershipSwitch, PolePhysicalFields } from './PolePhysicalFields'
 
 const POLE_REGISTER_FIELDS: AssetRegisterField[] = ['install_date', 'managing_unit']
 
@@ -95,6 +103,7 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
   const [nearSensitivePoi, setNearSensitivePoi] = useState(Boolean(pole.near_sensitive_poi))
   const [noteText, setNoteText] = useState(pole.note || '')
   const [register, setRegister] = useState<AssetRegisterDraft>(() => toAssetRegisterDraft(pole))
+  const [physical, setPhysical] = useState<PolePhysicalDraft>(() => toPolePhysicalDraft(pole))
   const [lat, setLat] = useState<number>(initialLat)
   const [lng, setLng] = useState<number>(initialLng)
   const [latStr, setLatStr] = useState<string>(initialLat.toFixed(6))
@@ -118,6 +127,7 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
       setNearSensitivePoi(Boolean(pole.near_sensitive_poi))
       setNoteText(pole.note || '')
       setRegister(toAssetRegisterDraft(pole))
+      setPhysical(toPolePhysicalDraft(pole))
 
       if (
         typeof pole.location?.lat === 'number' &&
@@ -394,6 +404,12 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
       return
     }
 
+    const parsedPhysical = parsePolePhysical(physical)
+    if (parsedPhysical.error !== null) {
+      setErrorMsg(parsedPhysical.error)
+      return
+    }
+
     const selectedCab = findByIdOrRef(cabinets, (c) => c.cabinet_id, cabinetId)
 
     const effectiveFeederId =
@@ -413,6 +429,13 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
       note: noteText.trim() ? noteText.trim() : null,
       install_date: parsedRegister.values.install_date,
       managing_unit: parsedRegister.values.managing_unit,
+      is_owned: parsedPhysical.values.is_owned,
+      material: parsedPhysical.values.material,
+      material_other: parsedPhysical.values.material_other,
+      height_m: parsedPhysical.values.height_m,
+      cross_section_size_mm: parsedPhysical.values.cross_section_size_mm,
+      cross_section_shape: parsedPhysical.values.cross_section_shape,
+      cross_section_shape_other: parsedPhysical.values.cross_section_shape_other,
       // Kiểu sinh từ BE chưa cho location null, nhưng cột chưa có GPS thì BE trả null
       location: validatedCoords
         ? { lat: validatedCoords.lat, lng: validatedCoords.lng }
@@ -425,12 +448,12 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
   }
 
   return (
-    <AssetModalFrame widthClass="max-w-5xl">
+    <AssetModalFrame widthClass="max-w-6xl">
       <AssetModalHeader
         icon={<Edit3 className="w-5 h-5" />}
         accent="blue"
         title={`Chỉnh sửa cột đèn: ${pole.pole_id || '-'}`}
-        subtitle="Hiệu chỉnh thông số kỹ thuật và định vị lại tọa độ chính xác trên bản đồ số"
+        subtitle="Hiệu chỉnh thông số kỹ thuật, kết cấu trụ và vị trí trên bản đồ"
         onClose={onClose}
       />
 
@@ -439,166 +462,216 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
       {/* Body Form Layout 2 Cột */}
       <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
         <div className="grid grid-cols-1 md:grid-cols-12 max-md:block flex-1 min-h-0 overflow-y-auto md:overflow-hidden">
-          {/* CỘT TRÁI: FORM THÔNG SỐ (42% width trên md) */}
-          <div className="md:col-span-5 p-4 sm:p-5 space-y-4 border-b md:border-b-0 md:border-r border-slate-100 dark:border-slate-800 overflow-y-auto text-xs">
-            {/* Dòng 1: Mã cột & Tuyến đường */}
-            <div className="space-y-1">
-              <label className="font-bold text-slate-700 dark:text-slate-300">
-                Mã Cột Điện (Tem Cột) <span className="text-rose-500">*</span>:
-              </label>
-              <input
-                type="text"
-                required
-                value={externalRef}
-                onChange={(e) => setExternalRef(e.target.value)}
-                placeholder="VD: C-01, P.12..."
-                className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
-              />
-            </div>
+          {/* CỘT TRÁI: FORM THÔNG SỐ */}
+          <div className="md:col-span-5 p-4 sm:p-5 space-y-5 border-b md:border-b-0 md:border-r border-slate-100 dark:border-slate-800 overflow-y-auto text-xs">
+            {/* 1. Định danh & nguồn cấp */}
+            <section className="space-y-3">
+              <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
+                Định danh & nguồn cấp
+              </h4>
 
-            <div className="space-y-1">
-              <label className="font-bold text-slate-700 dark:text-slate-300">
-                Tuyến Đường Chiếu Sáng <span className="text-rose-500">*</span>:
-              </label>
-              <select
-                value={segmentId}
-                onChange={(e) => handleSegmentChange(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500 cursor-pointer"
-              >
-                <option value="" disabled>
-                  -- Chọn tuyến đường chiếu sáng --
-                </option>
-                {segments.map((s) => (
-                  <option
-                    key={s.segment_id || s.external_ref || Math.random()}
-                    value={s.segment_id || ''}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1 min-w-0">
+                  <label
+                    htmlFor={`edit-pole-ref-${pole.pole_id || 'new'}`}
+                    className="font-semibold text-slate-700 dark:text-slate-300 block"
                   >
-                    {s.segment_name || s.external_ref || 'Tuyến không tên'}
-                  </option>
-                ))}
-              </select>
-            </div>
+                    Mã cột (Tem cột) <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    id={`edit-pole-ref-${pole.pole_id || 'new'}`}
+                    type="text"
+                    required
+                    value={externalRef}
+                    onChange={(e) => setExternalRef(e.target.value)}
+                    placeholder="VD: C-01, P.12..."
+                    className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
 
-            {/* Dòng 2: Tủ điện quản lý & Mạch nguồn */}
-            <div className="space-y-1">
-              <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between">
-                <span className="flex items-center gap-1.5">
+                <div className="space-y-1 min-w-0">
+                  <label
+                    htmlFor={`edit-pole-segment-${pole.pole_id || 'new'}`}
+                    className="font-semibold text-slate-700 dark:text-slate-300 block"
+                  >
+                    Tuyến đường chiếu sáng <span className="text-rose-500">*</span>
+                  </label>
+                  <OpsSelect
+                    id={`edit-pole-segment-${pole.pole_id || 'new'}`}
+                    ariaLabel="Tuyến đường chiếu sáng"
+                    value={segmentId}
+                    onChange={handleSegmentChange}
+                    hideTriggerIcon
+                    hideOptionIcons
+                    showTriggerBadge={false}
+                    className="w-full"
+                    triggerClassName="w-full h-10 px-3 bg-slate-50 dark:bg-slate-950 font-semibold"
+                    popoverClassName="w-full"
+                    options={[
+                      { value: '', label: '-- Chọn tuyến đường --' },
+                      ...segments.map((s) => ({
+                        value: s.segment_id || '',
+                        label: s.segment_name || s.external_ref || 'Tuyến không tên',
+                      })),
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                   <Zap className="w-3.5 h-3.5 text-indigo-500" />
-                  <span>Tủ Điện Quản Lý:</span>
-                </span>
-                <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold">
-                  (Nguồn cấp)
-                </span>
-              </label>
-              <CabinetSearchSelect
-                cabinets={communeCabinets}
-                value={cabinetId}
-                onChange={(newCab) => {
-                  setCabinetId(newCab)
-                  setSelectedFeederId('')
-                }}
-                placeholder={
-                  communeCabinets.length === 0
-                    ? '(Xã này chưa có tủ điện)'
-                    : '-- Chọn tủ điện quản lý --'
-                }
-                disabled={communeCabinets.length === 0}
-                disabledPlaceholder="(Xã này chưa có tủ điện)"
-                accentColor="indigo"
-                allowClear={true}
-                getId={(c) => c.cabinet_id || c.external_ref || ''}
-              />
-            </div>
+                  <span>Tủ điện quản lý</span>
+                </label>
+                <CabinetSearchSelect
+                  cabinets={communeCabinets}
+                  value={cabinetId}
+                  onChange={(newCab) => {
+                    setCabinetId(newCab)
+                    setSelectedFeederId('')
+                  }}
+                  placeholder={
+                    communeCabinets.length === 0
+                      ? '(Xã này chưa có tủ điện)'
+                      : '-- Chọn tủ điện quản lý --'
+                  }
+                  disabled={communeCabinets.length === 0}
+                  disabledPlaceholder="(Xã này chưa có tủ điện)"
+                  accentColor="indigo"
+                  allowClear={true}
+                  getId={(c) => c.cabinet_id || c.external_ref || ''}
+                />
+              </div>
 
-            {/* Dropdown Mạch Điện / Lộ xuất tuyến */}
-            <div className="space-y-1.5">
-              <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between">
-                <span className="flex items-center gap-1.5">
+              <div className="space-y-1">
+                <label
+                  htmlFor={`edit-pole-feeder-${pole.pole_id || 'new'}`}
+                  className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5"
+                >
                   <Zap className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Mạch Điện (Lộ xuất tuyến):</span>
-                </span>
-                <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
-                  (1 Cột - 1 Mạch)
-                </span>
-              </label>
-              <select
-                value={selectedFeederId}
-                onChange={(e) => setSelectedFeederId(e.target.value)}
-                disabled={!cabinetId}
-                className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <option value="">
-                  {!cabinetId
-                    ? '-- Vui lòng chọn tủ điện trước --'
-                    : availableFeeders.length === 0
-                      ? '(Tủ này chưa có mạch điện khả dụng)'
-                      : '-- Chọn mạch điện cấp nguồn --'}
-                </option>
-                {availableFeeders.map((f) => (
-                  <option key={f.feeder_id || f.external_ref} value={f.feeder_id || ''}>
-                    ⚡️ {f.feeder_name || f.external_ref || '-'} (
-                    {f.external_ref || 'Chưa cấp mã'})
-                  </option>
-                ))}
-              </select>
-              {cabinetId && availableFeeders.length === 1 && (
-                <p className="text-[11px] text-emerald-600 dark:text-emerald-400 italic">
-                  ✓ Đã tự động chọn mạch duy nhất của tủ này
-                </p>
-              )}
-              {cabinetId && availableFeeders.length === 0 && (
-                <p className="text-[11px] text-rose-500 dark:text-rose-400 italic">
-                  ⚠ Tủ này chưa có mạch điện nào. Vui lòng thêm mạch tại Tab Mạch điện.
-                </p>
-              )}
-            </div>
+                  <span>Mạch điện (Lộ xuất tuyến)</span>
+                </label>
+                <OpsSelect
+                  id={`edit-pole-feeder-${pole.pole_id || 'new'}`}
+                  ariaLabel="Mạch điện (Lộ xuất tuyến)"
+                  value={selectedFeederId}
+                  onChange={setSelectedFeederId}
+                  disabled={!cabinetId}
+                  hideTriggerIcon
+                  hideOptionIcons
+                  showTriggerBadge={false}
+                  className="w-full"
+                  triggerClassName="w-full h-10 px-3 bg-slate-50 dark:bg-slate-950 font-semibold"
+                  popoverClassName="w-full"
+                  options={[
+                    {
+                      value: '',
+                      label: !cabinetId
+                        ? '-- Vui lòng chọn tủ điện trước --'
+                        : availableFeeders.length === 0
+                          ? '(Tủ này chưa có mạch điện khả dụng)'
+                          : '-- Chọn mạch điện cấp nguồn --',
+                    },
+                    ...availableFeeders.map((f) => ({
+                      value: f.feeder_id || '',
+                      label: `⚡️ ${f.feeder_name || f.external_ref || '-'} (${f.external_ref || 'Chưa cấp mã'})`,
+                    })),
+                  ]}
+                />
+                {cabinetId && availableFeeders.length === 1 && (
+                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                    ✓ Đã tự động chọn mạch duy nhất của tủ này
+                  </p>
+                )}
+                {cabinetId && availableFeeders.length === 0 && (
+                  <p className="text-[11px] text-rose-500 dark:text-rose-400">
+                    ⚠ Tủ này chưa có mạch điện nào. Vui lòng thêm mạch tại Tab Mạch điện.
+                  </p>
+                )}
+              </div>
 
-            <div className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl flex items-center gap-2.5">
-              <input
-                id="edit-near-sensitive-poi-gis"
-                type="checkbox"
-                checked={nearSensitivePoi}
-                onChange={(e) => setNearSensitivePoi(e.target.checked)}
-                className="w-4 h-4 rounded text-blue-600 focus:ring-0 cursor-pointer"
-              />
               <label
                 htmlFor="edit-near-sensitive-poi-gis"
-                className="font-semibold text-slate-700 dark:text-slate-300 cursor-pointer select-none leading-tight"
+                className="p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl flex items-center gap-2 cursor-pointer"
               >
-                Gần khu vực nhạy cảm (Trường học, bệnh viện, ngã tư lớn)
+                <input
+                  id="edit-near-sensitive-poi-gis"
+                  type="checkbox"
+                  checked={nearSensitivePoi}
+                  onChange={(e) => setNearSensitivePoi(e.target.checked)}
+                  className="w-4 h-4 rounded text-blue-600 focus:ring-0 cursor-pointer shrink-0"
+                />
+                <span className="font-semibold text-slate-700 dark:text-slate-300 select-none leading-tight">
+                  Gần khu vực nhạy cảm (trường học, bệnh viện, ngã tư lớn)
+                </span>
               </label>
-            </div>
+            </section>
 
-            {/* Sổ tài sản của thân cột (khác ngày lắp bóng) */}
-            <AssetRegisterFields
-              fields={POLE_REGISTER_FIELDS}
-              value={register}
-              onChange={(field, value) => setRegister((prev) => ({ ...prev, [field]: value }))}
-              idPrefix={`edit-pole-${pole.pole_id || 'new'}`}
-              installDateLabel="Ngày dựng cột"
-              labelClassName="block mb-1 font-bold text-slate-700 dark:text-slate-300"
-              inputClassName="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
-            />
-
-            {/* Dòng 3: Ghi chú */}
-            <div className="space-y-1">
-              <label className="font-bold text-slate-700 dark:text-slate-300 block">
-                Ghi chú hiện trường:
-              </label>
-              <textarea
-                rows={2}
-                maxLength={1000}
-                value={noteText}
-                onChange={(e) => setNoteText(e.target.value)}
-                placeholder="Ghi chú điểm tham chiếu, tình trạng trụ..."
-                className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+            {/* 2. Kết cấu & kích thước trụ */}
+            <section className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+              <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
+                Kết cấu & kích thước trụ
+              </h4>
+              <PolePhysicalFields
+                value={physical}
+                onChange={(field, val) => {
+                  setPhysical((prev) => updatePolePhysicalDraft(prev, field, val))
+                  setErrorMsg(null)
+                }}
+                idPrefix={`edit-pole-phys-${pole.pole_id || 'new'}`}
+                showOwnership={false}
               />
-              <div className="text-right text-[10px] font-normal text-slate-400 tabular-nums">
-                {noteText.length}/1000
-              </div>
-            </div>
+            </section>
 
-            {/* Dòng 4: Tọa độ số hiển thị & cho phép nhập tay */}
+            {/* 3. Quyền sở hữu & hồ sơ quản lý */}
+            <section className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+              <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
+                Quyền sở hữu & hồ sơ quản lý
+              </h4>
+              <PoleOwnershipSwitch
+                id={`edit-pole-owned-${pole.pole_id || 'new'}`}
+                checked={physical.is_owned}
+                onChange={(checked) =>
+                  setPhysical((prev) => ({ ...prev, is_owned: checked }))
+                }
+              />
+              <AssetRegisterFields
+                fields={POLE_REGISTER_FIELDS}
+                value={register}
+                onChange={(field, value) => setRegister((prev) => ({ ...prev, [field]: value }))}
+                idPrefix={`edit-pole-${pole.pole_id || 'new'}`}
+                installDateLabel="Ngày dựng cột"
+                labelClassName="block mb-1 font-semibold text-slate-700 dark:text-slate-300"
+                inputClassName="w-full h-10 px-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                datePickerClassName="h-10! bg-slate-50! dark:bg-slate-950! border-slate-200!"
+              />
+
+              <div className="space-y-1">
+                <label
+                  htmlFor={`edit-pole-note-${pole.pole_id || 'new'}`}
+                  className="block font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  Ghi chú hiện trường
+                </label>
+                <textarea
+                  id={`edit-pole-note-${pole.pole_id || 'new'}`}
+                  rows={2}
+                  maxLength={1000}
+                  value={noteText}
+                  onChange={(e) => {
+                    setNoteText(e.target.value)
+                    setErrorMsg(null)
+                  }}
+                  placeholder="Ghi chú điểm tham chiếu, tình trạng trụ..."
+                  className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                />
+                <div className="text-right text-[10px] font-normal text-slate-400 tabular-nums">
+                  {noteText.length}/1000
+                </div>
+              </div>
+            </section>
+
+            {/* 4. Tọa độ số hiển thị & cho phép nhập tay */}
             {!hasPosition ? (
               <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
                 <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2">
@@ -625,14 +698,14 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
               </div>
             ) : (
               <>
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
-                  <div className="flex items-center justify-between font-bold text-slate-700 dark:text-slate-300">
-                    <span className="flex items-center gap-1.5">
+                <section className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-[13px] font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5 text-amber-500" />
-                      <span>Tọa độ WGS84 Hiện Tại:</span>
-                    </span>
-                    <span className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold">
-                      (Có thể nhập tay)
+                      <span>Tọa độ GPS</span>
+                    </h4>
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      Có thể nhập tay
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -673,7 +746,7 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
                     💡 Nhập tay tọa độ hoặc kéo ghim cam / click bản đồ để định vị lại. Đoạn giữa
                     hai cột kề sẽ được thay (đỏ bỏ, xanh lá thêm); kéo chấm trên đoạn xanh lá để uốn.
                   </p>
-                </div>
+                </section>
               </>
             )}
           </div>

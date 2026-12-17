@@ -16,6 +16,13 @@ export interface PoleMapBaseline {
 }
 
 export interface PoleMapDetail {
+    is_owned?: boolean
+    material?: string | null
+    material_other?: string | null
+    height_m?: number | null
+    cross_section_size_mm?: number | null
+    cross_section_shape?: string | null
+    cross_section_shape_other?: string | null
     last_maintained_at?: string | null
     last_maintenance_work_order_id?: string | null
     last_maintenance_source?: 'repair' | 'maintenance' | null
@@ -37,8 +44,8 @@ export interface PoleMapDetail {
     stationary_luminance_history?: PoleMapStationaryPoint[]
     runtime_history: PoleMapRuntimePoint[]
     open_faults: PoleMapOpenFault[]
-    recent_frames: PoleMapFrame[]
     repair_photos?: PoleMapRepairPhoto[]
+    recent_frames: PoleMapFrame[]
     note?: string | null
 }
 
@@ -61,15 +68,6 @@ export interface PoleMapFixture {
     warranty_expiry?: string | null
     warranty_status?: WarrantyStatus
     note?: string | null
-}
-
-export interface PoleMapRepairPhoto {
-    fault_id: string
-    work_order_id: string
-    evidence_id: string
-    captured_at: string
-    thumbnail_url: string
-    original_url: string
 }
 
 export interface PoleMapFrame {
@@ -109,6 +107,15 @@ export interface PoleMapOpenFault {
     severity?: Severity
     fault_status?: FaultStatus
     priority_score?: number | null
+}
+
+export interface PoleMapRepairPhoto {
+    fault_id?: string | null
+    work_order_id?: string | null
+    evidence_id?: string | null
+    captured_at?: string | null
+    thumbnail_url?: string | null
+    original_url?: string | null
 }
 
 export interface PoleMapRuntimePoint {

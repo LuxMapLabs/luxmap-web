@@ -100,4 +100,33 @@ describe('DatePicker', () => {
     fireEvent.click(screen.getByText('04/12/2026'))
     expect(screen.queryByText('Đặt lại')).toBeNull()
   })
+
+  it('compact + id: gắn đúng label htmlFor, nổi trên modal (z-[10000]) và Escape không lan lên modal cha', () => {
+    const parentEscape = vi.fn()
+    const onParentKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') parentEscape()
+    }
+    document.addEventListener('keydown', onParentKeyDown)
+    try {
+      render(
+        <div>
+          <label htmlFor="dp-id">Ngày dựng cột</label>
+          <DatePicker id="dp-id" value={new Date(2026, 11, 4)} onChange={vi.fn()} compact fullWidth />
+        </div>
+      )
+
+      const trigger = screen.getByLabelText('Ngày dựng cột')
+      expect(trigger.tagName).toBe('BUTTON')
+      fireEvent.click(trigger)
+
+      const dialog = screen.getByRole('dialog', { name: 'Chọn ngày' })
+      expect(dialog.className).toContain('z-[10000]')
+
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expect(screen.queryByRole('dialog', { name: 'Chọn ngày' })).toBeNull()
+      expect(parentEscape).not.toHaveBeenCalled()
+    } finally {
+      document.removeEventListener('keydown', onParentKeyDown)
+    }
+  })
 })

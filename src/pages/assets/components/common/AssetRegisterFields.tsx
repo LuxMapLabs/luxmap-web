@@ -7,6 +7,8 @@ import {
   type AssetRegisterField,
 } from '../../../../utils/assets/assetRegister'
 import { getLocalTodayYmd } from '../../../../utils/work-schedule/scheduleRules'
+import { DatePicker } from '../../../../components/DatePicker'
+import { formatDate, parseDate } from '../../../../utils/dateUtils'
 
 interface AssetRegisterFieldsProps {
   /** Trường hiện theo loại tài sản: tủ 4 trường, node 2, cột 2 */
@@ -21,6 +23,7 @@ interface AssetRegisterFieldsProps {
   installDateLabel?: string
   /** Số cột lưới; mặc định 2 */
   columnsClassName?: string
+  datePickerClassName?: string
   onFocus?: () => void
 }
 
@@ -41,25 +44,33 @@ export const AssetRegisterFields: React.FC<AssetRegisterFieldsProps> = ({
   labelClassName,
   installDateLabel,
   columnsClassName = 'grid grid-cols-2 gap-2',
+  datePickerClassName,
   onFocus,
 }) => {
   const today = getLocalTodayYmd()
+  const maxToday = parseDate(today)
   const id = (field: AssetRegisterField) => `${idPrefix}-${field}`
 
   const renderInput = (field: AssetRegisterField) => {
     switch (field) {
-      case 'install_date':
+      case 'install_date': {
+        const parsed = /^\d{4}-\d{2}-\d{2}$/.test(value.install_date)
+          ? parseDate(value.install_date)
+          : null
         return (
-          <input
+          <DatePicker
             id={id(field)}
-            type="date"
-            value={value.install_date}
-            max={today}
+            value={parsed}
+            onChange={(date) => onChange(field, date ? formatDate(date, 'YYYY-MM-DD') : '')}
+            maxDate={maxToday}
+            placeholder="dd/mm/yyyy"
+            fullWidth
+            compact
             onFocus={onFocus}
-            onChange={(e) => onChange(field, e.target.value)}
-            className={inputClassName}
+            className={datePickerClassName}
           />
         )
+      }
       case 'managing_unit':
         return (
           <input
