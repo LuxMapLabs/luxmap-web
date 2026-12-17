@@ -23,6 +23,10 @@ const TRANSLATION_RULES: TranslationRule[] = [
     (m) => `'${m[1]}' phải là số nguyên từ ${m[2]} đến ${m[3]}.`,
   ],
   [/^'(.*)' is not a whole number\.$/, (m) => `'${m[1]}' không phải số nguyên.`],
+  [
+    /^Nhập số dương không vượt quá 1\.7976931348623157E\+308\.$/,
+    () => 'Nhập số lớn hơn 0.',
+  ],
 
   // 6: Date format
   [

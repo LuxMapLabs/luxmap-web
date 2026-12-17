@@ -216,6 +216,41 @@ export const ASSET_SHEETS: Record<string, AssetColumnDef[]> = {
       example: 'UBND xã Long Bình',
       rule: 'Tối đa 256 ký tự.',
     },
+    {
+      key: 'is_owned',
+      label: 'Thuộc đơn vị quản lý',
+      required: false,
+      example: 'Có',
+      rule: 'Có hoặc Không (hoặc true/false).',
+    },
+    {
+      key: 'material',
+      label: 'Chất liệu trụ',
+      required: false,
+      example: 'Bê tông cốt thép',
+      rule: 'Bê tông cốt thép, Gỗ, Thép hoặc Khác.',
+    },
+    {
+      key: 'height_m',
+      label: 'Chiều cao trụ (m)',
+      required: false,
+      example: '8.5',
+      rule: 'Ô số lớn hơn 0.',
+    },
+    {
+      key: 'cross_section_size_mm',
+      label: 'Kích thước ngang trụ (mm)',
+      required: false,
+      example: '200',
+      rule: 'Ô số lớn hơn 0, đo tại chân thân trụ.',
+    },
+    {
+      key: 'cross_section_shape',
+      label: 'Hình dạng tiết diện trụ',
+      required: false,
+      example: 'Tròn',
+      rule: 'Tròn, Vuông, Đa giác hoặc Khác. Chọn Khác có kích thước thì bắt buộc ghi chú cách đo.',
+    },
   ],
   'Bóng đèn': [
     {

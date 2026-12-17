@@ -62,6 +62,11 @@ const COLUMN_LABELS: Record<string, string> = {
   lamp_count: 'Số bóng',
   removed_date: 'Ngày tháo',
   warranty_expiry: 'Hết bảo hành',
+  is_owned: 'Thuộc đơn vị quản lý',
+  material: 'Chất liệu trụ',
+  height_m: 'Chiều cao trụ (m)',
+  cross_section_size_mm: 'Kích thước ngang trụ (mm)',
+  cross_section_shape: 'Hình dạng tiết diện trụ',
 }
 
 export interface RowErrorGroup {

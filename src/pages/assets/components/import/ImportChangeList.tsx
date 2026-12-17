@@ -7,7 +7,7 @@ import {
   assetKey,
   choicesOf,
   emptyRoutes,
-  formatGeometry,
+  formatFieldValue,
   movedMeters,
   linkWarnings,
   skippedKeys,
@@ -32,10 +32,6 @@ const CONFLICT_HINTS: Record<string, string> = {
   LAMP_OCCUPANCY_CONFLICT: 'Cột đang có một đèn chưa khớp mã với đèn trong tệp.',
   RELATION_CONFLICT: 'Liên kết trong tệp khác với hệ thống.',
 }
-
-const BOOLEAN_TEXT: Record<string, string> = { true: 'Có', false: 'Không' }
-const show = (value: string | null | undefined) =>
-  value == null || value === '' ? '-' : (BOOLEAN_TEXT[value] ?? formatGeometry(value))
 
 /** Xung đột không có changed_fields (tài sản mới, đèn) thì so trực tiếp hai bản dữ liệu. */
 function diffRows(conflict: ReviewedImportConflict) {
@@ -90,7 +86,7 @@ const ConflictCard: React.FC<ConflictCardProps> = ({
         if (existing === incoming) {
           return (
             <div key={field} className="text-slate-500 dark:text-slate-400">
-              &nbsp; {label}: {show(existing)}
+              &nbsp; {label}: {formatFieldValue(field, existing)}
             </div>
           )
         }
@@ -99,11 +95,11 @@ const ConflictCard: React.FC<ConflictCardProps> = ({
           <div key={field}>
             {conflict.existing_data && (
               <div className="text-rose-700 dark:text-rose-300">
-                - {label}: {show(existing)}
+                - {label}: {formatFieldValue(field, existing)}
               </div>
             )}
             <div className="text-emerald-700 dark:text-emerald-300">
-              + {label}: {show(incoming)}
+              + {label}: {formatFieldValue(field, incoming)}
             </div>
             {moved != null && moved > 0 && <div>&nbsp; Dời khoảng {moved} m</div>}
           </div>

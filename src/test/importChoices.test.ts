@@ -1,7 +1,13 @@
 import type { ImportPreviewData } from '../feature/assetImport/importSlice'
 import { assetHeaderKey } from '../utils/assets/workbookStyler'
 import { describe, expect, it } from 'vitest'
-import { choicesOf, linkWarnings, skippedKeys } from '../pages/assets/components/import/importModel'
+import {
+  FIELD_LABELS,
+  choicesOf,
+  formatFieldValue,
+  linkWarnings,
+  skippedKeys,
+} from '../pages/assets/components/import/importModel'
 
 const lamp = (incoming: Record<string, string>) => ({
   available_actions: ['KEEP_EXISTING', 'ASSIGN_CODE_TO_EXISTING', 'REPLACE_LAMP'],
@@ -46,7 +52,38 @@ describe('assetHeaderKey', () => {
     expect(assetHeaderKey('Tủ điện', 'Ngày lắp đặt')).toBe('install_date')
     expect(assetHeaderKey('Bóng đèn', 'Mã đèn')).toBe('lamp_code')
     expect(assetHeaderKey('Bóng đèn', '  Hết   bảo hành ')).toBe('warranty_expiry')
+    expect(assetHeaderKey('Cột điện', 'Thuộc đơn vị quản lý')).toBe('is_owned')
+    expect(assetHeaderKey('Cột điện', 'Chất liệu trụ')).toBe('material')
+    expect(assetHeaderKey('Cột điện', 'Chiều cao trụ (m)')).toBe('height_m')
+    expect(assetHeaderKey('Cột điện', 'Kích thước ngang trụ (mm)')).toBe('cross_section_size_mm')
+    expect(assetHeaderKey('Cột điện', 'Hình dạng tiết diện trụ')).toBe('cross_section_shape')
     expect(assetHeaderKey('Cột điện', 'Cột lạ')).toBe('Cột lạ')
+  })
+})
+
+describe('FIELD_LABELS và formatFieldValue', () => {
+  it('có đủ nhãn tiếng Việt cho 5 trường thông số trụ mới', () => {
+    expect(FIELD_LABELS.is_owned).toBe('Thuộc đơn vị quản lý')
+    expect(FIELD_LABELS.material).toBe('Chất liệu trụ')
+    expect(FIELD_LABELS.height_m).toBe('Chiều cao trụ (m)')
+    expect(FIELD_LABELS.cross_section_size_mm).toBe('Kích thước ngang trụ (mm)')
+    expect(FIELD_LABELS.cross_section_shape).toBe('Hình dạng tiết diện trụ')
+  })
+
+  it('định dạng đúng boolean, enum chất liệu, hình dạng tiết diện, số và giá trị rỗng', () => {
+    expect(formatFieldValue('is_owned', 'true')).toBe('Có')
+    expect(formatFieldValue('is_owned', 'false')).toBe('Không')
+    expect(formatFieldValue('material', 'reinforced_concrete')).toBe('Bê tông cốt thép')
+    expect(formatFieldValue('material', 'wood')).toBe('Gỗ')
+    expect(formatFieldValue('material', 'steel')).toBe('Thép')
+    expect(formatFieldValue('material', 'other')).toBe('Khác')
+    expect(formatFieldValue('cross_section_shape', 'round')).toBe('Tròn')
+    expect(formatFieldValue('cross_section_shape', 'square')).toBe('Vuông')
+    expect(formatFieldValue('cross_section_shape', 'polygon')).toBe('Đa giác')
+    expect(formatFieldValue('cross_section_shape', 'other')).toBe('Khác')
+    expect(formatFieldValue('height_m', '8.5')).toBe('8.5')
+    expect(formatFieldValue('material', null)).toBe('-')
+    expect(formatFieldValue('material', '')).toBe('-')
   })
 })
 

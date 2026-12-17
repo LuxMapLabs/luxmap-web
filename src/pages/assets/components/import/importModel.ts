@@ -27,6 +27,11 @@ export const FIELD_LABELS: Record<string, string> = {
   lamp_count: 'Số bóng',
   removed_date: 'Ngày tháo',
   managing_unit: 'Đơn vị quản lý',
+  is_owned: 'Thuộc đơn vị quản lý',
+  material: 'Chất liệu trụ',
+  height_m: 'Chiều cao trụ (m)',
+  cross_section_size_mm: 'Kích thước ngang trụ (mm)',
+  cross_section_shape: 'Hình dạng tiết diện trụ',
   rated_capacity_kva: 'Công suất định mức (kVA)',
   maintenance_interval_months: 'Chu kỳ bảo trì (tháng)',
   rated_lifetime_hours: 'Tuổi thọ danh định (giờ)',
@@ -458,6 +463,33 @@ export function formatGeometry(wkt: string): string {
   const points = line[1].split(',').map((pair) => pair.trim().split(/\s+/).map(Number) as LngLat)
   const length = points.slice(1).reduce((sum, p, i) => sum + metersBetween(points[i], p), 0)
   return `đường ${points.length} điểm, dài ${Math.round(length)} m`
+}
+
+const BOOLEAN_TEXT: Record<string, string> = { true: 'Có', false: 'Không' }
+
+const FIELD_VALUE_LABELS: Record<string, Record<string, string>> = {
+  material: {
+    reinforced_concrete: 'Bê tông cốt thép',
+    wood: 'Gỗ',
+    steel: 'Thép',
+    other: 'Khác',
+  },
+  cross_section_shape: {
+    round: 'Tròn',
+    square: 'Vuông',
+    polygon: 'Đa giác',
+    other: 'Khác',
+  },
+}
+
+/** Hiển thị giá trị trường trong bảng xem trước (boolean, enum trụ, WKT). */
+export function formatFieldValue(
+  field: string | null | undefined,
+  value: string | null | undefined
+): string {
+  if (value == null || value === '') return '-'
+  if (field && FIELD_VALUE_LABELS[field]?.[value]) return FIELD_VALUE_LABELS[field][value]
+  return BOOLEAN_TEXT[value] ?? formatGeometry(value)
 }
 
 /** Số mét một điểm bị dời đi, null nếu không phải hai điểm. */
