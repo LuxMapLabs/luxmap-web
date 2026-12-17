@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import type { AppDispatch } from '../../../../redux/store'
-import { Search, RefreshCw, Wrench } from 'lucide-react'
+import { Search, Wrench } from 'lucide-react'
 import {
   fetchNodesTabRequest,
   selectNodesTab,
@@ -130,19 +130,18 @@ export const IotNodesTab: React.FC<IotNodesTabProps> = ({ cabinets, feeders, ini
             'node'
           )}
         />
-        <button
-          type="button"
-          onClick={load}
-          title="Tải lại"
-          className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-        >
-          <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-        </button>
       </div>
 
       {maintenanceTargets?.error && (
-        <div role="alert" className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300">
-          Không tải được hạn bảo dưỡng của node. Bấm Tải lại để thử lại.
+        <div role="alert" className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2">
+          <span>Không tải được hạn bảo dưỡng của node.</span>
+          <button
+            type="button"
+            onClick={load}
+            className="font-semibold underline hover:no-underline cursor-pointer shrink-0"
+          >
+            Thử lại
+          </button>
         </div>
       )}
 
