@@ -130,7 +130,9 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     if (!hasRecurringSchedules) return
     const monthStart = new Date(Date.UTC(currentYear, currentMonth, 1)).toISOString().slice(0, 10)
     const monthEnd = new Date(Date.UTC(currentYear, currentMonth + 1, 0)).toISOString().slice(0, 10)
-    let lastRefresh = -Infinity
+    // Mount and month navigation already load orders in WorkSchedulePage.
+    const mountedAt = new Date()
+    let lastRefresh = recurringWeeks(mountedAt).nextWeekIsLocked ? mountedAt.getTime() : -Infinity
     const checkCutoff = () => {
       const now = new Date()
       const windowNow = recurringWeeks(now)
