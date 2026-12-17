@@ -89,6 +89,12 @@ import { FixtureLifetime } from '../../assets/components/fixtures/components/Fix
 import { getFixtureLifetime, isLifetimeAlert } from '../../../utils/assets/fixtureLifetime'
 import { CabinetMaintenanceSection } from './CabinetMaintenanceSection'
 import { PoleFaultHistorySection } from './PoleFaultHistorySection'
+import {
+  formatPoleHeight,
+  formatPoleMaterial,
+  formatPoleOwnership,
+  formatPoleShape,
+} from '../../../utils/assets/polePhysical'
 
 const IOT_TONE_ORDER: Record<IotTone, number> = {
   bad: 0,
@@ -433,10 +439,15 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
   const assetPhotos = detailOfThisPole?.asset_photos || []
   const latestAssetPhoto = assetPhotos[assetPhotos.length - 1]
   const assetPhoto = frameThumbUrl ? undefined : latestAssetPhoto
-  const repairIsNewest = latestRepairPhoto && [latestFrame?.captured_at, latestAssetPhoto?.created_at].every(
-    (date) => !date || Date.parse(date) <= Date.parse(latestRepairPhoto.captured_at)
-  )
-  const repairThumb = useAuthImage(repairIsNewest ? latestRepairPhoto.thumbnail_url : null)
+  const repairCapturedMs = latestRepairPhoto?.captured_at
+    ? Date.parse(latestRepairPhoto.captured_at)
+    : NaN
+  const repairIsNewest =
+    Number.isFinite(repairCapturedMs) &&
+    [latestFrame?.captured_at, latestAssetPhoto?.created_at].every(
+      (date) => !date || Date.parse(date) <= repairCapturedMs
+    )
+  const repairThumb = useAuthImage(repairIsNewest ? latestRepairPhoto?.thumbnail_url : null)
   const assetThumb = useAuthImage(assetPhoto?.thumbnail_url)
   const lightboxOriginal = useAuthImage(lightboxImage?.originalUrl)
   const lightboxUrl = lightboxOriginal.url || lightboxImage?.url
@@ -898,93 +909,224 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
               )}
 
                   {/* 2. Technical Specs Card (Core Asset Identity) */}
-                  <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700/60 space-y-2">
-                    <div className="font-bold text-slate-800 dark:text-slate-200 text-xs border-b border-slate-200/80 dark:border-slate-700/60 pb-1 flex items-center gap-1.5">
-                      <Info className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                      <span>Thông số kỹ thuật</span>
-                    </div>
+                  {(() => {
+                    const physOwned = poleDetail?.is_owned ?? poleItem?.is_owned
+                    const physMaterial = poleDetail?.material ?? poleItem?.material
+                    const physMaterialOther =
+                      poleDetail?.material_other ?? poleItem?.material_other
+                    const physHeight = poleDetail?.height_m ?? poleItem?.height_m
+                    const physShape =
+                      poleDetail?.cross_section_shape ?? poleItem?.cross_section_shape
+                    const physShapeOther =
+                      poleDetail?.cross_section_shape_other ?? poleItem?.cross_section_shape_other
+                    const physSize =
+                      poleDetail?.cross_section_size_mm ?? poleItem?.cross_section_size_mm
 
-                    <div className="space-y-1.5 text-[11.5px] text-slate-600 dark:text-slate-400">
-                      <div className="flex justify-between items-center gap-2">
-                        <span>Mã khảo sát:</span>
-                        <span className="flex items-center gap-1 font-mono text-slate-900 dark:text-white">
-                          {poleItem?.external_ref || '-'}
-                          {poleItem?.external_ref && <button type="button" aria-label="Sao chép mã khảo sát" onClick={() => navigator.clipboard?.writeText(poleItem.external_ref || '').then(() => toast.success('Đã sao chép mã khảo sát'), () => toast.error('Không thể sao chép mã khảo sát'))}><Copy className="w-3.5 h-3.5" /></button>}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Tuyến:</span>
-                        {selectedPole.properties.segment_id === activeSegmentDetail.id ? (
-                          segmentLink(activeSegmentDetail.fullName || activeSegmentDetail.name)
-                        ) : (
-                          <strong className="text-slate-900 dark:text-white">Chưa gán</strong>
-                        )}
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Nguồn cấp:</span>
-                        <strong className="text-slate-900 dark:text-white">
-                          {selectedPole.properties.power_source === 'grid' ? 'Điện lưới' : '-'}
-                        </strong>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Bộ đèn:</span>
-                        <strong className="text-slate-900 dark:text-white">
-                          {fixtureTypeLabel(poleDetail?.fixture?.fixture_type || selectedPole.properties.fixture_type)}
-                          {(poleDetail?.fixture?.lamp_watt || selectedPole.properties.lamp_watt) &&
-                            ` (${poleDetail?.fixture?.lamp_watt || selectedPole.properties.lamp_watt}W)`}
-                        </strong>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Tọa độ GPS:</span>
-                        <strong className="text-slate-900 dark:text-white font-mono">
-                          {selectedPole.geometry.coordinates[1].toFixed(5)}° N, {selectedPole.geometry.coordinates[0].toFixed(5)}° E
-                        </strong>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Lắp đặt:</span>
-                        <span className="text-slate-800 dark:text-slate-200">
-                          {formatDate(poleDetail?.fixture?.install_date || selectedPole.properties.install_date) || '—'}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Hạn bảo hành:</span>
-                        <span className="text-slate-800 dark:text-slate-200 font-mono">
-                          {formatDate(poleDetail?.fixture?.warranty_expiry || selectedPole.properties.warranty_expiry) || '—'}
-                        </span>
-                      </div>
-                      {showLifetime && lifetimeFixture && (
-                        <div className="flex justify-between items-start gap-3">
-                          <span className="shrink-0">Tuổi thọ:</span>
-                          <div className="w-40 text-right">
-                            <FixtureLifetime
-                              variant="compact"
-                              ratedHours={lifetimeFixture.rated_lifetime_hours}
-                              onHours={lifetimeFixture.total_on_hours}
-                              remainingHours={lifetimeFixture.remaining_lifetime_hours}
-                            />
+                    return (
+                      <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700/60 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-slate-700/60 pb-1.5">
+                          <span className="font-bold text-slate-800 dark:text-slate-200 text-xs flex items-center gap-1.5">
+                            <Info className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                            <span>Thông số kỹ thuật</span>
+                          </span>
+                          {physOwned !== undefined && (
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${
+                                physOwned
+                                  ? 'bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800'
+                                  : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                              }`}
+                            >
+                              {formatPoleOwnership(physOwned)}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Nhóm 1: Định danh & định vị */}
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-[11.5px] text-slate-600 dark:text-slate-400">
+                          <div className="min-w-0">
+                            <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                              Mã khảo sát
+                            </span>
+                            <span className="mt-0.5 flex items-center gap-1 font-mono font-semibold text-slate-900 dark:text-white">
+                              {poleItem?.external_ref || '-'}
+                              {poleItem?.external_ref && (
+                                <button
+                                  type="button"
+                                  aria-label="Sao chép mã khảo sát"
+                                  onClick={() =>
+                                    navigator.clipboard
+                                      ?.writeText(poleItem.external_ref || '')
+                                      .then(
+                                        () => toast.success('Đã sao chép mã khảo sát'),
+                                        () => toast.error('Không thể sao chép mã khảo sát')
+                                      )
+                                  }
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </span>
+                          </div>
+
+                          <div className="min-w-0">
+                            <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                              Tuyến
+                            </span>
+                            <div className="mt-0.5 truncate">
+                              {selectedPole.properties.segment_id === activeSegmentDetail.id ? (
+                                segmentLink(activeSegmentDetail.fullName || activeSegmentDetail.name)
+                              ) : (
+                                <strong className="text-slate-900 dark:text-white">Chưa gán</strong>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="col-span-2 min-w-0">
+                            <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                              Tọa độ GPS
+                            </span>
+                            <strong className="mt-0.5 block text-slate-900 dark:text-white font-mono font-semibold tabular-nums">
+                              {selectedPole.geometry.coordinates[1].toFixed(5)}° N, {selectedPole.geometry.coordinates[0].toFixed(5)}° E
+                            </strong>
+                          </div>
+
+                          {selectedPole.properties.near_sensitive_poi && (
+                            <div className="col-span-2 min-w-0">
+                              <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                                Vị trí nhạy cảm
+                              </span>
+                              <span className="mt-0.5 inline-flex items-center gap-1.5 text-violet-700 dark:text-violet-300 font-semibold">
+                                <span className="w-3.5 h-3.5 rounded-full bg-violet-600 text-white flex items-center justify-center text-[8px] font-bold">
+                                  !
+                                </span>
+                                Gần trường học
+                              </span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Nhóm 2: Bộ đèn & bảo hành */}
+                        <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/60 grid grid-cols-2 gap-x-4 gap-y-2 text-[11.5px] text-slate-600 dark:text-slate-400">
+                          <div className="min-w-0">
+                            <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                              Bộ đèn
+                            </span>
+                            <strong className="mt-0.5 block font-semibold text-slate-900 dark:text-white leading-snug">
+                              {fixtureTypeLabel(poleDetail?.fixture?.fixture_type || selectedPole.properties.fixture_type)}
+                              {(poleDetail?.fixture?.lamp_watt || selectedPole.properties.lamp_watt) &&
+                                ` (${poleDetail?.fixture?.lamp_watt || selectedPole.properties.lamp_watt}W)`}
+                            </strong>
+                          </div>
+
+                          <div className="min-w-0">
+                            <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                              Nguồn cấp
+                            </span>
+                            <strong className="mt-0.5 block font-semibold text-slate-900 dark:text-white">
+                              {selectedPole.properties.power_source === 'grid' ? 'Điện lưới' : '-'}
+                            </strong>
+                          </div>
+
+                          <div className="min-w-0">
+                            <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                              Lắp đặt
+                            </span>
+                            <span className="mt-0.5 block font-medium text-slate-800 dark:text-slate-200 tabular-nums">
+                              {formatDate(poleDetail?.fixture?.install_date || selectedPole.properties.install_date) || '—'}
+                            </span>
+                          </div>
+
+                          <div className="min-w-0">
+                            <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                              Hạn bảo hành
+                            </span>
+                            <span className="mt-0.5 block font-medium text-slate-800 dark:text-slate-200 tabular-nums">
+                              {formatDate(poleDetail?.fixture?.warranty_expiry || selectedPole.properties.warranty_expiry) || '—'}
+                            </span>
+                          </div>
+
+                          {showLifetime && lifetimeFixture && (
+                            <div className="col-span-2 min-w-0">
+                              <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                                Tuổi thọ
+                              </span>
+                              <FixtureLifetime
+                                variant="compact"
+                                ratedHours={lifetimeFixture.rated_lifetime_hours}
+                                onHours={lifetimeFixture.total_on_hours}
+                                remainingHours={lifetimeFixture.remaining_lifetime_hours}
+                              />
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Nhóm 3: Kết cấu thân trụ */}
+                        <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/60 grid grid-cols-2 gap-x-4 gap-y-2 text-[11.5px] text-slate-600 dark:text-slate-400">
+                          <div className="min-w-0">
+                            <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                              Chất liệu trụ
+                            </span>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                              <strong className="font-semibold text-slate-900 dark:text-white leading-snug break-words">
+                                {formatPoleMaterial(physMaterial, physMaterialOther)}
+                              </strong>
+                              {physMaterial === 'other' && physMaterialOther?.trim() && (
+                                <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700/70 text-[9.5px] font-medium text-slate-600 dark:text-slate-300">
+                                  Khác
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="min-w-0">
+                            <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                              Chiều cao trụ
+                            </span>
+                            <strong className="mt-0.5 block font-semibold text-slate-900 dark:text-white tabular-nums">
+                              {formatPoleHeight(physHeight)}
+                            </strong>
+                          </div>
+
+                          <div className="min-w-0">
+                            <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                              Tiết diện trụ
+                            </span>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                              <strong className="font-semibold text-slate-900 dark:text-white leading-snug break-words">
+                                {formatPoleShape(physShape, physShapeOther)}
+                              </strong>
+                              {physShape === 'other' && physShapeOther?.trim() && (
+                                <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700/70 text-[9.5px] font-medium text-slate-600 dark:text-slate-300">
+                                  Khác
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="min-w-0">
+                            <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                              Kích thước ngang
+                            </span>
+                            <strong className="mt-0.5 block font-semibold text-slate-900 dark:text-white tabular-nums">
+                              {physSize != null ? `${physSize} mm` : '-'}
+                            </strong>
                           </div>
                         </div>
-                      )}
-                      {selectedPole.properties.near_sensitive_poi && (
-                        <div className="flex justify-between items-center text-slate-600 dark:text-slate-400 font-medium">
-                          <span>Vị trí nhạy cảm:</span>
-                          <span className="flex items-center gap-1.5 text-violet-700 dark:text-violet-300 font-semibold">
-                            <span className="w-3.5 h-3.5 rounded-full bg-violet-600 text-white flex items-center justify-center text-[8px] font-bold">!</span>
-                            Gần trường học
+
+                        {/* Nhóm 4: Ghi chú vị trí */}
+                        <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/60 text-[11.5px]">
+                          <span className="flex items-center gap-1 text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                            <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
+                            <span>Ghi chú vị trí</span>
+                          </span>
+                          <span className="mt-0.5 block font-semibold text-slate-800 dark:text-slate-200 leading-snug">
+                            {selectedPole.properties.atlas || selectedPole.properties.atlas_note || '-'}
                           </span>
                         </div>
-                      )}
-                      <div className="flex justify-between items-start gap-2 pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
-                        <span className="text-slate-500 dark:text-slate-400 shrink-0 flex items-center gap-1 font-medium">
-                          <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                          Ghi chú vị trí:
-                        </span>
-                        <span className="font-semibold text-slate-800 dark:text-slate-200 text-right">
-                          {selectedPole.properties.atlas || selectedPole.properties.atlas_note || '-'}
-                        </span>
                       </div>
-                    </div>
-                  </div>
+                    )
+                  })()}
 
                   {/* Thao tác trên cột (Quản lý): sửa cột (cả vị trí GPS, trong form), gắn / tháo từng bộ đèn */}
                   {canEditAssets && (
