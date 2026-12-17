@@ -9,7 +9,17 @@ import type {
 import type { CitizenReportStatus } from '../../types/common/enums'
 import type { CitizenReportsListParams } from './citizenReportsAPI'
 
+/** Ảnh người dân gửi cho đúng một sự cố (xem trong popup sự cố), tách khỏi chi tiết đang mở ở trang duyệt */
+export interface FaultCitizenPhotos {
+  faultId: string
+  isLoading: boolean
+  error: string | null
+  reports: CitizenReportDetail[]
+}
+
 export interface CitizenReportsState {
+  faultPhotos?: FaultCitizenPhotos
+
   // Danh sách hàng đợi
   items: CitizenReportItem[]
   total: number
@@ -64,6 +74,18 @@ export const citizenReportsSlice = createSlice({
   name: 'citizenReports',
   initialState,
   reducers: {
+    fetchFaultPhotosRequest: (state, action: PayloadAction<{ faultId: string; poleId: string }>) => {
+      state.faultPhotos = { faultId: action.payload.faultId, isLoading: true, error: null, reports: [] }
+    },
+    fetchFaultPhotosSuccess: (state, action: PayloadAction<{ faultId: string; reports: CitizenReportDetail[] }>) => {
+      if (state.faultPhotos?.faultId !== action.payload.faultId) return
+      state.faultPhotos = { ...state.faultPhotos, isLoading: false, reports: action.payload.reports }
+    },
+    fetchFaultPhotosFailure: (state, action: PayloadAction<{ faultId: string; error: string }>) => {
+      if (state.faultPhotos?.faultId !== action.payload.faultId) return
+      state.faultPhotos = { ...state.faultPhotos, isLoading: false, error: action.payload.error }
+    },
+
     // 1. Fetch danh sách hàng đợi
     fetchReportsRequest: (state, _action: PayloadAction<CitizenReportsListParams | void | undefined>) => {
       state.isFetchingList = true
@@ -195,6 +217,9 @@ export const citizenReportsSlice = createSlice({
 })
 
 export const {
+  fetchFaultPhotosRequest,
+  fetchFaultPhotosSuccess,
+  fetchFaultPhotosFailure,
   fetchReportsRequest,
   fetchReportsSuccess,
   fetchReportsFailure,

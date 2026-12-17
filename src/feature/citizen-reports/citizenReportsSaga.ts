@@ -1,4 +1,4 @@
-import { call, put, takeLatest } from 'redux-saga/effects'
+import { all, call, put, takeLatest } from 'redux-saga/effects'
 import { toast } from 'sonner'
 import {
   citizenReportsAPI,
@@ -22,6 +22,9 @@ import {
   rejectReportRequest,
   rejectReportSuccess,
   rejectReportFailure,
+  fetchFaultPhotosRequest,
+  fetchFaultPhotosSuccess,
+  fetchFaultPhotosFailure,
 } from './citizenReportsSlice'
 import type {
   CitizenReportItemPagedResult,
@@ -88,6 +91,25 @@ function* handleFetchReportDetail(
       'Không thể tải chi tiết phản ánh công dân.'
     yield put(fetchReportDetailFailure(msg))
     toast.error(msg)
+  }
+}
+
+// Sự cố không mang mã phản ánh: lọc phản ánh của cột theo fault_id. Danh sách mặc định chỉ trả pending nên phải hỏi đủ trạng thái.
+function* handleFetchFaultPhotos(
+  action: ReturnType<typeof fetchFaultPhotosRequest>
+): Generator<unknown, void, unknown> {
+  const { faultId, poleId } = action.payload
+  try {
+    const page = (yield call(citizenReportsAPI.list, {
+      pole_id: poleId,
+      status: 'pending,accepted,merged,rejected',
+      page_size: 200,
+    })) as CitizenReportItemPagedResult
+    const ids = (page.items || []).filter((r) => r.fault_id === faultId).map((r) => r.report_id || '')
+    const reports = (yield all(ids.filter(Boolean).map((id) => call(citizenReportsAPI.detail, id)))) as CitizenReportDetail[]
+    yield put(fetchFaultPhotosSuccess({ faultId, reports }))
+  } catch {
+    yield put(fetchFaultPhotosFailure({ faultId, error: 'Không tải được ảnh người dân gửi.' }))
   }
 }
 
@@ -237,6 +259,7 @@ export function* citizenReportsSaga() {
   yield takeLatest(fetchReportsRequest.type, handleFetchReports)
   yield takeLatest(fetchPendingCountRequest.type, handleFetchPendingCount)
   yield takeLatest(fetchReportDetailRequest.type, handleFetchReportDetail)
+  yield takeLatest(fetchFaultPhotosRequest.type, handleFetchFaultPhotos)
   yield takeLatest(acceptReportRequest.type, handleAcceptReport)
   yield takeLatest(mergeReportRequest.type, handleMergeReport)
   yield takeLatest(rejectReportRequest.type, handleRejectReport)
