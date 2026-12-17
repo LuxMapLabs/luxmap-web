@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react'
+import { matchesSearchText, normalizeSearchText } from '../../../../utils/searchText'
 import { useSelector } from 'react-redux'
 import type { RootState } from '../../../../redux/store'
 import { isManager } from '../../../../utils/roleUtils'
@@ -60,7 +61,7 @@ export const FeedersTab: React.FC<FeedersTabProps> = ({
 
   // Filtered Feeders, sắp theo mã mạch để các mạch cùng tủ nằm cạnh nhau
   const filteredFeeders = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim()
+    const q = normalizeSearchText(searchQuery)
     return feeders
       .filter((f) => {
         if (cabinetFilter === 'all') return true
@@ -70,12 +71,7 @@ export const FeedersTab: React.FC<FeedersTabProps> = ({
       .filter((f) => {
         const cabRef = findByIdOrRef(cabinets, (c) => c.cabinet_id, f.cabinet?.cabinet_id)?.external_ref || ''
         // Chỉ tìm theo thông tin đang hiển thị, không tìm theo mã nội bộ
-        return (
-          !q ||
-          [f.external_ref, f.feeder_name, f.cabinet?.cabinet_name, cabRef, f.node_id].some((v) =>
-            v?.toLowerCase().includes(q)
-          )
-        )
+        return matchesSearchText(q, [f.external_ref, f.feeder_name, f.cabinet?.cabinet_name, cabRef, f.node_id])
       })
       .sort((a, b) =>
         (a.external_ref || a.feeder_id || '').localeCompare(b.external_ref || b.feeder_id || '', undefined, { numeric: true })
@@ -165,6 +161,7 @@ export const FeedersTab: React.FC<FeedersTabProps> = ({
         feeders={paginatedFeeders}
         cabinets={cabinets}
         isLoading={isLoading}
+        isFiltered={feeders.length > 0 && filteredFeeders.length === 0}
         onViewDetail={(feeder) => setDetailFeeder(feeder)}
         onEdit={(feeder) => setEditFeeder(feeder)}
         onDelete={(feeder) => setDeleteFeederItem(feeder)}

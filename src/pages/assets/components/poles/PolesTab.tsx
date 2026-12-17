@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react'
+import { matchesSearchText, normalizeSearchText } from '../../../../utils/searchText'
 import { Button } from '../../../../components/Button'
 import { useDispatch, useSelector } from 'react-redux'
 import { Search, Plus, Filter, Printer } from 'lucide-react'
@@ -130,15 +131,15 @@ export const PolesTab: React.FC<PolesTabProps> = ({
     }
   }, [editFixturePole])
 
-  // Filtered Poles
-  const filteredPoles = useMemo(() => {
-    const list = poles.filter((pole) => {
-      const q = searchQuery.toLowerCase().trim()
-      // Tìm theo mã hiển thị và tên: cột, tuyến, tủ, mạch, bộ đèn, địa bàn
+  const searchMatchedPoles = useMemo(() => {
+    const q = normalizeSearchText(searchQuery)
+    if (!q) return poles
+    return poles.filter((pole) => {
       const seg = findByIdOrRef(segments, (s) => s.segment_id, pole.segment_id)
       const cab = cabinetOfPole(cabinets, pole)
       const feeder = findByIdOrRef(feeders, (f) => f.feeder_id, pole.feeder_id)
-      const haystack = [
+      return matchesSearchText(q, [
+        pole.pole_id,
         pole.external_ref,
         seg?.segment_name,
         seg?.external_ref,
@@ -148,9 +149,12 @@ export const PolesTab: React.FC<PolesTabProps> = ({
         feeder?.feeder_name,
         pole.active_fixture?.fixture_id,
         pole.commune_name,
-      ]
-      const matchesQuery = !q || haystack.some((v) => v && v.toLowerCase().includes(q))
+      ])
+    })
+  }, [poles, segments, cabinets, feeders, searchQuery])
 
+  const filteredPoles = useMemo(() => {
+    const list = searchMatchedPoles.filter((pole) => {
       const hasFixture = Boolean(pole.active_fixture)
       const currentStatus: FixtureStatus = hasFixture
         ? (pole.pole_id && poleStatusMap.get(pole.pole_id)) ||
@@ -158,7 +162,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
           'unknown'
         : 'out'
 
-      const matchesStatus =
+      return (
         statusFilter === 'all' ||
         (statusFilter === 'no_gps' && !pole.location) ||
         (statusFilter === 'no_fixture' && !hasFixture) ||
@@ -166,14 +170,13 @@ export const PolesTab: React.FC<PolesTabProps> = ({
         (statusFilter === 'dim' && hasFixture && currentStatus === 'dim') ||
         (statusFilter === 'out' && hasFixture && currentStatus === 'out') ||
         (statusFilter === 'unknown' && hasFixture && currentStatus === 'unknown')
-
-      return matchesQuery && matchesStatus
+      )
     })
 
     return [...list].sort((a, b) => {
       return (a.external_ref || '').localeCompare(b.external_ref || '', undefined, { numeric: true })
     })
-  }, [poles, segments, cabinets, feeders, searchQuery, statusFilter, poleStatusMap])
+  }, [searchMatchedPoles, statusFilter, poleStatusMap])
 
   const totalPages = Math.max(1, Math.ceil(filteredPoles.length / pageSize))
 
@@ -261,7 +264,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
     let noFixture = 0
     let noGps = 0
 
-    poles.forEach((pole) => {
+    searchMatchedPoles.forEach((pole) => {
       if (!pole.location) noGps++
       const hasFixture = Boolean(pole.active_fixture)
       if (!hasFixture) {
@@ -281,7 +284,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
     })
 
     return {
-      all: poles.length,
+      all: searchMatchedPoles.length,
       normal,
       dim,
       out,
@@ -289,7 +292,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
       noFixture,
       noGps,
     }
-  }, [poles, poleStatusMap])
+  }, [searchMatchedPoles, poleStatusMap])
 
   return (
     <>
@@ -320,7 +323,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
             }}
             icon={<Filter className="w-3.5 h-3.5" />}
             headerLabel="Trạng thái chiếu sáng"
-            headerBadge={`${poleStatusCounts.all} cột`}
+            headerBadge={`${filteredPoles.length} cột`}
             triggerClassName="min-w-[185px]"
             popoverClassName="w-68"
             options={[

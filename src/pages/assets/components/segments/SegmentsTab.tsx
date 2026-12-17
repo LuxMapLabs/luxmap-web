@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react'
+import { matchesSearchText, normalizeSearchText } from '../../../../utils/searchText'
 import { Button } from '../../../../components/Button'
 import { Search, Plus, Route } from 'lucide-react'
 import { OpsSelect } from '../../../../components/ops/OpsSelect'
@@ -44,13 +45,9 @@ export const SegmentsTab: React.FC<SegmentsTabProps> = ({
 
   // Filtered Segments
   const filteredSegments = useMemo(() => {
+    const q = normalizeSearchText(searchQuery)
     const list = segments.filter((seg) => {
-      const q = searchQuery.toLowerCase().trim()
-      const matchesQuery =
-        !q ||
-        (seg.external_ref && seg.external_ref.toLowerCase().includes(q)) ||
-        (seg.segment_name && seg.segment_name.toLowerCase().includes(q)) ||
-        (seg.commune_id && seg.commune_id.toLowerCase().includes(q))
+      const matchesQuery = matchesSearchText(q, [seg.external_ref, seg.segment_name])
 
       const matchesRoadClass =
         roadClassFilter === 'all' || seg.road_class === roadClassFilter
@@ -102,7 +99,7 @@ export const SegmentsTab: React.FC<SegmentsTabProps> = ({
           <div className="flex-1 min-w-60 relative">
             <input
               type="text"
-              placeholder="Tìm theo mã tuyến (SEG-001), tên tuyến đường..."
+              placeholder="Tìm theo mã hiển thị hoặc tên tuyến đường..."
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value)
