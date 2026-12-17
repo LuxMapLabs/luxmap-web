@@ -35,6 +35,7 @@ import {
   calculateRouteLengthMeters,
   parseLineStringWkt,
 } from '../../utils/gis-map/routeUtils'
+import { ROUTE_CORRIDOR_M } from '../../utils/gis-map/poleMove'
 import type { CreateFixtureRequest } from '../../types/assets/fixtures'
 import type {
   CreateIotNodeRequest,
@@ -368,15 +369,38 @@ interface InsertedPole {
 }
 
 /** Lưu hình tuyến mới `coords`; hình không đổi thì không gọi API. */
-function* writeSegmentLine(segmentId: string, detail: SegmentDetail, coords: [number, number][]) {
+function* writeSegmentLine(
+  segmentId: string,
+  detail: SegmentDetail,
+  coords: [number, number][],
+  poles: ReturnType<typeof orderedPolesOfSegment>
+) {
   const geomWkt = `LINESTRING(${coords.map(([lng, lat]) => `${lng} ${lat}`).join(', ')})`
   if (isSameLine(geomWkt, detail.geom_wkt)) return
   const seg = detail.segment
+  const lengthM = calculateRouteLengthMeters(coords)
+  // Mốc so sánh là hình đang lưu (length_m là số khai báo, có thể lệch hình); chỉ đỉnh MỚI mới phải nằm gần cột,
+  // đỉnh đã lưu sẵn (khúc cua giữa hai cột thưa) không bị chặn.
+  const storedLine = detail.geom_wkt ? parseLineStringWkt(detail.geom_wkt) : []
+  const storedLengthM = storedLine.length >= 2 ? calculateRouteLengthMeters(storedLine) : (seg.length_m ?? 0)
+  const isStoredVertex = (vertex: [number, number]) =>
+    storedLine.some((s) => calculateDistanceMeters(s, vertex) < 0.5)
+  if (
+    (storedLengthM > 0 && lengthM > storedLengthM * 1.5) ||
+    coords.some(
+      (vertex) =>
+        !isStoredVertex(vertex) &&
+        !poles.some((p) => calculateDistanceMeters(vertex, p.coord) <= ROUTE_CORRIDOR_M)
+    )
+  ) {
+    // syncSegmentGeometries catches this and warns without failing the pole save.
+    throw new Error('Unsafe segment geometry')
+  }
   yield call(assetAPI.updateSegment, segmentId, {
     external_ref: seg.external_ref,
     segment_name: seg.segment_name,
     road_class: seg.road_class,
-    length_m: calculateRouteLengthMeters(coords),
+    length_m: lengthM,
     geom_wkt: geomWkt,
     data_source: seg.data_source,
   })
@@ -389,7 +413,8 @@ function* writeSegmentLine(segmentId: string, detail: SegmentDetail, coords: [nu
 function* saveSplicedSegment(
   detail: SegmentDetail,
   previous: ReturnType<typeof orderedPolesOfSegment>,
-  splice: SegmentSpliceTarget
+  splice: SegmentSpliceTarget,
+  current: ReturnType<typeof orderedPolesOfSegment>
 ) {
   const storedLine = detail.geom_wkt ? parseLineStringWkt(detail.geom_wkt) : []
   if (storedLine.length < 2 || !previous.some((p) => p.id === splice.poleId)) return false
@@ -398,7 +423,7 @@ function* saveSplicedSegment(
       ? splice.line
       : spliceRouteAroundPole(storedLine, previous, splice.poleId, splice.coord)
   if (!spliced) return false
-  yield* writeSegmentLine(splice.segmentId, detail, spliced)
+  yield* writeSegmentLine(splice.segmentId, detail, spliced, current)
   return true
 }
 
@@ -434,15 +459,16 @@ function* syncSegmentGeometries(
     try {
       const detail = (yield call(assetAPI.getSegmentDetail, segmentId)) as SegmentDetail
       const previous = orderedPolesOfSegment(before, segmentId)
+      const current = orderedPolesOfSegment(after, segmentId)
 
       if (splice && segmentId === splice.segmentId) {
-        const saved: boolean = yield* saveSplicedSegment(detail, previous, splice)
+        const saved: boolean = yield* saveSplicedSegment(detail, previous, splice, current)
         if (saved) continue
       }
 
       const drawn = inserted.find((p) => p.segmentId === segmentId && (p.routeLine?.length ?? 0) >= 2)
       if (drawn?.routeLine) {
-        yield* writeSegmentLine(segmentId, detail, drawn.routeLine)
+        yield* writeSegmentLine(segmentId, detail, drawn.routeLine, current)
         continue
       }
 
@@ -451,28 +477,19 @@ function* syncSegmentGeometries(
           .filter((p) => p.segmentId === segmentId)
           .map((p, i) => ({ id: `new-pole-${i}`, coord: p.coord }))
         const spliced = spliceNewPolesIntoRoute(parseLineStringWkt(detail.geom_wkt), previous, added)
-        if (spliced) yield* writeSegmentLine(segmentId, detail, spliced)
+        if (spliced) yield* writeSegmentLine(segmentId, detail, spliced, current)
         continue
       }
       const route = reconcileRoute(
         previous,
         detail.geom_wkt,
-        orderedPolesOfSegment(after, segmentId)
+        current
       )
       const geometry = buildSegmentGeometry(route)
       // Chưa đủ 2 cột có GPS thì chưa dựng được đường; đường không đổi thì khỏi gọi API
       if (!geometry || isSameLine(geometry.geomWkt, detail.geom_wkt)) continue
 
-      const seg = detail.segment
-      yield call(assetAPI.updateSegment, segmentId, {
-        external_ref: seg.external_ref,
-        segment_name: seg.segment_name,
-        road_class: seg.road_class,
-        // Có hình thì chiều dài lấy theo hình đo được, thay cho số khai theo sổ sách
-        length_m: geometry.lengthM,
-        geom_wkt: geometry.geomWkt,
-        data_source: seg.data_source,
-      })
+      yield* writeSegmentLine(segmentId, detail, parseLineStringWkt(geometry.geomWkt), current)
     } catch {
       failed = true
     }
@@ -583,11 +600,16 @@ export function* handleUpdatePole(action: PayloadAction<UpdatePolePayload>) {
         : undefined
     yield call(assetAPI.updatePole, poleId, data)
 
-    // Tuyến cũ (nếu cột đã có GPS) mất / dời cột, tuyến mới (nếu cột có GPS) nhận cột
-    const affected = [
+    // Chỉ đổi thông tin (mạch / tủ...) thì không dựng lại hình từ danh sách cột vừa tải.
+    const geometryChanged =
+      !old ||
+      (data.segment_id !== undefined && (old.segment_id ?? null) !== data.segment_id) ||
+      (to !== null && (from === null || calculateDistanceMeters(from, to) >= 0.01)) ||
+      (data.geom_wkt === null && from !== null)
+    const affected = geometryChanged ? [
       old?.location && old.segment_id ? old.segment_id : '',
       data.segment_id && data.geom_wkt ? data.segment_id : '',
-    ]
+    ] : []
     // Đổi tuyến / gắn GPS mới: cột vào tuyến mới như cột vừa thêm (tuyến hình thật thì ghép vào khúc giữa hai cột kề)
     const inserted: InsertedPole[] =
       !splice && to && data.segment_id ? [{ segmentId: data.segment_id, coord: to, routeLine }] : []
