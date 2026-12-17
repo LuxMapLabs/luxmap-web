@@ -1,7 +1,8 @@
-import React, { useMemo } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Plus, User, FileText, AlertTriangle, Clock } from 'lucide-react'
 import { ScheduleCase, WorkScheduleState } from '../../../feature/work-schedule/workScheduleSlice'
 import type { SurveyRecurringItem } from '../../../types/survey-schedules/recurring'
+import { recurringWeeks } from '../../../utils/work-schedule/recurringGrid'
 import { getPhaseOverdueInfo, getLocalTodayYmd } from '../../../utils/work-schedule/scheduleRules'
 
 interface CalendarGridProps {
@@ -17,6 +18,7 @@ interface CalendarGridProps {
   recurringSchedules?: SurveyRecurringItem[]
   /** Callback mở modal quản lý lịch định kỳ khi click vào thẻ dự kiến */
   onOpenRecurringSurveyModal?: () => void
+  onRefreshPublishedOrders?: () => void
 }
 
 const WEEKDAYS = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật']
@@ -31,6 +33,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   highlightedWorkOrderId = null,
   recurringSchedules = [],
   onOpenRecurringSurveyModal,
+  onRefreshPublishedOrders,
 }) => {
   // Tính toán số ngày và padding của tháng
   const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay()
@@ -120,41 +123,35 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   const remainingSlots = (7 - (totalSlotsSoFar % 7)) % 7
   const nextDays = Array.from({ length: remainingSlots }, (_, i) => i + 1)
 
-  // Tính toán phạm vi trọn vẹn tuần kế tiếp (Thứ Hai đến Chủ Nhật) theo mốc chốt 17:00 Thứ Năm
-  const previewWindow = useMemo(() => {
-    const todayObj = new Date(todayYear, todayMonth, todayDate)
-    const jsDay = todayObj.getDay() // 0 = Chủ Nhật, 1 = Thứ Hai ... 6 = Thứ Bảy
-    const daysFromMonday = (jsDay + 6) % 7 // 0 = T2 ... 6 = CN
-    const currentWeekMonday = new Date(todayYear, todayMonth, todayDate - daysFromMonday)
-    currentWeekMonday.setHours(0, 0, 0, 0)
-
-    // Thứ Hai và Chủ Nhật của tuần kế tiếp
-    const nextWeekMonday = new Date(currentWeekMonday)
-    nextWeekMonday.setDate(currentWeekMonday.getDate() + 7)
-
-    const nextWeekSunday = new Date(nextWeekMonday)
-    nextWeekSunday.setDate(nextWeekMonday.getDate() + 6)
-    nextWeekSunday.setHours(23, 59, 59, 999)
-
-    // Nếu đã qua mốc 17:00 Thứ Năm của tuần này, kỳ áp dụng mới sẽ dời sang tuần sau nữa (tuần + 2)
-    const now = new Date()
-    const currentHour = now.getHours()
-    const isPastThursdayCutoff =
-      jsDay > 4 || (jsDay === 4 && currentHour >= 17) || jsDay === 0
-
-    const effectiveWindowEnd = new Date(nextWeekSunday)
-    if (isPastThursdayCutoff) {
-      effectiveWindowEnd.setDate(effectiveWindowEnd.getDate() + 7)
+  // Lịch đang chỉnh chỉ là dự kiến cho kỳ mở. Tuần đã chốt hiển thị từ phiếu thật.
+  const [{ editableStart, editableEnd }, setRecurringWindow] = useState(() => recurringWeeks(today))
+  const hasRecurringSchedules = recurringSchedules.length > 0
+  useEffect(() => {
+    if (!hasRecurringSchedules) return
+    const monthStart = new Date(Date.UTC(currentYear, currentMonth, 1)).toISOString().slice(0, 10)
+    const monthEnd = new Date(Date.UTC(currentYear, currentMonth + 1, 0)).toISOString().slice(0, 10)
+    // Mount and month navigation already load orders in WorkSchedulePage.
+    const mountedAt = new Date()
+    let lastRefresh = recurringWeeks(mountedAt).nextWeekIsLocked ? mountedAt.getTime() : -Infinity
+    const checkCutoff = () => {
+      const now = new Date()
+      const windowNow = recurringWeeks(now)
+      setRecurringWindow((previous) => previous.editableStart === windowNow.editableStart ? previous : windowNow)
+      if (
+        windowNow.nextWeekIsLocked &&
+        windowNow.lockedStart <= monthEnd &&
+        windowNow.lockedEnd >= monthStart &&
+        now.getTime() - lastRefresh >= 60_000 &&
+        document.visibilityState === 'visible'
+      ) {
+        lastRefresh = now.getTime()
+        onRefreshPublishedOrders?.()
+      }
     }
-
-    const formatYMD = (d: Date) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-
-    return {
-      startDateStr: formatYMD(todayObj),
-      endDateStr: formatYMD(effectiveWindowEnd),
-    }
-  }, [todayYear, todayMonth, todayDate])
+    checkCutoff()
+    const timer = window.setInterval(checkCutoff, 15_000)
+    return () => window.clearInterval(timer)
+  }, [hasRecurringSchedules, currentMonth, currentYear, onRefreshPublishedOrders])
 
   return (
     <div className="ops-rise bg-white rounded-[20px] shadow-ops overflow-x-auto">
@@ -196,7 +193,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
           const jsDay = dObj.getDay()
           const isoDayOfWeek = jsDay === 0 ? 7 : jsDay
           const isWithinPreviewWindow =
-            dateStr >= previewWindow.startDateStr && dateStr <= previewWindow.endDateStr
+            dateStr >= editableStart && dateStr <= editableEnd
 
           // Lọc các cấu hình khảo sát định kỳ tuần cần vẽ thẻ dự kiến (trong chu kỳ tuần áp dụng)
           const dayPreviews =
@@ -422,13 +419,13 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                   )
                 })}
 
-                {/* Thẻ dự kiến Khảo sát Định kỳ tuần (Hiển thị trước 1 tuần tới) */}
+                {/* Thẻ dự kiến trong kỳ kế hoạch đang mở */}
                 {dayPreviews.map((sched) => (
                   <div
                     key={`recurring-preview-${sched.schedule_id}-${dateStr}`}
                     onClick={() => onOpenRecurringSurveyModal && onOpenRecurringSurveyModal()}
                     className="p-2 rounded-xl border border-dashed border-teal-400/90 bg-teal-50/70 hover:bg-teal-100/80 text-xs cursor-pointer transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] select-none group/recurring"
-                    title="Lịch khảo sát định kỳ dự kiến tuần tới. Click để xem hoặc quản lý cấu hình lịch định kỳ."
+                    title="Lịch khảo sát định kỳ dự kiến trong kỳ áp dụng. Click để xem hoặc quản lý cấu hình lịch định kỳ."
                   >
                     {/* Dòng trên: Mã cấu hình & Nhãn [Định kỳ] */}
                     <div className="flex items-center justify-between gap-1 mb-1">
@@ -518,7 +515,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
           </span>
           <span className="flex items-center gap-1.5 font-medium text-teal-800">
             <span className="w-2.5 h-2.5 rounded-sm bg-teal-50 border border-dashed border-teal-400" />
-            <span>Định kỳ (dự kiến tuần tới)</span>
+            <span>Định kỳ (kỳ đang lập)</span>
           </span>
         </div>
       </div>

@@ -15,6 +15,7 @@ import {
   dayLabel,
   gridFromBaseline,
   planSave,
+  recurringWeeks,
   rowDays,
   runPreview,
   toggleCell,
@@ -51,8 +52,8 @@ const formatDate = (iso: string | null | undefined) => {
 const shortDate = (iso: string | null | undefined) => formatDate(iso).slice(0, 5)
 
 const runText = (run: RunPreview): string => {
-  if (run.kind === 'paused') return 'Đang tạm dừng — không sinh phiếu'
-  return `${run.kind === 'first' ? 'Lần chạy đầu tiên' : 'Lần chạy tới'}: ${formatDate(run.date)}`
+  if (run.kind === 'paused') return 'Tạm dừng từ kỳ kế hoạch đang mở'
+  return `Ngày khảo sát trong kỳ áp dụng: ${formatDate(run.date)}`
 }
 
 export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
@@ -97,6 +98,8 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
     setExpanded(new Set())
     setNow(new Date())
     dispatch(fetchRecurringModalRequest(scopedCommune))
+    const timer = window.setInterval(() => setNow(new Date()), 15_000)
+    return () => window.clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, communeId, dispatch])
 
@@ -228,6 +231,7 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
 
   if (!isOpen) return null
 
+  const weeks = recurringWeeks(now)
   const savedFor = (segmentId: string, day: number) => baseline[segmentId]?.byDay[day]
 
   const engineersFor = (segmentId: string) => engineersByCommune[communeOf(segmentId) ?? ''] ?? assignees
@@ -260,11 +264,17 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
                 Bấm ô trống để thêm ngày khảo sát, bấm ô đã chọn để sửa kỹ sư, ghi chú hoặc bỏ ngày; mỗi tuyến chọn
                 được nhiều ngày trong tuần.
               </p>
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-slate-700">
+                <span>Đã chốt {formatDate(weeks.lockedStart)} – {formatDate(weeks.lockedEnd)}</span>
+                <span>Áp dụng từ tuần {formatDate(weeks.editableStart)} – {formatDate(weeks.editableEnd)}</span>
+              </div>
+              <p className="mt-1 text-[11px] text-slate-600">
+                Chốt lịch lúc 17:00 thứ Năm (giờ Việt Nam). Đổi người cho ca đã chốt tại chi tiết phiếu.
+              </p>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-3 w-5 rounded bg-[#0B72D9]" aria-hidden />
-                  Đang chạy: tên kỹ sư, <strong className="font-semibold text-slate-700">từ dd/mm</strong> là ngày sinh phiếu
-                  đầu tiên (hoặc kế tiếp)
+                  Đang chạy: tên kỹ sư và ngày khảo sát trong kỳ áp dụng
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-3 w-5 rounded border border-dashed border-[#0B72D9]/60 bg-sky-50" aria-hidden />
