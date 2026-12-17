@@ -25,6 +25,7 @@ import {
 } from '../utils/popupPosition'
 
 export interface DatePickerProps {
+  id?: string
   value?: Date | null
   onChange?: (date: Date | null) => void
   minDate?: Date | null
@@ -35,13 +36,16 @@ export interface DatePickerProps {
   helperText?: string
   error?: string
   fullWidth?: boolean
+  compact?: boolean
   className?: string
   align?: 'left' | 'right'
   /** false: ngày bắt buộc — ẩn nút xóa và "Đặt lại" */
   clearable?: boolean
+  onFocus?: () => void
 }
 
 export const DatePicker: React.FC<DatePickerProps> = ({
+  id,
   value: controlledValue,
   onChange,
   minDate,
@@ -52,9 +56,11 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   helperText,
   error,
   fullWidth = false,
+  compact = false,
   className = '',
   align = 'left',
   clearable = true,
+  onFocus,
 }) => {
   const [internalValue, setInternalValue] = useState<Date | null>(null)
   const currentDate = controlledValue !== undefined ? controlledValue : internalValue
@@ -112,16 +118,19 @@ export const DatePicker: React.FC<DatePickerProps> = ({
       closePopup()
     }
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closePopup()
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        closePopup()
+      }
     }
     document.addEventListener('mousedown', handleClickOutside)
-    document.addEventListener('keydown', handleKeyDown)
+    document.addEventListener('keydown', handleKeyDown, true)
     // cuộn danh sách chứa ô chọn hoặc đổi cỡ cửa sổ thì lịch đi theo ô
     window.addEventListener('scroll', updatePosition, true)
     window.addEventListener('resize', updatePosition)
     return () => {
       document.removeEventListener('mousedown', handleClickOutside)
-      document.removeEventListener('keydown', handleKeyDown)
+      document.removeEventListener('keydown', handleKeyDown, true)
       window.removeEventListener('scroll', updatePosition, true)
       window.removeEventListener('resize', updatePosition)
     }
@@ -191,45 +200,97 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   return (
     <div className={`relative select-none ${fullWidth ? 'w-full' : 'w-full max-w-60'}`} ref={containerRef}>
       {label && (
-        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+        <label htmlFor={id} className="block text-xs font-bold text-slate-700 mb-1.5">
           {label}
         </label>
       )}
 
       {/* Input Box Display */}
-      <div
-        ref={triggerRef}
-        onClick={handleToggleOpen}
-        className={`w-full flex items-center justify-between px-3 py-2 bg-white border rounded-xl cursor-pointer transition-all duration-200 shadow-2xs hover:shadow-xs group ${
-          isOpen
-            ? 'border-primary ring-4 ring-primary/10 shadow-sm'
-            : 'border-slate-200 hover:border-slate-300'
-        } ${error ? 'border-rose-300 ring-4 ring-rose-500/10 text-rose-900' : ''} ${className}`}
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
-            isOpen || currentDate ? 'bg-primary text-white shadow-2xs' : 'bg-slate-100 text-slate-400 group-hover:text-slate-600'
-          }`}>
-            <CalendarIcon className="w-4 h-4" />
-          </div>
-          
-          <span className={`text-xs truncate ${currentDate ? 'text-slate-900 font-bold tracking-tight' : 'text-slate-400 font-normal'}`}>
-            {currentDate ? formatDate(currentDate) : placeholder}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0 ml-2">
-          {currentDate && clearable && (
-            <button
-              type="button"
-              onClick={handleClear}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition active:scale-95"
-              title="Xóa ngày"
+      <div ref={triggerRef} className="relative w-full">
+        {compact ? (
+          <button
+            type="button"
+            id={id}
+            onClick={() => {
+              onFocus?.()
+              handleToggleOpen()
+            }}
+            onFocus={onFocus}
+            aria-haspopup="dialog"
+            aria-expanded={isOpen}
+            className={`w-full h-9 px-2.5 flex items-center justify-between gap-2 bg-white dark:bg-slate-900 border rounded-xl cursor-pointer transition-all duration-200 shadow-2xs text-left focus:outline-none ${
+              isOpen
+                ? 'border-blue-500 ring-2 ring-blue-500/15'
+                : 'border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
+            } ${error ? 'border-rose-300 ring-2 ring-rose-500/10 text-rose-900' : ''} ${
+              currentDate && clearable ? 'pr-8' : ''
+            } ${className}`}
+          >
+            <span
+              className={`text-xs truncate ${
+                currentDate
+                  ? 'text-slate-900 dark:text-slate-100 font-bold tracking-tight tabular-nums'
+                  : 'text-slate-400 dark:text-slate-500 font-normal'
+              }`}
             >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+              {currentDate ? formatDate(currentDate) : placeholder}
+            </span>
+            {!(currentDate && clearable) && (
+              <CalendarIcon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            )}
+          </button>
+        ) : (
+          <button
+            type="button"
+            id={id}
+            onClick={() => {
+              onFocus?.()
+              handleToggleOpen()
+            }}
+            onFocus={onFocus}
+            aria-haspopup="dialog"
+            aria-expanded={isOpen}
+            className={`w-full flex items-center justify-between px-3 py-2 bg-white border rounded-xl cursor-pointer transition-all duration-200 shadow-2xs hover:shadow-xs group text-left focus:outline-none ${
+              isOpen
+                ? 'border-primary ring-4 ring-primary/10 shadow-sm'
+                : 'border-slate-200 hover:border-slate-300'
+            } ${error ? 'border-rose-300 ring-4 ring-rose-500/10 text-rose-900' : ''} ${
+              currentDate && clearable ? 'pr-9' : ''
+            } ${className}`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
+                  isOpen || currentDate
+                    ? 'bg-primary text-white shadow-2xs'
+                    : 'bg-slate-100 text-slate-400 group-hover:text-slate-600'
+                }`}
+              >
+                <CalendarIcon className="w-4 h-4" />
+              </div>
+
+              <span
+                className={`text-xs truncate ${
+                  currentDate ? 'text-slate-900 font-bold tracking-tight' : 'text-slate-400 font-normal'
+                }`}
+              >
+                {currentDate ? formatDate(currentDate) : placeholder}
+              </span>
+            </div>
+          </button>
+        )}
+
+        {currentDate && clearable && (
+          <button
+            type="button"
+            onClick={handleClear}
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition active:scale-95 cursor-pointer"
+            title="Xóa ngày"
+            aria-label="Xóa ngày"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
       {error ? (
@@ -254,7 +315,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
             left: position?.left ?? 0,
             visibility: position ? 'visible' : 'hidden',
           }}
-          className="z-[100] bg-white rounded-2xl border border-slate-200 shadow-xl p-3 animate-scaleUp w-70 sm:w-72.5"
+          className="z-[10000] bg-white rounded-2xl border border-slate-200 shadow-xl p-3 animate-scaleUp w-70 sm:w-72.5"
         >
           <div className="space-y-3">
             {/* Header: Month / Year Navigation */}
