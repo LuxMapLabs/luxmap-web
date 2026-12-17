@@ -225,7 +225,7 @@ describe('IotNodesTab (GET /iot/nodes)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Chi tiết node IOT-NODE-001' })
 
     fireEvent.click(await within(dialog).findByRole('button', { name: /Sửa/ }))
-    fireEvent.change(within(dialog).getByLabelText('Ngày lắp đặt'), { target: { value: '' } })
+    fireEvent.click(within(dialog).getByTitle('Xóa ngày'))
     fireEvent.change(within(dialog).getByLabelText('Chu kỳ bảo dưỡng (tháng)'), { target: { value: '12' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }))
 

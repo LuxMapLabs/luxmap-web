@@ -33,7 +33,9 @@ export const AssetModalFrame: React.FC<AssetModalFrameProps> = ({ widthClass = '
   createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs animate-in fade-in select-none">
       <div
-        className={`relative w-full ${widthClass} max-h-[92dvh] md:max-h-[92vh] flex flex-col overflow-hidden bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 animate-in zoom-in-95`}
+        role="dialog"
+        aria-modal="true"
+        className={`relative w-full ${widthClass} max-h-[92dvh] md:max-h-[92vh] flex flex-col overflow-clip bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 animate-in zoom-in-95`}
       >
         {children}
       </div>
