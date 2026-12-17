@@ -13,6 +13,9 @@ import {
   Layers,
   AlertCircle,
   Zap,
+  ChevronDown,
+  ChevronUp,
+  RotateCcw,
 } from 'lucide-react'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -45,17 +48,52 @@ import type { PoleListItem } from '../../../../../types/assets/poles'
 import type { SegmentListItem } from '../../../../../types/assets/segments'
 import type { CabinetListItem } from '../../../../../types/assets/cabinets'
 import { CabinetSearchSelect } from '../../common/CabinetSearchSelect'
+import { OpsSelect } from '../../../../../components/ops/OpsSelect'
 import { CollapsibleMapLegend } from '../../../../../components/CollapsibleMapLegend'
 import { findByIdOrRef } from '../../../../../utils/assets/findByIdOrRef'
 import { AssetRegisterFields } from '../../common/AssetRegisterFields'
 import {
+  MANAGING_UNIT_MAX_LENGTH,
   parseAssetRegister,
   toAssetRegisterDraft,
   type AssetRegisterDraft,
   type AssetRegisterField,
 } from '../../../../../utils/assets/assetRegister'
+import {
+  POLE_MATERIAL_OPTIONS,
+  POLE_OTHER_MAX_LENGTH,
+  POLE_SHAPE_OPTIONS,
+  formatPoleMaterial,
+  formatPoleOwnership,
+  formatPoleShape,
+  parsePolePhysical,
+  requiresOtherShapeDescription,
+  summarizePolePhysical,
+  toPolePhysicalDraft,
+  updatePolePhysicalDraft,
+  type PolePhysicalDraft,
+} from '../../../../../utils/assets/polePhysical'
+import { PoleOwnershipSwitch, PolePhysicalFields } from './PolePhysicalFields'
 
 const POLE_REGISTER_FIELDS: AssetRegisterField[] = ['install_date', 'managing_unit']
+
+interface SharedPoleTemplate {
+  is_owned: boolean
+  managing_unit: string
+  material: PolePhysicalDraft['material']
+  material_other: string
+  cross_section_shape: PolePhysicalDraft['cross_section_shape']
+  cross_section_shape_other: string
+}
+
+const EMPTY_SHARED_TEMPLATE: SharedPoleTemplate = {
+  is_owned: false,
+  managing_unit: '',
+  material: '',
+  material_other: '',
+  cross_section_shape: '',
+  cross_section_shape_other: '',
+}
 
 interface AddPoleModalProps {
   isOpen: boolean
@@ -75,7 +113,44 @@ interface PoleRowDraft {
   lng: string
   note: string
   near_sensitive_poi: boolean
+  physical: PolePhysicalDraft
+  register: AssetRegisterDraft
 }
+
+const createRowFromTemplate = (
+  tpl: SharedPoleTemplate,
+  coords: { lat: string; lng: string }
+): PoleRowDraft => ({
+  rowId: `row-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+  pole_id: '',
+  lat: coords.lat,
+  lng: coords.lng,
+  note: '',
+  near_sensitive_poi: false,
+  physical: {
+    ...toPolePhysicalDraft(),
+    is_owned: tpl.is_owned,
+    material: tpl.material,
+    material_other: tpl.material === 'other' ? tpl.material_other : '',
+    cross_section_shape: tpl.cross_section_shape,
+    cross_section_shape_other:
+      tpl.cross_section_shape === 'other' ? tpl.cross_section_shape_other : '',
+  },
+  register: {
+    ...toAssetRegisterDraft(),
+    managing_unit: tpl.managing_unit,
+  },
+})
+
+const differsFromTemplate = (row: PoleRowDraft, tpl: SharedPoleTemplate): boolean =>
+  row.physical.is_owned !== tpl.is_owned ||
+  row.physical.material !== tpl.material ||
+  (tpl.material === 'other' &&
+    row.physical.material_other.trim() !== tpl.material_other.trim()) ||
+  row.physical.cross_section_shape !== tpl.cross_section_shape ||
+  (tpl.cross_section_shape === 'other' &&
+    row.physical.cross_section_shape_other.trim() !== tpl.cross_section_shape_other.trim()) ||
+  row.register.managing_unit.trim() !== tpl.managing_unit.trim()
 
 /** Vẽ đoạn sẽ bỏ (đỏ) và đoạn sẽ thêm (xanh lá) giữa tuyến đang lưu `saved` và hình xem trước `preview`. */
 const setRouteDiff = (map: maplibregl.Map, saved: LngLat[], preview: LngLat[]) => {
@@ -126,8 +201,13 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
   const [selectedFeederId, setSelectedFeederId] = useState('')
   // Chưa biết GPS: chỉ nhập thông tin cột, không cắm trên bản đồ
   const [noGps, setNoGps] = useState(false)
-  // Ngày dựng cột, đơn vị quản lý: chung cho cả loạt cột
-  const [register, setRegister] = useState<AssetRegisterDraft>(() => toAssetRegisterDraft())
+  // Mẫu điền sẵn cho cột thêm mới (quyền sở hữu, đơn vị quản lý, chất liệu, tiết diện)
+  const [template, setTemplate] = useState<SharedPoleTemplate>(() => ({ ...EMPTY_SHARED_TEMPLATE }))
+  const templateRef = useRef(template)
+  templateRef.current = template
+  const [showRouteSource, setShowRouteSource] = useState(true)
+  const [showSharedSpecs, setShowSharedSpecs] = useState(true)
+  const [expandedRowId, setExpandedRowId] = useState<string | null>(null)
   const noGpsRef = useRef(noGps)
   noGpsRef.current = noGps
   useEffect(() => {
@@ -272,6 +352,8 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
     })
   }, [allFeeders, selectedCabinetId, currentCabinet])
 
+  const currentFeeder = availableFeedersOnCabinet.find((f) => f.feeder_id === selectedFeederId)
+
   // Tự động gán mạch nếu tủ chỉ có 1 mạch hoặc mạch đầu tiên nếu có nhiều mạch
   useEffect(() => {
     if (availableFeedersOnCabinet.length === 1) {
@@ -368,7 +450,11 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
       setErrorMsg(null)
       setSelectedSegmentId('')
       setSelectedCabinetId('')
-      setRegister(toAssetRegisterDraft())
+      setNoGps(false)
+      setTemplate({ ...EMPTY_SHARED_TEMPLATE })
+      setShowRouteSource(true)
+      setShowSharedSpecs(true)
+      setExpandedRowId(null)
       setRows([])
       setBends([])
     }
@@ -379,6 +465,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
     setErrorMsg(null)
     if (noGpsRef.current) return
     if (!selectedSegmentIdRef.current) {
+      setShowRouteSource(true)
       setErrorMsg('Vui lòng chọn Tuyến đường áp dụng ở mục 1 trước khi cắm cột đèn!')
       return
     }
@@ -388,14 +475,10 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
       rowsRef.current.some((r) => Math.abs(parseFloat(r.lng) - x) < 0.000005 && Math.abs(parseFloat(r.lat) - lat) < 0.000005)
     while (taken(atLng)) atLng += 0.00003
 
-    const newRow: PoleRowDraft = {
-      rowId: `row-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      pole_id: '',
+    const newRow = createRowFromTemplate(templateRef.current, {
       lat: lat.toFixed(6),
       lng: atLng.toFixed(6),
-      note: '',
-      near_sensitive_poi: false,
-    }
+    })
     setRows((prev) => [...prev, newRow])
   }, [])
 
@@ -404,27 +487,19 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
     setErrorMsg(null)
 
     if (!selectedSegmentId) {
+      setShowRouteSource(true)
       setErrorMsg('Vui lòng chọn Tuyến đường áp dụng ở mục 1 trước khi thêm cột đèn!')
       return
     }
 
     if (!selectedCabinetId) {
+      setShowRouteSource(true)
       setErrorMsg('Vui lòng chọn Tủ điện điều khiển trực tiếp quản lý các cột đèn này!')
       return
     }
 
     if (noGps) {
-      setRows((prev) => [
-        ...prev,
-        {
-          rowId: `row-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-          pole_id: '',
-          lat: '',
-          lng: '',
-          note: '',
-          near_sensitive_poi: false,
-        },
-      ])
+      setRows((prev) => [...prev, createRowFromTemplate(template, { lat: '', lng: '' })])
       return
     }
 
@@ -445,6 +520,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
       marker.remove()
       markersMapRef.current.delete(rowId)
     }
+    setExpandedRowId((prev) => (prev === rowId ? null : prev))
     setRows((prev) => prev.filter((r) => r.rowId !== rowId))
   }
 
@@ -453,6 +529,62 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
     setRows((prev) =>
       prev.map((r) => (r.rowId === rowId ? { ...r, [field]: value } : r))
     )
+  }
+
+  const updateRowPhysical = <K extends keyof PolePhysicalDraft>(
+    rowId: string,
+    field: K,
+    value: PolePhysicalDraft[K]
+  ) => {
+    setErrorMsg(null)
+    setRows((prev) =>
+      prev.map((r) =>
+        r.rowId === rowId
+          ? { ...r, physical: updatePolePhysicalDraft(r.physical, field, value) }
+          : r
+      )
+    )
+  }
+
+  const updateRowRegister = (rowId: string, field: AssetRegisterField, value: string) => {
+    setErrorMsg(null)
+    setRows((prev) =>
+      prev.map((r) =>
+        r.rowId === rowId
+          ? { ...r, register: { ...r.register, [field]: value } }
+          : r
+      )
+    )
+  }
+
+  const mergeRowWithTemplate = (row: PoleRowDraft, tpl: SharedPoleTemplate): PoleRowDraft => ({
+    ...row,
+    physical: {
+      ...row.physical,
+      is_owned: tpl.is_owned,
+      material: tpl.material,
+      material_other: tpl.material === 'other' ? tpl.material_other : '',
+      cross_section_shape: tpl.cross_section_shape,
+      cross_section_shape_other:
+        tpl.cross_section_shape === 'other' ? tpl.cross_section_shape_other : '',
+    },
+    register: {
+      ...row.register,
+      managing_unit: tpl.managing_unit,
+    },
+  })
+
+  const applyTemplateToRow = (rowId: string) => {
+    setErrorMsg(null)
+    setRows((prev) =>
+      prev.map((r) => (r.rowId === rowId ? mergeRowWithTemplate(r, template) : r))
+    )
+  }
+
+  const applyTemplateToAllRows = () => {
+    setErrorMsg(null)
+    setRows((prev) => prev.map((r) => mergeRowWithTemplate(r, template)))
+    toast.success(`Đã áp dụng mẫu cho ${rows.length} cột`)
   }
 
   // Initialize MapLibre satellite map
@@ -967,11 +1099,13 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
     setErrorMsg(null)
 
     if (!selectedSegmentId) {
+      setShowRouteSource(true)
       setErrorMsg('Vui lòng chọn Tuyến đường áp dụng!')
       return
     }
 
     if (!selectedCabinetId) {
+      setShowRouteSource(true)
       setErrorMsg('Vui lòng chọn Tủ điện điều khiển trực tiếp quản lý các cột!')
       return
     }
@@ -981,13 +1115,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
       return
     }
 
-    const parsedRegister = parseAssetRegister(register)
-    if (parsedRegister.error !== null) {
-      setErrorMsg(parsedRegister.error)
-      return
-    }
-
-    // Validate each row
+    // Validate each row trực tiếp theo thông số riêng của từng cột
     const idSet = new Set<string>()
     const validatedDataList: PoleListItem[] = []
 
@@ -1002,6 +1130,25 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
           return
         }
         idSet.add(trimmedExternalRef.toLowerCase())
+      }
+
+      const rowReg = parseAssetRegister(row.register)
+      if (rowReg.error !== null) {
+        setExpandedRowId(row.rowId)
+        setErrorMsg(`Hàng #${i + 1}: ${rowReg.error}`)
+        return
+      }
+
+      const rowPhys = parsePolePhysical(row.physical)
+      if (rowPhys.error !== null) {
+        setExpandedRowId(row.rowId)
+        setErrorMsg(`Hàng #${i + 1}: ${rowPhys.error}`)
+        return
+      }
+
+      if (noGps && !row.note.trim()) {
+        setErrorMsg(`Hàng #${i + 1}: Cột chưa có GPS cần ghi chú mô tả vị trí.`)
+        return
       }
 
       const parsedLat = parseFloat(row.lat)
@@ -1039,8 +1186,15 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
           ? (null as unknown as PoleListItem['location'])
           : { lat: parsedLat, lng: parsedLng },
         note: row.note?.trim() ? row.note.trim() : null,
-        install_date: parsedRegister.values.install_date,
-        managing_unit: parsedRegister.values.managing_unit,
+        install_date: rowReg.values.install_date,
+        managing_unit: rowReg.values.managing_unit,
+        is_owned: rowPhys.values.is_owned,
+        material: rowPhys.values.material,
+        material_other: rowPhys.values.material_other,
+        height_m: rowPhys.values.height_m,
+        cross_section_size_mm: rowPhys.values.cross_section_size_mm,
+        cross_section_shape: rowPhys.values.cross_section_shape,
+        cross_section_shape_other: rowPhys.values.cross_section_shape_other,
         updated_at: new Date().toISOString(),
       })
     }
@@ -1061,6 +1215,234 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
     onClose()
   }
 
+  const poleListSection = (
+    <div className="space-y-2.5 shrink-0 flex flex-col">
+      <div className="flex items-center justify-between flex-wrap gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="font-bold text-slate-800 dark:text-slate-100 text-xs flex items-center gap-1.5">
+            <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <span>3. Danh sách cột đèn</span>
+          </span>
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+            {rows.length} cột
+          </span>
+          {currentCabinet && (
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 flex items-center gap-1">
+              <Zap className="w-3 h-3 text-indigo-500" />
+              <span>{currentCabinet.cabinet_name || currentCabinet.external_ref || '-'}</span>
+            </span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={handleAddRow}
+          className="px-3 py-1.5 bg-primary hover:bg-primary/90 active:scale-95 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-2xs hover:shadow-xs transition-all duration-150 cursor-pointer shrink-0"
+        >
+          <PlusCircle className="w-3.5 h-3.5" />
+          <span>Thêm Cột</span>
+        </button>
+      </div>
+
+      {rows.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/70 dark:bg-slate-900/60 py-7 px-4 text-center text-xs text-slate-400 dark:text-slate-500">
+          {noGps ? 'Chưa có cột đèn nào. Bấm' : 'Chưa có cột đèn nào. Click trên bản đồ hoặc bấm'}{' '}
+          <button
+            type="button"
+            onClick={handleAddRow}
+            className="text-emerald-600 dark:text-emerald-400 font-bold underline cursor-pointer"
+          >
+            Thêm Cột
+          </button>{' '}
+          {noGps ? 'để thêm cột.' : 'để cắm mốc.'}
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {rows.map((row, index) => {
+            const isExpanded = expandedRowId === row.rowId
+            const differs = differsFromTemplate(row, template)
+            const missingRequiredNote = noGps && !row.note.trim()
+            const missingShapeOther =
+              requiresOtherShapeDescription(row.physical) &&
+              !row.physical.cross_section_shape_other.trim()
+
+            const summaryText = [
+              summarizePolePhysical(row.physical),
+              row.register.install_date ? `Dựng ${row.register.install_date}` : null,
+              row.register.managing_unit.trim() || null,
+            ]
+              .filter(Boolean)
+              .join(' · ')
+
+            return (
+              <div
+                key={row.rowId}
+                data-testid={`pole-card-${index + 1}`}
+                className={`rounded-2xl border bg-white dark:bg-slate-900 shadow-2xs overflow-visible transition-colors ${
+                  isExpanded
+                    ? 'border-teal-400/90 dark:border-teal-700 ring-1 ring-teal-500/15'
+                    : missingShapeOther
+                      ? 'border-amber-300 dark:border-amber-700'
+                      : 'border-slate-200 dark:border-slate-700/80'
+                }`}
+              >
+                {/* Phần 1: Định danh, xóa, ghi chú & điểm nhạy cảm */}
+                <div className="p-2.5 space-y-2 rounded-t-2xl">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800 font-bold text-[11px] shrink-0">
+                      #{index + 1}
+                    </span>
+                    <input
+                      type="text"
+                      aria-label={`Mã cột #${index + 1}`}
+                      value={row.pole_id}
+                      onChange={(e) => handleUpdateRow(row.rowId, 'pole_id', e.target.value)}
+                      placeholder="Mã cột (VD: C-01...)"
+                      title={noGps ? 'Chưa có GPS' : `Tọa độ: [${row.lng}, ${row.lat}]`}
+                      className="flex-1 min-w-0 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-mono text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#1f3864]"
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Xóa cột #${index + 1}`}
+                      title="Xóa cột khỏi danh sách"
+                      onClick={() => handleDeleteRow(row.rowId)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <input
+                    type="text"
+                    aria-label={`Ghi chú cột #${index + 1}`}
+                    value={row.note}
+                    onChange={(e) => {
+                      handleUpdateRow(row.rowId, 'note', e.target.value)
+                      setErrorMsg(null)
+                    }}
+                    placeholder={
+                      noGps
+                        ? 'Bắt buộc mô tả vị trí...'
+                        : 'Ghi chú vị trí (VD: Gần ngã 3...)'
+                    }
+                    className={`w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none ${
+                      missingRequiredNote
+                        ? 'border-amber-300 dark:border-amber-700 focus:border-amber-500'
+                        : 'border-slate-200 dark:border-slate-700 focus:border-[#1f3864]'
+                    }`}
+                  />
+
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={row.near_sensitive_poi}
+                      onChange={(e) =>
+                        handleUpdateRow(row.rowId, 'near_sensitive_poi', e.target.checked)
+                      }
+                      className="w-3.5 h-3.5 rounded text-blue-600 cursor-pointer shrink-0"
+                    />
+                    <span>
+                      Gần điểm nhạy cảm{' '}
+                      <span className="text-slate-400 dark:text-slate-500 font-normal">
+                        (trường học, bệnh viện, ngã tư)
+                      </span>
+                    </span>
+                  </label>
+                </div>
+
+                {/* Thanh tóm tắt + nút mở/thu gọn thông số cột */}
+                <button
+                  type="button"
+                  aria-expanded={isExpanded}
+                  aria-label={`Thông số trụ cột #${index + 1}`}
+                  onClick={() =>
+                    setExpandedRowId((prev) => (prev === row.rowId ? null : row.rowId))
+                  }
+                  className={`w-full px-3 py-2 bg-slate-50/90 dark:bg-slate-800/50 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-left transition cursor-pointer ${
+                    !isExpanded ? 'rounded-b-2xl' : ''
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                    <span className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
+                      {summaryText}
+                    </span>
+                    {differs && (
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 shrink-0">
+                        Khác mẫu
+                      </span>
+                    )}
+                  </div>
+                  <span className="inline-flex items-center gap-1 shrink-0 text-[11px] font-semibold text-teal-700 dark:text-teal-400">
+                    <span>{isExpanded ? 'Thu gọn' : 'Thông số trụ'}</span>
+                    {isExpanded ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                  </span>
+                </button>
+
+                {/* Ngăn chỉnh thông số & hồ sơ của riêng cột */}
+                {isExpanded && (
+                  <div
+                    data-testid={`pole-row-custom-${index + 1}`}
+                    className="p-3 space-y-3 border-t border-slate-200/80 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/30 rounded-b-2xl"
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="font-bold text-slate-800 dark:text-slate-100 text-xs">
+                        Thông số trụ & hồ sơ — Cột #{index + 1}
+                      </span>
+                      {differs && (
+                        <button
+                          type="button"
+                          onClick={() => applyTemplateToRow(row.rowId)}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 dark:text-teal-400 hover:underline cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Lấy lại theo mẫu</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <PolePhysicalFields
+                      value={row.physical}
+                      onChange={(field, val) => updateRowPhysical(row.rowId, field, val)}
+                      idPrefix={`add-pole-row-${row.rowId}`}
+                      showOwnership={false}
+                      compact
+                    />
+
+                    <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-700/60 space-y-2.5">
+                      <PoleOwnershipSwitch
+                        id={`add-pole-row-${row.rowId}-is_owned`}
+                        checked={row.physical.is_owned}
+                        onChange={(checked) =>
+                          updateRowPhysical(row.rowId, 'is_owned', checked)
+                        }
+                        compact
+                      />
+
+                      <AssetRegisterFields
+                        fields={POLE_REGISTER_FIELDS}
+                        value={row.register}
+                        onChange={(field, val) => updateRowRegister(row.rowId, field, val)}
+                        idPrefix={`add-pole-row-${row.rowId}`}
+                        installDateLabel="Ngày dựng cột"
+                        labelClassName="block mb-1 font-semibold text-slate-700 dark:text-slate-300 text-xs"
+                        inputClassName="w-full h-9 px-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl font-bold text-xs text-slate-900 dark:text-slate-100 shadow-2xs focus:outline-none focus:border-blue-500"
+                        datePickerClassName="h-9"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+
   return (
     <AssetModalFrame widthClass="max-w-7xl">
       <AssetModalHeader
@@ -1075,88 +1457,136 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
 
       {/* Modal Body - 2 Columns Layout */}
       <form onSubmit={handleBatchSubmit} className="flex-1 flex flex-col min-h-0">
-          <div className="flex-1 grid grid-cols-1 md:grid-cols-12 max-md:block overflow-y-auto md:overflow-hidden">
+          <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 max-md:block overflow-y-auto md:overflow-hidden">
             
-            {/* ================= CỘT TRÁI (~45%): THÔNG SỐ & BẢNG CỘT ĐÈN ================= */}
-            <div
-              className={`p-5 space-y-4 text-xs text-slate-800 dark:text-slate-200 overflow-y-auto border-b md:border-b-0 border-slate-200 dark:border-slate-800 flex flex-col ${
-                noGps ? 'md:col-span-12' : 'md:col-span-5 md:border-r'
-              }`}
-            >
+            {/* ================= CỘT TRÁI (~42%): TUYẾN & MẪU THÔNG SỐ (LUÔN CỐ ĐỊNH RỘNG) ================= */}
+            <div className="p-5 space-y-4 text-xs text-slate-800 dark:text-slate-200 overflow-y-auto border-b md:border-b-0 border-slate-200 dark:border-slate-800 flex flex-col md:col-span-5 md:border-r min-h-0">
               
-              {/* SECTION 1: TUYẾN ĐƯỜNG & TỦ ĐIỆN */}
-              <div className="p-4 bg-slate-50/70 hover:bg-slate-50/90 dark:bg-slate-800/50 dark:hover:bg-slate-800/70 rounded-2xl border border-slate-200/90 hover:border-slate-300 dark:border-slate-700/80 dark:hover:border-slate-600 space-y-3 shadow-2xs hover:shadow-xs transition-all duration-200 shrink-0">
-                <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-slate-700/60 pb-2">
+              {/* SECTION 1: TUYẾN & NGUỒN CẤP (THU GỌN ĐƯỢC) */}
+              <div className="p-4 bg-slate-50/70 dark:bg-slate-800/50 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 space-y-3 shrink-0">
+                <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-100 text-xs">
-                    <Route className="w-4 h-4 text-[#1f3864] dark:text-blue-400 drop-shadow-2xs" />
-                    <span>1. Thiết Lập Tuyến Đường & Tủ Điện</span>
+                    <Route className="w-4 h-4 text-[#1f3864] dark:text-blue-400" />
+                    <span>1. Tuyến & nguồn cấp</span>
                   </div>
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 font-normal">
-                    (1 Cột - 1 Tủ)
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowRouteSource((prev) => !prev)}
+                    aria-expanded={showRouteSource}
+                    aria-label={showRouteSource ? 'Thu gọn Tuyến & nguồn cấp' : 'Mở rộng Tuyến & nguồn cấp'}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 dark:text-teal-400 hover:underline cursor-pointer"
+                  >
+                    <span>{showRouteSource ? 'Thu gọn' : 'Mở rộng'}</span>
+                    {showRouteSource ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                  </button>
                 </div>
 
-                <div className={noGps ? 'grid md:grid-cols-2 gap-3 items-start' : 'space-y-3'}>
-                  <label className="md:col-span-2 flex items-center justify-between gap-3 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 cursor-pointer">
+                {!showRouteSource ? (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {[
+                      currentSegment?.segment_name || 'Chưa chọn tuyến',
+                      currentCabinet ? currentCabinet.cabinet_name || currentCabinet.external_ref : null,
+                      currentFeeder ? currentFeeder.feeder_name || currentFeeder.external_ref : null,
+                      noGps ? 'Chưa biết GPS' : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                ) : (
+                <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/60 space-y-3">
+                  <label className="relative flex items-center justify-between gap-3 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 cursor-pointer">
                     <span className="leading-tight">
                       <span className="font-bold text-slate-800 dark:text-slate-100 block">Chưa biết GPS</span>
                       <span className="text-[10px] text-slate-500 dark:text-slate-400">
                         Chỉ nhập thông tin cột. Gắn vị trí sau, khi sửa cột.
                       </span>
                     </span>
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      aria-label="Chưa biết GPS"
-                      checked={noGps}
-                      onChange={(e) => {
-                        setNoGps(e.target.checked)
-                        setRows([])
-                        setSelectedCabinetId('')
-                        setSelectedFeederId('')
-                        setErrorMsg(null)
-                      }}
-                      className="peer sr-only"
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="relative shrink-0 w-9 h-5 rounded-full bg-slate-300 dark:bg-slate-600 peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 transition-colors after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:after:translate-x-4"
-                    />
+                    <span className="relative inline-flex shrink-0">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        aria-label="Chưa biết GPS"
+                        checked={noGps}
+                        onChange={(e) => {
+                          const nextNoGps = e.target.checked
+                          setNoGps(nextNoGps)
+                          setErrorMsg(null)
+                          if (!nextNoGps) {
+                            const center = mapRef.current?.getCenter()
+                            const inArea =
+                              center &&
+                              isPointInBounds(
+                                activeBoundsRef.current,
+                                center.lng,
+                                center.lat,
+                                boundaryRef.current
+                              )
+                            if (center && inArea) {
+                              let offsetIdx = 0
+                              setRows((prev) =>
+                                prev.map((r) => {
+                                  const hasCoords =
+                                    r.lat.trim() !== '' &&
+                                    r.lng.trim() !== '' &&
+                                    Number.isFinite(parseFloat(r.lat)) &&
+                                    Number.isFinite(parseFloat(r.lng))
+                                  if (hasCoords) return r
+                                  const atLng = center.lng + offsetIdx * 0.00003
+                                  offsetIdx++
+                                  return {
+                                    ...r,
+                                    lat: center.lat.toFixed(6),
+                                    lng: atLng.toFixed(6),
+                                  }
+                                })
+                              )
+                            }
+                          }
+                        }}
+                        className="peer sr-only"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="relative shrink-0 w-9 h-5 rounded-full bg-slate-300 dark:bg-slate-600 peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 transition-colors after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:after:translate-x-4"
+                      />
+                    </span>
                   </label>
 
                   {/* 1. Select Segment */}
                   <div className="space-y-1">
-                    <label className="font-bold text-slate-700 dark:text-slate-300 text-xs flex items-center justify-between">
-                      <span>Tuyến đường áp dụng:</span>
-                      <span className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold">
-                        (Bắt buộc)
+                    <label className="font-semibold text-slate-700 dark:text-slate-300 text-xs flex items-center justify-between">
+                      <span>
+                        Tuyến đường áp dụng <span className="text-rose-500">*</span>
                       </span>
                     </label>
-                    <select
+                    <OpsSelect
+                      hideTriggerIcon
+                      hideOptionIcons
+                      showTriggerBadge={false}
+                      className="w-full"
+                      triggerClassName="w-full h-9 px-2.5 bg-white dark:bg-slate-900 font-bold"
+                      popoverClassName="w-full"
+                      ariaLabel="Tuyến đường áp dụng"
                       value={selectedSegmentId}
-                      onChange={(e) => handleSegmentChange(e.target.value)}
-                      className={`w-full p-2 bg-white dark:bg-slate-900 border rounded-xl font-bold text-xs cursor-pointer shadow-2xs transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-[#1f3864]/20 focus:border-[#1f3864] ${
-                        !selectedSegmentId
-                          ? 'text-slate-400 border-slate-300 dark:border-slate-700'
-                          : 'text-slate-900 dark:text-slate-100 border-slate-300 hover:border-slate-400 dark:border-slate-600 dark:hover:border-slate-500'
-                      }`}
-                    >
-                      <option value="" disabled className="text-slate-400 font-normal">
-                        -- Chọn tuyến đường áp dụng --
-                      </option>
-                      {segmentList.map((seg) => (
-                        <option key={seg.segment_id || ''} value={seg.segment_id || ''} className="text-slate-900 dark:text-slate-100">
-                          {seg.segment_name} ({seg.external_ref || '-'} • {seg.pole_count || 0} cột)
-                        </option>
-                      ))}
-                    </select>
+                      onChange={handleSegmentChange}
+                      options={[
+                        { value: '', label: '-- Chọn tuyến đường áp dụng --' },
+                        ...segmentList.map((seg) => ({
+                          value: seg.segment_id || '',
+                          label: `${seg.segment_name} (${seg.external_ref || '-'} • ${seg.pole_count || 0} cột)`,
+                        })),
+                      ]}
+                    />
                   </div>
 
                   {/* 2. Select Cabinet */}
-                  <div className="space-y-1">
-                    <label className="font-bold text-slate-700 dark:text-slate-300 text-xs flex items-center justify-between">
-                      <span>Tủ điện quản lý nguồn:</span>
-                      <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold">(1 Cột - 1 Tủ)</span>
+                  <div className="space-y-1 min-w-0">
+                    <label className="font-semibold text-slate-700 dark:text-slate-300 text-xs block">
+                      Tủ điện quản lý
                     </label>
                     <CabinetSearchSelect
                       cabinets={availableCabinetsOnSegment}
@@ -1182,187 +1612,282 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                       allowClear={true}
                       getId={(c) => c.cabinet_id || c.external_ref || ''}
                     />
+                  </div>
 
-                    {/* 3. Select Feeder */}
-                    <div className="space-y-1 pt-1">
-                      <label className="font-bold text-slate-700 dark:text-slate-300 text-xs flex items-center justify-between">
-                        <span className="flex items-center gap-1.5">
-                          <Zap className="w-3.5 h-3.5 text-amber-500" />
-                          <span>Mạch điện (Lộ xuất tuyến):</span>
-                        </span>
-                        <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">(1 Cột - 1 Mạch)</span>
-                      </label>
-                      <select
-                        value={selectedFeederId}
-                        onChange={(e) => setSelectedFeederId(e.target.value)}
-                        disabled={!selectedCabinetId}
-                        className={`w-full p-2 bg-white dark:bg-slate-900 border rounded-xl font-bold text-xs cursor-pointer shadow-2xs transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-slate-800 ${
-                          !selectedFeederId
-                            ? 'text-slate-400 border-slate-300 dark:border-slate-700'
-                            : 'text-slate-900 dark:text-slate-100 border-slate-300 hover:border-slate-400 dark:border-slate-600 dark:hover:border-slate-500'
-                        }`}
-                      >
-                        <option value="" disabled className="text-slate-400 font-normal">
-                          {!selectedCabinetId
+                  {/* 3. Select Feeder */}
+                  <div className="space-y-1 min-w-0">
+                    <label className="font-semibold text-slate-700 dark:text-slate-300 text-xs flex items-center gap-1.5">
+                      <Zap className="w-3.5 h-3.5 text-amber-500" />
+                      <span>Mạch điện (Lộ xuất tuyến)</span>
+                    </label>
+                    <OpsSelect
+                      hideTriggerIcon
+                      hideOptionIcons
+                      showTriggerBadge={false}
+                      disabled={!selectedCabinetId}
+                      className="w-full"
+                      triggerClassName="w-full h-9 px-2.5 bg-white dark:bg-slate-900 font-bold"
+                      popoverClassName="w-full"
+                      ariaLabel="Mạch điện (Lộ xuất tuyến)"
+                      value={selectedFeederId}
+                      onChange={setSelectedFeederId}
+                      options={[
+                        {
+                          value: '',
+                          label: !selectedCabinetId
                             ? '-- Vui lòng chọn Tủ trước --'
                             : availableFeedersOnCabinet.length > 0
-                            ? '-- Chọn mạch điện cấp nguồn --'
-                            : '-- Tủ này chưa có mạch điện --'}
-                        </option>
-                        {availableFeedersOnCabinet.map((f) => (
-                          <option key={f.feeder_id || f.external_ref} value={f.feeder_id || ''} className="text-slate-900 dark:text-slate-100">
-                            ⚡️ {f.feeder_name || f.external_ref || '-'} ({f.external_ref || 'Chưa cấp mã'})
-                          </option>
-                        ))}
-                      </select>
-                      {selectedCabinetId && availableFeedersOnCabinet.length === 1 && (
-                        <p className="text-[10px] text-emerald-600 dark:text-emerald-400 italic">
-                          ✓ Đã tự động chọn mạch duy nhất của tủ này
-                        </p>
-                      )}
-                      {selectedCabinetId && availableFeedersOnCabinet.length === 0 && (
-                        <p className="text-[10px] text-rose-500 dark:text-rose-400 italic">
-                          ⚠ Tủ này chưa có mạch điện nào. Vui lòng thêm mạch tại Tab Mạch điện.
-                        </p>
-                      )}
-                    </div>
-
-                    {/* 4. Sổ tài sản của thân cột, áp dụng cho cả loạt cột (không bắt buộc) */}
-                    <div className="space-y-1 pt-1">
-                      <AssetRegisterFields
-                        fields={POLE_REGISTER_FIELDS}
-                        value={register}
-                        onChange={(field, value) => setRegister((prev) => ({ ...prev, [field]: value }))}
-                        idPrefix="add-poles"
-                        installDateLabel="Ngày dựng cột"
-                        labelClassName="block mb-1 font-bold text-slate-700 dark:text-slate-300 text-xs"
-                        inputClassName="w-full p-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl font-bold text-xs text-slate-900 dark:text-slate-100 shadow-2xs focus:outline-none focus:border-blue-500"
-                      />
-                      <p className="text-[10px] text-slate-400 italic">
-                        Áp dụng cho mọi cột trong danh sách; để trống nếu chưa biết.
+                              ? '-- Chọn mạch điện cấp nguồn --'
+                              : '-- Tủ này chưa có mạch điện --',
+                        },
+                        ...availableFeedersOnCabinet.map((f) => ({
+                          value: f.feeder_id || '',
+                          label: `⚡️ ${f.feeder_name || f.external_ref || '-'} (${f.external_ref || 'Chưa cấp mã'})`,
+                        })),
+                      ]}
+                    />
+                    {selectedCabinetId && availableFeedersOnCabinet.length === 1 && (
+                      <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
+                        ✓ Đã tự động chọn mạch duy nhất của tủ này
                       </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* SECTION 2: DANH SÁCH CỘT ĐÈN */}
-              <div className="space-y-2 shrink-0 flex flex-col">
-                <div className="flex items-center justify-between flex-wrap gap-2 shrink-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-bold text-slate-800 dark:text-slate-100 text-xs flex items-center gap-1.5">
-                      <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                      <span>2. Danh Sách Cột Đèn</span>
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                      {rows.length} cột
-                    </span>
-                    {currentCabinet && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 flex items-center gap-1">
-                        <Zap className="w-3 h-3 text-indigo-500" />
-                        <span>{currentCabinet.cabinet_name || currentCabinet.external_ref || '-'}</span>
-                      </span>
+                    )}
+                    {selectedCabinetId && availableFeedersOnCabinet.length === 0 && (
+                      <p className="text-[10px] text-rose-500 dark:text-rose-400">
+                        ⚠ Tủ này chưa có mạch điện nào. Vui lòng thêm mạch tại Tab Mạch điện.
+                      </p>
                     )}
                   </div>
+                </div>
+                )}
+              </div>
 
+              {/* SECTION 2: MẪU ĐIỀN SẴN CHO CỘT MỚI (THU GỌN ĐƯỢC) */}
+              <div className="p-4 bg-slate-50/70 dark:bg-slate-800/50 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 space-y-3 shrink-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-800 dark:text-slate-100 text-xs">
+                    2. Mẫu điền sẵn cho cột mới
+                  </span>
                   <button
                     type="button"
-                    onClick={handleAddRow}
-                    className="px-3 py-1.5 bg-primary hover:bg-primary/90 active:scale-95 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-2xs hover:shadow-xs transition-all duration-150 cursor-pointer shrink-0"
+                    onClick={() => setShowSharedSpecs((prev) => !prev)}
+                    aria-expanded={showSharedSpecs}
+                    aria-label={
+                      showSharedSpecs
+                        ? 'Thu gọn Mẫu điền sẵn cho cột mới'
+                        : 'Mở rộng Mẫu điền sẵn cho cột mới'
+                    }
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 dark:text-teal-400 hover:underline cursor-pointer"
                   >
-                    <PlusCircle className="w-3.5 h-3.5" />
-                    <span>Thêm Cột</span>
+                    <span>{showSharedSpecs ? 'Thu gọn' : 'Mở rộng'}</span>
+                    {showSharedSpecs ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
                   </button>
                 </div>
 
-                {/* Table Container */}
-                <div className="border border-slate-200 dark:border-slate-700/80 rounded-2xl overflow-hidden bg-white dark:bg-slate-900 shadow-2xs flex flex-col">
-                  <div className="overflow-x-auto overflow-y-auto max-h-[380px]">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 font-bold sticky top-0 z-10 border-b border-slate-200 dark:border-slate-700 shadow-2xs">
-                        <tr>
-                          <th className="py-2 px-2.5 w-10 text-center max-md:w-6 max-md:px-1">STT</th>
-                          <th className="py-2 px-2.5 min-w-28 max-md:min-w-0 max-md:px-1">Mã cột</th>
-                          <th className="py-2 px-2 text-center w-14 max-md:w-8 max-md:px-1">POI</th>
-                          <th className="py-2 px-2.5 min-w-28 max-md:min-w-0 max-md:px-1">Ghi chú</th>
-                          <th className="py-2 px-2 w-10 text-center max-md:w-8 max-md:px-1">Xóa</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-                        {rows.length === 0 ? (
-                          <tr>
-                            <td colSpan={5} className="py-8 text-center text-slate-400 dark:text-slate-500">
-                              {noGps ? 'Chưa có cột đèn nào. Bấm' : 'Chưa có cột đèn nào. Click trên bản đồ hoặc bấm'}{' '}
-                              <button
-                                type="button"
-                                onClick={handleAddRow}
-                                className="text-emerald-600 dark:text-emerald-400 font-bold underline cursor-pointer"
-                              >
-                                Thêm Cột
-                              </button>{' '}
-                              {noGps ? 'để thêm cột.' : 'để cắm mốc.'}
-                            </td>
-                          </tr>
-                        ) : (
-                          rows.map((row, index) => (
-                            <tr key={row.rowId} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition">
-                              <td className="py-1.5 px-2.5 text-center text-slate-400 font-bold text-[11px]">
-                                {index + 1}
-                              </td>
-                              <td className="py-1.5 px-2.5 max-md:px-1">
-                                <input
-                                  type="text"
-                                  value={row.pole_id}
-                                  onChange={(e) => handleUpdateRow(row.rowId, 'pole_id', e.target.value)}
-                                  placeholder="C-01, P.12..."
-                                  title={`Tọa độ: [${row.lng}, ${row.lat}]`}
-                                  className="w-full p-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg font-mono text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#1f3864]"
-                                />
-                              </td>
-                              <td className="py-1.5 px-2 text-center">
-                                <input
-                                  type="checkbox"
-                                  checked={row.near_sensitive_poi}
-                                  onChange={(e) => handleUpdateRow(row.rowId, 'near_sensitive_poi', e.target.checked)}
-                                  title="Gần POI nhạy cảm (trường học, bệnh viện, ngã tư...)"
-                                  className="w-4 h-4 rounded text-blue-600 cursor-pointer"
-                                />
-                              </td>
-                              <td className="py-1.5 px-2.5 max-md:px-1">
-                                <input
-                                  type="text"
-                                  value={row.note}
-                                  onChange={(e) => handleUpdateRow(row.rowId, 'note', e.target.value)}
-                                  placeholder="Gần ngã 3..."
-                                  className="w-full p-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:outline-none"
-                                />
-                              </td>
-                              <td className="py-1.5 px-2 text-center">
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteRow(row.rowId)}
-                                  className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </td>
-                            </tr>
-                          ))
+                {!showSharedSpecs ? (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {[
+                      formatPoleOwnership(template.is_owned),
+                      template.material
+                        ? formatPoleMaterial(template.material, template.material_other)
+                        : null,
+                      template.cross_section_shape
+                        ? formatPoleShape(
+                            template.cross_section_shape,
+                            template.cross_section_shape_other
+                          )
+                        : null,
+                      template.managing_unit.trim() || null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                ) : (
+                  <div className="space-y-3 pt-2 border-t border-slate-200/70 dark:border-slate-700/60">
+                    <PoleOwnershipSwitch
+                      id="add-poles-tpl-is_owned"
+                      checked={template.is_owned}
+                      onChange={(checked) => {
+                        setTemplate((prev) => ({ ...prev, is_owned: checked }))
+                        setErrorMsg(null)
+                      }}
+                      compact
+                    />
+
+                    <div>
+                      <label
+                        htmlFor="add-poles-tpl-managing_unit"
+                        className="block mb-1 font-semibold text-slate-700 dark:text-slate-300 text-xs"
+                      >
+                        Đơn vị quản lý
+                      </label>
+                      <input
+                        id="add-poles-tpl-managing_unit"
+                        type="text"
+                        value={template.managing_unit}
+                        maxLength={MANAGING_UNIT_MAX_LENGTH}
+                        onChange={(e) => {
+                          setTemplate((prev) => ({ ...prev, managing_unit: e.target.value }))
+                          setErrorMsg(null)
+                        }}
+                        placeholder={
+                          template.is_owned
+                            ? 'VD: UBND xã, BQL chiếu sáng'
+                            : 'VD: Điện lực xã, VNPT...'
+                        }
+                        className="w-full h-9 px-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-semibold text-xs text-slate-900 dark:text-slate-100 shadow-2xs focus:outline-none focus:border-blue-500 transition-colors"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 items-start gap-2.5">
+                      <div className="min-w-0">
+                        <label
+                          htmlFor="add-poles-tpl-material"
+                          className="block mb-1 text-xs font-semibold text-slate-700 dark:text-slate-300"
+                        >
+                          Chất liệu trụ
+                        </label>
+                        <OpsSelect
+                          id="add-poles-tpl-material"
+                          ariaLabel="Chất liệu trụ"
+                          align="left"
+                          value={template.material}
+                          onChange={(val) => {
+                            const nextMaterial = val as PolePhysicalDraft['material']
+                            setTemplate((prev) => ({
+                              ...prev,
+                              material: nextMaterial,
+                              material_other: nextMaterial === 'other' ? prev.material_other : '',
+                            }))
+                            setErrorMsg(null)
+                          }}
+                          hideTriggerIcon
+                          hideOptionIcons
+                          showTriggerBadge={false}
+                          className="w-full"
+                          triggerClassName="w-full h-9 px-2.5 bg-white dark:bg-slate-900 font-semibold"
+                          popoverClassName="w-full min-w-[170px]"
+                          options={[
+                            { value: '', label: '— Chưa rõ —' },
+                            ...POLE_MATERIAL_OPTIONS.map((opt) => ({
+                              value: opt.value,
+                              label: opt.label,
+                            })),
+                          ]}
+                        />
+                        {template.material === 'other' && (
+                          <input
+                            id="add-poles-tpl-material_other"
+                            type="text"
+                            aria-label="Tên chất liệu khác"
+                            value={template.material_other}
+                            maxLength={POLE_OTHER_MAX_LENGTH}
+                            onChange={(e) => {
+                              setTemplate((prev) => ({ ...prev, material_other: e.target.value }))
+                              setErrorMsg(null)
+                            }}
+                            placeholder="VD: Composite, gang..."
+                            className="mt-1.5 w-full h-9 px-2.5 bg-slate-50/80 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:bg-white dark:focus:bg-slate-900 focus:border-blue-500 transition-colors"
+                          />
                         )}
-                      </tbody>
-                    </table>
+                      </div>
+
+                      <div className="min-w-0">
+                        <label
+                          htmlFor="add-poles-tpl-cross_section_shape"
+                          className="block mb-1 text-xs font-semibold text-slate-700 dark:text-slate-300"
+                        >
+                          Hình dạng tiết diện
+                        </label>
+                        <OpsSelect
+                          id="add-poles-tpl-cross_section_shape"
+                          ariaLabel="Hình dạng tiết diện"
+                          align="right"
+                          value={template.cross_section_shape}
+                          onChange={(val) => {
+                            const nextShape = val as PolePhysicalDraft['cross_section_shape']
+                            setTemplate((prev) => ({
+                              ...prev,
+                              cross_section_shape: nextShape,
+                              cross_section_shape_other:
+                                nextShape === 'other' ? prev.cross_section_shape_other : '',
+                            }))
+                            setErrorMsg(null)
+                          }}
+                          hideTriggerIcon
+                          hideOptionIcons
+                          showTriggerBadge={false}
+                          className="w-full"
+                          triggerClassName="w-full h-9 px-2.5 bg-white dark:bg-slate-900 font-semibold"
+                          popoverClassName="w-full min-w-[170px]"
+                          options={[
+                            { value: '', label: '— Chưa rõ —' },
+                            ...POLE_SHAPE_OPTIONS.map((opt) => ({
+                              value: opt.value,
+                              label: opt.label,
+                            })),
+                          ]}
+                        />
+                        {template.cross_section_shape === 'other' && (
+                          <input
+                            id="add-poles-tpl-cross_section_shape_other"
+                            type="text"
+                            aria-label="Tên hình dạng khác"
+                            value={template.cross_section_shape_other}
+                            maxLength={POLE_OTHER_MAX_LENGTH}
+                            onChange={(e) => {
+                              setTemplate((prev) => ({
+                                ...prev,
+                                cross_section_shape_other: e.target.value,
+                              }))
+                              setErrorMsg(null)
+                            }}
+                            placeholder="VD: Chữ I, cách đo..."
+                            className="mt-1.5 w-full h-9 px-2.5 bg-slate-50/80 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:bg-white dark:focus:bg-slate-900 focus:border-blue-500 transition-colors"
+                          />
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
+                      <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                        Tự động điền sẵn cho cột thêm mới. Chiều cao, kích thước ngang và ngày dựng nhập riêng ở từng cột.
+                      </p>
+                      {rows.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={applyTemplateToAllRows}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50/80 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 text-[11px] font-semibold hover:bg-teal-100/80 dark:hover:bg-teal-950/70 transition cursor-pointer shrink-0"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Áp dụng mẫu cho {rows.length} cột đã thêm</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
+
+              {/* SECTION 3: KHI CÓ GPS THÌ HIỆN Ở CỘT TRÁI */}
+              {!noGps && poleListSection}
             </div>
 
-            {/* ================= CỘT PHẢI (~55%): BẢN ĐỒ GIS VỆ TINH ================= */}
-            <div
-              className={`md:col-span-7 flex-col h-80 md:h-auto min-h-[520px] max-md:min-h-0 relative bg-blue-50 border-t md:border-t-0 ${
-                noGps ? 'hidden' : 'flex'
-              }`}
-            >
-              <div ref={mapContainerRef} className="w-full h-full" />
+            {/* ================= CỘT PHẢI (~58%): BẢN ĐỒ GIS HOẶC DANH SÁCH CỘT (CHƯA BIẾT GPS) ================= */}
+            <div className="md:col-span-7 min-h-0 flex flex-col md:min-h-[520px] border-t md:border-t-0 border-slate-200 dark:border-slate-800 relative">
+              {noGps && (
+                <div className="flex-1 min-h-0 p-5 overflow-y-auto bg-slate-50/40 dark:bg-slate-900/40 text-xs text-slate-800 dark:text-slate-200">
+                  {poleListSection}
+                </div>
+              )}
+              <div
+                className={`flex-1 flex-col h-80 md:h-auto min-h-[520px] max-md:min-h-0 relative bg-blue-50 ${
+                  noGps ? 'hidden' : 'flex'
+                }`}
+              >
+                <div ref={mapContainerRef} className="w-full h-full" />
 
               {/* Map overlay legend */}
               <CollapsibleMapLegend
@@ -1418,6 +1943,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                   <span>Tuyến chưa có đường. Click bản đồ hoặc bấm Thêm Cột để đặt cột; đường sẽ vẽ khi có từ 2 cột.</span>
                 </div>
               ) : null}
+              </div>
             </div>
           </div>
 
