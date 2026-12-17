@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
 import createSagaMiddleware from 'redux-saga'
@@ -10,11 +10,12 @@ import {
   planSave,
   rowDays,
   runPreview,
-  startsOnWeek,
+  recurringWeeks,
   toggleCell,
   updateCell,
   type SaveApi,
 } from '../../utils/work-schedule/recurringGrid'
+import { CalendarGrid } from '../../pages/work-schedule/components/CalendarGrid'
 import type { SurveyRecurringItem } from '../../types/survey-schedules/recurring'
 
 const item = (over: Partial<SurveyRecurringItem>): SurveyRecurringItem => ({
@@ -141,36 +142,41 @@ describe('recurring grid — save diff', () => {
 })
 
 describe('recurring grid — run date preview (backend SurveyScheduleCalendar)', () => {
-  const wedMorning = new Date(2026, 11, 2, 10, 0) // Thứ Tư 02/12/2026
-  const thuEvening = new Date(2026, 11, 3, 18, 0) // Thứ Năm 03/12/2026, sau 17:00
+  const wedMorning = new Date("2026-12-02T10:00:00+07:00") // Thứ Tư 02/12/2026
+  const thuEvening = new Date("2026-12-03T18:00:00+07:00") // Thứ Năm 03/12/2026, sau 17:00
   const active = { assignedTo: null, note: '', isActive: true }
 
   it('before Thursday 17:00 starts next Monday, after that the Monday after', () => {
-    expect(startsOnWeek(wedMorning).getDate()).toBe(7)
-    expect(startsOnWeek(thuEvening).getDate()).toBe(14)
+    expect(recurringWeeks(wedMorning)).toMatchObject({ editableStart: '2026-12-07', lockedStart: '2026-11-30' })
+    expect(recurringWeeks(new Date('2026-12-03T09:59:59Z')).editableStart).toBe('2026-12-07')
+    expect(recurringWeeks(new Date('2026-12-03T10:00:00Z'))).toEqual({
+      editableStart: '2026-12-14', editableEnd: '2026-12-20',
+      lockedStart: '2026-12-07', lockedEnd: '2026-12-13',
+    })
+    expect(recurringWeeks(thuEvening).editableStart).toBe('2026-12-14')
   })
 
   it('new cell → first run on its weekday of the starting week', () => {
-    expect(runPreview(active, 3, undefined, wedMorning)).toEqual({ kind: 'first', date: '2026-12-09' })
-    expect(runPreview(active, 3, undefined, thuEvening)).toEqual({ kind: 'first', date: '2026-12-16' })
+    expect(runPreview(active, 3, undefined, wedMorning)).toEqual({ kind: 'scheduled', date: '2026-12-09' })
+    expect(runPreview(active, 3, undefined, thuEvening)).toEqual({ kind: 'scheduled', date: '2026-12-16' })
   })
 
   it('saved schedule not started yet → its first_occurrence_date', () => {
     expect(runPreview(active, 1, item({ first_occurrence_date: '2026-12-07' }), wedMorning)).toEqual({
-      kind: 'first',
+      kind: 'scheduled',
       date: '2026-12-07',
     })
   })
 
-  it('saved schedule already running → next date on its weekday', () => {
+  it('saved schedule already running → the date in the editable week', () => {
     expect(
       runPreview(active, 5, item({ day_of_week: 5, first_occurrence_date: '2026-11-13' }), wedMorning)
-    ).toEqual({ kind: 'next', date: '2026-12-04' })
+    ).toEqual({ kind: 'scheduled', date: '2026-12-11' })
   })
 
   it('reactivating a paused schedule restarts like a new one; a paused cell has no date', () => {
     expect(runPreview(active, 2, item({ day_of_week: 2, is_active: false }), wedMorning)).toEqual({
-      kind: 'first',
+      kind: 'scheduled',
       date: '2026-12-08',
     })
     expect(runPreview({ ...active, isActive: false }, 2, undefined, wedMorning)).toEqual({
@@ -178,6 +184,35 @@ describe('recurring grid — run date preview (backend SurveyScheduleCalendar)',
       date: null,
     })
   })
+})
+
+it('moves the draft preview to the next editable week while the work calendar is open', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-17T09:59:58Z'))
+  try {
+    const view = render(
+      <CalendarGrid
+        currentMonth={11}
+        currentYear={2026}
+        cases={[]}
+        filterPhase="all"
+        onSelectCase={() => {}}
+        onAddOnDate={() => {}}
+        recurringSchedules={[item({})]}
+      />
+    )
+    const day = (date: string) => within(screen.getByTitle(`Tạo lịch mới cho ngày ${date}`).parentElement!.parentElement!)
+    expect(day('2026-12-21').getByText('SRS-001')).toBeInTheDocument()
+    expect(day('2026-12-28').queryByText('SRS-001')).not.toBeInTheDocument()
+
+    act(() => vi.advanceTimersByTime(15_000))
+    expect(day('2026-12-21').queryByText('SRS-001')).not.toBeInTheDocument()
+    expect(day('2026-12-28').getByText('SRS-001')).toBeInTheDocument()
+
+    view.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 const apiError = (status: number, code: string) =>
@@ -300,6 +335,18 @@ describe('RecurringSurveyModal', () => {
       })
     }
     expect(api.patchRecurringSurveySchedule).not.toHaveBeenCalled()
+  })
+
+  it('shows the frozen and editable weeks after Thursday 17:00', async () => {
+    vi.setSystemTime(new Date('2026-12-17T10:05:00Z'))
+    try {
+      renderModal()
+      await screen.findByRole('button', { name: 'Tuyến 1 – Thứ Hai', pressed: true })
+      expect(screen.getByText('Đã chốt 21/12/2026 – 27/12/2026')).toBeInTheDocument()
+      expect(screen.getByText('Áp dụng từ tuần 28/12/2026 – 03/01/2027')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('locks the grid and settings while saving so edits are not overwritten', async () => {

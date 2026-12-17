@@ -11,7 +11,6 @@ import type {
   PatchSurveyRecurringRequest,
   SurveyRecurringItem,
 } from '../../types/survey-schedules/recurring'
-import { getLocalTodayYmd } from './scheduleRules'
 
 export const WEEK_DAYS = [
   { value: 1, label: 'Thứ Hai', short: 'T2' },
@@ -189,34 +188,32 @@ export function planSave(
   return ops
 }
 
-// --- Ngày sinh phiếu --------------------------------------------------------------------------
-// Sao theo backend `SurveyScheduleCalendar`: lịch bắt đầu từ thứ Hai tuần sau nếu lưu trước 17:00 thứ Năm,
-// không thì từ thứ Hai tuần sau nữa; lần đầu = thứ Hai đó + (thứ − 1). Bật lại lịch đang tạm dừng cũng tính lại
-// như vậy. Giờ lấy theo máy người dùng (giả định cùng múi giờ với địa bàn xã).
+// Giờ lịch khảo sát tại Việt Nam (UTC+07:00). Dùng bộ getter UTC sau khi dịch giờ để
+// các phép tính ngày không lệ thuộc múi giờ hoặc giờ mùa hè trên máy quản lý.
+const addDays = (d: Date, n: number): Date => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + n))
+const ymd = (d: Date): string => d.toISOString().slice(0, 10)
 
-const addDays = (d: Date, n: number): Date => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
-
-/** Thứ của một ngày theo quy ước lưới (1 = Thứ Hai … 7 = Chủ Nhật) */
-const isoDay = (d: Date): number => ((d.getDay() + 6) % 7) + 1
-
-const weekStart = (d: Date): Date => addDays(d, 1 - isoDay(d))
-
-/** Thứ Hai của tuần đầu tiên lịch được sinh phiếu, nếu lưu vào lúc `now` */
-export function startsOnWeek(now: Date): Date {
-  const monday = weekStart(now)
+export function recurringWeeks(now: Date) {
+  const local = new Date(now.getTime() + 7 * 60 * 60 * 1000)
+  const monday = addDays(local, -((local.getUTCDay() + 6) % 7))
   const cutoff = addDays(monday, 3)
-  cutoff.setHours(17, 0, 0, 0)
-  return addDays(monday, now < cutoff ? 7 : 14)
+  cutoff.setUTCHours(17)
+  const closed = local >= cutoff
+  const editable = addDays(monday, closed ? 14 : 7)
+  const locked = addDays(monday, closed ? 7 : 0)
+  return {
+    editableStart: ymd(editable),
+    editableEnd: ymd(addDays(editable, 6)),
+    lockedStart: ymd(locked),
+    lockedEnd: ymd(addDays(locked, 6)),
+  }
 }
 
 export interface RunPreview {
-  /** `first`: lịch mới / bật lại — lần đầu; `next`: lịch đang chạy — lần tới; `paused`: không sinh phiếu */
-  kind: 'first' | 'next' | 'paused'
-  /** YYYY-MM-DD, null khi tạm dừng */
+  kind: 'scheduled' | 'paused'
   date: string | null
 }
 
-/** Ngày ô sẽ sinh phiếu: lịch đang chạy thì lần tới, lịch mới hoặc bật lại thì lần đầu sau khi lưu. */
 export function runPreview(
   cell: GridCell,
   day: number,
@@ -224,13 +221,10 @@ export function runPreview(
   now: Date = new Date()
 ): RunPreview {
   if (!cell.isActive) return { kind: 'paused', date: null }
-  if (!saved || saved.is_active === false) {
-    return { kind: 'first', date: getLocalTodayYmd(addDays(startsOnWeek(now), day - 1)) }
-  }
-  const today = getLocalTodayYmd(now)
-  const first = saved.first_occurrence_date
-  if (first && first >= today) return { kind: 'first', date: first }
-  return { kind: 'next', date: getLocalTodayYmd(addDays(now, (day - isoDay(now) + 7) % 7)) }
+  const { editableStart } = recurringWeeks(now)
+  const editableDate = ymd(addDays(new Date(editableStart), day - 1))
+  const savedDate = saved?.is_active !== false ? saved?.first_occurrence_date : null
+  return { kind: 'scheduled', date: savedDate && savedDate > editableDate ? savedDate : editableDate }
 }
 
 // --- Lưu ------------------------------------------------------------------------------------
