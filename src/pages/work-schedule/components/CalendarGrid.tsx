@@ -18,6 +18,7 @@ interface CalendarGridProps {
   recurringSchedules?: SurveyRecurringItem[]
   /** Callback mở modal quản lý lịch định kỳ khi click vào thẻ dự kiến */
   onOpenRecurringSurveyModal?: () => void
+  onRefreshPublishedOrders?: () => void
 }
 
 const WEEKDAYS = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật']
@@ -32,6 +33,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   highlightedWorkOrderId = null,
   recurringSchedules = [],
   onOpenRecurringSurveyModal,
+  onRefreshPublishedOrders,
 }) => {
   // Tính toán số ngày và padding của tháng
   const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay()
@@ -126,14 +128,28 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   const hasRecurringSchedules = recurringSchedules.length > 0
   useEffect(() => {
     if (!hasRecurringSchedules) return
+    const monthStart = new Date(Date.UTC(currentYear, currentMonth, 1)).toISOString().slice(0, 10)
+    const monthEnd = new Date(Date.UTC(currentYear, currentMonth + 1, 0)).toISOString().slice(0, 10)
+    let lastRefresh = -Infinity
     const checkCutoff = () => {
-      const windowNow = recurringWeeks(new Date())
+      const now = new Date()
+      const windowNow = recurringWeeks(now)
       setRecurringWindow((previous) => previous.editableStart === windowNow.editableStart ? previous : windowNow)
+      if (
+        windowNow.nextWeekIsLocked &&
+        windowNow.lockedStart <= monthEnd &&
+        windowNow.lockedEnd >= monthStart &&
+        now.getTime() - lastRefresh >= 60_000 &&
+        document.visibilityState === 'visible'
+      ) {
+        lastRefresh = now.getTime()
+        onRefreshPublishedOrders?.()
+      }
     }
     checkCutoff()
     const timer = window.setInterval(checkCutoff, 15_000)
     return () => window.clearInterval(timer)
-  }, [hasRecurringSchedules])
+  }, [hasRecurringSchedules, currentMonth, currentYear, onRefreshPublishedOrders])
 
   return (
     <div className="ops-rise bg-white rounded-[20px] shadow-ops overflow-x-auto">

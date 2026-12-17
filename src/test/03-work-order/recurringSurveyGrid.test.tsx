@@ -142,8 +142,8 @@ describe('recurring grid — save diff', () => {
 })
 
 describe('recurring grid — run date preview (backend SurveyScheduleCalendar)', () => {
-  const wedMorning = new Date("2026-12-02T10:00:00+07:00") // Thứ Tư 02/12/2026
-  const thuEvening = new Date("2026-12-03T18:00:00+07:00") // Thứ Năm 03/12/2026, sau 17:00
+  const wedMorning = new Date('2026-12-02T10:00:00+07:00') // Thứ Tư 02/12/2026
+  const thuEvening = new Date('2026-12-03T18:00:00+07:00') // Thứ Năm 03/12/2026, sau 17:00
   const active = { assignedTo: null, note: '', isActive: true }
 
   it('before Thursday 17:00 starts next Monday, after that the Monday after', () => {
@@ -151,7 +151,7 @@ describe('recurring grid — run date preview (backend SurveyScheduleCalendar)',
     expect(recurringWeeks(new Date('2026-12-03T09:59:59Z')).editableStart).toBe('2026-12-07')
     expect(recurringWeeks(new Date('2026-12-03T10:00:00Z'))).toEqual({
       editableStart: '2026-12-14', editableEnd: '2026-12-20',
-      lockedStart: '2026-12-07', lockedEnd: '2026-12-13',
+      lockedStart: '2026-12-07', lockedEnd: '2026-12-13', nextWeekIsLocked: true,
     })
     expect(recurringWeeks(thuEvening).editableStart).toBe('2026-12-14')
   })
@@ -189,6 +189,7 @@ describe('recurring grid — run date preview (backend SurveyScheduleCalendar)',
 it('moves the draft preview to the next editable week while the work calendar is open', () => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-12-17T09:59:58Z'))
+  const refresh = vi.fn()
   try {
     const view = render(
       <CalendarGrid
@@ -199,15 +200,22 @@ it('moves the draft preview to the next editable week while the work calendar is
         onSelectCase={() => {}}
         onAddOnDate={() => {}}
         recurringSchedules={[item({})]}
+        onRefreshPublishedOrders={refresh}
       />
     )
     const day = (date: string) => within(screen.getByTitle(`Tạo lịch mới cho ngày ${date}`).parentElement!.parentElement!)
     expect(day('2026-12-21').getByText('SRS-001')).toBeInTheDocument()
     expect(day('2026-12-28').queryByText('SRS-001')).not.toBeInTheDocument()
+    expect(refresh).not.toHaveBeenCalled()
 
     act(() => vi.advanceTimersByTime(15_000))
     expect(day('2026-12-21').queryByText('SRS-001')).not.toBeInTheDocument()
     expect(day('2026-12-28').getByText('SRS-001')).toBeInTheDocument()
+    expect(refresh).toHaveBeenCalledTimes(1)
+
+    // The first fetch can run before the job. Keep checking for the published orders.
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(refresh).toHaveBeenCalledTimes(2)
 
     view.unmount()
   } finally {

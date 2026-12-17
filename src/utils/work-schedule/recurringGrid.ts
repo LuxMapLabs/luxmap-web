@@ -206,6 +206,7 @@ export function recurringWeeks(now: Date) {
     editableEnd: ymd(addDays(editable, 6)),
     lockedStart: ymd(locked),
     lockedEnd: ymd(addDays(locked, 6)),
+    nextWeekIsLocked: closed,
   }
 }
 

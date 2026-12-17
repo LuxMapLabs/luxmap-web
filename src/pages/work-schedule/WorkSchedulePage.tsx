@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useCallback, useState, useEffect, useRef } from 'react'
 import { shallowEqual, useDispatch, useSelector } from 'react-redux'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -99,8 +99,7 @@ export const WorkSchedulePage: React.FC = () => {
     (currentUser?.commune_ids?.[0] !== '*' ? currentUser?.commune_ids?.[0] : '') ||
     ''
 
-  // Tự động tải danh sách lịch làm việc và danh sách kỹ sư từ máy chủ theo tháng được chọn
-  useEffect(() => {
+  const loadMonthOrders = useCallback(() => {
     const startOfMonth = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-01`
     const lastDay = new Date(currentYear, currentMonth + 1, 0).getDate()
     const endOfMonth = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(
@@ -113,10 +112,12 @@ export const WorkSchedulePage: React.FC = () => {
         scheduled_to: endOfMonth,
       })
     )
+  }, [dispatch, currentMonth, currentYear])
 
-    // Tải danh sách kỹ sư hiện trường theo địa bàn xã của người dùng
+  useEffect(() => {
+    loadMonthOrders()
     if (activeCommuneId) dispatch(fetchAssigneesRequest(activeCommuneId))
-  }, [dispatch, currentMonth, currentYear, activeCommuneId])
+  }, [dispatch, loadMonthOrders, activeCommuneId])
 
   const location = useLocation()
 
@@ -910,6 +911,7 @@ export const WorkSchedulePage: React.FC = () => {
           onAddOnDate={(dateStr) => handleOpenCreateManual(dateStr)}
           highlightedWorkOrderId={highlightedWoId}
           recurringSchedules={recurringSchedules}
+          onRefreshPublishedOrders={loadMonthOrders}
           onOpenRecurringSurveyModal={() => setIsRecurringSurveyOpen(true)}
         />
       </div>
