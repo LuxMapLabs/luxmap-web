@@ -136,14 +136,13 @@ export const SegmentDetailModal: React.FC<SegmentDetailModalProps> = ({
               {segmentPoles.filter((p) => !onlyFaults || (panel?.poles.find((f) => f.properties.pole_id === p.pole_id)?.properties.open_fault_count || 0) > 0).map((p) => (
                 <button
                   type="button"
-                  title={p.external_ref || undefined}
                   onClick={() => { navigate(`/gis-map?pole=${encodeURIComponent(p.pole_id || '')}`); onClose() }}
                   disabled={!p.location}
                   key={p.pole_id}
                   className="w-full text-left disabled:opacity-60 p-2.5 px-3 flex items-center justify-between gap-3 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/50"
                 >
                   <span className="font-bold font-mono text-slate-900 dark:text-slate-100">
-                    {numbers.has(p.pole_id || '') && `Cột ${numbers.get(p.pole_id || '')} · `}{p.pole_id || '-'}
+                    {numbers.has(p.pole_id || '') && `Cột ${numbers.get(p.pole_id || '')} · `}{p.external_ref || 'Chưa cấp mã'}
                   </span>
                   <div className="flex items-center gap-3">
                     {p.feeder_id && (

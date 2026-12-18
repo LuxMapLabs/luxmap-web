@@ -1,3 +1,4 @@
+import { lampCodeLabel } from '../../../utils/assets/fixtureLabel'
 import React from 'react'
 import { AlertTriangle, Lightbulb } from 'lucide-react'
 import type { WorkOrderStatus } from '../../../types/common/enums'
@@ -104,7 +105,7 @@ export const FixtureChangesPanel: React.FC<FixtureChangesPanelProps> = ({ items,
                       {stage === 'applied' && item.new_fixture_id && (
                         <>
                           <span className="text-slate-500">Mã bộ đèn mới</span>
-                          <span className="font-mono text-emerald-800">{item.new_fixture_id}</span>
+                          <span className="font-mono text-emerald-800">{lampCodeLabel(item.lamp_code)}</span>
                         </>
                       )}
                     </div>

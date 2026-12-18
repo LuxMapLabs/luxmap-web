@@ -13,3 +13,6 @@ export function changedLabelFields(current: LabelFields, next: LabelFields): Lab
   }
   return changed
 }
+
+/** Mã bộ đèn hiển thị cho người dùng là `lamp_code`; `fixture_id` chỉ là khóa nội bộ cho logic. */
+export const lampCodeLabel = (lampCode?: string | null): string => lampCode?.trim() || 'Chưa cấp mã'

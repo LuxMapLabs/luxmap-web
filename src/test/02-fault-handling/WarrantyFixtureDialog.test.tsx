@@ -87,8 +87,8 @@ describe('Dashboard — bấm hàng ở tab Bảo hành bóng đèn mở chi ti�
     vi.mocked(assetAPI.getPoleAssetDetail).mockResolvedValue(poleDetail('FIX-0330'))
     renderCard([item()])
 
-    fireEvent.click(screen.getByText('FIX-0330').closest('tr')!)
-    expect(screen.getByText(/Đang tải thông tin bóng FIX-0330/)).toBeTruthy()
+    fireEvent.click(screen.getByText('IOT-009').closest('tr')!)
+    expect(screen.getByText(/Đang tải thông tin bóng đèn/)).toBeTruthy()
 
     expect(await screen.findByText('Đèn LED Chiếu Sáng Đường Phố')).toBeTruthy()
     expect(screen.getByText('Rạng Đông')).toBeTruthy()
@@ -99,7 +99,7 @@ describe('Dashboard — bấm hàng ở tab Bảo hành bóng đèn mở chi ti�
     vi.mocked(assetAPI.getPoleAssetDetail).mockResolvedValue(poleDetail('FIX-NEW'))
     renderCard([item()])
 
-    fireEvent.click(screen.getByText('FIX-0330').closest('tr')!)
+    fireEvent.click(screen.getByText('IOT-009').closest('tr')!)
     expect(await screen.findByText('Bóng này không còn lắp trên cột')).toBeTruthy()
   })
 
@@ -109,7 +109,7 @@ describe('Dashboard — bấm hàng ở tab Bảo hành bóng đèn mở chi ti�
       .mockResolvedValueOnce(poleDetail('FIX-0330'))
     renderCard([item()])
 
-    fireEvent.click(screen.getByText('FIX-0330').closest('tr')!)
+    fireEvent.click(screen.getByText('IOT-009').closest('tr')!)
     expect(await screen.findByText('Không tải được thông tin bóng')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Tải lại' }))
@@ -119,7 +119,7 @@ describe('Dashboard — bấm hàng ở tab Bảo hành bóng đèn mở chi ti�
 
   it('hàng thiếu mã cột hoặc mã bóng thì không bấm được', () => {
     renderCard([item({ fixture_id: null })])
-    fireEvent.click(screen.getByText('Chưa gán mã').closest('tr')!)
+    fireEvent.click(screen.getByText('IOT-009').closest('tr')!)
     expect(assetAPI.getPoleAssetDetail).not.toHaveBeenCalled()
   })
 })

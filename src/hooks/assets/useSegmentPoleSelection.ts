@@ -28,7 +28,7 @@ export const toPickablePoles = (poles: PoleListItem[], currentSegmentId?: string
     })
     .map((p) => ({
       id: p.pole_id as string,
-      code: p.pole_id || undefined,
+      code: p.external_ref || p.pole_id || undefined,
       coord: [p.location.lng, p.location.lat] as [number, number],
     }))
 

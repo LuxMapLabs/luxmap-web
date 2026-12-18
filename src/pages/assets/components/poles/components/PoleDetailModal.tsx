@@ -1,5 +1,4 @@
-import { Copy } from 'lucide-react'
-import { toast } from 'sonner'
+import { lampCodeLabel } from '../../../../../utils/assets/fixtureLabel'
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React from 'react'
 import { createPortal } from 'react-dom'
@@ -18,7 +17,6 @@ import {
   formatPoleMaterial,
   formatPoleOwnership,
   formatPoleShape,
-  getPoleShapeMeasurementLabel,
 } from '../../../../../utils/assets/polePhysical'
 
 interface PoleDetailModalProps {
@@ -98,7 +96,7 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-bold text-white text-base">{pole.pole_id}</h3>
+                <h3 className="font-bold text-white text-base">{pole.external_ref || 'Chưa cấp mã'}</h3>
                 <StatusBadge type="fixture" status={displayFixtureStatus} label={displayFixtureLabel} size="sm" />
                 {pole.is_owned && (
                   <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold border bg-teal-50 text-teal-800 border-teal-200/80">
@@ -123,12 +121,6 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
 
         {/* Body Info Cards */}
         <div className="p-6 space-y-4 max-h-[75dvh] md:max-h-[75vh] max-md:max-h-[65dvh] overflow-y-auto">
-          <div className="flex justify-between items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-            <span>Mã khảo sát:</span>
-            <span className="font-mono flex items-center gap-2">{pole.external_ref || '-'}
-              {pole.external_ref && <button type="button" aria-label="Sao chép mã khảo sát" onClick={() => navigator.clipboard?.writeText(pole.external_ref || '').then(() => toast.success('Đã sao chép mã khảo sát'), () => toast.error('Không thể sao chép mã khảo sát'))}><Copy className="w-3.5 h-3.5" /></button>}
-            </span>
-          </div>
           {/* Bộ đèn đang gắn: chỉ tóm tắt, chi tiết xem ở popup bộ đèn */}
           <div className="p-4 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
             <div className="flex flex-col gap-1 min-w-0 text-xs">
@@ -138,7 +130,7 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
                 {pole.active_fixture ? (
                   <>
                     <span className="font-mono font-bold text-slate-800 dark:text-slate-100 truncate">
-                      {pole.active_fixture.fixture_id || '-'}
+                      {lampCodeLabel(pole.active_fixture.lamp_code)}
                     </span>
                     <span className="text-slate-400">·</span>
                     <span className="text-slate-600 dark:text-slate-300">{lampCount ? `${lampCount} bóng` : '-'}</span>
@@ -156,10 +148,6 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
                   </span>
                   <span>
                     Model: <strong className="text-slate-800 dark:text-slate-100">{pole.active_fixture.lamp_model || '—'}</strong>
-                  </span>
-                  <span>
-                    Mã đèn:{' '}
-                    <strong className="font-mono text-slate-800 dark:text-slate-100">{pole.active_fixture.lamp_code || '—'}</strong>
                   </span>
                 </div>
               )}
@@ -235,16 +223,9 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
             <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-slate-600 dark:text-slate-300">
               <div className="min-w-0">
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Chất liệu trụ</span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <strong className="text-slate-800 dark:text-slate-100 break-words">
-                    {formatPoleMaterial(pole.material, pole.material_other)}
-                  </strong>
-                  {pole.material === 'other' && pole.material_other?.trim() && (
-                    <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700/70 text-[10px] font-medium text-slate-600 dark:text-slate-300">
-                      Khác
-                    </span>
-                  )}
-                </div>
+                <strong className="text-slate-800 dark:text-slate-100 break-words">
+                  {formatPoleMaterial(pole.material)}
+                </strong>
               </div>
               <div>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Chiều cao trụ</span>
@@ -254,28 +235,15 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
               </div>
               <div className="min-w-0">
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Tiết diện trụ</span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <strong className="text-slate-800 dark:text-slate-100 break-words">
-                    {formatPoleShape(pole.cross_section_shape, pole.cross_section_shape_other)}
-                  </strong>
-                  {pole.cross_section_shape === 'other' && pole.cross_section_shape_other?.trim() && (
-                    <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700/70 text-[10px] font-medium text-slate-600 dark:text-slate-300">
-                      Khác
-                    </span>
-                  )}
-                </div>
+                <strong className="text-slate-800 dark:text-slate-100 break-words">
+                  {formatPoleShape(pole.cross_section_shape)}
+                </strong>
               </div>
               <div>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Kích thước ngang</span>
                 <strong className="text-slate-800 dark:text-slate-100 tabular-nums">
                   {pole.cross_section_size_mm != null ? `${pole.cross_section_size_mm} mm` : '-'}
                 </strong>
-                {pole.cross_section_size_mm != null &&
-                  getPoleShapeMeasurementLabel(pole.cross_section_shape) && (
-                    <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">
-                      ({getPoleShapeMeasurementLabel(pole.cross_section_shape)})
-                    </span>
-                  )}
               </div>
             </div>
           </div>

@@ -258,11 +258,11 @@ export const CitizenReviewTable: React.FC<CitizenReviewTableProps> = ({
                     <td className="py-3 px-3.5">
                       {(() => {
                         const externalRef = item.pole_id ? poleCodeMap.get(item.pole_id) : null
-                        const primaryCode = item.pole_id || '-'
+                        const primaryCode = externalRef || item.pole_id || '-'
 
                         return (
                           <div>
-                            <div title={externalRef || undefined} className="font-mono font-bold text-blue-600 dark:text-blue-400 text-xs">
+                            <div className="font-mono font-bold text-blue-600 dark:text-blue-400 text-xs">
                               {primaryCode}
                             </div>
                             {showCommune && (

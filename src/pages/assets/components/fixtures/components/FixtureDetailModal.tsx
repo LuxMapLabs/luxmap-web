@@ -1,3 +1,4 @@
+import { lampCodeLabel } from '../../../../../utils/assets/fixtureLabel'
 import React from 'react'
 import { createPortal } from 'react-dom'
 import { X, Lightbulb, Zap, Calendar, ShieldCheck, ShieldAlert, Pencil } from 'lucide-react'
@@ -25,7 +26,7 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
   const lampCount = fixture.lamp_count || 0
   const lampWatt = fixture.lamp_watt || 0
   const totalWatt = lampCount && lampWatt ? `${lampCount * lampWatt} W` : '-'
-  const fixtureCode = fixture.fixture_id || '-'
+  const fixtureCode = lampCodeLabel(fixture.lamp_code)
 
   // Bảo hành theo warranty_status của backend (một định nghĩa duy nhất); unknown = chưa ghi nhận, không phải còn hạn
   const warrantyStatus = fixture.warranty_status ?? 'unknown'
@@ -61,7 +62,7 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
               </h3>
               {fixture.pole_external_ref && (
                 <p className="text-xs text-teal-50/90 mt-0.5">
-                  Cột <span className="font-mono font-bold">{fixture.pole_id}</span>
+                  Cột <span className="font-mono font-bold">{fixture.pole_external_ref}</span>
                 </p>
               )}
             </div>
@@ -138,7 +139,6 @@ export const FixtureDetailModal: React.FC<FixtureDetailModalProps> = ({
             {[
               { label: 'Hãng sản xuất', value: fixture.manufacturer, mono: false },
               { label: 'Model', value: fixture.lamp_model, mono: false },
-              { label: 'Mã đèn', value: fixture.lamp_code, mono: true },
             ].map((field) => (
               <div
                 key={field.label}

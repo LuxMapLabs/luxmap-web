@@ -13,10 +13,8 @@ export const poleUpdateRequest = (updated: PoleListItem): UpdatePoleRequest => (
   install_date: updated.install_date,
   managing_unit: updated.managing_unit,
   is_owned: updated.is_owned,
-  material: updated.material as UpdatePoleRequest['material'],
-  material_other: updated.material_other,
+  material: updated.material,
   height_m: updated.height_m,
   cross_section_size_mm: updated.cross_section_size_mm,
-  cross_section_shape: updated.cross_section_shape as UpdatePoleRequest['cross_section_shape'],
-  cross_section_shape_other: updated.cross_section_shape_other,
+  cross_section_shape: updated.cross_section_shape,
 })

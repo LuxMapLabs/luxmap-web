@@ -276,7 +276,7 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
         type: 'Feature',
         properties: {
           id: p.pole_id,
-          code: p.pole_id || '',
+          code: p.external_ref || '',
           cabinet_id: p.cabinet_id || p.feeder_id,
         },
         geometry: {
@@ -431,11 +431,9 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
       managing_unit: parsedRegister.values.managing_unit,
       is_owned: parsedPhysical.values.is_owned,
       material: parsedPhysical.values.material,
-      material_other: parsedPhysical.values.material_other,
       height_m: parsedPhysical.values.height_m,
       cross_section_size_mm: parsedPhysical.values.cross_section_size_mm,
       cross_section_shape: parsedPhysical.values.cross_section_shape,
-      cross_section_shape_other: parsedPhysical.values.cross_section_shape_other,
       // Kiểu sinh từ BE chưa cho location null, nhưng cột chưa có GPS thì BE trả null
       location: validatedCoords
         ? { lat: validatedCoords.lat, lng: validatedCoords.lng }
@@ -452,7 +450,7 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
       <AssetModalHeader
         icon={<Edit3 className="w-5 h-5" />}
         accent="blue"
-        title={`Chỉnh sửa cột đèn: ${pole.pole_id || '-'}`}
+        title={`Chỉnh sửa cột đèn: ${pole.external_ref || 'Chưa cấp mã'}`}
         subtitle="Hiệu chỉnh thông số kỹ thuật, kết cấu trụ và vị trí trên bản đồ"
         onClose={onClose}
       />

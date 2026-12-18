@@ -46,12 +46,11 @@ const cabinets = [
 const search = (query: string) => searchAllCategories({ query, segmentsList, cabinets, poles })
 
 describe('Tìm kiếm Bản đồ GIS: khớp theo mã người dùng thấy, không theo mã nội bộ', () => {
-  it('tìm theo cả mã khảo sát và pole_id, tiêu đề luôn là pole_id', () => {
+  it('gõ mã cột hiển thị: ra đúng cột đó, tiêu đề là mã hiển thị', () => {
     const poleHits = search('POLE-0056').filter((r) => r.category === 'pole')
-    expect(poleHits).toHaveLength(2)
+    expect(poleHits).toHaveLength(1)
     expect(poleHits[0].id).toBe('POLE-0012')
-    expect(poleHits[0].title).toBe('POLE-0012')
-    expect(poleHits[1].title).toBe('POLE-0056')
+    expect(poleHits[0].title).toBe('POLE-0056')
     expect(poleHits[0].subtitle).toBe('Tuyến B')
   })
 

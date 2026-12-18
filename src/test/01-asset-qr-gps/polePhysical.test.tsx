@@ -125,10 +125,10 @@ const basePole: PoleListItem = {
   near_sensitive_poi: false,
   location: { lat: 10.852313, lng: 106.83941 },
   is_owned: true,
-  material: 'reinforced_concrete',
+  material: 'Bê tông cốt thép',
   height_m: 8.5,
   cross_section_size_mm: 200,
-  cross_section_shape: 'round',
+  cross_section_shape: 'Tròn',
   updated_at: '2026-12-01T00:00:00Z',
 }
 
@@ -147,79 +147,41 @@ const renderWithStore = (ui: React.ReactElement) => {
 }
 
 describe('polePhysical helper', () => {
-  it('chuyển dữ liệu BE ↔ draft và format tiếng Việt (kể cả tên tự nhập khi Khác)', () => {
+  it('chuyển dữ liệu BE ↔ draft và format chữ tự do', () => {
     expect(toPolePhysicalDraft(null)).toEqual({
       is_owned: false,
       material: '',
-      material_other: '',
       height_m: '',
       cross_section_size_mm: '',
       cross_section_shape: '',
-      cross_section_shape_other: '',
     })
     expect(toPolePhysicalDraft(basePole)).toEqual({
       is_owned: true,
-      material: 'reinforced_concrete',
-      material_other: '',
+      material: 'Bê tông cốt thép',
       height_m: '8.5',
       cross_section_size_mm: '200',
-      cross_section_shape: 'round',
-      cross_section_shape_other: '',
-    })
-    expect(
-      toPolePhysicalDraft({
-        ...basePole,
-        material: 'other',
-        material_other: 'Composite',
-        cross_section_shape: 'other',
-        cross_section_shape_other: 'Lục giác',
-      })
-    ).toMatchObject({
-      material: 'other',
-      material_other: 'Composite',
-      cross_section_shape: 'other',
-      cross_section_shape_other: 'Lục giác',
+      cross_section_shape: 'Tròn',
     })
 
-    // Đổi từ Khác sang lựa chọn chuẩn -> tự xóa tên tự nhập
-    const updatedDraft = updatePolePhysicalDraft(
-      toPolePhysicalDraft({
-        ...basePole,
-        material: 'other',
-        material_other: 'Composite',
-        cross_section_shape: 'other',
-        cross_section_shape_other: 'Lục giác',
-      }),
-      'material',
-      'steel'
-    )
-    expect(updatedDraft.material).toBe('steel')
-    expect(updatedDraft.material_other).toBe('')
-    expect(updatedDraft.cross_section_shape_other).toBe('Lục giác')
+    const updatedDraft = updatePolePhysicalDraft(toPolePhysicalDraft(basePole), 'material', 'Composite')
+    expect(updatedDraft.material).toBe('Composite')
+    expect(updatedDraft.cross_section_shape).toBe('Tròn')
 
-    expect(formatPoleMaterial('reinforced_concrete')).toBe('Bê tông cốt thép')
-    expect(formatPoleMaterial('wood')).toBe('Gỗ')
-    expect(formatPoleMaterial('steel')).toBe('Thép')
-    expect(formatPoleMaterial('other')).toBe('Khác')
-    expect(formatPoleMaterial('other', '  ')).toBe('Khác')
-    expect(formatPoleMaterial('other', 'Composite')).toBe('Composite')
-    expect(formatPoleShape('round')).toBe('Tròn')
-    expect(formatPoleShape('square')).toBe('Vuông')
-    expect(formatPoleShape('polygon')).toBe('Đa giác')
-    expect(formatPoleShape('other')).toBe('Khác')
-    expect(formatPoleShape('other', 'Lục giác')).toBe('Lục giác')
-    expect(formatPoleCrossSection('round', 200)).toBe('Tròn · 200 mm')
-    expect(formatPoleCrossSection('other', 200, 'Bát giác')).toBe('Bát giác · 200 mm')
+    expect(formatPoleMaterial('Composite')).toBe('Composite')
+    expect(formatPoleMaterial('  ')).toBe('-')
+    expect(formatPoleMaterial(null)).toBe('-')
+    expect(formatPoleShape('Lục giác')).toBe('Lục giác')
+    expect(formatPoleShape(undefined)).toBe('-')
+    expect(formatPoleCrossSection('Tròn', 200)).toBe('Tròn · 200 mm')
+    expect(formatPoleCrossSection('Bát giác', 200)).toBe('Bát giác · 200 mm')
     expect(formatPoleCrossSection(null, null)).toBe('-')
     expect(
       summarizePolePhysical({
         is_owned: true,
-        material: 'other',
-        material_other: 'Composite',
+        material: 'Composite',
         height_m: '9',
         cross_section_size_mm: '200',
-        cross_section_shape: 'other',
-        cross_section_shape_other: 'Lục giác',
+        cross_section_shape: 'Lục giác',
       })
     ).toBe('Tự sở hữu · Composite · 9 m · Lục giác · 200 mm')
     expect(formatPoleOwnership(true)).toBe('Tự sở hữu')
@@ -227,78 +189,44 @@ describe('polePhysical helper', () => {
     expect(formatPoleOwnership(undefined)).toBe('-')
   })
 
-  it('validate ô trống → null, nhận dấu phẩy thập phân, validate *_other ≤ 128 ký tự và bắt buộc tên/cách đo khi Khác có kích thước', () => {
+  it('validate ô trống → null, nhận dấu phẩy thập phân, cắt khoảng trắng và chữ tối đa 128 ký tự', () => {
     expect(parsePolePhysical(toPolePhysicalDraft(null))).toEqual({
       values: {
         is_owned: false,
         material: null,
-        material_other: null,
         height_m: null,
         cross_section_size_mm: null,
         cross_section_shape: null,
-        cross_section_shape_other: null,
-      },
-      error: null,
-    })
-
-    const comma = parsePolePhysical({
-      is_owned: true,
-      material: 'steel',
-      material_other: 'Không nên giữ lại',
-      height_m: '8,5',
-      cross_section_size_mm: '220',
-      cross_section_shape: 'square',
-      cross_section_shape_other: 'Không nên giữ lại',
-    })
-    expect(comma).toEqual({
-      values: {
-        is_owned: true,
-        material: 'steel',
-        material_other: null,
-        height_m: 8.5,
-        cross_section_size_mm: 220,
-        cross_section_shape: 'square',
-        cross_section_shape_other: null,
       },
       error: null,
     })
 
     expect(
       parsePolePhysical({
-        ...toPolePhysicalDraft(null),
-        material: 'other',
-        material_other: '  Composite sợi thủy tinh  ',
-        cross_section_shape: 'other',
-        cross_section_shape_other: '  Bát giác  ',
+        is_owned: true,
+        material: '  Composite sợi thủy tinh  ',
+        height_m: '8,5',
+        cross_section_size_mm: '220',
+        cross_section_shape: '  Bát giác - đo cạnh  ',
       })
     ).toEqual({
       values: {
-        is_owned: false,
-        material: 'other',
-        material_other: 'Composite sợi thủy tinh',
-        height_m: null,
-        cross_section_size_mm: null,
-        cross_section_shape: 'other',
-        cross_section_shape_other: 'Bát giác',
+        is_owned: true,
+        material: 'Composite sợi thủy tinh',
+        height_m: 8.5,
+        cross_section_size_mm: 220,
+        cross_section_shape: 'Bát giác - đo cạnh',
       },
       error: null,
     })
 
     expect(
-      parsePolePhysical({
-        ...toPolePhysicalDraft(null),
-        material: 'other',
-        material_other: 'a'.repeat(129),
-      }).error
-    ).toBe('Tên chất liệu khác tối đa 128 ký tự.')
+      parsePolePhysical({ ...toPolePhysicalDraft(null), material: 'a'.repeat(129) }).error
+    ).toBe('Chất liệu trụ tối đa 128 ký tự.')
 
     expect(
-      parsePolePhysical({
-        ...toPolePhysicalDraft(null),
-        cross_section_shape: 'other',
-        cross_section_shape_other: 'b'.repeat(129),
-      }).error
-    ).toBe('Tên hình dạng tiết diện khác tối đa 128 ký tự.')
+      parsePolePhysical({ ...toPolePhysicalDraft(null), cross_section_shape: 'b'.repeat(129) }).error
+    ).toBe('Hình dạng tiết diện tối đa 128 ký tự.')
 
     expect(
       parsePolePhysical({ ...toPolePhysicalDraft(null), height_m: '0' }).error
@@ -308,63 +236,47 @@ describe('polePhysical helper', () => {
       parsePolePhysical({ ...toPolePhysicalDraft(null), cross_section_size_mm: '-10' }).error
     ).toBe('Kích thước ngang trụ phải là số lớn hơn 0.')
 
+    // Hình dạng tự do có kích thước ngang: không còn bắt buộc mô tả cách đo
     expect(
       parsePolePhysical({
         ...toPolePhysicalDraft(null),
-        cross_section_shape: 'other',
+        cross_section_shape: 'Chữ H',
         cross_section_size_mm: '200',
-        cross_section_shape_other: '   ',
-      }).error
-    ).toBe('Tiết diện Khác có kích thước ngang cần nhập tên hình dạng & cách đo.')
-
-    expect(
-      parsePolePhysical({
-        ...toPolePhysicalDraft(null),
-        cross_section_shape: 'other',
-        cross_section_size_mm: '200',
-        cross_section_shape_other: 'Chữ H - đo ngang chân trụ',
       }).error
     ).toBeNull()
   })
 })
 
-describe('poleUpdateRequest với 7 trường thông số & sở hữu', () => {
+describe('poleUpdateRequest với các trường thông số & sở hữu', () => {
   it('gửi giá trị hoặc null khi có trên object và bỏ khỏi JSON khi undefined', () => {
     const withProps = poleUpdateRequest({
       ...basePole,
-      material: 'other',
-      material_other: 'Composite',
-      cross_section_shape: 'other',
-      cross_section_shape_other: 'Lục giác',
+      material: 'Composite',
+      cross_section_shape: 'Lục giác',
     })
     expect(withProps).toMatchObject({
       is_owned: true,
-      material: 'other',
-      material_other: 'Composite',
+      material: 'Composite',
       height_m: 8.5,
       cross_section_size_mm: 200,
-      cross_section_shape: 'other',
-      cross_section_shape_other: 'Lục giác',
+      cross_section_shape: 'Lục giác',
     })
+    expect('material_other' in withProps).toBe(false)
 
     const cleared = poleUpdateRequest({
       ...basePole,
       is_owned: false,
       material: null,
-      material_other: null,
       height_m: null,
       cross_section_size_mm: null,
       cross_section_shape: null,
-      cross_section_shape_other: null,
     })
     expect(cleared).toMatchObject({
       is_owned: false,
       material: null,
-      material_other: null,
       height_m: null,
       cross_section_size_mm: null,
       cross_section_shape: null,
-      cross_section_shape_other: null,
     })
 
     const legacyJson = JSON.parse(
@@ -385,7 +297,7 @@ describe('poleUpdateRequest với 7 trường thông số & sở hữu', () => {
 })
 
 describe('EditPoleModal — sở hữu & thông số trụ', () => {
-  it('khởi tạo đủ 5 trường, cho phép cập nhật / xóa về null và kiểm tra ghi chú khi tiết diện Khác', () => {
+  it('khởi tạo đủ 5 trường và lưu chất liệu, hình dạng là chữ tự do', () => {
     const onSave = vi.fn()
     renderWithStore(
       <EditPoleModal
@@ -400,42 +312,24 @@ describe('EditPoleModal — sở hữu & thông số trụ', () => {
     )
 
     const ownedSwitch = screen.getByRole('checkbox', { name: /Cột do bạn sở hữu/ })
-    const materialSelect = screen.getByLabelText('Chất liệu trụ') as HTMLSelectElement
+    const materialInput = screen.getByLabelText('Chất liệu trụ') as HTMLInputElement
     const heightInput = screen.getByLabelText('Chiều cao trụ') as HTMLInputElement
-    const shapeSelect = screen.getByLabelText('Hình dạng tiết diện') as HTMLSelectElement
+    const shapeInput = screen.getByLabelText('Hình dạng tiết diện') as HTMLInputElement
     const sizeInput = screen.getByLabelText('Kích thước ngang') as HTMLInputElement
-    const noteInput = screen.getByLabelText(/Ghi chú hiện trường/) as HTMLTextAreaElement
 
     expect(ownedSwitch).toBeChecked()
     expect(screen.queryByText(/Tắt nếu là cột đi thuê/i)).not.toBeInTheDocument()
-    expect(materialSelect.value).toBe('reinforced_concrete')
+    expect(materialInput.value).toBe('Bê tông cốt thép')
     expect(heightInput.value).toBe('8.5')
-    expect(shapeSelect.value).toBe('round')
+    expect(shapeInput.value).toBe('Tròn')
     expect(sizeInput.value).toBe('200')
 
-    // Ô nhập tên khác chưa hiện khi đang chọn giá trị chuẩn
+    // Không còn ô "Tên ... khác" và không bắt buộc mô tả cách đo
     expect(screen.queryByLabelText('Tên chất liệu khác')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Tên hình dạng khác')).not.toBeInTheDocument()
 
-    // Chọn tiết diện Khác + có kích thước nhưng chưa nhập Tên hình dạng khác -> KHÔNG nhắc ở Ghi chú hiện trường, chặn lưu & báo lỗi ở cross_section_shape_other
-    fireEvent.change(shapeSelect, { target: { value: 'other' } })
-    expect(screen.queryByText(/\* Bắt buộc mô tả cách đo/i)).not.toBeInTheDocument()
-    expect(noteInput).toHaveAttribute('placeholder', 'Ghi chú điểm tham chiếu, tình trạng trụ...')
-    const shapeOtherInput = screen.getByLabelText('Tên hình dạng khác')
-    expect(shapeOtherInput).toHaveAttribute('placeholder', 'Bắt buộc: hình dạng & cách đo...')
-    fireEvent.click(screen.getByRole('button', { name: /Lưu thay đổi/i }))
-    expect(onSave).not.toHaveBeenCalled()
-    expect(
-      screen.getByText(/Tiết diện Khác có kích thước ngang cần nhập tên hình dạng & cách đo\./i)
-    ).toBeInTheDocument()
-
-    // Chọn chất liệu Khác -> hiện ô Tên chất liệu khác
-    fireEvent.change(materialSelect, { target: { value: 'other' } })
-    const materialOtherInput = screen.getByLabelText('Tên chất liệu khác')
-    fireEvent.change(materialOtherInput, { target: { value: 'Composite' } })
-
-    // Nhập Tên hình dạng khác & để trống Ghi chú hiện trường -> vẫn lưu thành công
-    fireEvent.change(shapeOtherInput, { target: { value: 'Chữ H - đo cạnh ngoài' } })
+    fireEvent.change(materialInput, { target: { value: '  Composite  ' } })
+    fireEvent.change(shapeInput, { target: { value: 'Chữ H - đo cạnh ngoài' } })
     fireEvent.click(ownedSwitch)
     fireEvent.change(heightInput, { target: { value: '10' } })
     fireEvent.change(sizeInput, { target: { value: '240' } })
@@ -444,25 +338,11 @@ describe('EditPoleModal — sở hữu & thông số trụ', () => {
     expect(onSave).toHaveBeenCalledTimes(1)
     expect(onSave.mock.calls[0][0]).toMatchObject({
       is_owned: false,
-      material: 'other',
-      material_other: 'Composite',
+      material: 'Composite',
       height_m: 10,
       cross_section_size_mm: 240,
-      cross_section_shape: 'other',
-      cross_section_shape_other: 'Chữ H - đo cạnh ngoài',
+      cross_section_shape: 'Chữ H - đo cạnh ngoài',
       note: null,
-    })
-
-    // Đổi lại về lựa chọn chuẩn -> ẩn ô tên khác và tự xóa *_other về null
-    fireEvent.change(materialSelect, { target: { value: 'steel' } })
-    expect(screen.queryByLabelText('Tên chất liệu khác')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Lưu thay đổi/i }))
-    expect(onSave).toHaveBeenCalledTimes(2)
-    expect(onSave.mock.calls[1][0]).toMatchObject({
-      material: 'steel',
-      material_other: null,
-      cross_section_shape: 'other',
-      cross_section_shape_other: 'Chữ H - đo cạnh ngoài',
     })
   })
 
@@ -498,7 +378,7 @@ describe('EditPoleModal — sở hữu & thông số trụ', () => {
 })
 
 describe('AddPoleModal — mẫu điền sẵn & thẻ thông số từng cột', () => {
-  it('điền sẵn 4 trường mẫu cho cột mới, nhập chiều cao/kích thước riêng ở thẻ cột và chặn tiết diện Khác thiếu ghi chú', () => {
+  it('điền sẵn mẫu cho cột mới và nhập chiều cao/kích thước riêng ở thẻ cột', () => {
     const onAddPoles = vi.fn()
     renderWithStore(
       <AddPoleModal
@@ -525,16 +405,15 @@ describe('AddPoleModal — mẫu điền sẵn & thẻ thông số từng cột'
     )!
     fireEvent.change(cabSelect, { target: { value: cabinet.cabinet_id } })
 
-    // Điền mẫu mặc định ở mục 2 (sở hữu, đơn vị quản lý, chất liệu, tiết diện Khác + tên tự nhập)
+    // Điền mẫu mặc định ở mục 2 (sở hữu, đơn vị quản lý, chất liệu, hình dạng tiết diện tự do)
     fireEvent.click(document.getElementById('add-poles-tpl-is_owned')!)
     fireEvent.change(screen.getByLabelText('Đơn vị quản lý'), { target: { value: 'UBND xã' } })
     expect(document.getElementById('add-poles-tpl-material_other')).toBeNull()
     expect(document.getElementById('add-poles-tpl-cross_section_shape_other')).toBeNull()
-    fireEvent.change(screen.getByLabelText('Chất liệu trụ'), { target: { value: 'other' } })
-    fireEvent.change(document.getElementById('add-poles-tpl-material_other')!, {
-      target: { value: 'Composite' },
+    fireEvent.change(screen.getByLabelText('Chất liệu trụ'), { target: { value: 'Composite' } })
+    fireEvent.change(screen.getByLabelText('Hình dạng tiết diện'), {
+      target: { value: 'Lục giác - đo 2 mặt đối diện' },
     })
-    fireEvent.change(screen.getByLabelText('Hình dạng tiết diện'), { target: { value: 'other' } })
 
     // Thêm 1 cột, điền ghi chú vị trí (vì chưa có GPS) và mở ngăn thông số trụ trên thẻ cột để nhập chiều cao, kích thước ngang & ngày dựng
     fireEvent.click(screen.getAllByRole('button', { name: /Thêm Cột/i })[0])
@@ -558,29 +437,16 @@ describe('AddPoleModal — mẫu điền sẵn & thẻ thông số từng cột'
     const prev1 = new Date(now1.getFullYear(), now1.getMonth() - 1, 15)
     const expectedDate1 = `${prev1.getFullYear()}-${String(prev1.getMonth() + 1).padStart(2, '0')}-15`
 
-    // Chưa nhập Tên hình dạng khác -> chặn lưu dù đã có ghi chú vị trí
-    fireEvent.click(screen.getByRole('button', { name: /Xác nhận lưu/i }))
-    expect(onAddPoles).not.toHaveBeenCalled()
-    expect(
-      screen.getByText(/Hàng #1: Tiết diện Khác có kích thước ngang cần nhập tên hình dạng & cách đo\./i)
-    ).toBeInTheDocument()
-
-    // Điền tên hình dạng & cách đo ở thẻ cột -> lưu thành công
-    fireEvent.change(within(drawer).getByLabelText('Tên hình dạng khác'), {
-      target: { value: 'Lục giác - đo 2 mặt đối diện' },
-    })
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận lưu/i }))
 
     expect(onAddPoles).toHaveBeenCalledTimes(1)
     expect(onAddPoles.mock.calls[0][0][0]).toMatchObject({
       is_owned: true,
       managing_unit: 'UBND xã',
-      material: 'other',
-      material_other: 'Composite',
+      material: 'Composite',
       height_m: 9,
       cross_section_size_mm: 180,
-      cross_section_shape: 'other',
-      cross_section_shape_other: 'Lục giác - đo 2 mặt đối diện',
+      cross_section_shape: 'Lục giác - đo 2 mặt đối diện',
       install_date: expectedDate1,
       note: 'Đầu ngã 3 đường nhánh Đông',
     })
@@ -918,7 +784,7 @@ describe('PoleDetailModal — hiển thị kết cấu & quyền sở hữu tr�
       />
     )
 
-    const headerRow = screen.getByText('POLE-0162').parentElement!
+    const headerRow = screen.getByText('LB-001').parentElement!
     expect(within(headerRow).getByText('Tự sở hữu')).toBeInTheDocument()
     const managementCard = screen.getByText('Quản lý & bảo dưỡng').closest('div')!.parentElement!
     expect(within(managementCard).queryByText('Tự sở hữu')).not.toBeInTheDocument()
@@ -935,37 +801,17 @@ describe('PoleDetailModal — hiển thị kết cấu & quyền sở hữu tr�
         pole={{
           ...basePole,
           is_owned: false,
-          material: 'other',
-          material_other: 'Composite',
-          cross_section_shape: 'other',
-          cross_section_shape_other: 'Lục giác',
+          material: 'Composite',
+          cross_section_shape: 'Lục giác',
         }}
         segments={[segment]}
         cabinets={[cabinet]}
         onClose={vi.fn()}
       />
     )
-    expect(within(screen.getByText('POLE-0162').parentElement!).queryByText('Tự sở hữu')).not.toBeInTheDocument()
+    expect(within(screen.getByText('LB-001').parentElement!).queryByText('Tự sở hữu')).not.toBeInTheDocument()
     expect(screen.getByText('Composite')).toBeInTheDocument()
     expect(screen.getByText('Lục giác')).toBeInTheDocument()
-    expect(screen.getAllByText('Khác')).toHaveLength(2)
-
-    rerender(
-      <PoleDetailModal
-        isOpen
-        pole={{
-          ...basePole,
-          is_owned: false,
-          material: 'other',
-          material_other: null,
-          cross_section_shape: 'other',
-          cross_section_shape_other: null,
-        }}
-        segments={[segment]}
-        cabinets={[cabinet]}
-        onClose={vi.fn()}
-      />
-    )
-    expect(screen.getAllByText('Khác')).toHaveLength(2)
+    expect(screen.queryByText('Khác')).not.toBeInTheDocument()
   })
 })

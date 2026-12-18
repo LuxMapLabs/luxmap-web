@@ -10,7 +10,7 @@ export const MAX_POLE_PHOTOS = 10
 
 export interface PolePhotoGalleryModalProps {
   isOpen: boolean
-  /** Tên cột (pole_id) */
+  /** Mã hiển thị của cột (external_ref, không có thì pole_id) */
   poleLabel: string
   /** Danh sách đúng thứ tự backend trả (cũ nhất trước); modal tự đảo để hiện mới nhất trước */
   photos: PoleAssetPhotoItem[]

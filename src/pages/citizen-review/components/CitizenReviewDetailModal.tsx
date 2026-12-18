@@ -1,3 +1,4 @@
+import { lampCodeLabel } from '../../../utils/assets/fixtureLabel'
 import React, { useState, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -362,7 +363,7 @@ export const CitizenReviewDetailModal: React.FC<CitizenReviewDetailModalProps> =
                           title="Xem chi tiết bóng đèn"
                         >
                           <Lightbulb className="w-3.5 h-3.5" />
-                          <span>{managedFixture.fixture_id || 'Xem chi tiết'}</span>
+                          <span>{lampCodeLabel(managedFixture.lamp_code)}</span>
                           <span className="font-sans font-medium opacity-80">
                             · {managedFixture.lamp_count} × {managedFixture.lamp_watt}W
                           </span>
