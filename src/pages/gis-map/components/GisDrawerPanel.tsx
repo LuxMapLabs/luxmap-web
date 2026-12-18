@@ -35,6 +35,7 @@ import {
   clearPoleDetail,
   uploadPolePhotoRequest,
   hidePolePhotoRequest,
+  setPoleCoverRequest,
 } from '../../../feature/map/mapSlice'
 import { PolePhotoGalleryModal, MAX_POLE_PHOTOS } from './PolePhotoGalleryModal'
 import {
@@ -213,7 +214,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
   // Maintenance Status
   const poleId = selectedPole?.properties?.pole_id || ''
   const dispatch = useDispatch<AppDispatch>()
-  const { poleDetail: fetchedPoleDetail, isLoadingPoleDetail, poleDetailError, isUploadingPolePhoto, hidingPolePhotoId } = useSelector((state: RootState) => state.map)
+  const { poleDetail: fetchedPoleDetail, isLoadingPoleDetail, poleDetailError, isUploadingPolePhoto, hidingPolePhotoId, coveringPolePhotoId } = useSelector((state: RootState) => state.map)
   const poleDetail = fetchedPoleDetail?.pole_id === poleId ? fetchedPoleDetail : null
   const {
     feeders: assetFeeders,
@@ -435,14 +436,17 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
   const repairPhotos = detailOfThisPole?.repair_photos
   const latestRepairPhoto = repairPhotos?.[0]
   const latestFrame = detailOfThisPole?.recent_frames?.[0]
-  const frameThumbUrl = latestFrame?.thumbnail_url || null
   const assetPhotos = detailOfThisPole?.asset_photos || []
   const latestAssetPhoto = assetPhotos[assetPhotos.length - 1]
-  const assetPhoto = frameThumbUrl ? undefined : latestAssetPhoto
+  // Ảnh chính Quản lý đã chọn thắng ảnh khảo sát và ảnh sau sửa chữa
+  const coverPhoto = assetPhotos.find((p) => p.is_cover)
+  const frameThumbUrl = (!coverPhoto && latestFrame?.thumbnail_url) || null
+  const assetPhoto = coverPhoto ?? (frameThumbUrl ? undefined : latestAssetPhoto)
   const repairCapturedMs = latestRepairPhoto?.captured_at
     ? Date.parse(latestRepairPhoto.captured_at)
     : NaN
   const repairIsNewest =
+    !coverPhoto &&
     Number.isFinite(repairCapturedMs) &&
     [latestFrame?.captured_at, latestAssetPhoto?.created_at].every(
       (date) => !date || Date.parse(date) <= repairCapturedMs
@@ -1957,6 +1961,8 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
           canHide={canEditAssets}
           hidingPhotoId={hidingPolePhotoId}
           onHide={(photoId) => poleId && dispatch(hidePolePhotoRequest({ poleId, photoId }))}
+          coveringPhotoId={coveringPolePhotoId}
+          onSetCover={(photoId, cover) => poleId && dispatch(setPoleCoverRequest({ poleId, photoId, cover }))}
           onClose={() => setIsPhotoGalleryOpen(false)}
         />
       )}

@@ -37,6 +37,7 @@ export interface PoleAssetPhotoItem {
     thumbnail_bytes?: number
     original_url?: string | null
     thumbnail_url?: string | null
+    is_cover?: boolean
     pole_id?: string | null
 }
 
@@ -48,6 +49,7 @@ export interface PoleAssetPhotoItemPagedResult {
 }
 
 export interface PoleDetail {
+    retired_at?: string | null
     asset_photos?: PoleAssetPhotoItem[]
     pole: PoleListItem
     segment_name: string | null
