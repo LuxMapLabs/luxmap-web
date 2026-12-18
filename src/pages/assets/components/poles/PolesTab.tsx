@@ -2,7 +2,8 @@ import React, { useState, useMemo, useEffect } from 'react'
 import { matchesSearchText, normalizeSearchText } from '../../../../utils/searchText'
 import { Button } from '../../../../components/Button'
 import { useDispatch, useSelector } from 'react-redux'
-import { Search, Plus, Filter, Printer } from 'lucide-react'
+import { Search, Plus, Filter, Printer, Lightbulb, SunDim, LightbulbOff, CircleHelp, Unplug, MapPinOff } from 'lucide-react'
+import { OPTION_TONE } from '../../../../components/ops/optionTone'
 import { OpsSelect } from '../../../../components/ops/OpsSelect'
 import type { RootState } from '../../../../redux/rootReducer'
 import { fetchMapLayersRequest } from '../../../../feature/map/mapSlice'
@@ -338,7 +339,8 @@ export const PolesTab: React.FC<PolesTabProps> = ({
                 label: 'Sáng tốt',
                 nativeLabel: '🟢 Sáng tốt',
                 subLabel: 'Bóng đèn hoạt động bình thường',
-                dotColor: 'bg-emerald-500',
+                icon: <Lightbulb className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.emerald,
                 badge: poleStatusCounts.normal,
               },
               {
@@ -346,7 +348,8 @@ export const PolesTab: React.FC<PolesTabProps> = ({
                 label: 'Sáng yếu',
                 nativeLabel: '🟡 Sáng yếu',
                 subLabel: 'Độ rọi suy giảm, cần kiểm tra',
-                dotColor: 'bg-amber-400',
+                icon: <SunDim className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.amber,
                 badge: poleStatusCounts.dim,
               },
               {
@@ -354,7 +357,8 @@ export const PolesTab: React.FC<PolesTabProps> = ({
                 label: 'Mất sáng',
                 nativeLabel: '🔴 Mất sáng',
                 subLabel: 'Bóng đèn tắt hoặc gặp sự cố',
-                dotColor: 'bg-rose-500',
+                icon: <LightbulbOff className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.rose,
                 badge: poleStatusCounts.out,
               },
               {
@@ -362,7 +366,8 @@ export const PolesTab: React.FC<PolesTabProps> = ({
                 label: 'Chưa quét',
                 nativeLabel: '⚪ Chưa quét',
                 subLabel: 'Chưa có dữ liệu khảo sát gần đây',
-                dotColor: 'bg-slate-300',
+                icon: <CircleHelp className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.slate,
                 badge: poleStatusCounts.unknown,
               },
               {
@@ -370,7 +375,8 @@ export const PolesTab: React.FC<PolesTabProps> = ({
                 label: 'Chưa gắn bóng',
                 nativeLabel: '⚫ Chưa gắn bóng',
                 subLabel: 'Cột đèn chưa lắp đặt bộ đèn',
-                dotColor: 'bg-slate-700',
+                icon: <Unplug className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.dark,
                 badge: poleStatusCounts.noFixture,
               },
               {
@@ -378,7 +384,8 @@ export const PolesTab: React.FC<PolesTabProps> = ({
                 label: 'Chưa có GPS',
                 nativeLabel: '📍 Chưa có GPS',
                 subLabel: 'Cột chưa gắn vị trí, chưa hiện trên bản đồ',
-                dotColor: 'bg-amber-500',
+                icon: <MapPinOff className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.amber,
                 badge: poleStatusCounts.noGps,
               },
             ]}

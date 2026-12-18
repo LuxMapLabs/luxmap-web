@@ -1,3 +1,5 @@
+import { TriangleAlert, Clock, CircleHelp } from 'lucide-react'
+import { OPTION_TONE } from '../../components/ops/optionTone'
 import type { OpsSelectOption } from '../../components/ops/OpsSelect'
 import { MAINTENANCE_SOON_DAYS, daysUntilYmd } from '../dashboard/maintenanceList'
 
@@ -42,21 +44,24 @@ export function maintenanceFilterOptions(
       value: 'overdue',
       label: 'Quá hạn',
       subLabel: 'Đã qua hạn bảo dưỡng',
-      dotColor: 'bg-rose-500',
+      icon: <TriangleAlert className="w-3.5 h-3.5" />,
+      iconClassName: OPTION_TONE.rose,
       badge: `${count('overdue')} ${unit}`,
     },
     {
       value: 'soon',
       label: `Sắp tới ≤ ${MAINTENANCE_SOON_DAYS} ngày`,
       subLabel: `Đến hạn từ hôm nay tới ${MAINTENANCE_SOON_DAYS} ngày tới`,
-      dotColor: 'bg-amber-500',
+      icon: <Clock className="w-3.5 h-3.5" />,
+      iconClassName: OPTION_TONE.amber,
       badge: `${count('soon')} ${unit}`,
     },
     {
       value: 'unknown',
       label: 'Chưa rõ hạn',
       subLabel: 'Thiếu chu kỳ hoặc ngày lắp đặt',
-      dotColor: 'bg-slate-400',
+      icon: <CircleHelp className="w-3.5 h-3.5" />,
+      iconClassName: OPTION_TONE.slate,
       badge: `${count('unknown')} ${unit}`,
     },
   ]

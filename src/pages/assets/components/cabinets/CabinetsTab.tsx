@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import { matchesSearchText, normalizeSearchText } from '../../../../utils/searchText'
 import { Button } from '../../../../components/Button'
-import { Search, Plus, MapPin, Wrench } from 'lucide-react'
+import { Search, Plus, MapPin, Wrench, MapPinCheck, MapPinOff } from 'lucide-react'
+import { OPTION_TONE } from '../../../../components/ops/optionTone'
 import {
   type MaintenanceFilter,
   maintenanceFilterOptions,
@@ -186,14 +187,16 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
                 value: 'with_geo',
                 label: 'Đã định vị GIS',
                 subLabel: 'Đã gắn tọa độ GPS trên bản đồ',
-                dotColor: 'bg-emerald-500',
+                icon: <MapPinCheck className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.emerald,
                 badge: `${geoCounts.withGeo} tủ`,
               },
               {
                 value: 'no_geo',
                 label: 'Chưa định vị',
                 subLabel: 'Thiếu tọa độ thực địa (cần cập nhật)',
-                dotColor: 'bg-amber-500',
+                icon: <MapPinOff className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.amber,
                 badge: `${geoCounts.noGeo} tủ`,
               },
             ]}
