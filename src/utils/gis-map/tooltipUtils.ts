@@ -12,8 +12,8 @@ export function getPoleTooltipHtml({ pole }: PoleTooltipParams): string {
   const statusCol = POLE_LAMP_UI[lamp].badge
   const powerText = p.power_state === 'on' ? 'Đang bật' : p.power_state === 'off' ? 'Đang tắt' : 'Chưa rõ'
 
-  // Mã khảo sát không dùng làm tên cột.
-  const displayPoleCode = p.pole_id
+  // Ưu tiên hiển thị external_ref theo đúng chỉ đạo người dùng
+  const displayPoleCode = p.external_ref || p.pole_code || p.pole_id
   const displayCabinet = p.cabinet_external_ref || p.cabinet_name || (p.cabinet_id ? `Tủ ${p.cabinet_id}` : 'Chưa gán')
   const displayFeeder = p.feeder_external_ref || p.feeder_name || (p.feeder_id ? `Lộ ${p.feeder_id}` : 'Chưa gán')
 

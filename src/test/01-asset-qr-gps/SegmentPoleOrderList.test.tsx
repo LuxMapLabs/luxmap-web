@@ -35,12 +35,12 @@ describe('SegmentPoleOrderList', () => {
     setup()
     const items = rows()
     expect(items).toHaveLength(3)
-    expect(items[0]).toHaveTextContent('POLE-0001')
+    expect(items[0]).toHaveTextContent('C-01')
     expect(items[0]).toHaveTextContent('Đầu tuyến')
-    expect(items[1]).toHaveTextContent('POLE-0002')
+    expect(items[1]).toHaveTextContent('C-02')
     expect(items[1]).not.toHaveTextContent('Đầu tuyến')
     expect(items[1]).not.toHaveTextContent('Cuối tuyến')
-    expect(items[2]).toHaveTextContent('POLE-0003')
+    expect(items[2]).toHaveTextContent('C-03')
     expect(items[2]).toHaveTextContent('Cuối tuyến')
   })
 
@@ -62,7 +62,7 @@ describe('SegmentPoleOrderList', () => {
   it('đổi chỗ hoặc bỏ cột thì xóa vòng sáng để không kẹt ở cột cũ trên bản đồ', () => {
     const onHover = vi.fn()
     setup({ highlightId: 'POLE-0002', onHover })
-    fireEvent.click(screen.getByRole('button', { name: 'Bỏ POLE-0002 khỏi tuyến' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ C-02 khỏi tuyến' }))
     expect(onHover).toHaveBeenLastCalledWith(null)
     onHover.mockClear()
     const items = rows()
@@ -74,7 +74,7 @@ describe('SegmentPoleOrderList', () => {
 
   it('nút bỏ gọi onRemove với đúng id cột', () => {
     const { onRemove } = setup()
-    fireEvent.click(screen.getByRole('button', { name: 'Bỏ POLE-0002 khỏi tuyến' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ C-02 khỏi tuyến' }))
     expect(onRemove).toHaveBeenCalledWith('POLE-0002')
   })
 
@@ -86,7 +86,7 @@ describe('SegmentPoleOrderList', () => {
     fireEvent.mouseLeave(second)
     expect(onHover).toHaveBeenLastCalledWith(null)
 
-    fireEvent.click(within(second).getByTitle('C-02'))
+    fireEvent.click(within(second).getByTitle('Xem cột này trên bản đồ'))
     expect(onFocus).toHaveBeenCalledWith('POLE-0002')
   })
 
