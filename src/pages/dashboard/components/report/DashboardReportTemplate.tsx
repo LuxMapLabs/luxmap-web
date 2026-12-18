@@ -6,6 +6,9 @@ import { getUrgentFaultDisplay } from '../../../../utils/dashboard/dashboardDisp
 import { formatNightOf, severityLabel } from '../../../../utils/citizen-report/citizenReviewFormat'
 import { DATA_SOURCE_LABELS_VN, formatRate } from '../../../../utils/dashboard/citizenScreening'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../../../utils/dashboard/warrantyList'
+import { MAINTENANCE_SOON_DAYS } from '../../../../utils/dashboard/maintenanceList'
+import type { OverdueRepair, RepairSlaSummary } from '../../../../utils/dashboard/repairSla'
+import { formatYmdToVi } from '../../../../utils/work-schedule/scheduleRules'
 
 export interface DashboardReportSegmentRow {
   id: string
@@ -15,6 +18,8 @@ export interface DashboardReportSegmentRow {
   dim: number
   out: number
   unknown: number
+  /** Cột chưa có tọa độ GPS, kể cả cột đang có phiếu cập nhật vị trí */
+  missingGps: number
 }
 
 export interface DashboardReportData {
@@ -22,11 +27,33 @@ export interface DashboardReportData {
   scopeLabel: string
   preparedBy: string
   generatedAt: Date
+  /** Phần chưa từng tải được: in dấu gạch và ghi rõ, không in số 0 */
+  missing: { lighting: boolean; faults: boolean; unlocated: boolean; iot: boolean; warranty: boolean }
+  /** Phần đang dùng số cũ vì lượt làm mới gần nhất bị lỗi */
+  staleLabels: string[]
   lighting: { totalPoles: number; normal: number; dim: number; out: number; unknown: number }
   segments: DashboardReportSegmentRow[]
-  faults: { total: number; blackout: number; dim: number; offline: number; unassigned: number }
+  /** Chỉ tính sự cố còn mở */
+  faults: {
+    total: number
+    detected: number
+    confirmed: number
+    inProgress: number
+    unassigned: number
+    blackout: number
+    dim: number
+    offline: number
+  }
   urgentFaults: FaultItem[]
   unlocatedPoleCount: number
+  /** Danh sách cột thiếu GPS bị cắt ở giới hạn tải: các số cột thiếu GPS là mức tối thiểu */
+  unlocatedPolesCapped: boolean
+  /** Tủ, node không gắn theo tuyến nên luôn là số toàn xã; null khi chưa tải được */
+  maintenance: { overdue: number; soon: number; isWholeCommune: boolean } | null
+  /** Phiếu đã xong trong 30 đêm gần nhất; null khi chưa tải được */
+  repairSla: RepairSlaSummary | null
+  /** Phiếu quá hạn, trễ lâu nhất trước; null khi chưa tải được */
+  overdueRepairs: { total: number; rows: OverdueRepair[] } | null
   warranty: { total: number; expired: number; expiring: number }
   iot: { total: number; normal: number; anomaly: number; stale: number; nodata: number }
   citizen: { from: string | null; to: string | null; source: CitizenScreeningSource | null } | null
@@ -37,6 +64,7 @@ export interface DashboardReportData {
 export const REPORT_PAGE_WIDTH_PX = 794
 const SEGMENT_ROWS_PER_BLOCK = 20
 export const URGENT_FAULTS_IN_REPORT = 10
+export const OVERDUE_REPAIRS_IN_REPORT = 10
 
 const C = {
   text: '#0f172a',
@@ -80,11 +108,23 @@ const chunk = <T,>(items: T[], size: number): T[][] => {
   return out
 }
 
+const MISSING_LABELS: [keyof DashboardReportData['missing'], string][] = [
+  ['lighting', 'tình trạng chiếu sáng'],
+  ['faults', 'sự cố'],
+  ['unlocated', 'cột chưa có GPS'],
+  ['iot', 'thiết bị IoT'],
+  ['warranty', 'bảo hành'],
+]
+
 /** Câu tóm tắt cho người đọc báo cáo; chỉ diễn đạt lại số đã có, không suy thêm */
 const buildHighlights = (data: DashboardReportData, segmentLabel: (s: DashboardReportSegmentRow) => string) => {
-  const { lighting, faults, warranty, iot, urgentFaults } = data
+  const { lighting, faults, warranty, iot, urgentFaults, overdueRepairs, maintenance } = data
   const items: { color: string; text: string }[] = []
 
+  const missingLabels = MISSING_LABELS.filter(([key]) => data.missing[key]).map(([, label]) => label)
+  if (missingLabels.length > 0) {
+    items.push({ color: C.out, text: `Chưa tải được số liệu: ${missingLabels.join(', ')}. Báo cáo này chưa đầy đủ.` })
+  }
   if (lighting.out > 0) {
     const worst = data.segments.filter((s) => s.out > 0).sort((a, b) => b.out - a.out)
     const names = worst.slice(0, 3).map((s) => `${segmentLabel(s)} (${s.out})`)
@@ -99,11 +139,25 @@ const buildHighlights = (data: DashboardReportData, segmentLabel: (s: DashboardR
     const severeText = severe > 0 ? `, trong đó ${atLeast}${severe} sự cố mức cao trở lên` : ''
     items.push({
       color: C.out,
-      text: `${faults.unassigned}/${faults.total} sự cố đang theo dõi chưa phân lịch xử lý${severeText}.`,
+      text: `${faults.unassigned}/${faults.total} sự cố đang mở chưa phân lịch xử lý${severeText}.`,
+    })
+  }
+  if (overdueRepairs && overdueRepairs.total > 0) {
+    items.push({
+      color: C.out,
+      text: `${overdueRepairs.total} phiếu sửa chữa quá hạn, trễ lâu nhất ${overdueRepairs.rows[0].lateDays} ngày.`,
     })
   }
   if (lighting.unknown > 0) {
     items.push({ color: C.faint, text: `${lighting.unknown} cột chưa quét, chưa kết luận được tình trạng.` })
+  }
+  if (data.unlocatedPoleCount > 0) {
+    const atLeast = data.unlocatedPolesCapped ? 'Ít nhất ' : ''
+    items.push({ color: C.faint, text: `${atLeast}${data.unlocatedPoleCount} cột chưa có tọa độ GPS.` })
+  }
+  if (maintenance && maintenance.overdue > 0) {
+    const scope = maintenance.isWholeCommune ? ' (tính toàn xã)' : ''
+    items.push({ color: C.dim, text: `${maintenance.overdue} tủ điện, node IoT quá hạn bảo dưỡng${scope}.` })
   }
   if (warranty.expired > 0) items.push({ color: C.dim, text: `${warranty.expired} bóng đèn đã hết bảo hành.` })
   if (iot.anomaly + iot.stale > 0) {
@@ -175,7 +229,7 @@ interface StatRow {
 }
 
 /** Một nhóm số liệu dạng danh sách nhãn - số, dễ đọc khi in hơn dãy ô nhỏ */
-const StatList: React.FC<{ title: string; rows: StatRow[] }> = ({ title, rows }) => (
+const StatList: React.FC<{ title: string; rows: StatRow[]; missing?: boolean }> = ({ title, rows, missing = false }) => (
   <div style={{ flex: 1, minWidth: 0 }}>
     <div
       style={{ fontSize: 11, fontWeight: 700, color: C.brand, paddingBottom: 5, borderBottom: `1.5px solid ${C.text}` }}
@@ -199,8 +253,8 @@ const StatList: React.FC<{ title: string; rows: StatRow[] }> = ({ title, rows })
           {row.label}
           {row.sub && <span style={{ color: C.muted, fontWeight: 400 }}> ({row.sub})</span>}
         </span>
-        <span style={{ fontWeight: 700, color: row.color ?? C.text, fontSize: row.strong ? 13 : 11 }}>
-          {row.value}
+        <span style={{ fontWeight: 700, color: (!missing && row.color) || C.text, fontSize: row.strong ? 13 : 11 }}>
+          {missing ? '-' : row.value}
         </span>
       </div>
     ))}
@@ -218,7 +272,7 @@ const Empty: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: DashboardReportData }>(
   ({ data }, ref) => {
     const code = usePoleCode()
-    const { lighting, faults, warranty, iot, citizen } = data
+    const { lighting, faults, warranty, iot, citizen, maintenance, repairSla, overdueRepairs } = data
     const source = citizen?.source ?? null
 
     // Tuyến trùng tên thì ghi thêm mã để người đọc phân biệt được
@@ -279,7 +333,7 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
               </div>
               <div style={{ fontSize: 12, fontWeight: 700, marginTop: 4 }}>cột sáng bình thường</div>
               <div style={{ fontSize: 11, color: C.muted }}>
-                {lighting.normal} trên {lighting.totalPoles} cột
+                {data.missing.lighting ? 'Chưa tải được số liệu' : `${lighting.normal} trên ${lighting.totalPoles} cột`}
               </div>
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -315,15 +369,23 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
               </div>
             </>
           ) : (
-            <Empty>Chưa có dữ liệu cột đèn trên phạm vi đang chọn.</Empty>
+            <Empty>
+              {data.missing.lighting
+                ? 'Chưa tải được tình trạng chiếu sáng tại thời điểm xuất.'
+                : 'Chưa có dữ liệu cột đèn trên phạm vi đang chọn.'}
+            </Empty>
           )}
         </div>
 
         {/* 2. Bảng theo tuyến, chia khối 20 dòng để không cắt giữa trang */}
-        {segmentChunks.length === 0 ? (
+        {data.missing.lighting || segmentChunks.length === 0 ? (
           <div data-pdf-block style={block}>
             <h2 style={sectionTitle}>2. Tình trạng theo tuyến</h2>
-            <Empty>Chưa có tuyến nào trên phạm vi đang chọn.</Empty>
+            <Empty>
+              {data.missing.lighting
+                ? 'Chưa tải được số liệu theo tuyến tại thời điểm xuất.'
+                : 'Chưa có tuyến nào trên phạm vi đang chọn.'}
+            </Empty>
           </div>
         ) : (
           segmentChunks.map((rows, chunkIndex) => (
@@ -336,11 +398,12 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
                   <tr>
                     <th style={th}>Tuyến</th>
                     <th style={thNum}>Số cột</th>
-                    <th style={{ ...th, width: 110 }}>Phân bố</th>
+                    <th style={{ ...th, width: 90 }}>Phân bố</th>
                     <th style={thNum}>Bình thường</th>
                     <th style={thNum}>Sáng yếu</th>
                     <th style={thNum}>Mất sáng</th>
                     <th style={thNum}>Chưa quét</th>
+                    <th style={thNum}>Chưa có GPS</th>
                     <th style={thNum}>Tỉ lệ bình thường</th>
                   </tr>
                 </thead>
@@ -356,40 +419,48 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
                       <td style={countCell(seg.dim, C.dim)}>{seg.dim}</td>
                       <td style={countCell(seg.out, C.out)}>{seg.out}</td>
                       <td style={countCell(seg.unknown)}>{seg.unknown}</td>
+                      <td style={countCell(seg.missingGps)}>{data.missing.unlocated ? '-' : seg.missingGps}</td>
                       <td style={{ ...num, fontWeight: 700 }}>{pct(seg.normal, seg.poleCount)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {data.unlocatedPolesCapped && (
+                <p style={{ fontSize: 10, color: C.muted, margin: '6px 0 0' }}>
+                  Hệ thống chỉ đọc được một phần danh sách cột thiếu GPS, nên số cột chưa có GPS thực tế có thể cao hơn.
+                </p>
+              )}
             </div>
           ))
         )}
 
-        {/* 3. Sự cố, bảo hành, IoT */}
+        {/* 3. Sự cố, IoT, bảo dưỡng, bảo hành */}
         <div data-pdf-block style={block}>
           <h2 style={sectionTitle}>3. Sự cố và vận hành</h2>
           <div style={{ display: 'flex', gap: 24 }}>
             <StatList
               title="Sự cố"
+              missing={data.missing.faults}
               rows={[
-                { label: 'Đang theo dõi', value: faults.total, strong: true },
-                { label: 'Mất sáng', value: faults.blackout, color: alertColor(faults.blackout, C.out) },
-                { label: 'Sáng yếu', value: faults.dim, color: alertColor(faults.dim, C.dim) },
-                { label: 'Thiết bị IoT', value: faults.offline },
-                { label: 'Chưa phân lịch', value: faults.unassigned },
-                { label: 'Cột chưa có GPS', value: data.unlocatedPoleCount },
+                { label: 'Đang mở', value: faults.total, strong: true },
+                { label: 'Chờ xác nhận', value: faults.detected },
+                { label: 'Đã xác nhận', value: faults.confirmed },
+                { label: 'Đang sửa', value: faults.inProgress },
+                { label: 'Chưa phân lịch', value: faults.unassigned, color: alertColor(faults.unassigned, C.out) },
               ]}
             />
             <StatList
-              title="Bảo hành bóng đèn"
+              title="Sự cố đang mở theo loại"
+              missing={data.missing.faults}
               rows={[
-                { label: 'Cần theo dõi', value: warranty.total, strong: true },
-                { label: 'Đã hết hạn', value: warranty.expired, color: alertColor(warranty.expired, C.out) },
-                { label: `Sắp hết (≤ ${WARRANTY_EXPIRING_WITHIN_DAYS} ngày)`, value: warranty.expiring, color: alertColor(warranty.expiring, C.dim) },
+                { label: 'Mất sáng', value: faults.blackout, color: alertColor(faults.blackout, C.out) },
+                { label: 'Sáng yếu', value: faults.dim, color: alertColor(faults.dim, C.dim) },
+                { label: 'Thiết bị IoT', value: faults.offline },
               ]}
             />
             <StatList
               title="Thiết bị IoT tại tủ điện"
+              missing={data.missing.iot}
               rows={[
                 { label: 'Tổng thiết bị', value: iot.total, strong: true },
                 { label: 'Bình thường', value: iot.normal },
@@ -399,6 +470,34 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
               ]}
             />
           </div>
+          <div style={{ display: 'flex', gap: 24, marginTop: 16 }}>
+            <StatList
+              title={`Bảo dưỡng tủ điện, node IoT${maintenance?.isWholeCommune ? ' (toàn xã)' : ''}`}
+              rows={[
+                { label: 'Cần xử lý', value: maintenance ? maintenance.overdue + maintenance.soon : '-', strong: true },
+                {
+                  label: 'Quá hạn',
+                  value: maintenance?.overdue ?? '-',
+                  color: alertColor(maintenance?.overdue ?? 0, C.out),
+                },
+                {
+                  label: `Sắp đến hạn (≤ ${MAINTENANCE_SOON_DAYS} ngày)`,
+                  value: maintenance?.soon ?? '-',
+                  color: alertColor(maintenance?.soon ?? 0, C.dim),
+                },
+              ]}
+            />
+            <StatList
+              title="Bảo hành bóng đèn"
+              missing={data.missing.warranty}
+              rows={[
+                { label: 'Cần theo dõi', value: warranty.total, strong: true },
+                { label: 'Đã hết hạn', value: warranty.expired, color: alertColor(warranty.expired, C.out) },
+                { label: `Sắp hết (≤ ${WARRANTY_EXPIRING_WITHIN_DAYS} ngày)`, value: warranty.expiring, color: alertColor(warranty.expiring, C.dim) },
+              ]}
+            />
+          </div>
+          {!maintenance && <Empty>Chưa tải được số liệu bảo dưỡng tại thời điểm xuất.</Empty>}
         </div>
 
         {/* 4. Sự cố cần xử lý ngay */}
@@ -409,7 +508,9 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
               ? ` (${URGENT_FAULTS_IN_REPORT} sự cố ưu tiên nhất / ${faults.unassigned})`
               : ''}
           </h2>
-          {data.urgentFaults.length === 0 ? (
+          {data.missing.faults ? (
+            <Empty>Chưa tải được danh sách sự cố tại thời điểm xuất.</Empty>
+          ) : data.urgentFaults.length === 0 ? (
             <Empty>Không có sự cố nào đang chờ phân lịch.</Empty>
           ) : (
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -449,9 +550,60 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
           )}
         </div>
 
-        {/* 5. Báo cáo QR của người dân */}
+        {/* 5. Phiếu sửa chữa quá hạn */}
         <div data-pdf-block style={block}>
-          <h2 style={sectionTitle}>5. Báo cáo QR của người dân</h2>
+          <h2 style={sectionTitle}>
+            5. Phiếu sửa chữa quá hạn
+            {overdueRepairs && overdueRepairs.total > overdueRepairs.rows.length
+              ? ` (${overdueRepairs.rows.length} phiếu trễ lâu nhất / ${overdueRepairs.total})`
+              : ''}
+          </h2>
+          {!overdueRepairs ? (
+            <Empty>Chưa tải được danh sách phiếu quá hạn tại thời điểm xuất.</Empty>
+          ) : overdueRepairs.total === 0 ? (
+            <Empty>Không có phiếu sửa chữa nào quá hạn.</Empty>
+          ) : (
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr>
+                  <th style={{ ...thNum, width: 24 }}>#</th>
+                  <th style={th}>Phiếu</th>
+                  <th style={th}>Kỹ sư</th>
+                  <th style={thNum}>Hạn hoàn thành</th>
+                  <th style={thNum}>Trễ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overdueRepairs.rows.map(({ order, lateDays }, index) => {
+                  const segmentName = order.segment_id ? data.segmentNameMap[order.segment_id] || order.segment_id : ''
+                  return (
+                    <tr key={order.work_order_id || index}>
+                      <td style={{ ...num, color: C.muted }}>{index + 1}</td>
+                      <td style={td}>
+                        <div style={{ fontWeight: 700 }}>{order.title || order.work_order_id || '-'}</div>
+                        {segmentName && <div style={{ fontSize: 10, color: C.muted }}>{segmentName}</div>}
+                      </td>
+                      <td style={td}>{order.assigned_to_name || (order.assigned_to ? '-' : 'Chưa giao')}</td>
+                      <td style={num}>{formatYmdToVi(order.due_date ?? undefined)}</td>
+                      <td style={{ ...num, fontWeight: 700, color: C.out, whiteSpace: 'nowrap' }}>{lateDays} ngày</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
+          <p style={{ fontSize: 11, color: C.muted, margin: '8px 0 0' }}>
+            {!repairSla
+              ? 'Chưa tải được tỷ lệ đúng hạn tại thời điểm xuất.'
+              : repairSla.completed === 0
+                ? 'Chưa có phiếu sửa chữa nào hoàn thành trong 30 đêm gần nhất.'
+                : `Phiếu đã xong trong 30 đêm gần nhất: ${repairSla.onTime} đúng hạn, ${repairSla.late} trễ hạn, ${repairSla.noDueDate} không gắn hạn. Tỷ lệ đúng hạn: ${pct(repairSla.onTime, repairSla.onTime + repairSla.late)}.`}
+          </p>
+        </div>
+
+        {/* 6. Báo cáo QR của người dân */}
+        <div data-pdf-block style={block}>
+          <h2 style={sectionTitle}>6. Báo cáo QR của người dân</h2>
           {!citizen ? (
             <Empty>Chưa tải được số liệu báo cáo QR tại thời điểm xuất.</Empty>
           ) : !source ? (
@@ -496,11 +648,30 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
                     { label: 'Không có ảnh', value: source.by_verdict.no_photo },
                   ]}
                 />
+                {/* Backend cũ chưa trả outcome thì bỏ cột này */}
+                {source.outcome && (
+                  <StatList
+                    title="Kết quả xử lý"
+                    rows={[
+                      {
+                        label: 'Đã nhận hoặc gộp',
+                        value: source.by_status.accepted + source.by_status.merged,
+                        strong: true,
+                      },
+                      { label: 'Chờ sửa', value: source.outcome.waiting },
+                      { label: 'Đang sửa', value: source.outcome.in_progress },
+                      { label: 'Đã sửa', value: source.outcome.resolved },
+                      { label: 'Sự cố bị bác', value: source.outcome.fault_rejected },
+                    ]}
+                  />
+                )}
               </div>
             </>
           )}
           <p style={{ fontSize: 10, color: C.muted, marginTop: 12 }}>
             Số liệu lấy từ dashboard LuxMap tại thời điểm xuất báo cáo.
+            {data.staleLabels.length > 0 &&
+              ` Lần làm mới gần nhất bị lỗi nên đang dùng số tải trước đó: ${data.staleLabels.join(', ')}.`}
           </p>
         </div>
       </div>

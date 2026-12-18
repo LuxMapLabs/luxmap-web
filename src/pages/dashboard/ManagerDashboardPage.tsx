@@ -8,6 +8,9 @@ import {
   fetchDashboardDataRequest,
   fetchDashboardIotRequest,
   fetchCitizenScreeningRequest,
+  fetchRepairSlaRequest,
+  fetchOpenRepairsRequest,
+  fetchUnknownPolesRequest,
   fetchDashboardMaintenanceRequest,
 } from '../../feature/dashboard/dashboardSlice'
 import type { FaultItem } from '../../types/faults/faults'
@@ -23,16 +26,24 @@ import { OpsCard } from '../../components/ops/OpsCard'
 import { OpsTabs } from '../../components/ops/OpsTabs'
 import { FaultsTableCard, getFaultProgressInfo } from './components/FaultsTableCard'
 import { UrgentFaultsCard } from './components/UrgentFaultsCard'
+import { OverdueRepairsModal } from './components/OverdueRepairsModal'
+import { UnknownPolesPanel } from './components/UnknownPolesPanel'
+import { DataIssueBanner } from './components/DataIssueBanner'
 import { FaultDetailModal } from './components/FaultDetailModal'
 import { IotDiagnosticsCard } from './components/IotDiagnosticsCard'
-import { classifyNodeGroup } from '../../utils/dashboard/dashboardDisplay'
+import { classifyNodeGroup, countFaultTypes, faultTypeGroup } from '../../utils/dashboard/dashboardDisplay'
 import { CitizenScreeningCard } from './components/CitizenScreeningCard'
 import { DashboardReportModal } from './components/report/DashboardReportModal'
 import {
+  OVERDUE_REPAIRS_IN_REPORT,
   URGENT_FAULTS_IN_REPORT,
   type DashboardReportData,
 } from './components/report/DashboardReportTemplate'
 import { defaultSourceOf, sourceOf } from '../../utils/dashboard/citizenScreening'
+import { buildUnknownPoleRows } from '../../utils/dashboard/unknownPoles'
+import { longStalePartLabels, missingPartLabels, stalePartLabels } from '../../utils/dashboard/dashboardParts'
+import { listOverdueRepairs, summarizeRepairSla } from '../../utils/dashboard/repairSla'
+import { workOrderPath } from '../../utils/assets/maintenanceWorkOrder'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 import { MAINTENANCE_SOON_DAYS, countMaintenanceDue } from '../../utils/dashboard/maintenanceList'
 import { isAdminHandledFault, isOpenFault } from '../../utils/faults/adminReport'
@@ -50,7 +61,6 @@ export const ManagerDashboardPage: React.FC = () => {
   const navigate = useNavigate()
 
   // Refs cuộn mượt đến các bảng/biểu đồ tương ứng khi click thẻ KPI
-  const chartsRef = useRef<HTMLDivElement>(null)
   const faultsTableRef = useRef<HTMLDivElement>(null)
   const warrantyTableRef = useRef<HTMLDivElement>(null)
 
@@ -70,7 +80,13 @@ export const ManagerDashboardPage: React.FC = () => {
     citizenScreening,
     citizenScreeningScope,
     citizenScreeningLoading,
+    repairSla,
+    repairSlaScope,
+    repairSlaError,
+    openRepairs,
+    unknownPoles,
     maintenance,
+    parts,
     loading,
   } = useSelector((state: RootState) => state.dashboard)
 
@@ -90,10 +106,6 @@ export const ManagerDashboardPage: React.FC = () => {
   const currentUser = useSelector((state: RootState) => state.auth.user)
 
   // Handlers cuộn mượt khi click các thẻ KPI
-  const handleScrollToCharts = () => {
-    chartsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
-
   const handleScrollToFaults = (tab?: 'all' | 'blackout') => {
     if (tab) setFaultTab(tab)
     faultsTableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -241,6 +253,48 @@ export const ManagerDashboardPage: React.FC = () => {
     }
   }, [dispatch, selectedSegment])
 
+  // Phiếu sửa chữa đúng hạn: tải theo tuyến đang lọc và khi quay lại tab (số liệu 30 đêm đổi chậm, không làm mới theo nhịp)
+  const loadRepairSla = useCallback(() => {
+    dispatch(fetchRepairSlaRequest(selectedSegment === 'all' ? null : selectedSegment))
+  }, [dispatch, selectedSegment])
+
+  useEffect(() => {
+    loadRepairSla()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') loadRepairSla()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [loadRepairSla])
+
+  const currentRepairSla = repairSlaScope === selectedSegment ? repairSla : null
+  const repairSlaSummary = useMemo(
+    () => (currentRepairSla ? summarizeRepairSla(currentRepairSla) : null),
+    [currentRepairSla]
+  )
+
+  // Hộp thoại phiếu sửa chữa quá hạn: tải lại cả thẻ KPI lẫn danh sách để hai số luôn khớp nhau
+  const [isOverdueOpen, setIsOverdueOpen] = useState(false)
+  const loadOverdueRepairs = useCallback(() => {
+    loadRepairSla()
+    dispatch(fetchOpenRepairsRequest(selectedSegment === 'all' ? null : selectedSegment))
+  }, [dispatch, loadRepairSla, selectedSegment])
+  // Báo cáo PDF cũng liệt kê phiếu quá hạn: tải khi mở hộp thoại và mỗi lần đổi tuyến trong đó
+  const isReportOpen = reportOpenedAt !== null
+  useEffect(() => {
+    if (isReportOpen) loadOverdueRepairs()
+  }, [isReportOpen, loadOverdueRepairs])
+  // Không gửi `to` thì backend trả `to` = đêm nay, chính là mốc nó dùng để tính quá hạn
+  const overdueRepairs = useMemo(
+    () =>
+      listOverdueRepairs(
+        openRepairs.items,
+        currentRepairSla?.to ?? getLocalTodayYmd(),
+        selectedSegment === 'all' ? null : selectedSegment
+      ),
+    [openRepairs.items, currentRepairSla?.to, selectedSegment]
+  )
+
   const isMaintenanceLoadingRef = useRef(false)
   useEffect(() => {
     isMaintenanceLoadingRef.current = maintenance.isLoading
@@ -319,19 +373,12 @@ export const ManagerDashboardPage: React.FC = () => {
     const totalOut = activeSegments.reduce((acc, s) => acc + s.out, 0)
     const totalUnknown = activeSegments.reduce((acc, s) => acc + s.unknown, 0)
 
-    const normalPct = totalPoles > 0 ? ((totalNormal / totalPoles) * 100).toFixed(1) : '0.0'
-    const dimPct = totalPoles > 0 ? ((totalDim / totalPoles) * 100).toFixed(1) : '0.0'
-    const outPct = totalPoles > 0 ? ((totalOut / totalPoles) * 100).toFixed(1) : '0.0'
-
     return {
       totalPoles,
       totalNormal,
       totalDim,
       totalOut,
       totalUnknown,
-      normalPct,
-      dimPct,
-      outPct,
     }
   }, [dynamicSegments, selectedSegment])
 
@@ -361,6 +408,7 @@ export const ManagerDashboardPage: React.FC = () => {
       if (seg) {
         return [
           {
+            id: seg.id,
             name: seg.name,
             fullName: seg.name,
             normal: seg.normal,
@@ -374,6 +422,7 @@ export const ManagerDashboardPage: React.FC = () => {
 
     // Khi chọn "Toàn bộ": Hiển thị các tuyến trong danh sách lọc
     return dynamicSegments.map((s) => ({
+      id: s.id,
       name: s.name,
       fullName: s.name,
       normal: s.normal,
@@ -431,41 +480,7 @@ export const ManagerDashboardPage: React.FC = () => {
     [maintenance.items, maintenance.isLoaded]
   )
 
-  const isIotCategoryFault = (faultType?: string | null) => {
-    const type = String(faultType || '').toLowerCase()
-    return (
-      type.includes('offline') ||
-      type.includes('node') ||
-      type === 'voltage_anomaly' ||
-      type === 'current_anomaly' ||
-      type === 'iot_hardware_fault'
-    )
-  }
-
-  const offlineFaultsCount = useMemo(
-    () => segmentFaults.filter((f) => isIotCategoryFault(f.fault_type)).length,
-    [segmentFaults]
-  )
-
-  const blackoutFaultsCount = useMemo(() => {
-    return segmentFaults.filter((f) => {
-      const type = String(f.fault_type).toLowerCase()
-      return (
-        !isIotCategoryFault(type) &&
-        (type.includes('out') || type.includes('blackout') || type.includes('segment_outage'))
-      )
-    }).length
-  }, [segmentFaults])
-
-  const dimFaultsCount = useMemo(() => {
-    return segmentFaults.filter((f) => {
-      const type = String(f.fault_type).toLowerCase()
-      return (
-        !isIotCategoryFault(type) &&
-        (type.includes('dim') || type.includes('runtime_decline'))
-      )
-    }).length
-  }, [segmentFaults])
+  const faultTypeCounts = useMemo(() => countFaultTypes(segmentFaults), [segmentFaults])
 
   // "Cần xử lý ngay": sự cố chưa phân lịch, kèm lỗi IoT chưa báo Admin (đã báo thì Quản lý hết việc)
   const urgentFaults = useMemo(() => {
@@ -511,43 +526,43 @@ export const ManagerDashboardPage: React.FC = () => {
     [urgentFaults]
   )
 
-  const filteredUnlocatedPoles = useMemo(() => {
-    if (selectedSegment === 'all') return unlocatedPoles
-    return unlocatedPoles.filter((pole) => pole.segment_id === selectedSegment)
-  }, [unlocatedPoles, selectedSegment])
-
   const unlocatedPoleCount = useMemo(() => {
-    if (filteredUnlocatedPoles.length > 0) return filteredUnlocatedPoles.length
     if (selectedSegment === 'all') return unlocatedPoleSegments.length
     return unlocatedPoleSegments.filter((segId) => segId === selectedSegment).length
-  }, [filteredUnlocatedPoles, unlocatedPoleSegments, selectedSegment])
+  }, [unlocatedPoleSegments, selectedSegment])
 
-  const handleNavigateToCreateGpsSchedule = useCallback(
-    (segmentIdArg?: string, poleIdsArg?: string[]) => {
-      const targetSegmentId =
-        segmentIdArg ||
-        (selectedSegment !== 'all'
-          ? selectedSegment
-          : filteredUnlocatedPoles.find((p) => Boolean(p.segment_id))?.segment_id || undefined)
+  const handleNavigateToCreateGpsSchedule = (segmentId: string, poleIds: string[]) => {
+    navigate('/work-schedule', {
+      state: {
+        openCreateModal: true,
+        initialTaskKind: 'pole_gps_update',
+        prefillSegmentId: segmentId,
+        prefillPoleIds: poleIds,
+      },
+    })
+  }
 
-      const targetPoleIds =
-        poleIdsArg && poleIdsArg.length > 0
-          ? poleIdsArg
-          : filteredUnlocatedPoles
-              .filter((p) => !targetSegmentId || p.segment_id === targetSegmentId)
-              .map((p) => p.pole_id)
-              .filter((id): id is string => Boolean(id))
-
-      navigate('/work-schedule', {
-        state: {
-          openCreateModal: true,
-          initialTaskKind: 'pole_gps_update',
-          prefillSegmentId: targetSegmentId,
-          prefillPoleIds: targetPoleIds,
-        },
-      })
-    },
-    [navigate, selectedSegment, filteredUnlocatedPoles]
+  // Danh sách cột chưa quét trong thẻ chiếu sáng: mỗi lần chỉ mở một tuyến, mở tới đâu tải tới đó
+  const [openUnknownSegmentId, setOpenUnknownSegmentId] = useState<string | null>(null)
+  const handleToggleUnknown = (segmentId: string) => {
+    if (openUnknownSegmentId === segmentId) {
+      setOpenUnknownSegmentId(null)
+      return
+    }
+    setOpenUnknownSegmentId(segmentId)
+    dispatch(fetchUnknownPolesRequest(segmentId))
+  }
+  const unknownPoleRows = useMemo(
+    () =>
+      openUnknownSegmentId
+        ? buildUnknownPoleRows(
+            openUnknownSegmentId,
+            unlocatedPoles,
+            unknownPoles.locatedPoleIds,
+            unknownPoles.busyPoleIds
+          )
+        : [],
+    [openUnknownSegmentId, unlocatedPoles, unknownPoles.locatedPoleIds, unknownPoles.busyPoleIds]
   )
 
   // Số liệu cho báo cáo PDF: lấy đúng các số dashboard đang hiển thị theo tuyến đang lọc
@@ -557,6 +572,8 @@ export const ManagerDashboardPage: React.FC = () => {
       iotCounts[classifyNodeGroup(node)] += 1
     })
     const screening = citizenScreeningScope === selectedSegment ? citizenScreening : null
+    const segments =
+      selectedSegment === 'all' ? dynamicSegments : dynamicSegments.filter((s) => s.id === selectedSegment)
 
     return {
       communeName: currentUser?.communes?.[0]?.name || '',
@@ -564,6 +581,15 @@ export const ManagerDashboardPage: React.FC = () => {
         selectedSegment === 'all' ? 'Tất cả các tuyến' : segmentNameMap[selectedSegment] || selectedSegment,
       preparedBy: currentUser?.full_name || currentUser?.username || '',
       generatedAt: reportOpenedAt ?? new Date(0),
+      missing: {
+        lighting: !parts.segments.isLoaded || !parts.fixtures.isLoaded,
+        faults: !parts.faults.isLoaded,
+        unlocated: !parts.unlocated.isLoaded,
+        // Lọc IoT theo tuyến cần biết tuyến có những mạch nào
+        iot: !parts.iot.isLoaded || (selectedSegment !== 'all' && !parts.feeders.isLoaded),
+        warranty: !parts.warranty.isLoaded,
+      },
+      staleLabels: stalePartLabels(parts),
       lighting: {
         totalPoles: fixtureKpis.totalPoles,
         normal: fixtureKpis.totalNormal,
@@ -571,17 +597,28 @@ export const ManagerDashboardPage: React.FC = () => {
         out: fixtureKpis.totalOut,
         unknown: fixtureKpis.totalUnknown,
       },
-      segments:
-        selectedSegment === 'all' ? dynamicSegments : dynamicSegments.filter((s) => s.id === selectedSegment),
+      segments: segments.map((s) => ({
+        ...s,
+        missingGps: unlocatedPoleSegments.filter((segId) => segId === s.id).length,
+      })),
       faults: {
-        total: segmentFaults.length,
-        blackout: blackoutFaultsCount,
-        dim: dimFaultsCount,
-        offline: offlineFaultsCount,
+        ...countFaultTypes(segmentFaults.filter(isOpenFault)),
+        total: openFaultKpis.total,
+        detected: openFaultKpis.detected,
+        confirmed: openFaultKpis.confirmed,
+        inProgress: openFaultKpis.inProgress,
         unassigned: unassignedFaults.length,
       },
       urgentFaults: unassignedFaults.slice(0, URGENT_FAULTS_IN_REPORT),
       unlocatedPoleCount,
+      unlocatedPolesCapped: polesCapped,
+      maintenance: maintenanceKpis.isLoaded
+        ? { overdue: maintenanceKpis.overdue, soon: maintenanceKpis.soon, isWholeCommune: selectedSegment !== 'all' }
+        : null,
+      repairSla: repairSlaSummary,
+      overdueRepairs: openRepairs.error
+        ? null
+        : { total: overdueRepairs.length, rows: overdueRepairs.slice(0, OVERDUE_REPAIRS_IN_REPORT) },
       warranty: {
         total: warrantyKpis.items.length,
         expired: warrantyKpis.expiredCount,
@@ -601,40 +638,26 @@ export const ManagerDashboardPage: React.FC = () => {
     currentUser,
     segmentNameMap,
     reportOpenedAt,
+    parts,
     fixtureKpis,
     dynamicSegments,
     segmentFaults,
-    blackoutFaultsCount,
-    dimFaultsCount,
-    offlineFaultsCount,
+    openFaultKpis,
     unassignedFaults,
     unlocatedPoleCount,
+    unlocatedPoleSegments,
+    polesCapped,
+    maintenanceKpis,
+    repairSlaSummary,
+    openRepairs.error,
+    overdueRepairs,
     warrantyKpis,
   ])
 
-  const filteredFaults = useMemo(() => {
-    let list = segmentFaults
-    if (faultTab === 'blackout') {
-      list = list.filter((f) => {
-        const type = String(f.fault_type).toLowerCase()
-        return (
-          !isIotCategoryFault(type) &&
-          (type.includes('out') || type.includes('blackout') || type.includes('segment_outage'))
-        )
-      })
-    } else if (faultTab === 'dim') {
-      list = list.filter((f) => {
-        const type = String(f.fault_type).toLowerCase()
-        return (
-          !isIotCategoryFault(type) &&
-          (type.includes('dim') || type.includes('runtime_decline'))
-        )
-      })
-    } else if (faultTab === 'offline') {
-      list = list.filter((f) => isIotCategoryFault(f.fault_type))
-    }
-    return list
-  }, [segmentFaults, faultTab])
+  const filteredFaults = useMemo(
+    () => (faultTab === 'all' ? segmentFaults : segmentFaults.filter((f) => faultTypeGroup(f.fault_type) === faultTab)),
+    [segmentFaults, faultTab]
+  )
 
   return (
     <div className="w-full h-full min-h-0 flex-1 flex flex-col overflow-y-auto text-slate-800 custom-scrollbar select-none">
@@ -649,10 +672,20 @@ export const ManagerDashboardPage: React.FC = () => {
           onExportReport={() => setReportOpenedAt(new Date())}
         />
 
-        {/* 2. Dải 4 Thẻ KPI (Click để cuộn xuống bảng tương ứng) */}
+        <DataIssueBanner
+          missing={missingPartLabels(parts)}
+          stale={longStalePartLabels(parts)}
+          loading={loading}
+          onRetry={() => dispatch(fetchDashboardDataRequest())}
+        />
+
+        {/* 2. Dải 4 Thẻ KPI (Click để cuộn xuống bảng tương ứng; thẻ sửa chữa mở danh sách phiếu quá hạn) */}
         <DashboardKpiCards
-          fixtureKpis={fixtureKpis}
           openFaultKpis={openFaultKpis}
+          faultsPart={parts.faults}
+          warrantyPart={parts.warranty}
+          repairSla={repairSlaSummary}
+          repairSlaError={repairSlaError}
           maintenanceKpis={maintenanceKpis}
           isSegmentFiltered={selectedSegment !== 'all'}
           warrantyKpis={{
@@ -660,8 +693,11 @@ export const ManagerDashboardPage: React.FC = () => {
             expiringCount: warrantyKpis.expiringCount,
             expiredCount: warrantyKpis.expiredCount,
           }}
-          onClickNormal={handleScrollToCharts}
           onClickPendingFaults={() => handleScrollToFaults('all')}
+          onClickRepairSla={() => {
+            setIsOverdueOpen(true)
+            loadOverdueRepairs()
+          }}
           onClickMaintenance={handleScrollToMaintenance}
           onClickWarranty={handleScrollToWarranty}
         />
@@ -669,25 +705,44 @@ export const ManagerDashboardPage: React.FC = () => {
         {/* 3. Tình trạng chiếu sáng cạnh danh sách sự cố cần xử lý ngay */}
         {/* minmax(0, …): a long unbroken line in "Cần xử lý ngay" must truncate, not widen its column past 1.7 : 1 */}
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] gap-4 items-stretch">
-          <div ref={chartsRef} id="dashboard-charts" className="scroll-mt-4">
+          <div id="dashboard-charts">
             <LightingStatusCard
               barChartData={barChartData}
               donutChartData={donutChartData}
               selectedSegment={selectedSegment}
               segmentNameMap={segmentNameMap}
               totalPoles={fixtureKpis.totalPoles}
+              openUnknownSegmentId={openUnknownSegmentId}
+              onToggleUnknown={handleToggleUnknown}
+              unassignedUnlocatedCount={
+                selectedSegment === 'all' ? unlocatedPoles.filter((p) => !p.segment_id).length : 0
+              }
+              unknownPanel={
+                openUnknownSegmentId && (
+                  <UnknownPolesPanel
+                    key={openUnknownSegmentId}
+                    rows={unknownPoleRows}
+                    hiddenCount={Math.max(
+                      0,
+                      (dynamicSegments.find((s) => s.id === openUnknownSegmentId)?.unknown ?? 0) - unknownPoleRows.length
+                    )}
+                    capped={polesCapped}
+                    loading={unknownPoles.isLoading}
+                    error={unknownPoles.error}
+                    onRetry={() => dispatch(fetchUnknownPolesRequest(openUnknownSegmentId))}
+                    onCreateSchedule={(poleIds) => handleNavigateToCreateGpsSchedule(openUnknownSegmentId, poleIds)}
+                  />
+                )
+              }
             />
           </div>
           {/* xl: thẻ đặt absolute để chiều cao hàng chỉ theo "Tình trạng chiếu sáng"; danh sách dư thì cuộn trong thẻ */}
           <div className="relative xl:min-h-[320px]">
             <UrgentFaultsCard
               faults={urgentFaults}
+              isLoaded={parts.faults.isLoaded}
               segmentNameMap={segmentNameMap}
               onCreateSchedule={handleNavigateToCreateSchedule}
-              unlocatedPoleCount={unlocatedPoleCount}
-              unlocatedPoles={filteredUnlocatedPoles}
-              polesCapped={polesCapped}
-              onFixUnlocatedPoles={handleNavigateToCreateGpsSchedule}
             />
           </div>
         </div>
@@ -703,9 +758,9 @@ export const ManagerDashboardPage: React.FC = () => {
             highlightFaultId={highlightedFaultId}
             onNavigateToCreateSchedule={handleNavigateToCreateSchedule}
             totalCount={segmentFaults.length}
-            blackoutCount={blackoutFaultsCount}
-            dimCount={dimFaultsCount}
-            offlineCount={offlineFaultsCount}
+            blackoutCount={faultTypeCounts.blackout}
+            dimCount={faultTypeCounts.dim}
+            offlineCount={faultTypeCounts.offline}
           />
         </div>
 
@@ -778,6 +833,20 @@ export const ManagerDashboardPage: React.FC = () => {
         onNavigateToCreateSchedule={handleNavigateToCreateSchedule}
       />
 
+      {/* Phiếu sửa chữa quá hạn: bấm một phiếu thì mở đúng phiếu đó trên trang Lịch làm việc */}
+      <OverdueRepairsModal
+        isOpen={isOverdueOpen}
+        onClose={() => setIsOverdueOpen(false)}
+        sla={repairSlaSummary}
+        rows={overdueRepairs}
+        loading={openRepairs.isLoading}
+        error={openRepairs.error}
+        scopeName={selectedSegment === 'all' ? 'tất cả tuyến' : segmentNameMap[selectedSegment] || selectedSegment}
+        segmentNameMap={segmentNameMap}
+        onRetry={loadOverdueRepairs}
+        onOpenOrder={(workOrderId) => navigate(workOrderPath(workOrderId))}
+      />
+
       {/* Hộp thoại xuất báo cáo PDF / gửi email */}
       <DashboardReportModal
         isOpen={reportOpenedAt !== null}
@@ -787,7 +856,13 @@ export const ManagerDashboardPage: React.FC = () => {
         segmentId={selectedSegment === 'all' ? null : selectedSegment}
         segments={segmentsList}
         onSegmentChange={setSelectedSegment}
-        dataLoading={citizenScreeningLoading && !citizenScreening}
+        dataLoading={
+          loading ||
+          (citizenScreeningLoading && !citizenScreening) ||
+          (!currentRepairSla && !repairSlaError) ||
+          openRepairs.isLoading ||
+          (!maintenance.isLoaded && !maintenance.error)
+        }
       />
     </div>
   )

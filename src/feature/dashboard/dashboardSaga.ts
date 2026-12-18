@@ -2,15 +2,17 @@ import { all, call, put, select, takeLatest, takeLeading } from 'redux-saga/effe
 import { toast } from 'sonner'
 import { ALL_FAULT_DATA_SOURCES } from '../../constants/enums'
 import {
-  fetchSegmentsList,
-  fetchWarrantyStatistics,
-  fetchFaultsList,
-  fetchFixtureStatusStatistics,
+  fetchSegmentsListOrNull,
+  fetchWarrantyOrNull,
+  fetchFaultsListOrNull,
+  fetchFixtureStatusOrNull,
   fetchDashboardPoles,
   fetchDashboardUnlocatedPoles,
   fetchBusyGpsPoleIds,
   fetchOpenMaintenanceOrders,
   fetchCitizenScreeningStatistics,
+  fetchRepairTimelinessOrNull,
+  fetchOpenRepairOrders,
   sendDashboardReportEmail,
 } from './dashboardAPI'
 import assetAPI from '../assets/assetAPI'
@@ -38,8 +40,11 @@ import type { PoleListItem, PoleListItemPagedResult } from '../../types/assets/p
 import type { IotDiagnosticSummaryItem } from '../../types/iot/diagnostics'
 import type { IotServerStatus } from '../../types/iot/servers'
 import type { CitizenScreeningStatistics } from '../../types/statistics/citizen-screening'
+import type { RepairTimelinessStatistics } from '../../types/statistics/repair-timeliness'
 import { screeningWindow } from '../../utils/dashboard/citizenScreening'
+import type { PolePropertiesFeatureCollection } from '../../types/map/poles'
 import iotAPI from '../iot/iotAPI'
+import { mapAPI } from '../map/mapAPI'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 import {
   fetchDashboardDataRequest,
@@ -47,33 +52,105 @@ import {
   fetchDashboardDataFailure,
   fetchDashboardIotRequest,
   fetchDashboardIotSuccess,
-  updateFaultsListSuccess,
   fetchCitizenScreeningRequest,
   fetchCitizenScreeningSuccess,
+  fetchRepairSlaRequest,
+  fetchRepairSlaSuccess,
+  fetchOpenRepairsRequest,
+  fetchOpenRepairsSuccess,
+  fetchOpenRepairsFailure,
+  fetchUnknownPolesRequest,
+  fetchUnknownPolesSuccess,
+  fetchUnknownPolesFailure,
   fetchDashboardMaintenanceRequest,
   fetchDashboardMaintenanceSuccess,
   fetchDashboardMaintenanceFailure,
   dashboardMaintenanceChanged,
   type DashboardMaintenance,
+  type DashboardUnlocated,
   sendReportEmailRequest,
   sendReportEmailSuccess,
   sendReportEmailFailure,
 } from './dashboardSlice'
 
-async function fetchIotSummarySafe(): Promise<IotDiagnosticSummaryItem[]> {
+async function fetchIotSummarySafe(): Promise<IotDiagnosticSummaryItem[] | null> {
   try {
     const res = await iotAPI.getDiagnosticsSummary({ page: 1, page_size: 200 })
     return res.items || []
   } catch {
-    return []
+    return null
   }
 }
 
-async function fetchIotServersSafe(): Promise<IotServerStatus[]> {
+const RECENT_FAULTS = 100
+
+/**
+ * Sự cố cho Dashboard: 100 sự cố mới nhất (mọi trạng thái) cộng mọi sự cố còn mở cũ hơn.
+ * Xã có chưa tới 100 sự cố thì lượt đầu đã đủ, không gọi thêm. Lỗi ở bất kỳ trang nào cũng trả `null`.
+ */
+async function loadDashboardFaults(): Promise<FaultItem[] | null> {
+  const base = { sort: '-detected_at', data_source: ALL_FAULT_DATA_SOURCES }
+  const recent = await fetchFaultsListOrNull({ ...base, page_size: RECENT_FAULTS })
+  if (!recent || recent.length < RECENT_FAULTS) return recent
+
+  const recentIds = new Set(recent.map((f) => f.fault_id))
+  const faults = [...recent]
+  for (let page = 1; ; page++) {
+    const open = await fetchFaultsListOrNull({
+      ...base,
+      status: 'detected,confirmed,in_progress',
+      page,
+      page_size: ASSET_PAGE_SIZE,
+    })
+    if (!open) return null
+    faults.push(...open.filter((f) => !recentIds.has(f.fault_id)))
+    if (open.length < ASSET_PAGE_SIZE) return faults
+  }
+}
+
+async function fetchIotServersSafe(): Promise<IotServerStatus[] | null> {
   try {
     return (await iotAPI.getServers()) || []
   } catch {
-    return []
+    return null
+  }
+}
+
+/** Mọi bóng quá hạn / sắp hết bảo hành; lỗi ở bất kỳ trang nào cũng trả `null`, không trả danh sách thiếu */
+async function fetchDashboardWarranty(): Promise<WarrantyList | null> {
+  try {
+    const list = await fetchAllWarranty(async (paging) => {
+      const page = await fetchWarrantyOrNull({
+        within_days: WARRANTY_EXPIRING_WITHIN_DAYS,
+        status: 'expired,expiring',
+        ...paging,
+      })
+      if (!page) throw new Error('warranty')
+      return page
+    })
+    const items = list.items.filter(
+      (i) => i.days_remaining != null && i.days_remaining <= WARRANTY_EXPIRING_WITHIN_DAYS
+    )
+    return { ...list, total: items.length, items }
+  } catch {
+    return null
+  }
+}
+
+/** Cột thiếu GPS, tách cột đang có phiếu cập nhật vị trí; thiếu một trong hai nguồn thì trả `null` */
+function summarizeUnlocated(
+  res: PoleListItemPagedResult | null,
+  busyPoleIds: string[] | null
+): DashboardUnlocated | null {
+  if (!res || !busyPoleIds) return null
+  const busy = new Set(busyPoleIds)
+  const items = (res.items || []).filter(
+    (pole) => typeof pole.location?.lat !== 'number' || typeof pole.location?.lng !== 'number'
+  )
+  return {
+    poles: items.filter((pole) => !pole.pole_id || !busy.has(pole.pole_id)),
+    segments: items.map((pole) => pole.segment_id ?? null),
+    capped: (res.total ?? 0) > items.length || items.length >= 200,
   }
 }
 
@@ -99,35 +176,29 @@ function* handleFetchDashboardData() {
   try {
     const [
       segments,
-      warrantyRes,
-      faultsRes,
-      fixtureStatusRes,
+      warranty,
+      faults,
+      fixtureStatus,
       poles,
       unlocatedPolesRes,
       busyGpsPoleIds,
       iotSummary,
       iotServers,
     ]: [
-      SegmentListItem[],
-      WarrantyList,
-      FaultItem[],
-      FixtureStatusStatistics,
-      PoleListItem[],
-      PoleListItemPagedResult,
-      string[],
-      IotDiagnosticSummaryItem[],
-      IotServerStatus[]
+      SegmentListItem[] | null,
+      WarrantyList | null,
+      FaultItem[] | null,
+      FixtureStatusStatistics | null,
+      PoleListItem[] | null,
+      PoleListItemPagedResult | null,
+      string[] | null,
+      IotDiagnosticSummaryItem[] | null,
+      IotServerStatus[] | null
     ] = yield all([
-      call(fetchSegmentsList),
-      call(fetchAllWarranty, (paging: { page: number; page_size: number }) =>
-        fetchWarrantyStatistics({ within_days: WARRANTY_EXPIRING_WITHIN_DAYS, status: 'expired,expiring', ...paging })
-      ),
-      call(fetchFaultsList, {
-        sort: '-detected_at',
-        page_size: 100,
-        data_source: ALL_FAULT_DATA_SOURCES,
-      }),
-      call(fetchFixtureStatusStatistics, { group_by: 'segment' }),
+      call(fetchSegmentsListOrNull),
+      call(fetchDashboardWarranty),
+      call(loadDashboardFaults),
+      call(fetchFixtureStatusOrNull, { group_by: 'segment' }),
       call(fetchDashboardPoles),
       call(fetchDashboardUnlocatedPoles),
       call(fetchBusyGpsPoleIds),
@@ -135,50 +206,16 @@ function* handleFetchDashboardData() {
       call(fetchIotServersSafe),
     ])
 
-    const validWarrantyItems = (warrantyRes?.items || []).filter(
-      (i) => i.days_remaining != null && i.days_remaining <= WARRANTY_EXPIRING_WITHIN_DAYS
-    )
-
-    const finalWarranty: WarrantyList = {
-      ...warrantyRes,
-      total: validWarrantyItems.length,
-      items: validWarrantyItems,
-    }
-
-    const poleList = poles || []
-    const isMissingGps = (pole: PoleListItem) =>
-      !pole.location ||
-      typeof pole.location.lat !== 'number' ||
-      typeof pole.location.lng !== 'number'
-
-    const busySet = new Set(busyGpsPoleIds || [])
-    const rawUnlocatedItems = (unlocatedPolesRes?.items || []).filter(isMissingGps)
-    const allUnlocatedItems =
-      rawUnlocatedItems.length > 0 ? rawUnlocatedItems : poleList.filter(isMissingGps)
-    const fallbackUnlocatedItems = allUnlocatedItems.filter(
-      (pole) => !pole.pole_id || !busySet.has(pole.pole_id)
-    )
-
-    const unlocatedPoleSegments = fallbackUnlocatedItems.map((pole) => pole.segment_id ?? null)
-    const rawUnlocatedTotal =
-      typeof unlocatedPolesRes?.total === 'number' && unlocatedPolesRes.total > 0
-        ? unlocatedPolesRes.total
-        : allUnlocatedItems.length
-    const polesCapped =
-      rawUnlocatedTotal > allUnlocatedItems.length || allUnlocatedItems.length >= 200
-
     yield put(
       fetchDashboardDataSuccess({
-        segments: segments || [],
-        warranty: finalWarranty,
-        faults: faultsRes || [],
-        fixtureStatusRows: fixtureStatusRes?.rows || [],
-        iotSummary: iotSummary || [],
-        iotServers: iotServers || [],
-        segmentFeederMap: buildSegmentFeederMap(poleList),
-        unlocatedPoles: fallbackUnlocatedItems,
-        unlocatedPoleSegments,
-        polesCapped,
+        segments,
+        warranty,
+        faults,
+        fixtureStatusRows: fixtureStatus?.rows ?? null,
+        iotSummary,
+        iotServers,
+        segmentFeederMap: poles && buildSegmentFeederMap(poles),
+        unlocated: summarizeUnlocated(unlocatedPolesRes, busyGpsPoleIds),
       })
     )
   } catch (error: unknown) {
@@ -194,55 +231,28 @@ function* handleFetchDashboardData() {
 
 function* handleFetchDashboardIot() {
   const [iotSummary, iotServers, faults, unlocatedPolesRes, busyGpsPoleIds]: [
-    IotDiagnosticSummaryItem[],
-    IotServerStatus[],
-    FaultItem[],
-    PoleListItemPagedResult,
-    string[]
+    IotDiagnosticSummaryItem[] | null,
+    IotServerStatus[] | null,
+    FaultItem[] | null,
+    PoleListItemPagedResult | null,
+    string[] | null
   ] = yield all([
     call(fetchIotSummarySafe),
     call(fetchIotServersSafe),
-    call(fetchFaultsList, {
-      sort: '-detected_at',
-      page_size: 100,
-      data_source: ALL_FAULT_DATA_SOURCES,
-    }),
+    call(loadDashboardFaults),
     call(fetchDashboardUnlocatedPoles),
     call(fetchBusyGpsPoleIds),
   ])
-
-  const isMissingGps = (pole: PoleListItem) =>
-    !pole.location ||
-    typeof pole.location.lat !== 'number' ||
-    typeof pole.location.lng !== 'number'
-
-  const busySet = new Set(busyGpsPoleIds || [])
-  const rawUnlocatedItems = (unlocatedPolesRes?.items || []).filter(isMissingGps)
-  const unlocatedPoles = rawUnlocatedItems.filter(
-    (pole) => !pole.pole_id || !busySet.has(pole.pole_id)
-  )
-  const unlocatedPoleSegments = unlocatedPoles.map((pole) => pole.segment_id ?? null)
-  const rawUnlocatedTotal =
-    typeof unlocatedPolesRes?.total === 'number' && unlocatedPolesRes.total > 0
-      ? unlocatedPolesRes.total
-      : rawUnlocatedItems.length
-  const polesCapped =
-    rawUnlocatedTotal > rawUnlocatedItems.length || rawUnlocatedItems.length >= 200
 
   yield put(
     fetchDashboardIotSuccess({
       iotSummary,
       iotServers,
-      unlocatedPoles,
-      unlocatedPoleSegments,
-      polesCapped,
+      faults,
+      unlocated: summarizeUnlocated(unlocatedPolesRes, busyGpsPoleIds),
     })
   )
-  if (faults) {
-    yield put(updateFaultsListSuccess(faults))
-  }
 }
-
 
 function* handleFetchCitizenScreening(action: ReturnType<typeof fetchCitizenScreeningRequest>) {
   const stats: CitizenScreeningStatistics | null = yield call(fetchCitizenScreeningStatistics, {
@@ -250,6 +260,51 @@ function* handleFetchCitizenScreening(action: ReturnType<typeof fetchCitizenScre
     segment_id: action.payload ?? undefined,
   })
   yield put(fetchCitizenScreeningSuccess(stats))
+}
+
+/** Phiếu sửa chữa đúng hạn: không gửi from / to để backend tự lấy 30 đêm gần nhất */
+function* handleFetchRepairSla(action: ReturnType<typeof fetchRepairSlaRequest>) {
+  const stats: RepairTimelinessStatistics | null = yield call(fetchRepairTimelinessOrNull, {
+    segment_id: action.payload ?? undefined,
+  })
+  yield put(fetchRepairSlaSuccess(stats))
+}
+
+function* handleFetchOpenRepairs(action: ReturnType<typeof fetchOpenRepairsRequest>) {
+  try {
+    const orders: WorkOrderItem[] = yield* fetchAllPages<WorkOrderItem>(({ page, page_size }) =>
+      fetchOpenRepairOrders({ segment_id: action.payload ?? undefined, page, page_size })
+    )
+    yield put(fetchOpenRepairsSuccess(orders))
+  } catch {
+    yield put(fetchOpenRepairsFailure())
+  }
+}
+
+// bbox là tham số bắt buộc của /map/poles; đã lọc theo tuyến nên lấy khung ôm trọn Việt Nam
+const VIETNAM_BBOX = '102,8,118,24'
+
+/** Cột đã có GPS nhưng chưa có trạng thái đèn trên một tuyến, kèm các cột đang nằm trong phiếu cập nhật vị trí */
+function* handleFetchUnknownPoles(action: ReturnType<typeof fetchUnknownPolesRequest>) {
+  try {
+    const [res, busyPoleIds]: [PolePropertiesFeatureCollection, string[] | null] = yield all([
+      call(mapAPI.getPoles, {
+        bbox: VIETNAM_BBOX,
+        segment_id: action.payload,
+        status: 'unknown',
+        data_source: ALL_FAULT_DATA_SOURCES,
+      }),
+      call(fetchBusyGpsPoleIds),
+    ])
+    // Không biết cột nào đang có phiếu thì báo lỗi để thử lại, không cho chọn nhầm
+    if (!busyPoleIds) throw new Error('busy poles')
+    const locatedPoleIds = (res.features || [])
+      .map((f) => f.properties?.pole_id)
+      .filter((id): id is string => Boolean(id))
+    yield put(fetchUnknownPolesSuccess({ locatedPoleIds, busyPoleIds }))
+  } catch {
+    yield put(fetchUnknownPolesFailure())
+  }
 }
 
 type MaintenanceStateSlice = { dashboard: { maintenance: DashboardMaintenance } }
@@ -391,8 +446,12 @@ export function* handleSendReportEmail(action: ReturnType<typeof sendReportEmail
 
 export default function* dashboardSaga() {
   yield takeLatest(fetchDashboardDataRequest.type, handleFetchDashboardData)
-  yield takeLatest(fetchDashboardIotRequest.type, handleFetchDashboardIot)
+  // Nhịp 5 giây: lượt trước chưa xong thì bỏ qua nhịp mới. Huỷ lượt cũ thì API chậm hơn một nhịp là không bao giờ cập nhật
+  yield takeLeading(fetchDashboardIotRequest.type, handleFetchDashboardIot)
   yield takeLatest(fetchCitizenScreeningRequest.type, handleFetchCitizenScreening)
+  yield takeLatest(fetchRepairSlaRequest.type, handleFetchRepairSla)
+  yield takeLatest(fetchOpenRepairsRequest.type, handleFetchOpenRepairs)
+  yield takeLatest(fetchUnknownPolesRequest.type, handleFetchUnknownPoles)
   yield takeLatest(fetchDashboardMaintenanceRequest.type, handleFetchDashboardMaintenance)
   yield takeLatest(
     [

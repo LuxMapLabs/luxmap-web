@@ -46,12 +46,14 @@ const baseData = (over: Partial<DashboardReportData> = {}): DashboardReportData 
   scopeLabel: 'Tất cả các tuyến',
   preparedBy: 'Nguyễn Văn Quản Lý',
   generatedAt: new Date('2026-12-05T07:30:00Z'),
+  missing: { lighting: false, faults: false, unlocated: false, iot: false, warranty: false },
+  staleLabels: [],
   lighting: { totalPoles: 40, normal: 30, dim: 4, out: 2, unknown: 4 },
   segments: [
-    { id: 'SEG-001', name: 'Tuyến A - Tỉnh Lộ 8', poleCount: 25, normal: 20, dim: 2, out: 1, unknown: 2 },
-    { id: 'SEG-002', name: 'Tuyến B - Nguyễn Văn Ni', poleCount: 15, normal: 10, dim: 2, out: 1, unknown: 2 },
+    { id: 'SEG-001', name: 'Tuyến A - Tỉnh Lộ 8', poleCount: 25, normal: 20, dim: 2, out: 1, unknown: 2, missingGps: 3 },
+    { id: 'SEG-002', name: 'Tuyến B - Nguyễn Văn Ni', poleCount: 15, normal: 10, dim: 2, out: 1, unknown: 2, missingGps: 0 },
   ],
-  faults: { total: 7, blackout: 3, dim: 2, offline: 2, unassigned: 1 },
+  faults: { total: 7, detected: 2, confirmed: 1, inProgress: 4, blackout: 3, dim: 2, offline: 2, unassigned: 1 },
   urgentFaults: [
     {
       fault_id: 'FAULT-0009',
@@ -63,6 +65,10 @@ const baseData = (over: Partial<DashboardReportData> = {}): DashboardReportData 
     } as DashboardReportData['urgentFaults'][number],
   ],
   unlocatedPoleCount: 3,
+  unlocatedPolesCapped: false,
+  maintenance: { overdue: 2, soon: 1, isWholeCommune: false },
+  repairSla: { completed: 8, onTime: 6, late: 1, noDueDate: 1, openOverdue: 2, onTimeRate: 6 / 7 },
+  overdueRepairs: { total: 0, rows: [] },
   warranty: { total: 5, expired: 2, expiring: 3 },
   iot: { total: 4, normal: 2, anomaly: 1, stale: 1, nodata: 0 },
   citizen: null,
@@ -168,15 +174,81 @@ describe('DashboardReportTemplate', () => {
       dim: 0,
       out: 0,
       unknown: 0,
+      missingGps: 0,
     }))
     const { container } = render(
       <Provider store={makeStore()}>
         <DashboardReportTemplate data={baseData({ segments })} />
       </Provider>
     )
-    // đầu trang + 3 khối tuyến + sự cố + sự cố chưa phân lịch + QR
-    expect(container.querySelectorAll('[data-pdf-block]')).toHaveLength(7)
+    // đầu trang + 3 khối tuyến + sự cố + sự cố chưa phân lịch + phiếu quá hạn + QR
+    expect(container.querySelectorAll('[data-pdf-block]')).toHaveLength(8)
     expect(screen.getAllByText(/2\. Tình trạng theo tuyến \(tiếp\)/)).toHaveLength(2)
+  })
+
+  const renderTemplate = (over: Partial<DashboardReportData>) =>
+    render(
+      <Provider store={makeStore()}>
+        <DashboardReportTemplate data={baseData(over)} />
+      </Provider>
+    )
+
+  it('liệt kê phiếu quá hạn, đưa quá hạn và bảo dưỡng vào phần cần chú ý', () => {
+    const rows = [
+      {
+        order: {
+          work_order_id: 'WO-0009', title: 'Thay bóng 3 cột', segment_id: 'SEG-001', due_date: '2026-08-24',
+          assigned_to: 'USR-004', assigned_to_name: 'Kỹ sư B',
+        },
+        lateDays: 103,
+      },
+      { order: { work_order_id: 'WO-0010', title: 'Sửa dây', due_date: '2026-12-01', assigned_to: null }, lateDays: 4 },
+    ] as unknown as NonNullable<DashboardReportData['overdueRepairs']>['rows']
+    renderTemplate({
+      overdueRepairs: { total: 12, rows },
+      maintenance: { overdue: 2, soon: 1, isWholeCommune: true },
+      unlocatedPoleCount: 200,
+      unlocatedPolesCapped: true,
+    })
+    expect(screen.getByText(/5\. Phiếu sửa chữa quá hạn/)).toHaveTextContent('(2 phiếu trễ lâu nhất / 12)')
+    const row = screen.getByText('Thay bóng 3 cột').closest('tr')
+    expect(row).toHaveTextContent('Tuyến A - Tỉnh Lộ 8')
+    expect(row).toHaveTextContent('Kỹ sư B')
+    expect(row).toHaveTextContent('24/08/2026')
+    expect(row).toHaveTextContent('103 ngày')
+    expect(screen.getByText('Sửa dây').closest('tr')).toHaveTextContent('Chưa giao')
+    expect(screen.getByText(/Tỷ lệ đúng hạn: 85.7%/)).toBeInTheDocument()
+
+    expect(screen.getByText('12 phiếu sửa chữa quá hạn, trễ lâu nhất 103 ngày.')).toBeInTheDocument()
+    expect(screen.getByText('2 tủ điện, node IoT quá hạn bảo dưỡng (tính toàn xã).')).toBeInTheDocument()
+    expect(screen.getByText('Ít nhất 200 cột chưa có tọa độ GPS.')).toBeInTheDocument()
+    expect(screen.getByText('Bảo dưỡng tủ điện, node IoT (toàn xã)')).toBeInTheDocument()
+  })
+
+  it('phần chưa tải được thì in dấu gạch và nói rõ báo cáo chưa đầy đủ, phần dùng số cũ thì ghi chú cuối trang', () => {
+    renderTemplate({
+      missing: { lighting: true, faults: true, unlocated: false, iot: false, warranty: false },
+      staleLabels: ['thiết bị IoT'],
+      lighting: { totalPoles: 0, normal: 0, dim: 0, out: 0, unknown: 0 },
+      faults: { total: 0, detected: 0, confirmed: 0, inProgress: 0, unassigned: 0, blackout: 0, dim: 0, offline: 0 },
+      urgentFaults: [],
+    })
+    expect(
+      screen.getByText('Chưa tải được số liệu: tình trạng chiếu sáng, sự cố. Báo cáo này chưa đầy đủ.')
+    ).toBeInTheDocument()
+    expect(screen.getByText('Đang mở').nextElementSibling).toHaveTextContent('-')
+    expect(screen.getByText('Chưa tải được danh sách sự cố tại thời điểm xuất.')).toBeInTheDocument()
+    expect(screen.getByText('Chưa tải được tình trạng chiếu sáng tại thời điểm xuất.')).toBeInTheDocument()
+    expect(screen.queryByText('Không có sự cố nào đang chờ phân lịch.')).not.toBeInTheDocument()
+    expect(screen.getByText(/đang dùng số tải trước đó: thiết bị IoT\./)).toBeInTheDocument()
+  })
+
+  it('phiếu quá hạn và bảo dưỡng tải lỗi thì ghi rõ, không hiện số 0', () => {
+    renderTemplate({ overdueRepairs: null, repairSla: null, maintenance: null })
+    expect(screen.getByText('Chưa tải được danh sách phiếu quá hạn tại thời điểm xuất.')).toBeInTheDocument()
+    expect(screen.getByText('Chưa tải được tỷ lệ đúng hạn tại thời điểm xuất.')).toBeInTheDocument()
+    expect(screen.getByText('Chưa tải được số liệu bảo dưỡng tại thời điểm xuất.')).toBeInTheDocument()
+    expect(screen.queryByText('Không có phiếu sửa chữa nào quá hạn.')).not.toBeInTheDocument()
   })
 })
 

@@ -1,0 +1,154 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { configureStore } from '@reduxjs/toolkit'
+import createSagaMiddleware from 'redux-saga'
+import { Provider } from 'react-redux'
+import { MemoryRouter } from 'react-router-dom'
+import { toast } from 'sonner'
+import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import rootReducer, { type RootState } from '../../redux/rootReducer'
+import workScheduleSaga from '../../feature/work-schedule/workScheduleSaga'
+import { fetchWorkOrdersRequest } from '../../feature/work-schedule/workScheduleSlice'
+import { WorkSchedulePage } from '../../pages/work-schedule/WorkSchedulePage'
+import { workOrderPath } from '../../utils/assets/maintenanceWorkOrder'
+import { getLocalTodayYmd } from '../../utils/work-schedule/scheduleRules'
+
+// Dựng cả trang Lịch nên chậm khi chạy song song với toàn bộ test
+vi.setConfig({ testTimeout: 20_000 })
+configure({ asyncUtilTimeout: 5_000 })
+
+const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() }))
+vi.mock('../../config/apiClient', () => ({ default: http, apiClient: http }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }))
+
+let order: Record<string, unknown>
+
+const openOrder = (patch: Record<string, unknown>) => {
+  order = {
+    work_order_id: 'WO-0009',
+    case_id: 'WO-0009',
+    task_kind: 'repair',
+    title: 'Thay bóng 3 cột Tuyến A',
+    wo_status: 'in_progress',
+    assigned_to: 'USR-004',
+    created_at: '2026-01-05T02:00:00Z',
+    due_date: '2026-01-08',
+    fault_ids: [],
+    pole_ids: [],
+    allowed_actions: ['edit'],
+    ...patch,
+  }
+  const saga = createSagaMiddleware()
+  const base = rootReducer(undefined, { type: '@@init' })
+  const store = configureStore({
+    reducer: rootReducer,
+    preloadedState: {
+      ...base,
+      auth: {
+        ...base.auth,
+        user: { user_id: 'USR-001', full_name: 'Quản lý A', role: 'manager', commune_ids: ['COM-001'] },
+      },
+    } as unknown as RootState,
+    middleware: (getDefault) => getDefault({ serializableCheck: false, immutableCheck: false }).concat(saga),
+  })
+  saga.run(workScheduleSaga)
+  render(
+    <Provider store={store}>
+      <MemoryRouter initialEntries={[workOrderPath('WO-0009')]}>
+        <WorkSchedulePage />
+      </MemoryRouter>
+    </Provider>
+  )
+  return store
+}
+
+describe('Mở thẳng một phiếu trên Lịch làm việc (?work_order=)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    http.get.mockImplementation(async (url: string, config?: { params?: Record<string, string> }) => {
+      if (url === '/work-orders/WO-0009') return { data: order }
+      if (url === '/work-orders/assignees') {
+        return { data: { total: 1, items: [{ user_id: 'USR-004', full_name: 'Kỹ sư B' }] } }
+      }
+      if (url === '/work-orders') {
+        // Như backend: lọc theo scheduled_date, phiếu chưa xếp ngày không thuộc tháng nào
+        const { scheduled_from = '', scheduled_to = '' } = config?.params ?? {}
+        const date = order.scheduled_date as string | null
+        const items = date && date >= scheduled_from && date <= scheduled_to ? [order] : []
+        return { data: { total: items.length, items } }
+      }
+      return { data: { total: 0, items: [] } }
+    })
+  })
+
+  it('phiếu ở tháng cũ: nhảy đúng tháng rồi mở chi tiết', async () => {
+    const store = openOrder({ scheduled_date: '2026-01-07' })
+    await waitFor(() => expect(store.getState().workSchedule.selectedCaseCode).toBe('WO-0009'))
+    expect(store.getState().workSchedule).toMatchObject({ currentMonth: 0, currentYear: 2026 })
+    expect(await screen.findByText('Phiếu công tác đã quá hạn hoàn thành')).toBeInTheDocument()
+    expect(toast.info).not.toHaveBeenCalled()
+  })
+
+  it('phiếu chưa xếp ngày vẫn mở được, ô ngày thực hiện không bị khoá và mặc định là hôm nay', async () => {
+    openOrder({ scheduled_date: null })
+    fireEvent.click(await screen.findByRole('button', { name: 'Gia hạn / Đổi kỹ sư' }))
+    expect(screen.getByText('Chưa xếp ngày')).toBeInTheDocument()
+    expect(screen.queryByText('Ngày thực hiện (Đã khóa)')).not.toBeInTheDocument()
+
+    http.patch.mockResolvedValue({ data: order })
+    fireEvent.click(screen.getByText('Lưu thay đổi'))
+    await waitFor(() => expect(http.patch).toHaveBeenCalled())
+    const today = getLocalTodayYmd()
+    expect(http.patch.mock.calls[0][1]).toMatchObject({ scheduled_date: today, due_date: today })
+    expect(toast.info).not.toHaveBeenCalled()
+  })
+
+  it('không tải được chi tiết phiếu thì báo lỗi, không đứng im', async () => {
+    const original = http.get.getMockImplementation()!
+    http.get.mockImplementation(async (url: string, config?: { params?: Record<string, string> }) => {
+      if (url === '/work-orders/WO-0009') throw new Error('mất mạng')
+      return original(url, config)
+    })
+    openOrder({ scheduled_date: '2026-01-07' })
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/^Không mở được phiếu: /)))
+    expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+
+  it('lịch tải lại khi đang mở phiếu chưa xếp ngày thì phiếu không tự đóng', async () => {
+    const store = openOrder({ scheduled_date: null })
+    await waitFor(() => expect(store.getState().workSchedule.selectedCaseCode).toBe('WO-0009'))
+    await waitFor(() => expect(store.getState().workSchedule.workOrderDetail?.work_order_id).toBe('WO-0009'))
+    store.dispatch(fetchWorkOrdersRequest(undefined))
+    await waitFor(() => expect(store.getState().workSchedule.isLoadingWorkOrders).toBe(false))
+    expect(store.getState().workSchedule.selectedCaseCode).toBe('WO-0009')
+    expect(store.getState().workSchedule.cases).toHaveLength(1)
+  })
+
+  it('phiếu chưa giao ai: chỉ đổi ngày thì không tự giao cho kỹ sư đầu danh sách, chọn kỹ sư thì mới giao', async () => {
+    const store = openOrder({ scheduled_date: null, assigned_to: null, wo_status: 'open' })
+    http.patch.mockResolvedValue({ data: order })
+    http.put.mockResolvedValue({ data: order })
+    const save = async (times: number) => {
+      fireEvent.click(await screen.findByText('Lưu thay đổi'))
+      await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(times))
+      await waitFor(() => expect(store.getState().workSchedule.isSubmitting).toBe(false))
+    }
+    const openForm = async () => fireEvent.click(await screen.findByRole('button', { name: 'Gia hạn / Đổi kỹ sư' }))
+    await waitFor(() => expect(store.getState().workSchedule.assignees).toHaveLength(1))
+
+    await openForm()
+    expect(screen.getByLabelText('Kỹ sư hiện trường phụ trách')).toHaveValue('')
+    await save(1)
+    expect(http.put).not.toHaveBeenCalled()
+
+    await openForm()
+    fireEvent.change(screen.getByLabelText('Kỹ sư hiện trường phụ trách'), { target: { value: 'USR-004' } })
+    await save(2)
+    expect(http.put).toHaveBeenCalledWith('/work-orders/WO-0009/assignee', { assigned_to: 'USR-004' })
+  })
+
+  it('phiếu chưa xếp ngày đã huỷ thì báo không tìm thấy', async () => {
+    const store = openOrder({ scheduled_date: null, wo_status: 'cancelled' })
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith('Không tìm thấy lệnh công tác này trên lịch.'))
+    expect(store.getState().workSchedule.selectedCaseCode).toBeNull()
+  })
+})

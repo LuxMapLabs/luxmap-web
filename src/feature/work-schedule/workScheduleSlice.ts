@@ -458,6 +458,14 @@ function rebuildCases(state: WorkScheduleState) {
   if (!(listedAt > detailAt)) mergeDetailIntoCases(state, detail)
 }
 
+/** Phiếu chưa xếp ngày đang mở trong popup chi tiết (xem `showUnscheduledWorkOrder`) */
+function openedUnscheduledOrder(state: WorkScheduleState): WorkOrderDetail | null {
+  const detail = state.workOrderDetail
+  if (!detail?.work_order_id || detail.scheduled_date || detail.wo_status === 'cancelled') return null
+  const opened = state.cases.find((c) => c.code === state.selectedCaseCode)
+  return opened?.phases.some((p) => p.workOrderId === detail.work_order_id) ? detail : null
+}
+
 export const workScheduleSlice = createSlice({
   name: 'workSchedule',
   initialState,
@@ -476,8 +484,13 @@ export const workScheduleSlice = createSlice({
       state.isLoading = false
       state.workOrdersError = null
       state.error = null
+      const opened = openedUnscheduledOrder(state)
       state.workOrders = action.payload.items || []
       state.totalWorkOrders = action.payload.total || 0
+      // Phiếu chưa xếp ngày không thuộc tháng nào: đang mở thì giữ lại, nếu không popup tự đóng
+      if (opened && !state.workOrders.some((w) => w.work_order_id === opened.work_order_id)) {
+        state.workOrders.push(opened)
+      }
 
       // Ánh xạ an toàn sang cấu trúc Stepper cho giao diện Lịch
       rebuildCases(state)
@@ -522,6 +535,17 @@ export const workScheduleSlice = createSlice({
       }
 
       mergeDetailIntoCases(state, action.payload)
+    },
+    /**
+     * Phiếu chưa xếp ngày không có trong danh sách theo tháng của backend: thêm phiếu vừa tải chi tiết
+     * vào lịch để mở được. Đóng phiếu rồi thì lần tải danh sách kế tiếp sẽ bỏ nó ra.
+     */
+    showUnscheduledWorkOrder(state, action: PayloadAction<WorkOrderDetail>) {
+      state.workOrders = [
+        ...state.workOrders.filter((w) => w.work_order_id !== action.payload.work_order_id),
+        action.payload,
+      ]
+      rebuildCases(state)
     },
     fetchWorkOrderDetailFailure(state, action: PayloadAction<string>) {
       state.isLoadingDetail = false
@@ -1107,6 +1131,7 @@ export const {
   fetchWorkOrdersFailure,
   fetchWorkOrderDetailRequest,
   fetchWorkOrderDetailSuccess,
+  showUnscheduledWorkOrder,
   fetchWorkOrderDetailFailure,
   clearWorkOrderDetail,
   fetchAssigneesRequest,

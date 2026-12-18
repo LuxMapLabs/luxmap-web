@@ -3,32 +3,27 @@ import type { IotDiagnosticSummaryItem } from '../../types/iot/diagnostics'
 import { SEVERITY_LABELS_VN } from '../citizen-report/citizenReviewFormat'
 
 /** Màu theo mức độ nghiêm trọng: tiêu chí sắp xếp số 1 của thẻ "Cần xử lý ngay". */
-const SEVERITY_STYLES: Record<NonNullable<FaultItem['severity']>, { bar: string; icon: string; badge: string }> = {
+const SEVERITY_STYLES: Record<NonNullable<FaultItem['severity']>, { bar: string; badge: string }> = {
   critical: {
     bar: 'bg-red-600',
-    icon: 'bg-red-100 text-red-700',
     badge: 'bg-red-600 text-white border-red-600',
   },
   high: {
     bar: 'bg-orange-500',
-    icon: 'bg-orange-50 text-orange-600',
     badge: 'bg-orange-50 text-orange-700 border-orange-200/70',
   },
   medium: {
     bar: 'bg-amber-400',
-    icon: 'bg-amber-50 text-amber-600',
     badge: 'bg-amber-50 text-amber-700 border-amber-200/70',
   },
   low: {
     bar: 'bg-slate-300',
-    icon: 'bg-slate-100 text-slate-500',
     badge: 'bg-slate-100 text-slate-600 border-slate-200',
   },
 }
 
 const UNRATED_SEVERITY_STYLE = {
   bar: 'bg-slate-200',
-  icon: 'bg-slate-100 text-slate-400',
   badge: 'bg-white text-slate-500 border-slate-200',
 }
 
@@ -55,6 +50,34 @@ export function getWaitingDisplay(detectedAt: string | null | undefined, now: nu
   const text =
     days > 0 ? `Chờ ${days} ngày` : hours > 0 ? `Chờ ${hours} giờ` : minutes > 0 ? `Chờ ${minutes} phút` : 'Vừa phát hiện'
   return { text, isLong: ms >= LONG_WAIT_MS }
+}
+
+export type FaultTypeGroup = 'blackout' | 'dim' | 'offline'
+
+/** Nhóm loại sự cố của bảng sự cố và báo cáo PDF; loại lạ thì trả null */
+export function faultTypeGroup(faultType?: string | null): FaultTypeGroup | null {
+  const type = String(faultType || '').toLowerCase()
+  if (
+    type.includes('offline') ||
+    type.includes('node') ||
+    type === 'voltage_anomaly' ||
+    type === 'current_anomaly' ||
+    type === 'iot_hardware_fault'
+  ) {
+    return 'offline'
+  }
+  if (type.includes('out')) return 'blackout'
+  if (type.includes('dim') || type.includes('runtime_decline')) return 'dim'
+  return null
+}
+
+export function countFaultTypes(faults: FaultItem[]): Record<FaultTypeGroup, number> {
+  const counts = { blackout: 0, dim: 0, offline: 0 }
+  for (const fault of faults) {
+    const group = faultTypeGroup(fault.fault_type)
+    if (group) counts[group] += 1
+  }
+  return counts
 }
 
 /** Nhóm trạng thái thiết bị IoT trên dashboard (thẻ IoT và báo cáo PDF dùng chung). */
@@ -102,7 +125,12 @@ export function getUrgentFaultDisplay(
   const hasValidSegment = Boolean(fault.segment_id && segmentNameMap[fault.segment_id])
   const secondaryText = hasValidSegment
     ? segmentNameMap[fault.segment_id!]
-    : fault.segment_id || noteText || [fault.feeder_id, fault.cabinet_id].filter(Boolean).join(' · ') || '-'
+    : fault.segment_id ||
+      // Ghi chú của sự cố IoT là nhật ký kỹ thuật, chỉ dùng khi không còn vị trí nào khác
+      (!fault.pole_id && fault.feeder_id ? `Mạch ${fault.feeder_id}` : '') ||
+      noteText ||
+      [fault.feeder_id, fault.cabinet_id].filter(Boolean).join(' · ') ||
+      '-'
 
   const typeLabel = isOffline
     ? 'Mất kết nối IoT'

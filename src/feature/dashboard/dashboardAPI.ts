@@ -22,6 +22,11 @@ import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyLis
  * GET /api/v1/assets/segments
  */
 export async function fetchSegmentsList(communeId?: string): Promise<SegmentListItem[]> {
+  return (await fetchSegmentsListOrNull(communeId)) ?? []
+}
+
+/** Trả `null` khi lỗi, để Dashboard giữ số cũ thay vì hiện 0 */
+export async function fetchSegmentsListOrNull(communeId?: string): Promise<SegmentListItem[] | null> {
   try {
     const params: Record<string, any> = { page_size: 100 }
     if (communeId) params.commune_id = communeId
@@ -30,7 +35,7 @@ export async function fetchSegmentsList(communeId?: string): Promise<SegmentList
     return res.data?.items || []
   } catch (error) {
     console.warn('[DashboardAPI] Fetch segments failed:', error)
-    return []
+    return null
   }
 }
 
@@ -38,11 +43,19 @@ export async function fetchSegmentsList(communeId?: string): Promise<SegmentList
  * 1. Thống kê tình trạng bóng đèn (Normal / Dim / Out / Unknown)
  * GET /api/v1/statistics/fixture-status
  */
-export async function fetchFixtureStatusStatistics(params: {
+export async function fetchFixtureStatusStatistics(params: FixtureStatusParams): Promise<FixtureStatusStatistics> {
+  const stats = await fetchFixtureStatusOrNull(params)
+  return stats ?? { as_of: new Date().toISOString(), group_by: ['data_source', 'segment'], rows: [] }
+}
+
+type FixtureStatusParams = {
   commune_id?: string
   segment_id?: string
   group_by?: string
-}): Promise<FixtureStatusStatistics> {
+}
+
+/** Trả `null` khi lỗi, để Dashboard giữ số cũ thay vì hiện 0 */
+export async function fetchFixtureStatusOrNull(params: FixtureStatusParams): Promise<FixtureStatusStatistics | null> {
   try {
     // Làm sạch params rỗng
     const cleanParams: Record<string, any> = {}
@@ -51,13 +64,10 @@ export async function fetchFixtureStatusStatistics(params: {
     if (params.group_by) cleanParams.group_by = params.group_by
 
     const res = await apiClient.get<FixtureStatusStatistics>('/statistics/fixture-status', { params: cleanParams })
-    if (res.data && res.data.rows) {
-      return res.data
-    }
-    return { as_of: new Date().toISOString(), group_by: ['data_source', 'segment'], rows: [] }
+    return res.data?.rows ? res.data : null
   } catch (error) {
     console.warn('[DashboardAPI] Fetch fixture status failed:', error)
-    return { as_of: new Date().toISOString(), group_by: ['data_source', 'segment'], rows: [] }
+    return null
   }
 }
 
@@ -65,15 +75,25 @@ export async function fetchFixtureStatusStatistics(params: {
  * 2. Thống kê độ kịp thời sửa chữa đêm & phiếu quá hạn
  * GET /api/v1/statistics/repair-timeliness
  */
-export async function fetchRepairTimelinessStatistics(params: {
+export async function fetchRepairTimelinessStatistics(params: RepairTimelinessParams): Promise<RepairTimelinessStatistics> {
+  const stats = await fetchRepairTimelinessOrNull(params)
+  return stats ?? { from: '', to: '', as_of: new Date().toISOString(), group_by: [], rows: [] }
+}
+
+type RepairTimelinessParams = {
   commune_id?: string
   segment_id?: string
   from?: string
   to?: string
   group_by?: string
-}): Promise<RepairTimelinessStatistics> {
+}
+
+/** Như `fetchRepairTimelinessStatistics` nhưng trả `null` khi lỗi, để giao diện phân biệt "lỗi" với "chưa có phiếu" */
+export async function fetchRepairTimelinessOrNull(
+  params: RepairTimelinessParams
+): Promise<RepairTimelinessStatistics | null> {
   try {
-    const cleanParams: Record<string, any> = {}
+    const cleanParams: Record<string, string> = {}
     if (params.commune_id) cleanParams.commune_id = params.commune_id
     if (params.segment_id) cleanParams.segment_id = params.segment_id
     if (params.from) cleanParams.from = params.from
@@ -81,28 +101,54 @@ export async function fetchRepairTimelinessStatistics(params: {
     if (params.group_by) cleanParams.group_by = params.group_by
 
     const res = await apiClient.get<RepairTimelinessStatistics>('/statistics/repair-timeliness', { params: cleanParams })
-    if (res.data && res.data.rows) {
-      return res.data
-    }
-    return { from: '', to: '', as_of: new Date().toISOString(), group_by: [], rows: [] }
+    return res.data?.rows ? res.data : null
   } catch (error) {
     console.warn('[DashboardAPI] Fetch repair timeliness failed:', error)
-    return { from: '', to: '', as_of: new Date().toISOString(), group_by: [], rows: [] }
+    return null
   }
+}
+
+/** Một trang phiếu sửa chữa chưa xong (backend không lọc được theo hạn, nên phiếu quá hạn lọc ở giao diện) */
+export async function fetchOpenRepairOrders(params: {
+  segment_id?: string
+  page?: number
+  page_size?: number
+}): Promise<WorkOrderItemPagedResult> {
+  const res = await apiClient.get<WorkOrderItemPagedResult>('/work-orders', {
+    params: { task_kind: 'repair', wo_status: 'open,assigned,in_progress', ...params },
+  })
+  return res.data
 }
 
 /**
  * 3. Thống kê và danh sách bóng đèn bảo hành (Lọc: Quá hạn hoặc Sắp hết hạn trong WARRANTY_EXPIRING_WITHIN_DAYS ngày)
  * GET /api/v1/statistics/warranty
  */
-export async function fetchWarrantyStatistics(params: {
+export async function fetchWarrantyStatistics(params: WarrantyParams): Promise<WarrantyList> {
+  const list = await fetchWarrantyOrNull(params)
+  return (
+    list ?? {
+      today: new Date().toISOString().split('T')[0],
+      expiring_within_days: WARRANTY_EXPIRING_WITHIN_DAYS,
+      page: 1,
+      page_size: 50,
+      total: 0,
+      items: [],
+    }
+  )
+}
+
+type WarrantyParams = {
   commune_id?: string
   segment_id?: string
   status?: string
   within_days?: number
   page?: number
   page_size?: number
-}): Promise<WarrantyList> {
+}
+
+/** Trả `null` khi lỗi, để Dashboard giữ số cũ thay vì hiện 0 */
+export async function fetchWarrantyOrNull(params: WarrantyParams): Promise<WarrantyList | null> {
   try {
     const cleanParams: Record<string, any> = {
       within_days: params.within_days || WARRANTY_EXPIRING_WITHIN_DAYS, // Ngưỡng dùng chung, khớp mặc định backend
@@ -127,10 +173,10 @@ export async function fetchWarrantyStatistics(params: {
         items: validFilteredItems,
       }
     }
-    return { today: new Date().toISOString().split('T')[0], expiring_within_days: WARRANTY_EXPIRING_WITHIN_DAYS, page: 1, page_size: 50, total: 0, items: [] }
+    return null
   } catch (error) {
     console.warn('[DashboardAPI] Fetch warranty failed:', error)
-    return { today: new Date().toISOString().split('T')[0], expiring_within_days: WARRANTY_EXPIRING_WITHIN_DAYS, page: 1, page_size: 50, total: 0, items: [] }
+    return null
   }
 }
 
@@ -138,7 +184,11 @@ export async function fetchWarrantyStatistics(params: {
  * 4. Lấy danh sách bóng đèn đang gặp sự cố
  * GET /api/v1/faults
  */
-export async function fetchFaultsList(params: {
+export async function fetchFaultsList(params: FaultsParams): Promise<FaultItem[]> {
+  return (await fetchFaultsListOrNull(params)) ?? []
+}
+
+type FaultsParams = {
   commune_id?: string
   segment_id?: string
   status?: string
@@ -146,7 +196,10 @@ export async function fetchFaultsList(params: {
   sort?: string
   page?: number
   page_size?: number
-}): Promise<FaultItem[]> {
+}
+
+/** Trả `null` khi lỗi, để Dashboard giữ số cũ thay vì hiện "không có sự cố" */
+export async function fetchFaultsListOrNull(params: FaultsParams): Promise<FaultItem[] | null> {
   try {
     const cleanParams: Record<string, unknown> = {
       page_size: params.page_size || 100,
@@ -162,15 +215,15 @@ export async function fetchFaultsList(params: {
     return res.data?.items || []
   } catch (error) {
     console.warn('[DashboardAPI] Fetch faults failed:', error)
-    return []
+    return null
   }
 }
 
 /**
  * Lấy danh sách cột đèn để ánh xạ tuyến đường (segment_id) -> các mạch điện (feeder_id)
- * GET /api/v1/assets/poles
+ * GET /api/v1/assets/poles. Trả `null` khi lỗi
  */
-export async function fetchDashboardPoles(): Promise<PoleListItem[]> {
+export async function fetchDashboardPoles(): Promise<PoleListItem[] | null> {
   try {
     const res = await apiClient.get<PoleListItemPagedResult>('/assets/poles', {
       params: { page: 1, page_size: 200 },
@@ -178,15 +231,15 @@ export async function fetchDashboardPoles(): Promise<PoleListItem[]> {
     return res.data?.items || []
   } catch (error) {
     console.warn('[DashboardAPI] Fetch poles failed:', error)
-    return []
+    return null
   }
 }
 
 /**
  * Lấy danh sách toàn bộ các cột chưa có tọa độ GPS (missing_location=true)
- * GET /api/v1/assets/poles?missing_location=true
+ * GET /api/v1/assets/poles?missing_location=true. Trả `null` khi lỗi
  */
-export async function fetchDashboardUnlocatedPoles(): Promise<PoleListItemPagedResult> {
+export async function fetchDashboardUnlocatedPoles(): Promise<PoleListItemPagedResult | null> {
   try {
     const res = await apiClient.get<PoleListItemPagedResult>('/assets/poles', {
       params: { page: 1, page_size: 200, missing_location: true },
@@ -201,12 +254,7 @@ export async function fetchDashboardUnlocatedPoles(): Promise<PoleListItemPagedR
     )
   } catch (error) {
     console.warn('[DashboardAPI] Fetch unlocated poles failed:', error)
-    return {
-      page: 1,
-      page_size: 200,
-      total: 0,
-      items: [],
-    }
+    return null
   }
 }
 
@@ -220,9 +268,9 @@ export async function fetchOpenMaintenanceOrders(paging: { page?: number; page_s
 
 /**
  * Lấy tập các pole_id đang nằm trong lệnh pole_gps_update chưa đóng (open, assigned, in_progress, done)
- * để loại trừ khỏi thẻ "Cần xử lý ngay" (Sự cố chưa có lịch công tác)
+ * để loại trừ khỏi thẻ "Cần xử lý ngay" (Sự cố chưa có lịch công tác). Trả `null` khi lỗi
  */
-export async function fetchBusyGpsPoleIds(): Promise<string[]> {
+export async function fetchBusyGpsPoleIds(): Promise<string[] | null> {
   try {
     const busy = new Set<string>()
     let page = 1
@@ -246,7 +294,7 @@ export async function fetchBusyGpsPoleIds(): Promise<string[]> {
     return Array.from(busy)
   } catch (error) {
     console.warn('[DashboardAPI] Fetch busy GPS pole IDs failed:', error)
-    return []
+    return null
   }
 }
 
