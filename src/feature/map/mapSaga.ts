@@ -39,6 +39,9 @@ import {
   hidePolePhotoRequest,
   hidePolePhotoSuccess,
   hidePolePhotoDone,
+  setPoleCoverRequest,
+  setPoleCoverSuccess,
+  setPoleCoverDone,
 } from './mapSlice'
 
 /** Dữ liệu toàn tuyến, độc lập với bbox / bộ lọc đang xem trên bản đồ. */
@@ -208,8 +211,9 @@ function* handleUploadPolePhoto(action: PayloadAction<{ poleId: string; file: Fi
     // Panel ưu tiên ảnh khung khảo sát: có khung thì ảnh vừa tải không thay ảnh đang hiện, báo rõ để khỏi tưởng lỗi
     const detail: PoleMapDetail | null = yield select((state: RootState) => state.map.poleDetail)
     const hasSurveyFrame = detail?.pole_id === poleId && (detail.recent_frames?.length ?? 0) > 0
+    const hasChosenCover = detail?.pole_id === poleId && (detail.asset_photos || []).some((p) => p.is_cover)
     toast.success(
-      hasSurveyFrame
+      hasSurveyFrame && !hasChosenCover
         ? 'Đã thêm ảnh vào hồ sơ cột. Panel vẫn hiện ảnh khảo sát vì được ưu tiên.'
         : 'Đã tải ảnh cột lên'
     )
@@ -249,6 +253,31 @@ function* handleHidePolePhoto(action: PayloadAction<{ poleId: string; photoId: s
 }
 
 /**
+ * Worker saga chọn / bỏ chọn ảnh chính của cột; backend trả 204 nên tự đổi cờ is_cover trong store
+ */
+function* handleSetPoleCover(action: PayloadAction<{ poleId: string; photoId: string; cover: boolean }>) {
+  const { poleId, photoId, cover } = action.payload
+  try {
+    if (cover) yield call(mapAPI.setPolePhotoCover, poleId, photoId)
+    else yield call(mapAPI.clearPolePhotoCover, poleId)
+    yield put(setPoleCoverSuccess({ poleId, photoId, cover }))
+    toast.success(cover ? 'Đã đặt làm ảnh chính' : 'Đã bỏ chọn ảnh chính')
+  } catch (error: unknown) {
+    const response = (error as { response?: { status?: number; data?: { error?: { code?: string } } } })?.response
+    if (response?.status === 404 && response.data?.error?.code === 'ASSET_PHOTO_NOT_FOUND') {
+      yield put(hidePolePhotoSuccess({ poleId, photoId }))
+      toast.info('Ảnh này đã được gỡ trước đó')
+    } else if (response?.status === 403) {
+      toast.error('Bạn không có quyền chọn ảnh chính cho cột này.')
+    } else {
+      toast.error('Không thể đổi ảnh chính. Vui lòng thử lại.')
+    }
+  } finally {
+    yield put(setPoleCoverDone())
+  }
+}
+
+/**
  * Worker saga tải ranh giới các địa bàn của tài khoản; lỗi thì coi như chưa có ranh giới (dùng khung bbox)
  */
 function* handleFetchCommuneBoundaries() {
@@ -268,4 +297,5 @@ export default function* mapSaga() {
   yield takeLatest(fetchPoleDetailRequest.type, handleFetchPoleDetail)
   yield takeLatest(uploadPolePhotoRequest.type, handleUploadPolePhoto)
   yield takeLatest(hidePolePhotoRequest.type, handleHidePolePhoto)
+  yield takeLatest(setPoleCoverRequest.type, handleSetPoleCover)
 }

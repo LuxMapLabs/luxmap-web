@@ -243,6 +243,7 @@ describe('Modal xem tất cả ảnh cột và gỡ ảnh', () => {
     setup('superior', threePhotos())
     openGallery()
     expect(screen.queryByRole('button', { name: /Gỡ ảnh/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /ảnh chính/ })).not.toBeInTheDocument()
   })
 
   it('gỡ ảnh: hỏi xác nhận, gọi DELETE, ảnh biến khỏi danh sách và panel chuyển sang ảnh mới nhất còn lại', async () => {
@@ -291,6 +292,46 @@ describe('Modal xem tất cả ảnh cột và gỡ ảnh', () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Không thể gỡ ảnh. Vui lòng thử lại.'))
     expect(store.getState().map.poleDetail?.asset_photos).toHaveLength(3)
+  })
+
+  it('đặt và bỏ ảnh chính: gọi đúng API, chỉ một ảnh được đánh dấu', async () => {
+    const set = vi.spyOn(mapAPI, 'setPolePhotoCover').mockResolvedValue()
+    const clear = vi.spyOn(mapAPI, 'clearPolePhotoCover').mockResolvedValue()
+    const { store } = setup('manager', threePhotos())
+    openGallery()
+    expect(screen.getByText('Ảnh chính (mặc định)')).toBeInTheDocument()
+    const covers = () =>
+      store.getState().map.poleDetail?.asset_photos?.filter((p) => p.is_cover).map((p) => p.photo_id)
+
+    // Thứ tự trong modal: mới nhất trước, nên nút cuối là của PAP-0001
+    fireEvent.click(screen.getAllByRole('button', { name: 'Đặt làm ảnh chính' })[2])
+    await waitFor(() => expect(covers()).toEqual(['PAP-0001']))
+    expect(set).toHaveBeenCalledWith('POLE-0061', 'PAP-0001')
+    expect(screen.getByText('Ảnh chính')).toBeInTheDocument()
+    expect(screen.queryByText('Ảnh chính (mặc định)')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ chọn ảnh chính' }))
+    await waitFor(() => expect(covers()).toEqual([]))
+    expect(clear).toHaveBeenCalledWith('POLE-0061')
+  })
+
+  it('đã chọn ảnh chính: panel giữ ảnh đó dù có ảnh mới hơn và ảnh sau sửa chữa', async () => {
+    const [first, second, third] = threePhotos().asset_photos || []
+    setup('manager', {
+      ...detailWith([{ ...first, is_cover: true }, second, third]),
+      repair_photos: [
+        {
+          evidence_id: 'EV-0001',
+          captured_at: '2026-12-10T03:00:00Z',
+          thumbnail_url: '/repair/thumbnail',
+          original_url: '/repair/original',
+        },
+      ],
+    })
+
+    await screen.findByRole('img', { name: 'KS-01' })
+    expect(mapAPI.fetchPhotoBlob).toHaveBeenCalledWith('/api/v1/assets/poles/POLE-0061/photos/PAP-0001/thumbnail')
+    expect(mapAPI.fetchPhotoBlob).not.toHaveBeenCalledWith('/repair/thumbnail')
   })
 
   it('cột đủ 10 ảnh: nút tải bị khóa và có gợi ý gỡ bớt', async () => {

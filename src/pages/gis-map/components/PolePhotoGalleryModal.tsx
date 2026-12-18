@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { X, Images, Trash2, Loader2, AlertTriangle, ImageOff, ArrowLeft } from 'lucide-react'
+import { X, Images, Trash2, Star, Loader2, AlertTriangle, ImageOff, ArrowLeft } from 'lucide-react'
 import type { PoleAssetPhotoItem } from '../../../types/assets/poles'
 import { useAuthImage } from '../../../hooks/useAuthImage'
 import type { PoleMapRepairPhoto } from '../../../types/map/poles'
@@ -15,10 +15,12 @@ export interface PolePhotoGalleryModalProps {
   /** Danh sách đúng thứ tự backend trả (cũ nhất trước); modal tự đảo để hiện mới nhất trước */
   photos: PoleAssetPhotoItem[]
   repairPhoto?: PoleMapRepairPhoto
-  /** Quản lý mới gỡ được ảnh (ManageAssets) */
+  /** Quản lý mới gỡ / chọn ảnh chính được (ManageAssets) */
   canHide: boolean
   hidingPhotoId: string | null
   onHide: (photoId: string) => void
+  coveringPhotoId: string | null
+  onSetCover: (photoId: string, cover: boolean) => void
   onClose: () => void
 }
 
@@ -76,6 +78,8 @@ export const PolePhotoGalleryModal: React.FC<PolePhotoGalleryModalProps> = ({
   canHide,
   hidingPhotoId,
   onHide,
+  coveringPhotoId,
+  onSetCover,
   onClose,
 }) => {
   const [viewingId, setViewingId] = useState<string | null>(null)
@@ -89,6 +93,7 @@ export const PolePhotoGalleryModal: React.FC<PolePhotoGalleryModalProps> = ({
       created_at: repairPhoto.captured_at,
       thumbnail_url: repairPhoto.thumbnail_url,
       original_url: repairPhoto.original_url,
+      is_cover: false,
     }
     return [repair, ...assets].sort((a, b) =>
       (Date.parse(b.created_at || '') || 0) - (Date.parse(a.created_at || '') || 0)
@@ -112,7 +117,12 @@ export const PolePhotoGalleryModal: React.FC<PolePhotoGalleryModalProps> = ({
 
   if (!isOpen) return null
 
+  // Chưa chọn thì backend lấy ảnh hồ sơ mới nhất làm ảnh chính (ảnh sau sửa chữa không tính)
+  const chosenCover = photos.find((p) => p.is_cover)
+  const coverId = (chosenCover ?? photos[photos.length - 1])?.photo_id
+
   const isHiding = !!hidingPhotoId
+  const isBusy = isHiding || !!coveringPhotoId
   const isRepairPhoto = (p: PoleAssetPhotoItem) => p.photo_id === repairPhoto?.evidence_id && !!repairPhoto
   const photoLabel = (p: PoleAssetPhotoItem) =>
     `${isRepairPhoto(p) ? 'Ảnh sau sửa chữa' : 'Ảnh cột'} ${poleLabel} ${formatDate(p.created_at) || '-'}`
@@ -179,7 +189,14 @@ export const PolePhotoGalleryModal: React.FC<PolePhotoGalleryModalProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {newestFirst.map((p, i) => (
                 <div key={p.photo_id || i} className="space-y-1">
-                  <PhotoThumb photo={p} label={photoLabel(p)} onOpen={() => setViewingId(p.photo_id || null)} />
+                  <div className="relative">
+                    <PhotoThumb photo={p} label={photoLabel(p)} onOpen={() => setViewingId(p.photo_id || null)} />
+                    {p.photo_id === coverId && (
+                      <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-semibold pointer-events-none">
+                        {chosenCover ? 'Ảnh chính' : 'Ảnh chính (mặc định)'}
+                      </span>
+                    )}
+                  </div>
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-[10.5px] text-slate-500 dark:text-slate-400">
                       {i === 0 ? 'Mới nhất · ' : ''}
@@ -190,7 +207,7 @@ export const PolePhotoGalleryModal: React.FC<PolePhotoGalleryModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setConfirmingId(p.photo_id || null)}
-                        disabled={isHiding}
+                        disabled={isBusy}
                         className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10.5px] font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {hidingPhotoId === p.photo_id ? (
@@ -202,6 +219,26 @@ export const PolePhotoGalleryModal: React.FC<PolePhotoGalleryModalProps> = ({
                       </button>
                     )}
                   </div>
+                  {canHide && p.photo_id && !isRepairPhoto(p) && (
+                    <button
+                      type="button"
+                      onClick={() => onSetCover(p.photo_id as string, !p.is_cover)}
+                      disabled={isBusy}
+                      aria-pressed={!!p.is_cover}
+                      className={`w-full flex items-center justify-center gap-1 px-2 py-1 rounded-lg border text-[10.5px] font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                        p.is_cover
+                          ? 'bg-blue-600 border-blue-600 text-white hover:bg-blue-700'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {coveringPhotoId === p.photo_id ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Star className={`w-3 h-3 ${p.is_cover ? 'fill-current' : ''}`} />
+                      )}
+                      {p.is_cover ? 'Bỏ chọn ảnh chính' : 'Đặt làm ảnh chính'}
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
