@@ -17,7 +17,6 @@ import {
   formatPoleMaterial,
   formatPoleOwnership,
   formatPoleShape,
-  getPoleShapeMeasurementLabel,
 } from '../../../../../utils/assets/polePhysical'
 
 interface PoleDetailModalProps {
@@ -224,16 +223,9 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
             <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-slate-600 dark:text-slate-300">
               <div className="min-w-0">
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Chất liệu trụ</span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <strong className="text-slate-800 dark:text-slate-100 break-words">
-                    {formatPoleMaterial(pole.material, pole.material_other)}
-                  </strong>
-                  {pole.material === 'other' && pole.material_other?.trim() && (
-                    <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700/70 text-[10px] font-medium text-slate-600 dark:text-slate-300">
-                      Khác
-                    </span>
-                  )}
-                </div>
+                <strong className="text-slate-800 dark:text-slate-100 break-words">
+                  {formatPoleMaterial(pole.material)}
+                </strong>
               </div>
               <div>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Chiều cao trụ</span>
@@ -243,28 +235,15 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
               </div>
               <div className="min-w-0">
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Tiết diện trụ</span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <strong className="text-slate-800 dark:text-slate-100 break-words">
-                    {formatPoleShape(pole.cross_section_shape, pole.cross_section_shape_other)}
-                  </strong>
-                  {pole.cross_section_shape === 'other' && pole.cross_section_shape_other?.trim() && (
-                    <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700/70 text-[10px] font-medium text-slate-600 dark:text-slate-300">
-                      Khác
-                    </span>
-                  )}
-                </div>
+                <strong className="text-slate-800 dark:text-slate-100 break-words">
+                  {formatPoleShape(pole.cross_section_shape)}
+                </strong>
               </div>
               <div>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Kích thước ngang</span>
                 <strong className="text-slate-800 dark:text-slate-100 tabular-nums">
                   {pole.cross_section_size_mm != null ? `${pole.cross_section_size_mm} mm` : '-'}
                 </strong>
-                {pole.cross_section_size_mm != null &&
-                  getPoleShapeMeasurementLabel(pole.cross_section_shape) && (
-                    <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">
-                      ({getPoleShapeMeasurementLabel(pole.cross_section_shape)})
-                    </span>
-                  )}
               </div>
             </div>
           </div>

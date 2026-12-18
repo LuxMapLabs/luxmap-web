@@ -431,11 +431,9 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
       managing_unit: parsedRegister.values.managing_unit,
       is_owned: parsedPhysical.values.is_owned,
       material: parsedPhysical.values.material,
-      material_other: parsedPhysical.values.material_other,
       height_m: parsedPhysical.values.height_m,
       cross_section_size_mm: parsedPhysical.values.cross_section_size_mm,
       cross_section_shape: parsedPhysical.values.cross_section_shape,
-      cross_section_shape_other: parsedPhysical.values.cross_section_shape_other,
       // Kiểu sinh từ BE chưa cho location null, nhưng cột chưa có GPS thì BE trả null
       location: validatedCoords
         ? { lat: validatedCoords.lat, lng: validatedCoords.lng }

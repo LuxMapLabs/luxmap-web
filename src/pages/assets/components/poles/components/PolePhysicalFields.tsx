@@ -1,13 +1,11 @@
 import React from 'react'
 import {
-  POLE_MATERIAL_OPTIONS,
-  POLE_OTHER_MAX_LENGTH,
-  POLE_SHAPE_MEASUREMENT_HINT,
-  POLE_SHAPE_OPTIONS,
-  requiresOtherShapeDescription,
+  POLE_MATERIAL_SUGGESTIONS,
+  POLE_MEASUREMENT_HINT,
+  POLE_SHAPE_SUGGESTIONS,
+  POLE_TEXT_MAX_LENGTH,
   type PolePhysicalDraft,
 } from '../../../../../utils/assets/polePhysical'
-import { OpsSelect } from '../../../../../components/ops/OpsSelect'
 
 export interface PoleOwnershipSwitchProps {
   checked: boolean
@@ -67,9 +65,6 @@ export const PolePhysicalFields: React.FC<PolePhysicalFieldsProps> = ({
 }) => {
   const id = (field: keyof PolePhysicalDraft) => `${idPrefix}-${field}`
   const controlSize = compact ? 'h-9 px-2.5' : 'h-10 px-3'
-  const hintText = POLE_SHAPE_MEASUREMENT_HINT[value.cross_section_shape]
-  const shapeOtherRequired = requiresOtherShapeDescription(value)
-  const missingShapeOther = shapeOtherRequired && !value.cross_section_shape_other.trim()
 
   return (
     <div className={compact ? 'space-y-2.5' : 'space-y-3'}>
@@ -90,34 +85,21 @@ export const PolePhysicalFields: React.FC<PolePhysicalFieldsProps> = ({
           >
             Chất liệu trụ
           </label>
-          <OpsSelect
+          <input
             id={id('material')}
-            ariaLabel="Chất liệu trụ"
+            type="text"
+            list={`${idPrefix}-material_list`}
+            maxLength={POLE_TEXT_MAX_LENGTH}
             value={value.material}
-            onChange={(val) => onChange('material', val as PolePhysicalDraft['material'])}
-            hideTriggerIcon
-            hideOptionIcons
-            showTriggerBadge={false}
-            className="w-full"
-            triggerClassName={`w-full ${controlSize} bg-slate-50 dark:bg-slate-950 font-semibold`}
-            popoverClassName="w-full min-w-[170px]"
-            options={[
-              { value: '', label: '— Chưa rõ —' },
-              ...POLE_MATERIAL_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label })),
-            ]}
+            onChange={(e) => onChange('material', e.target.value)}
+            placeholder="VD: Bê tông cốt thép"
+            className={`${BASE_INPUT} ${controlSize}`}
           />
-          {value.material === 'other' && (
-            <input
-              id={id('material_other')}
-              type="text"
-              aria-label="Tên chất liệu khác"
-              maxLength={POLE_OTHER_MAX_LENGTH}
-              value={value.material_other}
-              onChange={(e) => onChange('material_other', e.target.value)}
-              placeholder="VD: Composite, gang..."
-              className={`${BASE_INPUT} ${controlSize} mt-1.5 font-medium`}
-            />
-          )}
+          <datalist id={`${idPrefix}-material_list`}>
+            {POLE_MATERIAL_SUGGESTIONS.map((opt) => (
+              <option key={opt} value={opt} />
+            ))}
+          </datalist>
         </div>
 
         <div className="min-w-0">
@@ -150,42 +132,21 @@ export const PolePhysicalFields: React.FC<PolePhysicalFieldsProps> = ({
           >
             Hình dạng tiết diện
           </label>
-          <OpsSelect
+          <input
             id={id('cross_section_shape')}
-            ariaLabel="Hình dạng tiết diện"
+            type="text"
+            list={`${idPrefix}-cross_section_shape_list`}
+            maxLength={POLE_TEXT_MAX_LENGTH}
             value={value.cross_section_shape}
-            onChange={(val) =>
-              onChange('cross_section_shape', val as PolePhysicalDraft['cross_section_shape'])
-            }
-            hideTriggerIcon
-            hideOptionIcons
-            showTriggerBadge={false}
-            className="w-full"
-            triggerClassName={`w-full ${controlSize} bg-slate-50 dark:bg-slate-950 font-semibold`}
-            popoverClassName="w-full min-w-[170px]"
-            options={[
-              { value: '', label: '— Chưa rõ —' },
-              ...POLE_SHAPE_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label })),
-            ]}
+            onChange={(e) => onChange('cross_section_shape', e.target.value)}
+            placeholder="VD: Tròn"
+            className={`${BASE_INPUT} ${controlSize}`}
           />
-          {value.cross_section_shape === 'other' && (
-            <input
-              id={id('cross_section_shape_other')}
-              type="text"
-              aria-label="Tên hình dạng khác"
-              maxLength={POLE_OTHER_MAX_LENGTH}
-              value={value.cross_section_shape_other}
-              onChange={(e) => onChange('cross_section_shape_other', e.target.value)}
-              placeholder={
-                shapeOtherRequired
-                  ? 'Bắt buộc: hình dạng & cách đo...'
-                  : 'VD: Lục giác, chữ I — cách đo...'
-              }
-              className={`${BASE_INPUT} ${controlSize} mt-1.5 font-medium ${
-                missingShapeOther ? 'border-amber-400 dark:border-amber-600' : ''
-              }`}
-            />
-          )}
+          <datalist id={`${idPrefix}-cross_section_shape_list`}>
+            {POLE_SHAPE_SUGGESTIONS.map((opt) => (
+              <option key={opt} value={opt} />
+            ))}
+          </datalist>
         </div>
 
         <div className="min-w-0">
@@ -213,7 +174,7 @@ export const PolePhysicalFields: React.FC<PolePhysicalFieldsProps> = ({
       </div>
 
       <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-        {hintText}
+        {POLE_MEASUREMENT_HINT}
       </p>
     </div>
   )

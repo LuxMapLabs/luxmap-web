@@ -148,12 +148,10 @@ export function useAssetData() {
         install_date: item.install_date,
         managing_unit: item.managing_unit,
         is_owned: item.is_owned,
-        material: item.material as CreatePoleRequest['material'],
-        material_other: item.material_other,
+        material: item.material,
         height_m: item.height_m,
         cross_section_size_mm: item.cross_section_size_mm,
-        cross_section_shape: item.cross_section_shape as CreatePoleRequest['cross_section_shape'],
-        cross_section_shape_other: item.cross_section_shape_other,
+        cross_section_shape: item.cross_section_shape,
       }
 
       // Bộ đèn chỉ tạo khi có công suất thật; thiếu số bóng, ngày lắp thì để trống, không tự điền

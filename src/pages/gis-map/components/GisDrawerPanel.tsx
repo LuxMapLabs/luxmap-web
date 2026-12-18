@@ -912,13 +912,9 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                   {(() => {
                     const physOwned = poleDetail?.is_owned ?? poleItem?.is_owned
                     const physMaterial = poleDetail?.material ?? poleItem?.material
-                    const physMaterialOther =
-                      poleDetail?.material_other ?? poleItem?.material_other
                     const physHeight = poleDetail?.height_m ?? poleItem?.height_m
                     const physShape =
                       poleDetail?.cross_section_shape ?? poleItem?.cross_section_shape
-                    const physShapeOther =
-                      poleDetail?.cross_section_shape_other ?? poleItem?.cross_section_shape_other
                     const physSize =
                       poleDetail?.cross_section_size_mm ?? poleItem?.cross_section_size_mm
                     const physManagingUnit = poleItem?.managing_unit?.trim()
@@ -1048,16 +1044,9 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                             <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
                               Chất liệu trụ
                             </span>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                              <strong className="font-semibold text-slate-900 dark:text-white leading-snug break-words">
-                                {formatPoleMaterial(physMaterial, physMaterialOther)}
-                              </strong>
-                              {physMaterial === 'other' && physMaterialOther?.trim() && (
-                                <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700/70 text-[9.5px] font-medium text-slate-600 dark:text-slate-300">
-                                  Khác
-                                </span>
-                              )}
-                            </div>
+                            <strong className="mt-0.5 block font-semibold text-slate-900 dark:text-white leading-snug break-words">
+                              {formatPoleMaterial(physMaterial)}
+                            </strong>
                           </div>
 
                           <div className="min-w-0">
@@ -1073,16 +1062,9 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                             <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
                               Tiết diện trụ
                             </span>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                              <strong className="font-semibold text-slate-900 dark:text-white leading-snug break-words">
-                                {formatPoleShape(physShape, physShapeOther)}
-                              </strong>
-                              {physShape === 'other' && physShapeOther?.trim() && (
-                                <span className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700/70 text-[9.5px] font-medium text-slate-600 dark:text-slate-300">
-                                  Khác
-                                </span>
-                              )}
-                            </div>
+                            <strong className="mt-0.5 block font-semibold text-slate-900 dark:text-white leading-snug break-words">
+                              {formatPoleShape(physShape)}
+                            </strong>
                           </div>
 
                           <div className="min-w-0">
