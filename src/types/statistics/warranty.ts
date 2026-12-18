@@ -10,6 +10,7 @@ export interface WarrantyItem {
     commune_id: string | null
     data_source: DataSource
     fixture_id: string | null
+    lamp_code: string | null
     fixture_type: FixtureType
     lamp_watt: number | null
     lamp_count: number | null

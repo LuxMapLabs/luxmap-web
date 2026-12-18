@@ -558,6 +558,7 @@ export interface WorkOrderPole {
     lamp_watt?: number | null
     lamp_count?: number | null
     fixture_id?: string | null
+    lamp_code?: string | null
     warranty_expiry?: string | null
     manufacturer?: string | null
     lamp_model?: string | null
