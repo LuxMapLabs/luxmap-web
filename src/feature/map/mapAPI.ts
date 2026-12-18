@@ -119,6 +119,22 @@ export const mapAPI = {
   hidePolePhoto: async (poleId: string, photoId: string): Promise<void> => {
     await apiClient.delete(`/assets/poles/${encodeURIComponent(poleId)}/photos/${encodeURIComponent(photoId)}`)
   },
+
+  /**
+   * Chọn ảnh chính của cột (mỗi cột một ảnh)
+   * PUT /api/v1/assets/poles/{pole_id}/photos/{photo_id}/cover
+   */
+  setPolePhotoCover: async (poleId: string, photoId: string): Promise<void> => {
+    await apiClient.put(`/assets/poles/${encodeURIComponent(poleId)}/photos/${encodeURIComponent(photoId)}/cover`)
+  },
+
+  /**
+   * Bỏ chọn ảnh chính, cột quay về ảnh mới nhất
+   * DELETE /api/v1/assets/poles/{pole_id}/cover
+   */
+  clearPolePhotoCover: async (poleId: string): Promise<void> => {
+    await apiClient.delete(`/assets/poles/${encodeURIComponent(poleId)}/cover`)
+  },
 }
 
 export default mapAPI

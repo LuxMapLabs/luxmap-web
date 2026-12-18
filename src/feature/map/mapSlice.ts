@@ -42,6 +42,7 @@ export interface MapState {
   poleDetailError: string | null
   isUploadingPolePhoto: boolean
   hidingPolePhotoId: string | null
+  coveringPolePhotoId: string | null
 }
 
 const initialState: MapState = {
@@ -69,6 +70,7 @@ const initialState: MapState = {
   poleDetailError: null,
   isUploadingPolePhoto: false,
   hidingPolePhotoId: null,
+  coveringPolePhotoId: null,
 }
 
 export interface FetchMapLayersSuccessPayload {
@@ -203,6 +205,20 @@ const mapSlice = createSlice({
     hidePolePhotoDone: (state) => {
       state.hidingPolePhotoId = null
     },
+
+    // 6. Chọn (cover = true) / bỏ chọn ảnh chính của cột
+    setPoleCoverRequest: (state, action: PayloadAction<{ poleId: string; photoId: string; cover: boolean }>) => {
+      state.coveringPolePhotoId = action.payload.photoId
+    },
+    setPoleCoverSuccess: (state, action: PayloadAction<{ poleId: string; photoId: string; cover: boolean }>) => {
+      const { poleId, photoId, cover } = action.payload
+      const detail = state.poleDetail
+      if (!detail || detail.pole_id !== poleId) return
+      detail.asset_photos = (detail.asset_photos || []).map((p) => ({ ...p, is_cover: cover && p.photo_id === photoId }))
+    },
+    setPoleCoverDone: (state) => {
+      state.coveringPolePhotoId = null
+    },
   },
 })
 
@@ -230,6 +246,9 @@ export const {
   hidePolePhotoRequest,
   hidePolePhotoSuccess,
   hidePolePhotoDone,
+  setPoleCoverRequest,
+  setPoleCoverSuccess,
+  setPoleCoverDone,
 } = mapSlice.actions
 
 export default mapSlice.reducer
