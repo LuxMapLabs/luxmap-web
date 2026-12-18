@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { X, RotateCcw, Loader2, User, ChevronDown, Pause, Play, AlertCircle, CalendarClock, Trash2 } from 'lucide-react'
+import { X, RotateCcw, Loader2, User, ChevronDown, Pause, Play, AlertCircle, Trash2 } from 'lucide-react'
 import { useDispatch, useSelector } from 'react-redux'
 import type { RootState } from '../../../redux/rootReducer'
 import {
@@ -26,6 +26,10 @@ import {
   type RunPreview,
   type ScheduleError,
 } from '../../../utils/work-schedule/recurringGrid'
+import { OpsSelect } from '../../../components/ops/OpsSelect'
+
+/** Giá trị của mục "Phân công tự động" trong ô chọn (lưu xuống là `null`) */
+const AUTO_ASSIGN = 'auto'
 
 interface RecurringSurveyModalProps {
   isOpen: boolean
@@ -48,12 +52,16 @@ const formatDate = (iso: string | null | undefined) => {
   return d && m && y ? `${d}/${m}/${y}` : iso
 }
 
+/** Phiếu của tuần bắt đầu `monday` được tạo lúc 17:00 thứ Năm liền trước (lùi 4 ngày) */
+const generationDate = (monday: string) =>
+  new Date(Date.parse(`${monday}T00:00:00Z`) - 4 * 86_400_000).toISOString().slice(0, 10)
+
 /** "09/12" — ngày tháng ngắn cho ô lưới */
 const shortDate = (iso: string | null | undefined) => formatDate(iso).slice(0, 5)
 
 const runText = (run: RunPreview): string => {
   if (run.kind === 'paused') return 'Tạm dừng từ kỳ kế hoạch đang mở'
-  return `Ngày khảo sát trong kỳ áp dụng: ${formatDate(run.date)}`
+  return `Áp dụng từ ${formatDate(run.date)}`
 }
 
 export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
@@ -264,12 +272,12 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
                 Bấm ô trống để thêm ngày khảo sát, bấm ô đã chọn để sửa kỹ sư, ghi chú hoặc bỏ ngày; mỗi tuyến chọn
                 được nhiều ngày trong tuần.
               </p>
-              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-slate-700">
-                <span>Đã chốt {formatDate(weeks.lockedStart)} – {formatDate(weeks.lockedEnd)}</span>
-                <span>Áp dụng từ tuần {formatDate(weeks.editableStart)} – {formatDate(weeks.editableEnd)}</span>
-              </div>
+              <p className="mt-2 text-xs font-semibold text-slate-700">
+                Thay đổi bây giờ có hiệu lực từ thứ Hai {formatDate(weeks.editableStart)}. Phiếu tuần đó được tạo lúc
+                17:00 thứ Năm {formatDate(generationDate(weeks.editableStart))}.
+              </p>
               <p className="mt-1 text-[11px] text-slate-600">
-                Chốt lịch lúc 17:00 thứ Năm (giờ Việt Nam). Đổi người cho ca đã chốt tại chi tiết phiếu.
+                Phiếu đã tạo không đổi theo lịch. Muốn đổi người, mở chi tiết phiếu.
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
                 <span className="inline-flex items-center gap-1.5">
@@ -424,7 +432,6 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
                               <div className="flex flex-col gap-3">
                                 {days.map((day) => {
                                   const cell = cells[day]
-                                  const run = runPreview(cell, day, savedFor(row.segmentId, day), now)
                                   const idSuffix = `${row.segmentId}-${day}`
                                   return (
                                     <div
@@ -443,27 +450,33 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
                                         >
                                           <User className="w-3.5 h-3.5" /> Kỹ sư phụ trách
                                         </label>
-                                        {/* select gốc: popover của OpsSelect bị khung cuộn của lưới cắt mất */}
-                                        <select
+                                        <OpsSelect
                                           id={`engineer-${idSuffix}`}
-                                          value={cell.assignedTo ?? ''}
-                                          onChange={(e) =>
-                                            handleCellEdit(row.segmentId, day, { assignedTo: e.target.value || null })
+                                          ariaLabel={`Kỹ sư phụ trách ${dayLabel(day)} – ${row.name}`}
+                                          portal
+                                          disabled={saving}
+                                          hideTriggerIcon
+                                          hideOptionIcons
+                                          showTriggerBadge={false}
+                                          className="w-full"
+                                          triggerClassName="w-full min-h-[38px]"
+                                          value={cell.assignedTo ?? AUTO_ASSIGN}
+                                          onChange={(value) =>
+                                            handleCellEdit(row.segmentId, day, {
+                                              assignedTo: value === AUTO_ASSIGN ? null : value,
+                                            })
                                           }
-                                          className="w-full min-h-[38px] text-xs font-semibold text-slate-800 bg-white/80 border border-slate-200 rounded-xl px-3 outline-none focus:border-[#0B72D9] cursor-pointer"
-                                        >
-                                          <option value="">Để trống — tự chọn kỹ sư ít việc nhất</option>
-                                          {cell.assignedTo && !engineers.some((e) => e.user_id === cell.assignedTo) && (
-                                            <option value={cell.assignedTo}>
-                                              {engineerName(row.segmentId, cell.assignedTo)}
-                                            </option>
-                                          )}
-                                          {engineers.map((eng) => (
-                                            <option key={eng.user_id} value={eng.user_id || ''}>
-                                              {eng.full_name || eng.user_id}
-                                            </option>
-                                          ))}
-                                        </select>
+                                          options={[
+                                            { value: AUTO_ASSIGN, label: 'Phân công tự động' },
+                                            ...(cell.assignedTo && !engineers.some((e) => e.user_id === cell.assignedTo)
+                                              ? [{ value: cell.assignedTo, label: engineerName(row.segmentId, cell.assignedTo) }]
+                                              : []),
+                                            ...engineers.map((eng) => ({
+                                              value: eng.user_id || '',
+                                              label: eng.full_name || eng.user_id || '',
+                                            })),
+                                          ]}
+                                        />
                                       </div>
                                       <div className="flex flex-col gap-1">
                                         <label
@@ -502,14 +515,6 @@ export const RecurringSurveyModal: React.FC<RecurringSurveyModalProps> = ({
                                         <Trash2 className="w-3.5 h-3.5" />
                                         Bỏ ngày
                                       </button>
-                                      <p
-                                        className={`sm:col-span-5 -mt-1.5 text-[11px] flex items-center gap-1 ${
-                                          run.kind === 'paused' ? 'text-slate-400' : 'text-slate-600'
-                                        }`}
-                                      >
-                                        <CalendarClock className="w-3 h-3 shrink-0" />
-                                        {runText(run)}
-                                      </p>
                                     </div>
                                   )
                                 })}
