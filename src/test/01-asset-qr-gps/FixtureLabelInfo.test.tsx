@@ -64,7 +64,8 @@ describe('Hãng, model, mã đèn của bộ đèn đang lắp', () => {
       active_fixture: { ...activeFixture, manufacturer: null, lamp_model: null, lamp_code: null },
     } as unknown as PoleListItem
     renderWithStore(<PoleDetailModal isOpen pole={bare} segments={[]} cabinets={[]} onClose={vi.fn()} />)
-    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3)
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('Chưa cấp mã')).toBeInTheDocument()
   })
 
   it('chi tiết bộ đèn hiện đủ ba trường', () => {
@@ -75,9 +76,9 @@ describe('Hãng, model, mã đèn của bộ đèn đang lắp', () => {
     expect(screen.getByText('RD-001')).toBeInTheDocument()
   })
 
-  it('bảng đèn hiện mã đèn và hãng dưới mã bộ đèn', () => {
+  it('bảng đèn hiện mã đèn và hãng dưới mã đèn', () => {
     renderWithStore(<FixtureTable fixtures={[fixture]} poles={[pole]} onEditFixture={vi.fn()} />)
-    expect(screen.getByTitle('Mã đèn trên tem')).toHaveTextContent('RD-001')
+    expect(screen.getByText('RD-001')).toBeInTheDocument()
     expect(screen.getByText(/Rạng Đông LED-100/)).toBeInTheDocument()
   })
 })

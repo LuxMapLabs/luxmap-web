@@ -97,8 +97,8 @@ describe('Tab Cột: các lỗi đã sửa sau review', () => {
     (query) => {
       renderPolesTab()
       fireEvent.change(screen.getByPlaceholderText(/Tìm theo mã cột/), { target: { value: query } })
-      expect(screen.getByText('pole_01')).toBeInTheDocument()
-      expect(screen.queryByText('pole_02')).not.toBeInTheDocument()
+      expect(screen.getByText('POLE-A')).toBeInTheDocument()
+      expect(screen.queryByText('POLE-B')).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: '1 cột' })).toBeInTheDocument()
     }
   )
@@ -106,10 +106,11 @@ describe('Tab Cột: các lỗi đã sửa sau review', () => {
   it('tìm mã đầy đủ phân biệt mã cột với mã bộ đèn cùng phần số', () => {
     const fixture = poleWithFixture.active_fixture!
     renderPolesTab([
-      { ...poleWithoutFixture, pole_id: 'POLE-0182' },
+      { ...poleWithoutFixture, pole_id: 'POLE-0182', external_ref: 'POLE-0182' },
       {
         ...poleWithFixture,
         pole_id: 'POLE-0178',
+        external_ref: 'POLE-0178',
         active_fixture: { ...fixture, fixture_id: 'FIX-0182' },
       },
     ])

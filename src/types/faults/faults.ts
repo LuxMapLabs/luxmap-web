@@ -75,6 +75,7 @@ export interface FaultItem {
     iot_anomaly_code?: string | null
     recovered_at?: string | null
     admin_report?: FaultAdminReportState
+    lamp_code?: string | null
 }
 
 export interface FaultItemPagedResult {
@@ -142,6 +143,7 @@ export interface ReportedFault {
     iot_anomaly_code?: string | null
     recovered_at?: string | null
     admin_report?: FaultAdminReportState
+    lamp_code?: string | null
     client_op_id: string | null
 }
 

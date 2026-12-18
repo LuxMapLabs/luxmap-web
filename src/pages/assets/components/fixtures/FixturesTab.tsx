@@ -59,7 +59,7 @@ export const FixturesTab: React.FC<FixturesTabProps> = ({
     if (!active?.fixture_id) return undefined
     return {
       fixture: { ...active, fixture_id: active.fixture_id },
-      poleLabel: pole?.pole_id || '-',
+      poleLabel: pole?.external_ref || 'chưa cấp mã',
     }
   }, [editingFixture, poles])
 
@@ -77,7 +77,7 @@ export const FixturesTab: React.FC<FixturesTabProps> = ({
       const query = searchTerm.toLowerCase().trim()
       const matchSearch =
         !query ||
-        [item.pole_id, item.pole_external_ref, item.fixture_id, item.lamp_code, item.manufacturer, item.lamp_model].some(
+        [item.pole_external_ref, item.fixture_id, item.lamp_code, item.manufacturer, item.lamp_model].some(
           (value) => Boolean(value) && String(value).toLowerCase().includes(query)
         )
 
@@ -95,10 +95,10 @@ export const FixturesTab: React.FC<FixturesTabProps> = ({
       return matchSearch && matchWatt && matchStatus
     })
 
+    // Sắp theo mã đèn người dùng thấy; bộ chưa cấp mã xuống cuối
     return [...list].sort((a, b) => {
-      const codeA = a.fixture_id || ''
-      const codeB = b.fixture_id || ''
-      return codeA.localeCompare(codeB, undefined, { numeric: true })
+      if (!a.lamp_code || !b.lamp_code) return Number(!a.lamp_code) - Number(!b.lamp_code)
+      return a.lamp_code.localeCompare(b.lamp_code, undefined, { numeric: true })
     })
   }, [fixtures, searchTerm, wattFilter, statusFilter])
 

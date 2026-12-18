@@ -359,7 +359,7 @@ export const GpsPoleSelector: React.FC<GpsPoleSelectorProps> = ({
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-mono font-black text-xs text-slate-900">
-                            {poleId}
+                            {pole.external_ref || poleId}
                           </span>
                           {!hasGps ? (
                             <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">

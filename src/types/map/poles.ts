@@ -18,11 +18,9 @@ export interface PoleMapBaseline {
 export interface PoleMapDetail {
     is_owned?: boolean
     material?: string | null
-    material_other?: string | null
     height_m?: number | null
     cross_section_size_mm?: number | null
     cross_section_shape?: string | null
-    cross_section_shape_other?: string | null
     last_maintained_at?: string | null
     last_maintenance_work_order_id?: string | null
     last_maintenance_source?: 'repair' | 'maintenance' | null

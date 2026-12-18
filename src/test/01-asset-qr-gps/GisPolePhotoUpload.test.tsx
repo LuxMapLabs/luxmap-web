@@ -128,7 +128,7 @@ describe('Panel cột trên Bản đồ GIS: ảnh tài sản và nút tải ả
 
   it('hiện ảnh tài sản mới nhất (phần tử cuối, vì backend trả cũ nhất trước)', async () => {
     setup('manager', detailWith([photo('PAP-0001'), photo('PAP-0002')]))
-    await screen.findByRole('img', { name: 'POLE-0061' })
+    await screen.findByRole('img', { name: 'KS-01' })
     expect(fetchBlob).toHaveBeenCalledWith('/api/v1/assets/poles/POLE-0061/photos/PAP-0002/thumbnail')
     expect(fetchBlob).not.toHaveBeenCalledWith('/api/v1/assets/poles/POLE-0061/photos/PAP-0001/thumbnail')
   })
@@ -161,7 +161,7 @@ describe('Panel cột trên Bản đồ GIS: ảnh tài sản và nút tải ả
     pickFile(file)
 
     await waitFor(() => expect(upload).toHaveBeenCalledWith('POLE-0061', file, expect.any(String)))
-    await screen.findByRole('img', { name: 'POLE-0061' })
+    await screen.findByRole('img', { name: 'KS-01' })
     expect(fetchBlob).toHaveBeenCalledWith('/api/v1/assets/poles/POLE-0061/photos/PAP-0009/thumbnail')
     expect(store.getState().map.poleDetail?.asset_photos?.map((p) => p.photo_id)).toEqual(['PAP-0009'])
     expect(store.getState().map.isUploadingPolePhoto).toBe(false)
@@ -184,7 +184,7 @@ describe('Panel cột trên Bản đồ GIS: ảnh tài sản và nút tải ả
       )
     )
     expect(store.getState().map.poleDetail?.asset_photos?.map((p) => p.photo_id)).toEqual(['PAP-0009'])
-    expect(screen.getByRole('img', { name: 'POLE-0061' })).toHaveAttribute('src', '/frames/FRM-1/thumbnail')
+    expect(screen.getByRole('img', { name: 'KS-01' })).toHaveAttribute('src', '/frames/FRM-1/thumbnail')
   })
 
   it('cột đã đủ 10 ảnh: báo lỗi theo mã ASSET_PHOTO_LIMIT_REACHED, không thêm ảnh', async () => {
@@ -226,7 +226,7 @@ describe('Modal xem tất cả ảnh cột và gỡ ảnh', () => {
     ])
   const openGallery = () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xem tất cả' }))
-    return screen.getByRole('dialog', { name: 'Ảnh cột POLE-0061' })
+    return screen.getByRole('dialog', { name: 'Ảnh cột KS-01' })
   }
 
   it('hiện số ảnh n/10 và modal sắp ảnh mới nhất trước', () => {
@@ -296,7 +296,7 @@ describe('Modal xem tất cả ảnh cột và gỡ ảnh', () => {
   it('cột đủ 10 ảnh: nút tải bị khóa và có gợi ý gỡ bớt', async () => {
     const ten = Array.from({ length: 10 }, (_, i) => photo(`PAP-${String(i + 1).padStart(4, '0')}`))
     setup('manager', detailWith(ten))
-    await screen.findByRole('img', { name: 'POLE-0061' })
+    await screen.findByRole('img', { name: 'KS-01' })
     const upload = screen.getByRole('button', { name: /Tải ảnh/ })
     expect(upload).toBeDisabled()
     expect(upload).toHaveAttribute('title', 'Đã đủ 10 ảnh, gỡ bớt để tải thêm')

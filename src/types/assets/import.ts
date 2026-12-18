@@ -37,6 +37,8 @@ export interface ReviewedImportCommitItem {
     status?: string | null
     fixture_id?: string | null
     retired_fixture_id?: string | null
+    lamp_code?: string | null
+    retired_lamp_code?: string | null
 }
 
 export interface ReviewedImportCommitSummary {

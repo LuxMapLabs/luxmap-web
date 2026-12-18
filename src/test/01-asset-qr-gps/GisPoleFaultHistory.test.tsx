@@ -184,7 +184,7 @@ describe('GIS Drawer Cột đèn - Lịch sử sự cố', () => {
       const figure = await screen.findByRole('img', { name: 'Ảnh sau sửa chữa · FLT-001' })
       expect(figure).toHaveAttribute('src', 'blob:evidence')
       expect(screen.queryByRole('img', { name: 'Ảnh sau sửa chữa · FLT-002' })).not.toBeInTheDocument()
-      expect(screen.getByRole('img', { name: 'POLE-001' })).toHaveAttribute('src', 'blob:gis-repair')
+      expect(screen.getByRole('img', { name: 'LB-003' })).toHaveAttribute('src', 'blob:gis-repair')
       expect(fetchPhoto).toHaveBeenCalledWith(thumbnail)
 
       fireEvent.click(screen.getByRole('button', { name: 'Phóng to ảnh sau sửa chữa · FLT-001' }))

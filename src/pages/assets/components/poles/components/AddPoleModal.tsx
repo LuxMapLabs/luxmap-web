@@ -60,14 +60,11 @@ import {
   type AssetRegisterField,
 } from '../../../../../utils/assets/assetRegister'
 import {
-  POLE_MATERIAL_OPTIONS,
-  POLE_OTHER_MAX_LENGTH,
-  POLE_SHAPE_OPTIONS,
-  formatPoleMaterial,
+  POLE_MATERIAL_SUGGESTIONS,
+  POLE_SHAPE_SUGGESTIONS,
+  POLE_TEXT_MAX_LENGTH,
   formatPoleOwnership,
-  formatPoleShape,
   parsePolePhysical,
-  requiresOtherShapeDescription,
   summarizePolePhysical,
   toPolePhysicalDraft,
   updatePolePhysicalDraft,
@@ -80,19 +77,15 @@ const POLE_REGISTER_FIELDS: AssetRegisterField[] = ['install_date', 'managing_un
 interface SharedPoleTemplate {
   is_owned: boolean
   managing_unit: string
-  material: PolePhysicalDraft['material']
-  material_other: string
-  cross_section_shape: PolePhysicalDraft['cross_section_shape']
-  cross_section_shape_other: string
+  material: string
+  cross_section_shape: string
 }
 
 const EMPTY_SHARED_TEMPLATE: SharedPoleTemplate = {
   is_owned: false,
   managing_unit: '',
   material: '',
-  material_other: '',
   cross_section_shape: '',
-  cross_section_shape_other: '',
 }
 
 interface AddPoleModalProps {
@@ -131,10 +124,7 @@ const createRowFromTemplate = (
     ...toPolePhysicalDraft(),
     is_owned: tpl.is_owned,
     material: tpl.material,
-    material_other: tpl.material === 'other' ? tpl.material_other : '',
     cross_section_shape: tpl.cross_section_shape,
-    cross_section_shape_other:
-      tpl.cross_section_shape === 'other' ? tpl.cross_section_shape_other : '',
   },
   register: {
     ...toAssetRegisterDraft(),
@@ -144,12 +134,8 @@ const createRowFromTemplate = (
 
 const differsFromTemplate = (row: PoleRowDraft, tpl: SharedPoleTemplate): boolean =>
   row.physical.is_owned !== tpl.is_owned ||
-  row.physical.material !== tpl.material ||
-  (tpl.material === 'other' &&
-    row.physical.material_other.trim() !== tpl.material_other.trim()) ||
-  row.physical.cross_section_shape !== tpl.cross_section_shape ||
-  (tpl.cross_section_shape === 'other' &&
-    row.physical.cross_section_shape_other.trim() !== tpl.cross_section_shape_other.trim()) ||
+  row.physical.material.trim() !== tpl.material.trim() ||
+  row.physical.cross_section_shape.trim() !== tpl.cross_section_shape.trim() ||
   row.register.managing_unit.trim() !== tpl.managing_unit.trim()
 
 /** Vẽ đoạn sẽ bỏ (đỏ) và đoạn sẽ thêm (xanh lá) giữa tuyến đang lưu `saved` và hình xem trước `preview`. */
@@ -272,7 +258,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
         const id = p.pole_id || p.external_ref || `${p.location.lng.toFixed(6)}-${p.location.lat.toFixed(6)}`
         polesMap.set(id, {
           pole_id: p.pole_id || id,
-          code: p.pole_id || '',
+          code: p.external_ref || '',
           segment_id: p.segment_id,
           lat: p.location.lat,
           lng: p.location.lng,
@@ -563,10 +549,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
       ...row.physical,
       is_owned: tpl.is_owned,
       material: tpl.material,
-      material_other: tpl.material === 'other' ? tpl.material_other : '',
       cross_section_shape: tpl.cross_section_shape,
-      cross_section_shape_other:
-        tpl.cross_section_shape === 'other' ? tpl.cross_section_shape_other : '',
     },
     register: {
       ...row.register,
@@ -1190,11 +1173,9 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
         managing_unit: rowReg.values.managing_unit,
         is_owned: rowPhys.values.is_owned,
         material: rowPhys.values.material,
-        material_other: rowPhys.values.material_other,
         height_m: rowPhys.values.height_m,
         cross_section_size_mm: rowPhys.values.cross_section_size_mm,
         cross_section_shape: rowPhys.values.cross_section_shape,
-        cross_section_shape_other: rowPhys.values.cross_section_shape_other,
         updated_at: new Date().toISOString(),
       })
     }
@@ -1262,9 +1243,6 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
             const isExpanded = expandedRowId === row.rowId
             const differs = differsFromTemplate(row, template)
             const missingRequiredNote = noGps && !row.note.trim()
-            const missingShapeOther =
-              requiresOtherShapeDescription(row.physical) &&
-              !row.physical.cross_section_shape_other.trim()
 
             const summaryText = [
               summarizePolePhysical(row.physical),
@@ -1281,9 +1259,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                 className={`rounded-2xl border bg-white dark:bg-slate-900 shadow-2xs overflow-visible transition-colors ${
                   isExpanded
                     ? 'border-teal-400/90 dark:border-teal-700 ring-1 ring-teal-500/15'
-                    : missingShapeOther
-                      ? 'border-amber-300 dark:border-amber-700'
-                      : 'border-slate-200 dark:border-slate-700/80'
+                    : 'border-slate-200 dark:border-slate-700/80'
                 }`}
               >
                 {/* Phần 1: Định danh, xóa, ghi chú & điểm nhạy cảm */}
@@ -1691,15 +1667,8 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                     {[
                       template.is_owned ? formatPoleOwnership(true) : null,
-                      template.material
-                        ? formatPoleMaterial(template.material, template.material_other)
-                        : null,
-                      template.cross_section_shape
-                        ? formatPoleShape(
-                            template.cross_section_shape,
-                            template.cross_section_shape_other
-                          )
-                        : null,
+                      template.material.trim() || null,
+                      template.cross_section_shape.trim() || null,
                       template.managing_unit.trim() || null,
                     ]
                       .filter(Boolean)
@@ -1750,49 +1719,24 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                         >
                           Chất liệu trụ
                         </label>
-                        <OpsSelect
+                        <input
                           id="add-poles-tpl-material"
-                          ariaLabel="Chất liệu trụ"
-                          align="left"
+                          type="text"
+                          list="add-poles-tpl-material-list"
                           value={template.material}
-                          onChange={(val) => {
-                            const nextMaterial = val as PolePhysicalDraft['material']
-                            setTemplate((prev) => ({
-                              ...prev,
-                              material: nextMaterial,
-                              material_other: nextMaterial === 'other' ? prev.material_other : '',
-                            }))
+                          maxLength={POLE_TEXT_MAX_LENGTH}
+                          onChange={(e) => {
+                            setTemplate((prev) => ({ ...prev, material: e.target.value }))
                             setErrorMsg(null)
                           }}
-                          hideTriggerIcon
-                          hideOptionIcons
-                          showTriggerBadge={false}
-                          className="w-full"
-                          triggerClassName="w-full h-9 px-2.5 bg-white dark:bg-slate-900 font-semibold"
-                          popoverClassName="w-full min-w-[170px]"
-                          options={[
-                            { value: '', label: '— Chưa rõ —' },
-                            ...POLE_MATERIAL_OPTIONS.map((opt) => ({
-                              value: opt.value,
-                              label: opt.label,
-                            })),
-                          ]}
+                          placeholder="VD: Bê tông cốt thép"
+                          className="w-full h-9 px-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-semibold text-xs text-slate-900 dark:text-slate-100 placeholder:font-medium placeholder:text-slate-400 shadow-2xs focus:outline-none focus:border-blue-500 transition-colors"
                         />
-                        {template.material === 'other' && (
-                          <input
-                            id="add-poles-tpl-material_other"
-                            type="text"
-                            aria-label="Tên chất liệu khác"
-                            value={template.material_other}
-                            maxLength={POLE_OTHER_MAX_LENGTH}
-                            onChange={(e) => {
-                              setTemplate((prev) => ({ ...prev, material_other: e.target.value }))
-                              setErrorMsg(null)
-                            }}
-                            placeholder="VD: Composite, gang..."
-                            className="mt-1.5 w-full h-9 px-2.5 bg-slate-50/80 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:bg-white dark:focus:bg-slate-900 focus:border-blue-500 transition-colors"
-                          />
-                        )}
+                        <datalist id="add-poles-tpl-material-list">
+                          {POLE_MATERIAL_SUGGESTIONS.map((opt) => (
+                            <option key={opt} value={opt} />
+                          ))}
+                        </datalist>
                       </div>
 
                       <div className="min-w-0">
@@ -1802,53 +1746,24 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                         >
                           Hình dạng tiết diện
                         </label>
-                        <OpsSelect
+                        <input
                           id="add-poles-tpl-cross_section_shape"
-                          ariaLabel="Hình dạng tiết diện"
-                          align="right"
+                          type="text"
+                          list="add-poles-tpl-cross_section_shape-list"
                           value={template.cross_section_shape}
-                          onChange={(val) => {
-                            const nextShape = val as PolePhysicalDraft['cross_section_shape']
-                            setTemplate((prev) => ({
-                              ...prev,
-                              cross_section_shape: nextShape,
-                              cross_section_shape_other:
-                                nextShape === 'other' ? prev.cross_section_shape_other : '',
-                            }))
+                          maxLength={POLE_TEXT_MAX_LENGTH}
+                          onChange={(e) => {
+                            setTemplate((prev) => ({ ...prev, cross_section_shape: e.target.value }))
                             setErrorMsg(null)
                           }}
-                          hideTriggerIcon
-                          hideOptionIcons
-                          showTriggerBadge={false}
-                          className="w-full"
-                          triggerClassName="w-full h-9 px-2.5 bg-white dark:bg-slate-900 font-semibold"
-                          popoverClassName="w-full min-w-[170px]"
-                          options={[
-                            { value: '', label: '— Chưa rõ —' },
-                            ...POLE_SHAPE_OPTIONS.map((opt) => ({
-                              value: opt.value,
-                              label: opt.label,
-                            })),
-                          ]}
+                          placeholder="VD: Tròn"
+                          className="w-full h-9 px-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-semibold text-xs text-slate-900 dark:text-slate-100 placeholder:font-medium placeholder:text-slate-400 shadow-2xs focus:outline-none focus:border-blue-500 transition-colors"
                         />
-                        {template.cross_section_shape === 'other' && (
-                          <input
-                            id="add-poles-tpl-cross_section_shape_other"
-                            type="text"
-                            aria-label="Tên hình dạng khác"
-                            value={template.cross_section_shape_other}
-                            maxLength={POLE_OTHER_MAX_LENGTH}
-                            onChange={(e) => {
-                              setTemplate((prev) => ({
-                                ...prev,
-                                cross_section_shape_other: e.target.value,
-                              }))
-                              setErrorMsg(null)
-                            }}
-                            placeholder="VD: Chữ I, cách đo..."
-                            className="mt-1.5 w-full h-9 px-2.5 bg-slate-50/80 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:bg-white dark:focus:bg-slate-900 focus:border-blue-500 transition-colors"
-                          />
-                        )}
+                        <datalist id="add-poles-tpl-cross_section_shape-list">
+                          {POLE_SHAPE_SUGGESTIONS.map((opt) => (
+                            <option key={opt} value={opt} />
+                          ))}
+                        </datalist>
                       </div>
                     </div>
 

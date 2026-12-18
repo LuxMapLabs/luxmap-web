@@ -25,6 +25,7 @@ export function filterWarrantyItems(
     [
       lookups.poleCode(item.pole_id),
       item.pole_id,
+      item.lamp_code,
       item.fixture_id,
       lookups.segmentName(item.segment_id),
       item.segment_id,

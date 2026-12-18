@@ -77,7 +77,7 @@ export const BulkPoleQrPrintModal: React.FC<BulkPoleQrPrintModalProps> = ({
         const pole = poles[i]
         // Chữ hiển thị chỉ dùng mã cột; pole_id chỉ làm key
         const poleId = pole.pole_id || ''
-        const poleCode = pole.pole_id || '-'
+        const poleCode = pole.external_ref || 'Chưa cấp mã'
         const segName = (pole.segment_id && segmentMap.get(pole.segment_id)) || ''
         const comName = pole.commune_name || ''
 

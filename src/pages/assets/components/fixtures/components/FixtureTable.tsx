@@ -123,15 +123,9 @@ export const FixtureTable: React.FC<FixtureTableProps> = ({
                 >
                   {/* Mã bóng */}
                   <td className="max-md:col-span-2 max-md:text-[15px]! py-2.5 px-3.5 font-mono font-semibold text-slate-900">
-                    {fixtureId || <span className="text-slate-400 font-normal italic">Chưa đặt</span>}
-                    {(fixture.lamp_code || fixture.manufacturer || fixture.lamp_model) && (
+                    {fixture.lamp_code || <span className="text-slate-400 font-normal italic">Chưa cấp mã</span>}
+                    {(fixture.manufacturer || fixture.lamp_model) && (
                       <div className="font-sans text-[10.5px] font-medium text-slate-500 mt-0.5 leading-snug">
-                        {fixture.lamp_code && (
-                          <span className="font-mono text-slate-700" title="Mã đèn trên tem">
-                            {fixture.lamp_code}
-                          </span>
-                        )}
-                        {fixture.lamp_code && (fixture.manufacturer || fixture.lamp_model) && ' · '}
                         {[fixture.manufacturer, fixture.lamp_model].filter(Boolean).join(' ')}
                       </div>
                     )}
@@ -148,10 +142,10 @@ export const FixtureTable: React.FC<FixtureTableProps> = ({
                           }
                         }}
                         className="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/60 font-semibold shadow-2xs hover:border-blue-400 hover:bg-blue-100/80 active:scale-95 transition group"
-                        title={`Cột điện: ${fixture.pole_id} — Bấm để chuyển sang tab Cột điện`}
+                        title={`Cột điện: ${fixture.pole_external_ref} — Bấm để chuyển sang tab Cột điện`}
                       >
                         <Boxes className="w-3.5 h-3.5 text-blue-500 shrink-0 group-hover:scale-110 transition" />
-                        <span className="font-bold font-mono text-xs">{fixture.pole_id}</span>
+                        <span className="font-bold font-mono text-xs">{fixture.pole_external_ref}</span>
                       </button>
                     ) : (
                       <span className="text-slate-400 dark:text-slate-500 font-normal italic text-xs">Chưa gán</span>

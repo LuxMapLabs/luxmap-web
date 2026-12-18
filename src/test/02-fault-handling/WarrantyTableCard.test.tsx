@@ -15,6 +15,7 @@ const item = (i: number, over: Partial<WarrantyItem> = {}): WarrantyItem => ({
   commune_id: 'COM-001',
   data_source: 'field',
   fixture_id: `FIX-${String(i).padStart(4, '0')}`,
+  lamp_code: null,
   fixture_type: 'led_road_lamp',
   lamp_watt: 60,
   lamp_count: 1,
@@ -30,6 +31,11 @@ const lookups = {
   poleCode: (id?: string | null) => (id === 'POLE-0003' ? 'EXT-CAY-03' : id || '-'),
   segmentName: (id?: string | null) => segmentNameMap[(id || '') as keyof typeof segmentNameMap] || '',
 }
+
+it('tìm bảng bảo hành theo mã đèn (lamp_code)', () => {
+  const rows = [item(1, { lamp_code: 'LB-001-D' }), item(2, { lamp_code: 'LB-002-D' })]
+  expect(filterWarrantyItems(rows, 'lb-002-d', lookups)).toEqual([rows[1]])
+})
 
 describe('warrantyList — tìm kiếm và phân trang', () => {
   const items = Array.from({ length: 25 }, (_, i) => item(i + 1))
@@ -103,7 +109,7 @@ describe('WarrantyTableCard', () => {
     expect(screen.queryByRole('button', { name: 'Trang sau' })).not.toBeInTheDocument()
     const rows = screen.getAllByRole('row')
     expect(rows).toHaveLength(2)
-    expect(within(rows[1]).getByText('POLE-0003')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('EXT-CAY-03')).toBeInTheDocument()
 
     fireEvent.change(box, { target: { value: 'không có mã này' } })
     expect(screen.getByText('Không có bóng nào khớp với từ khóa tìm kiếm')).toBeInTheDocument()

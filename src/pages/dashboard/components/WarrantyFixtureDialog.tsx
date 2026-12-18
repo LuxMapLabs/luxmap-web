@@ -6,6 +6,7 @@ import type { RootState } from '../../../redux/rootReducer'
 import { clearPoleAssetDetail, fetchPoleAssetDetailRequest } from '../../../feature/assets/assetSlice'
 import type { ManagedFixture } from '../../../hooks/assets/useAssetData'
 import type { WarrantyItem } from '../../../types/statistics/warranty'
+import { lampCodeLabel } from '../../../utils/assets/fixtureLabel'
 import { FixtureDetailModal } from '../../assets/components/fixtures/components/FixtureDetailModal'
 
 interface WarrantyFixtureDialogProps {
@@ -64,7 +65,7 @@ export const WarrantyFixtureDialog: React.FC<WarrantyFixtureDialogProps> = ({ it
         {isLoading ? (
           <div className="flex flex-col items-center gap-3 py-6 text-slate-500">
             <Loader2 className="h-7 w-7 animate-spin text-teal-600" />
-            <span className="text-xs font-semibold">Đang tải thông tin bóng {item.fixture_id || '-'}...</span>
+            <span className="text-xs font-semibold">Đang tải thông tin bóng {lampCodeLabel(item.lamp_code)}...</span>
           </div>
         ) : (
           <div role="alert" className="flex flex-col items-center gap-3 py-4 text-center">
@@ -75,7 +76,7 @@ export const WarrantyFixtureDialog: React.FC<WarrantyFixtureDialogProps> = ({ it
               {error ? 'Không tải được thông tin bóng' : 'Bóng này không còn lắp trên cột'}
             </p>
             <p className="text-xs text-slate-500">
-              {error || `Bóng ${item.fixture_id || '-'} có thể đã được thay hoặc tháo gỡ.`}
+              {error || `Bóng ${lampCodeLabel(item.lamp_code)} có thể đã được thay hoặc tháo gỡ.`}
             </p>
             {error && poleId && (
               <button

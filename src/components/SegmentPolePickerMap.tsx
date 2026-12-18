@@ -461,7 +461,7 @@ export const SegmentPolePickerMap: React.FC<SegmentPolePickerMapProps> = ({
     if (pole) {
       // Cột đã chọn thì kèm số thứ tự trong tuyến, để thấy ngay khi đổi chỗ trong danh sách
       const order = polesOf(dataRef.current.selected).findIndex((p) => p.id === id)
-      const code = pole.id
+      const code = pole.code || pole.id
       popupRef.current = new maplibregl.Marker({
         element: createCodeLabel(order >= 0 ? `#${order + 1} · ${code}` : code),
         anchor: 'bottom',

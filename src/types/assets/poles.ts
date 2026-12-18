@@ -9,12 +9,10 @@ import type { AssetPhotoCover } from './cabinets'
 
 export interface CreatePoleRequest {
     is_owned?: boolean
-    material?: 'reinforced_concrete' | 'wood' | 'steel' | 'other' | null
-    material_other?: string | null
+    material?: string | null
     height_m?: number | null
     cross_section_size_mm?: number | null
-    cross_section_shape?: 'round' | 'square' | 'polygon' | 'other' | null
-    cross_section_shape_other?: string | null
+    cross_section_shape?: string | null
     install_date?: string | null
     managing_unit?: string | null
     external_ref?: string | null
@@ -60,11 +58,9 @@ export interface PoleDetail {
 export interface PoleListItem {
     is_owned?: boolean
     material?: string | null
-    material_other?: string | null
     height_m?: number | null
     cross_section_size_mm?: number | null
     cross_section_shape?: string | null
-    cross_section_shape_other?: string | null
     install_date?: string | null
     managing_unit?: string | null
     last_maintained_at?: string | null
@@ -134,12 +130,10 @@ export interface SetPoleNoteRequest {
 
 export interface UpdatePoleRequest {
     is_owned?: boolean
-    material?: 'reinforced_concrete' | 'wood' | 'steel' | 'other' | null
-    material_other?: string | null
+    material?: string | null
     height_m?: number | null
     cross_section_size_mm?: number | null
-    cross_section_shape?: 'round' | 'square' | 'polygon' | 'other' | null
-    cross_section_shape_other?: string | null
+    cross_section_shape?: string | null
     install_date?: string | null
     managing_unit?: string | null
     external_ref?: string | null
