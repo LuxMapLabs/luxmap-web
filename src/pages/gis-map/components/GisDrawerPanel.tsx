@@ -921,6 +921,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                       poleDetail?.cross_section_shape_other ?? poleItem?.cross_section_shape_other
                     const physSize =
                       poleDetail?.cross_section_size_mm ?? poleItem?.cross_section_size_mm
+                    const physManagingUnit = poleItem?.managing_unit?.trim()
 
                     return (
                       <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700/60 space-y-2.5">
@@ -929,15 +930,9 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                             <Info className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                             <span>Thông số kỹ thuật</span>
                           </span>
-                          {physOwned !== undefined && (
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${
-                                physOwned
-                                  ? 'bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800'
-                                  : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
-                              }`}
-                            >
-                              {formatPoleOwnership(physOwned)}
+                          {physOwned && (
+                            <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold border bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800">
+                              {formatPoleOwnership(true)}
                             </span>
                           )}
                         </div>
@@ -990,6 +985,17 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                               {selectedPole.geometry.coordinates[1].toFixed(5)}° N, {selectedPole.geometry.coordinates[0].toFixed(5)}° E
                             </strong>
                           </div>
+
+                          {physManagingUnit && (
+                            <div className="col-span-2 min-w-0">
+                              <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                                Đơn vị quản lý
+                              </span>
+                              <strong className="mt-0.5 block font-semibold text-slate-900 dark:text-white break-words">
+                                {physManagingUnit}
+                              </strong>
+                            </div>
+                          )}
 
                           {selectedPole.properties.near_sensitive_poi && (
                             <div className="col-span-2 min-w-0">
