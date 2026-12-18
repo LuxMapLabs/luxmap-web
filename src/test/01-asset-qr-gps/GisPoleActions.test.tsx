@@ -225,7 +225,7 @@ describe('Khung cột trên Bản đồ GIS: sửa thông tin cột và gắn b�
   it('cột chưa có bộ đèn: gắn bộ đèn, gửi kèm mã cột để tải lại bản đồ, nguồn dữ liệu theo cột', () => {
     const { dispatched } = setup('manager', {}, { ...DETAIL, fixtures: [] })
     fireEvent.click(screen.getByRole('button', { name: 'Gắn bộ đèn' }))
-    expect(screen.getByText('Gắn bộ đèn cho cột POLE-0061')).toBeInTheDocument()
+    expect(screen.getByText('Gắn bộ đèn cho cột KS-01')).toBeInTheDocument()
     // Không phải chọn tuyến / cột như ở tab tài sản
     expect(screen.queryByLabelText(/Tuyến đường/)).not.toBeInTheDocument()
 
@@ -248,7 +248,7 @@ describe('Khung cột trên Bản đồ GIS: sửa thông tin cột và gắn b�
     const { dispatched, store } = setup('manager', {}, { ...DETAIL, fixtures: [DETAIL.fixtures![0]] })
     fireEvent.click(screen.getByRole('button', { name: /^Sửa$/ }))
 
-    expect(screen.getByText('Sửa bộ đèn FIX-0001 (cột POLE-0061)')).toBeInTheDocument()
+    expect(screen.getByText('Sửa bộ đèn FIX-0001 (cột KS-01)')).toBeInTheDocument()
     expect((screen.getByLabelText('Công suất (W)') as HTMLSelectElement).value).toBe('60')
 
     fireEvent.change(screen.getByLabelText('Công suất (W)'), { target: { value: '100' } })
@@ -278,7 +278,7 @@ describe('Khung cột trên Bản đồ GIS: sửa thông tin cột và gắn b�
     act(() => {
       store.dispatch(mutationFailure('Resource not found.'))
     })
-    expect(screen.getByText('Sửa bộ đèn FIX-0001 (cột POLE-0061)')).toBeInTheDocument()
+    expect(screen.getByText('Sửa bộ đèn FIX-0001 (cột KS-01)')).toBeInTheDocument()
     expect((screen.getByLabelText('Ghi chú') as HTMLTextAreaElement).value).toBe('thực tế chỉ thay 1 bóng')
     expect(screen.getByRole('button', { name: /Lưu thay đổi/ })).toBeEnabled()
   })
@@ -298,7 +298,7 @@ describe('Khung cột trên Bản đồ GIS: sửa thông tin cột và gắn b�
   it('Sửa thông tin cột: mở form Sửa cột, lưu thì yêu cầu tải lại bản đồ', () => {
     const { dispatched, store } = setup('manager')
     fireEvent.click(screen.getByRole('button', { name: /Sửa cột/ }))
-    expect(screen.getByText('Chỉnh sửa cột đèn: POLE-0061')).toBeInTheDocument()
+    expect(screen.getByText('Chỉnh sửa cột đèn: KS-01')).toBeInTheDocument()
     // Form chờ hình tuyến để kiểm hành lang 25 m trước khi cho lưu
     act(() => {
       store.dispatch(fetchSegmentDetailSuccess({ segmentId: 'SEG-001', geomWkt: 'LINESTRING(106.83 10.84, 106.85 10.84)' }))
@@ -327,13 +327,13 @@ describe('Khung cột trên Bản đồ GIS: sửa thông tin cột và gắn b�
 
   it('Sửa cột: đang lưu thì form vẫn mở, nút báo "Đang lưu…"; lưu xong mới đóng', () => {
     const { store } = openAndSavePole()
-    expect(screen.getByText('Chỉnh sửa cột đèn: POLE-0061')).toBeInTheDocument()
+    expect(screen.getByText('Chỉnh sửa cột đèn: KS-01')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Đang lưu…/ })).toBeDisabled()
 
     act(() => {
       store.dispatch(mutationSuccess())
     })
-    expect(screen.queryByText('Chỉnh sửa cột đèn: POLE-0061')).not.toBeInTheDocument()
+    expect(screen.queryByText('Chỉnh sửa cột đèn: KS-01')).not.toBeInTheDocument()
   })
 
   it('Sửa cột: lưu lỗi thì giữ form để sửa lại, nút lưu bấm được lại', () => {
@@ -341,7 +341,7 @@ describe('Khung cột trên Bản đồ GIS: sửa thông tin cột và gắn b�
     act(() => {
       store.dispatch(mutationFailure('POLE_OFF_SEGMENT'))
     })
-    expect(screen.getByText('Chỉnh sửa cột đèn: POLE-0061')).toBeInTheDocument()
+    expect(screen.getByText('Chỉnh sửa cột đèn: KS-01')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Lưu thay đổi/ })).toBeEnabled()
   })
 
@@ -618,7 +618,7 @@ describe('Tên cột và điều hướng theo tuyến', () => {
     store.dispatch(fetchSegmentPanelSuccess({
       segmentId: 'SEG-001', geomWkt: 'LINESTRING(106.84 10.84, 106.85 10.84)', loading: false, error: null,
       poles: [
-        { ...POLE, properties: { ...POLE.properties, pole_id: 'POLE-10000', fixture_status: 'unknown', open_fault_count: 0 }, geometry: { type: 'Point', coordinates: [106.85, 10.84] } },
+        { ...POLE, properties: { ...POLE.properties, pole_id: 'POLE-10000', external_ref: 'KS-02', fixture_status: 'unknown', open_fault_count: 0 }, geometry: { type: 'Point', coordinates: [106.85, 10.84] } },
         { ...POLE, properties: { ...POLE.properties, fixture_status: 'out', open_fault_count: 2 } },
       ] as never,
     }))
@@ -627,9 +627,8 @@ describe('Tên cột và điều hướng theo tuyến', () => {
   it('lọc sự cố giữ nguyên số dọc tuyến, unknown khác out; hover và click truyền đúng cột', () => {
     const { store, props } = setup('supervisor', { selectedPole: null, onHoverPole: vi.fn() })
     settlePanel(store)
-    const first = screen.getByRole('button', { name: /Cột 1 · POLE-0061/ })
-    const second = screen.getByRole('button', { name: /Cột 2 · POLE-10000/ })
-    expect(first).toHaveAttribute('title', 'KS-01')
+    const first = screen.getByRole('button', { name: /Cột 1 · KS-01/ })
+    const second = screen.getByRole('button', { name: /Cột 2 · KS-02/ })
     expect(first).toHaveTextContent('2 sự cố mở')
     expect(first).toHaveTextContent('Tắt')
     expect(second).toHaveTextContent('Chưa rõ')
@@ -638,7 +637,7 @@ describe('Tên cột và điều hướng theo tuyến', () => {
     fireEvent.mouseLeave(first)
     expect(props.onHoverPole).toHaveBeenLastCalledWith(null)
     fireEvent.click(screen.getByRole('button', { name: 'Có sự cố' }))
-    expect(screen.queryByRole('button', { name: /POLE-10000/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /KS-02/ })).not.toBeInTheDocument()
     fireEvent.click(first)
     expect(props.handleSelectPole).toHaveBeenCalledWith(expect.objectContaining({ properties: expect.objectContaining({ pole_id: 'POLE-0061' }) }))
   })
@@ -656,10 +655,9 @@ describe('Tên cột và điều hướng theo tuyến', () => {
     expect(props.setSelectedSegmentId).toHaveBeenCalledWith('SEG-001')
   })
 
-  it('hiện nguồn CV khi có, mã khảo sát có nút chép; lịch sử sự cố ở dưới Thao tác', () => {
+  it('hiện nguồn CV khi có; lịch sử sự cố ở dưới Thao tác', () => {
     setup('manager', {}, { ...DETAIL, current_status: { fixture_status: 'normal', source_channel: 'cv' } })
     expect(screen.getByText(/Trạng thái theo:/)).toHaveTextContent('AI/CV')
-    expect(screen.getByRole('button', { name: 'Sao chép mã khảo sát' })).toBeInTheDocument()
     const specs = screen.getByText('Thông số kỹ thuật')
     const actions = screen.getByText('Thao tác')
     const faultHistory = screen.getByText('Lịch sử sự cố')

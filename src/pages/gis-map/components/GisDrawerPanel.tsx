@@ -21,7 +21,6 @@ import {
   PlugZap,
   Upload,
   Loader2,
-  Copy,
   ChevronLeft,
 } from 'lucide-react'
 
@@ -393,7 +392,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
       ? [detailOfThisPole.fixture]
       : []
     : []
-  const poleLabel = poleId
+  const poleLabel = selectedPole?.properties?.external_ref || poleItem?.external_ref || ''
   // Sửa bộ đèn: cùng form gắn, điền sẵn từ chi tiết cột
   const editingFixture = editingFixtureId ? poleFixtures.find((f) => f.fixture_id === editingFixtureId) : undefined
   const editFixtureTarget =
@@ -724,7 +723,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
               <div className="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-1.5">
                 <span>
                   {selectedPole
-                    ? selectedPole.properties?.pole_id
+                    ? poleLabel || 'Chưa cấp mã'
                     : selectedCabinet
                     ? selectedCabinet.cabinet_name || selectedCabinet.external_ref || selectedCabinet.cabinet_id
                     : selectedFeeder
@@ -830,14 +829,14 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                     setLightboxImage({
                       url: polePhotoUrl,
                       originalUrl: repairThumb.url ? latestRepairPhoto?.original_url : assetPhoto?.original_url,
-                      title: `Ảnh cột đèn: ${selectedPole.properties.pole_id}`,
+                      title: `Ảnh cột đèn: ${poleLabel || 'Chưa cấp mã'}`,
                     })
                   }}
                   className={`relative ${isPortraitPhoto ? 'h-72' : 'h-44'} rounded-xl overflow-hidden cursor-pointer group border border-slate-200 dark:border-slate-800 bg-slate-900 shadow-2xs`}
                 >
                   <img
                     src={polePhotoUrl}
-                    alt={selectedPole.properties.pole_id}
+                    alt={poleLabel || selectedPole.properties.pole_id}
                     onLoad={(e) =>
                       setIsPortraitPhoto(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth)
                     }
@@ -939,32 +938,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
 
                         {/* Nhóm 1: Định danh & định vị */}
                         <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-[11.5px] text-slate-600 dark:text-slate-400">
-                          <div className="min-w-0">
-                            <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
-                              Mã khảo sát
-                            </span>
-                            <span className="mt-0.5 flex items-center gap-1 font-mono font-semibold text-slate-900 dark:text-white">
-                              {poleItem?.external_ref || '-'}
-                              {poleItem?.external_ref && (
-                                <button
-                                  type="button"
-                                  aria-label="Sao chép mã khảo sát"
-                                  onClick={() =>
-                                    navigator.clipboard
-                                      ?.writeText(poleItem.external_ref || '')
-                                      .then(
-                                        () => toast.success('Đã sao chép mã khảo sát'),
-                                        () => toast.error('Không thể sao chép mã khảo sát')
-                                      )
-                                  }
-                                >
-                                  <Copy className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            </span>
-                          </div>
-
-                          <div className="min-w-0">
+                          <div className="col-span-2 min-w-0">
                             <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
                               Tuyến
                             </span>
@@ -1824,13 +1798,12 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                       return (
                         <div
                           key={f.properties.pole_id}
-                          title={assetPoles.find((p) => p.pole_id === f.properties.pole_id)?.external_ref || undefined}
                           onClick={() => handleSelectPole(f)}
                           className="p-2 bg-slate-50 dark:bg-slate-800/60 hover:bg-blue-50/80 dark:hover:bg-slate-700/60 rounded-lg cursor-pointer flex items-center justify-between border border-slate-100 dark:border-slate-700/60 hover:border-blue-200 dark:hover:border-blue-700/50 transition group"
                         >
                           <div className="flex items-center gap-2">
                             <span className="font-bold font-mono text-slate-800 dark:text-slate-200 text-xs group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors">
-                              {f.properties.pole_id}
+                              {f.properties.external_ref || 'Chưa cấp mã'}
                             </span>
                             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                               {lampLabel}
@@ -1918,13 +1891,12 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                         onFocus={() => onHoverPole?.(f.properties.pole_id)}
                         onBlur={() => onHoverPole?.(null)}
                         key={f.properties.pole_id}
-                        title={assetPoles.find((p) => p.pole_id === f.properties.pole_id)?.external_ref || undefined}
                         onClick={() => handleSelectPole(f)}
                         className="w-full text-left p-2.5 bg-slate-50 dark:bg-slate-800/60 hover:bg-blue-50/80 dark:hover:bg-slate-700/60 rounded-lg cursor-pointer flex items-center justify-between border border-slate-100 dark:border-slate-700/60 hover:border-blue-200 dark:hover:border-blue-700/50 transition group"
                       >
                         <div className="flex items-center gap-2">
                           <span className="font-bold font-mono text-slate-800 dark:text-slate-200 text-xs group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors">
-                            {poleNumbers.has(f.properties.pole_id) && `Cột ${poleNumbers.get(f.properties.pole_id)} · `}{f.properties.pole_id}
+                            {poleNumbers.has(f.properties.pole_id) && `Cột ${poleNumbers.get(f.properties.pole_id)} · `}{f.properties.external_ref || 'Chưa cấp mã'}
                           </span>
                           {f.properties.near_sensitive_poi && (
                             <span
@@ -2000,7 +1972,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
       {selectedPole && (
         <PolePhotoGalleryModal
           isOpen={isPhotoGalleryOpen}
-          poleLabel={selectedPole.properties.pole_id || '-'}
+          poleLabel={poleLabel || 'Chưa cấp mã'}
           photos={thisPolePhotos}
           repairPhoto={latestRepairPhoto}
           canHide={canEditAssets}
