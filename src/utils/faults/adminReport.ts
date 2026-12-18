@@ -10,12 +10,11 @@ export const isAdminHandledFault = (fault: FaultItem): boolean =>
   String(fault.source_channel || '').toLowerCase() === 'iot' &&
   (fault.fault_type === 'iot_hardware_fault' || fault.iot_anomaly_code === 'telemetry_stale')
 
-/** Được báo Admin: còn mở, chưa phục hồi và chưa báo (cùng điều kiện với BE) */
+/** Được báo Admin: còn mở và chưa báo; thiết bị tự phục hồi vẫn báo được */
 export const canReportFaultToAdmin = (fault: FaultItem): boolean =>
   isAdminHandledFault(fault) &&
   Boolean(fault.iot_anomaly_code) &&
   isOpenFault(fault) &&
-  !fault.recovered_at &&
   fault.admin_report?.status !== 'reported' &&
   fault.admin_report?.status !== 'completed'
 
