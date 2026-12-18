@@ -918,6 +918,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                     const physSize =
                       poleDetail?.cross_section_size_mm ?? poleItem?.cross_section_size_mm
                     const physManagingUnit = poleItem?.managing_unit?.trim()
+                    const physNote = (poleDetail?.note ?? poleItem?.note)?.trim()
 
                     return (
                       <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700/60 space-y-2.5">
@@ -1077,14 +1078,14 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                           </div>
                         </div>
 
-                        {/* Nhóm 4: Ghi chú vị trí */}
+                        {/* Nhóm 4: Ghi chú hiện trường */}
                         <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/60 text-[11.5px]">
                           <span className="flex items-center gap-1 text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
                             <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
-                            <span>Ghi chú vị trí</span>
+                            <span>Ghi chú hiện trường</span>
                           </span>
                           <span className="mt-0.5 block font-semibold text-slate-800 dark:text-slate-200 leading-snug">
-                            {selectedPole.properties.atlas || selectedPole.properties.atlas_note || '-'}
+                            {physNote || '-'}
                           </span>
                         </div>
                       </div>

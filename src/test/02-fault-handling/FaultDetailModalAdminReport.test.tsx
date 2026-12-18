@@ -74,10 +74,12 @@ describe('FaultDetailModal — Liên hệ Admin cho lỗi phần cứng IoT', ()
     expect(screen.getByRole('button', { name: /Tạo lịch kiểm tra ngay/ })).toBeTruthy()
   })
 
-  it('lỗi phần cứng đã phục hồi hoặc đã đóng: không hiện "Liên hệ Admin"', () => {
+  it('lỗi phần cứng đã tự phục hồi: vẫn hiện "Liên hệ Admin"', () => {
     renderModal({ ...hardwareFault, recovered_at: '2026-12-12T10:00:00Z' })
-    expect(screen.queryByRole('button', { name: /Liên hệ Admin/ })).toBeNull()
-    cleanup()
+    expect(screen.getByRole('button', { name: /Liên hệ Admin/ })).toBeTruthy()
+  })
+
+  it('lỗi phần cứng đã đóng: không hiện "Liên hệ Admin"', () => {
     renderModal({ ...hardwareFault, fault_status: 'resolved' })
     expect(screen.queryByRole('button', { name: /Liên hệ Admin/ })).toBeNull()
   })

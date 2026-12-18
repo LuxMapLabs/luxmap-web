@@ -152,6 +152,11 @@ describe('Panel cột trên Bản đồ GIS: sửa cột và tháo bộ đèn', 
     expect(row.textContent).toMatch(/60 W \(1 bóng\)/)
   })
 
+  it('hiện ghi chú hiện trường lưu từ form sửa cột', () => {
+    setup('manager', {}, { ...DETAIL, note: 'Cạnh cổng trường' })
+    expect(screen.getByText('Cạnh cổng trường')).toBeInTheDocument()
+  })
+
   it('Cấp giám sát chỉ xem: không có thao tác sửa cột', () => {
     setup('superior')
     expect(screen.queryByText('Thao tác')).not.toBeInTheDocument()
