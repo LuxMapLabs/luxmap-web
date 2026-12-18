@@ -95,10 +95,10 @@ export const FixturesTab: React.FC<FixturesTabProps> = ({
       return matchSearch && matchWatt && matchStatus
     })
 
+    // Sắp theo mã đèn người dùng thấy; bộ chưa cấp mã xuống cuối
     return [...list].sort((a, b) => {
-      const codeA = a.fixture_id || ''
-      const codeB = b.fixture_id || ''
-      return codeA.localeCompare(codeB, undefined, { numeric: true })
+      if (!a.lamp_code || !b.lamp_code) return Number(!a.lamp_code) - Number(!b.lamp_code)
+      return a.lamp_code.localeCompare(b.lamp_code, undefined, { numeric: true })
     })
   }, [fixtures, searchTerm, wattFilter, statusFilter])
 
