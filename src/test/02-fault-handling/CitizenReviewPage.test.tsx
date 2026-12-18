@@ -278,8 +278,8 @@ describe('CitizenReviewPage Component Integration Tests (UI & Review Workflow)',
     )
 
     // Mã cột thực địa external_ref được tra cứu từ danh sách poles
-    expect(screen.getByText('POLE-001')).toBeInTheDocument()
-    expect(screen.getByText('POLE-002')).toBeInTheDocument()
+    expect(screen.getByText('COT-PH-01')).toBeInTheDocument()
+    expect(screen.getByText('COT-TTD-02')).toBeInTheDocument()
 
     // Các huy hiệu tình trạng phản ánh
     expect(screen.getByText('Đèn tắt')).toBeInTheDocument()
@@ -313,8 +313,8 @@ describe('CitizenReviewPage Component Integration Tests (UI & Review Workflow)',
     fireEvent.change(searchInput, { target: { value: 'COT-PH-01' } })
 
     // Bảng chỉ còn cột COT-PH-01, COT-TTD-02 bị lọc biến mất
-    expect(screen.getByText('POLE-001')).toBeInTheDocument()
-    expect(screen.queryByText('POLE-002')).not.toBeInTheDocument()
+    expect(screen.getByText('COT-PH-01')).toBeInTheDocument()
+    expect(screen.queryByText('COT-TTD-02')).not.toBeInTheDocument()
 
     // Lọc theo trạng thái 'accepted'
     const statusSelect = screen.getByDisplayValue('Tất cả trạng thái')
@@ -324,7 +324,7 @@ describe('CitizenReviewPage Component Integration Tests (UI & Review Workflow)',
     fireEvent.change(searchInput, { target: { value: '' } })
 
     expect(screen.queryByText('COT-PH-01')).not.toBeInTheDocument()
-    expect(screen.getByText('POLE-002')).toBeInTheDocument()
+    expect(screen.getByText('COT-TTD-02')).toBeInTheDocument()
   })
 
   // 4. Mở Popup Modal chi tiết căn giữa: Việt hóa fixture_status và nhãn cảnh báo GPS
@@ -345,7 +345,7 @@ describe('CitizenReviewPage Component Integration Tests (UI & Review Workflow)',
     )
 
     // Tiêu đề modal hiển thị mã cột thực địa
-    const modalHeadings = screen.getAllByText('POLE-001')
+    const modalHeadings = screen.getAllByText('COT-PH-01')
     expect(modalHeadings.length).toBeGreaterThan(0)
 
     // Kiểm tra trạng thái bóng đèn gần nhất được Việt hóa: 'Chưa có dữ liệu khảo sát'

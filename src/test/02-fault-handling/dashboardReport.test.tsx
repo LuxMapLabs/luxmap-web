@@ -113,7 +113,7 @@ describe('DashboardReportTemplate', () => {
     expect(screen.getByText('Nguyễn Văn Quản Lý')).toBeInTheDocument()
     expect(screen.getByText('75%')).toBeInTheDocument() // 30 / 40 bình thường
     expect(screen.getByText('Tuyến B - Nguyễn Văn Ni')).toBeInTheDocument()
-    expect(screen.getByText('POLE-0003')).toBeInTheDocument()
+    expect(screen.getByText('EXT-CAY-03')).toBeInTheDocument()
     expect(screen.getByText('Mất sáng', { selector: 'td' })).toBeInTheDocument()
     expect(screen.getByText('01/12/2026')).toBeInTheDocument()
   })
