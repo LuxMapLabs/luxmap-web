@@ -16,73 +16,35 @@ export interface PoleOwnershipSwitchProps {
   compact?: boolean
 }
 
-/** Công tắc 2 chế độ quyền sở hữu cột: Cột đi thuê ↔ Tự sở hữu. */
+/** Ô tick: cột thuộc sở hữu của đơn vị người dùng (tự sở hữu) hay không. */
 export const PoleOwnershipSwitch: React.FC<PoleOwnershipSwitchProps> = ({
   checked,
   onChange,
   id,
   compact = false,
-}) => {
-  const labelId = `${id}-label`
-  return (
-    <div
-      className={`flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 ${
-        compact ? 'h-9' : 'h-10'
-      }`}
-    >
-      <span
-        id={labelId}
-        className="text-xs font-semibold text-slate-700 dark:text-slate-300 shrink-0"
-      >
-        Quyền sở hữu
-      </span>
-      <div className="inline-flex items-center gap-1.5 shrink-0">
-        <button
-          type="button"
-          onClick={() => onChange(false)}
-          className={`text-[11px] whitespace-nowrap transition-colors cursor-pointer ${
-            !checked
-              ? 'font-bold text-amber-700 dark:text-amber-400'
-              : 'font-medium text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
-          }`}
-        >
-          Cột đi thuê
-        </button>
-        <button
-          type="button"
-          id={id}
-          role="switch"
-          aria-checked={checked}
-          aria-labelledby={labelId}
-          onClick={() => onChange(!checked)}
-          className={`relative inline-flex items-center shrink-0 w-9 h-5 rounded-full transition-colors cursor-pointer outline-none focus-visible:ring-2 ${
-            checked
-              ? 'bg-teal-600 focus-visible:ring-teal-500/40'
-              : 'bg-amber-500 focus-visible:ring-amber-500/40'
-          }`}
-        >
-          <span
-            aria-hidden="true"
-            className={`inline-block w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${
-              checked ? 'translate-x-[18px]' : 'translate-x-[2px]'
-            }`}
-          />
-        </button>
-        <button
-          type="button"
-          onClick={() => onChange(true)}
-          className={`text-[11px] whitespace-nowrap transition-colors cursor-pointer ${
-            checked
-              ? 'font-bold text-teal-700 dark:text-teal-400'
-              : 'font-medium text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
-          }`}
-        >
-          Tự sở hữu
-        </button>
-      </div>
-    </div>
-  )
-}
+}) => (
+  <label
+    htmlFor={id}
+    className={`flex items-center gap-2.5 rounded-xl border px-3 cursor-pointer select-none transition-colors ${
+      compact ? 'h-9' : 'h-10'
+    } ${
+      checked
+        ? 'border-blue-500/60 bg-blue-50 dark:bg-blue-950/30'
+        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-slate-300 dark:hover:border-slate-600'
+    }`}
+  >
+    <input
+      id={id}
+      type="checkbox"
+      checked={checked}
+      onChange={(e) => onChange(e.target.checked)}
+      className="w-4 h-4 rounded text-blue-600 focus:ring-0 cursor-pointer shrink-0"
+    />
+    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+      Cột do bạn sở hữu
+    </span>
+  </label>
+)
 
 interface PolePhysicalFieldsProps {
   value: PolePhysicalDraft
