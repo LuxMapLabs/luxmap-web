@@ -100,15 +100,11 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-bold text-white text-base">{pole.pole_id}</h3>
                 <StatusBadge type="fixture" status={displayFixtureStatus} label={displayFixtureLabel} size="sm" />
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                    pole.is_owned
-                      ? 'bg-teal-50 text-teal-800 border-teal-200/80'
-                      : 'bg-amber-50 text-amber-800 border-amber-200/80'
-                  }`}
-                >
-                  {formatPoleOwnership(pole.is_owned ?? false)}
-                </span>
+                {pole.is_owned && (
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold border bg-teal-50 text-teal-800 border-teal-200/80">
+                    {formatPoleOwnership(true)}
+                  </span>
+                )}
               </div>
               <p className="text-xs text-slate-200 dark:text-slate-400 mt-0.5">
                 {segmentName}

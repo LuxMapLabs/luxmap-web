@@ -1690,7 +1690,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                 {!showSharedSpecs ? (
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                     {[
-                      formatPoleOwnership(template.is_owned),
+                      template.is_owned ? formatPoleOwnership(true) : null,
                       template.material
                         ? formatPoleMaterial(template.material, template.material_other)
                         : null,

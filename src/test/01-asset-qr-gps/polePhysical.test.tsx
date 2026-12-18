@@ -223,7 +223,7 @@ describe('polePhysical helper', () => {
       })
     ).toBe('Tự sở hữu · Composite · 9 m · Lục giác · 200 mm')
     expect(formatPoleOwnership(true)).toBe('Tự sở hữu')
-    expect(formatPoleOwnership(false)).toBe('Cột đi thuê')
+    expect(formatPoleOwnership(false)).toBe('-')
     expect(formatPoleOwnership(undefined)).toBe('-')
   })
 
@@ -399,15 +399,14 @@ describe('EditPoleModal — sở hữu & thông số trụ', () => {
       />
     )
 
-    const ownedSwitch = screen.getByRole('switch', { name: 'Quyền sở hữu' })
-    const rentedBtn = screen.getByRole('button', { name: 'Cột đi thuê' })
+    const ownedSwitch = screen.getByRole('checkbox', { name: /Cột do bạn sở hữu/ })
     const materialSelect = screen.getByLabelText('Chất liệu trụ') as HTMLSelectElement
     const heightInput = screen.getByLabelText('Chiều cao trụ') as HTMLInputElement
     const shapeSelect = screen.getByLabelText('Hình dạng tiết diện') as HTMLSelectElement
     const sizeInput = screen.getByLabelText('Kích thước ngang') as HTMLInputElement
     const noteInput = screen.getByLabelText(/Ghi chú hiện trường/) as HTMLTextAreaElement
 
-    expect(ownedSwitch).toHaveAttribute('aria-checked', 'true')
+    expect(ownedSwitch).toBeChecked()
     expect(screen.queryByText(/Tắt nếu là cột đi thuê/i)).not.toBeInTheDocument()
     expect(materialSelect.value).toBe('reinforced_concrete')
     expect(heightInput.value).toBe('8.5')
@@ -437,7 +436,7 @@ describe('EditPoleModal — sở hữu & thông số trụ', () => {
 
     // Nhập Tên hình dạng khác & để trống Ghi chú hiện trường -> vẫn lưu thành công
     fireEvent.change(shapeOtherInput, { target: { value: 'Chữ H - đo cạnh ngoài' } })
-    fireEvent.click(rentedBtn)
+    fireEvent.click(ownedSwitch)
     fireEvent.change(heightInput, { target: { value: '10' } })
     fireEvent.change(sizeInput, { target: { value: '240' } })
     fireEvent.click(screen.getByRole('button', { name: /Lưu thay đổi/i }))
@@ -643,7 +642,7 @@ describe('AddPoleModal — mẫu điền sẵn & thẻ thông số từng cột'
     fireEvent.click(screen.getByRole('button', { name: 'Thông số trụ cột #2' }))
     const drawer2 = screen.getByTestId('pole-row-custom-2')
     const scoped2 = within(drawer2)
-    fireEvent.click(scoped2.getByRole('switch', { name: 'Quyền sở hữu' }))
+    fireEvent.click(scoped2.getByRole('checkbox', { name: /Cột do bạn sở hữu/ }))
     fireEvent.change(scoped2.getByLabelText('Chất liệu trụ'), { target: { value: 'steel' } })
     fireEvent.change(scoped2.getByLabelText('Chiều cao trụ'), { target: { value: '12' } })
     fireEvent.change(scoped2.getByLabelText('Kích thước ngang'), { target: { value: '240' } })
@@ -671,7 +670,7 @@ describe('AddPoleModal — mẫu điền sẵn & thẻ thông số từng cột'
     expect(scoped2.getByLabelText('Ngày dựng cột')).toHaveTextContent(expectedDate2Display)
 
     // Đổi lại thành đi thuê lần nữa để kiểm tra lưu độc lập 2 cột
-    fireEvent.click(scoped2.getByRole('switch', { name: 'Quyền sở hữu' }))
+    fireEvent.click(scoped2.getByRole('checkbox', { name: /Cột do bạn sở hữu/ }))
     fireEvent.change(scoped2.getByLabelText('Chất liệu trụ'), { target: { value: 'steel' } })
     fireEvent.change(scoped2.getByLabelText('Đơn vị quản lý'), { target: { value: 'Điện lực' } })
 
@@ -865,13 +864,10 @@ describe('AddPoleModal — mẫu điền sẵn & thẻ thông số từng cột'
     // Kiểm tra dialog semantics, công tắc 2 đầu Quyền sở hữu và wrapper relative cho switch Chưa biết GPS
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     const ownedSwitch = document.getElementById('add-poles-tpl-is_owned')!
-    expect(ownedSwitch).toHaveAttribute('role', 'switch')
-    expect(ownedSwitch).toHaveAttribute('aria-checked', 'false')
-    const ownedRow = ownedSwitch.closest('div')!.parentElement!
-    expect(within(ownedRow).getByRole('button', { name: 'Cột đi thuê' })).toBeInTheDocument()
-    expect(within(ownedRow).getByRole('button', { name: 'Tự sở hữu' })).toBeInTheDocument()
-    fireEvent.click(within(ownedRow).getByRole('button', { name: 'Tự sở hữu' }))
-    expect(ownedSwitch).toHaveAttribute('aria-checked', 'true')
+    expect(ownedSwitch).toHaveAttribute('type', 'checkbox')
+    expect(ownedSwitch).not.toBeChecked()
+    fireEvent.click(ownedSwitch)
+    expect(ownedSwitch).toBeChecked()
     expect(screen.queryByText(/Tắt nếu là cột đi thuê/i)).not.toBeInTheDocument()
 
     const gpsSwitch = screen.getByRole('switch', { name: 'Chưa biết GPS' }) as HTMLInputElement
@@ -949,7 +945,7 @@ describe('PoleDetailModal — hiển thị kết cấu & quyền sở hữu tr�
         onClose={vi.fn()}
       />
     )
-    expect(within(screen.getByText('POLE-0162').parentElement!).getByText('Cột đi thuê')).toBeInTheDocument()
+    expect(within(screen.getByText('POLE-0162').parentElement!).queryByText('Tự sở hữu')).not.toBeInTheDocument()
     expect(screen.getByText('Composite')).toBeInTheDocument()
     expect(screen.getByText('Lục giác')).toBeInTheDocument()
     expect(screen.getAllByText('Khác')).toHaveLength(2)

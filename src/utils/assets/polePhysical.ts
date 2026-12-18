@@ -211,7 +211,6 @@ export function parsePolePhysical(draft: PolePhysicalDraft):
 
 export function formatPoleOwnership(isOwned?: PoleListItem['is_owned'] | null): string {
   if (isOwned === true) return 'Tự sở hữu'
-  if (isOwned === false) return 'Cột đi thuê'
   return '-'
 }
 
@@ -258,7 +257,7 @@ export function formatPoleCrossSection(
 
 /** Tóm tắt ngắn 1 dòng cho header thu gọn ở form thêm nhiều cột. */
 export function summarizePolePhysical(draft: PolePhysicalDraft): string {
-  const parts: string[] = [formatPoleOwnership(draft.is_owned)]
+  const parts: string[] = draft.is_owned ? [formatPoleOwnership(true)] : []
   if (draft.material) parts.push(formatPoleMaterial(draft.material, draft.material_other))
   if (draft.height_m.trim()) parts.push(`${draft.height_m.trim()} m`)
   const section = formatPoleCrossSection(
