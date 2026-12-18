@@ -44,12 +44,14 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
 
   const todayYmd = getLocalTodayYmd()
   const overdueInfo = getPhaseOverdueInfo(currentPhase, caseItem?.isTerminated, undefined, todayYmd)
-  const isScheduledDateLocked = overdueInfo.isOverdue
 
   // Ghi chú vật tư gốc lấy từ CHI TIẾT phiếu: danh sách lịch không có trường này nên giá trị trên phase có thể rỗng
   const isDetailOfPhase = Boolean(
     workOrderDetail && currentPhase && workOrderDetail.work_order_id === currentPhase.workOrderId
   )
+  // Phiếu chưa xếp ngày: `currentPhase.date` chỉ là ngày tạo phiếu, Quản lý phải chọn ngày thực hiện
+  const isUnscheduled = isDetailOfPhase && !workOrderDetail?.scheduled_date
+  const isScheduledDateLocked = overdueInfo.isOverdue && !isUnscheduled
   const originalMaterialsNote =
     (isDetailOfPhase ? workOrderDetail?.materials_note : currentPhase?.materialsNote) || ''
 
@@ -57,14 +59,15 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
     if (isOpen && currentPhase && caseItem) {
       const todayStr = getLocalTodayYmd()
       setTitle(caseItem.title || '')
-      const initialDate = currentPhase.date || todayStr
+      const initialDate = (!isUnscheduled && currentPhase.date) || todayStr
       setScheduledDate(initialDate)
       const currentDue = currentPhase.dueDate || initialDate
       setDueDate(currentDue < todayStr ? todayStr : currentDue)
-      setAssigneeId(currentPhase.assigneeId || assignees[0]?.user_id || '')
+      // Phiếu chưa giao ai thì để trống: tự chọn người đầu danh sách là giao nhầm khi Quản lý chỉ đổi ngày
+      setAssigneeId(currentPhase.assigneeId || '')
       setMaterialsNote(originalMaterialsNote)
     }
-  }, [isOpen, currentPhase, caseItem, assignees, originalMaterialsNote])
+  }, [isOpen, currentPhase, caseItem, originalMaterialsNote, isUnscheduled])
 
   if (!isOpen || !caseItem || !currentPhase) return null
 
@@ -305,12 +308,17 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
               options={
                 assignees.length === 0
                   ? [{ value: '', label: 'Chưa có kỹ sư thuộc địa bàn này' }]
-                  : assignees.map((a) => ({
-                      value: a.user_id || '',
-                      label: a.full_name || a.user_id || '',
-                      nativeLabel: a.full_name || a.user_id || '',
-                      dotColor: 'bg-blue-500',
-                    }))
+                  : [
+                      ...(currentPhase.assigneeId
+                        ? []
+                        : [{ value: '', label: 'Chưa giao', nativeLabel: 'Chưa giao', dotColor: 'bg-slate-300' }]),
+                      ...assignees.map((a) => ({
+                        value: a.user_id || '',
+                        label: a.full_name || a.user_id || '',
+                        nativeLabel: a.full_name || a.user_id || '',
+                        dotColor: 'bg-blue-500',
+                      })),
+                    ]
               }
             />
           </div>

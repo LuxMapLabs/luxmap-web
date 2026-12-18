@@ -11,6 +11,7 @@ import {
   setCurrentMonth,
   setFilterPhase,
   openCaseDetail,
+  showUnscheduledWorkOrder,
   closeCaseDetail,
   setViewingPhaseIndex,
   fetchWorkOrdersRequest,
@@ -69,6 +70,7 @@ export const WorkSchedulePage: React.FC = () => {
     selectedCaseCode,
     viewingPhaseIndex,
     workOrderDetail,
+    detailError,
     segmentNames,
     isLoadingWorkOrders,
     isSubmitting,
@@ -85,6 +87,7 @@ export const WorkSchedulePage: React.FC = () => {
       selectedCaseCode: state.workSchedule.selectedCaseCode,
       viewingPhaseIndex: state.workSchedule.viewingPhaseIndex,
       workOrderDetail: state.workSchedule.workOrderDetail,
+      detailError: state.workSchedule.detailError,
       segmentNames: state.workSchedule.segmentNames,
       isLoadingWorkOrders: state.workSchedule.isLoadingWorkOrders,
       isSubmitting: state.workSchedule.isSubmitting,
@@ -403,8 +406,19 @@ export const WorkSchedulePage: React.FC = () => {
     setSearchParams(next, { replace: true })
   }
 
+  // Không lấy được chi tiết thì báo lỗi rồi bỏ tham số, không để trang đứng im. Đặt trước B1: lượt đầu còn lỗi cũ
+  // của lần mở trước trong store, ref chưa có mã nên không báo nhầm
+  const requestedWoIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!targetWoId || !detailError || requestedWoIdRef.current !== targetWoId) return
+    toast.error(`Không mở được phiếu: ${detailError}`)
+    clearTargetParam()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetWoId, detailError])
+
   // B1: lấy chi tiết để biết lịch của lệnh nằm ở tháng nào
   useEffect(() => {
+    requestedWoIdRef.current = targetWoId
     if (!targetWoId) return
     sawLoadingRef.current = false
     dispatch(setFilterPhase('all'))
@@ -441,7 +455,16 @@ export const WorkSchedulePage: React.FC = () => {
         return
       }
     }
+    // Phiếu ở tháng khác: B2 vừa chuyển tháng, chờ danh sách của tháng đó chứ chưa kết luận "không tìm thấy"
+    const shownMonth = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`
+    if (workOrderDetail.scheduled_date && !workOrderDetail.scheduled_date.startsWith(shownMonth)) return
     if (!isLoadingWorkOrders && sawLoadingRef.current) {
+      // Phiếu chưa xếp ngày không thuộc tháng nào: đưa vào lịch, lượt chạy kế tiếp của effect sẽ mở nó.
+      // Phiếu đã huỷ thì lịch luôn lọc bỏ, thêm vào cũng không mở được
+      if (!workOrderDetail.scheduled_date && workOrderDetail.wo_status !== 'cancelled') {
+        dispatch(showUnscheduledWorkOrder(workOrderDetail))
+        return
+      }
       toast.info('Không tìm thấy lệnh công tác này trên lịch.')
       clearTargetParam()
     }

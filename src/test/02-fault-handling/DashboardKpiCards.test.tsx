@@ -31,16 +31,11 @@ describe('isOpenFault', () => {
 })
 
 const baseProps = {
-  fixtureKpis: {
-    totalPoles: 120,
-    totalNormal: 100,
-    totalDim: 10,
-    totalOut: 2,
-    normalPct: '83.3',
-    dimPct: '8.3',
-    outPct: '1.7',
-  },
   openFaultKpis: { total: 32, detected: 19, confirmed: 8, inProgress: 5, unassigned: 7 },
+  repairSla: { completed: 8, onTime: 6, late: 1, noDueDate: 1, openOverdue: 6, onTimeRate: 6 / 7 },
+  repairSlaError: false,
+  faultsPart: { isLoaded: true, failedCount: 0 },
+  warrantyPart: { isLoaded: true, failedCount: 0 },
   maintenanceKpis: { overdue: 2, soon: 3, isLoaded: true },
   warrantyKpis: { itemsCount: 4, expiringCount: 3, expiredCount: 1 },
 }
@@ -48,10 +43,10 @@ const baseProps = {
 describe('DashboardKpiCards', () => {
   afterEach(cleanup)
 
-  it('thẻ tỷ lệ sáng ghi thêm số cột mất sáng, không còn thẻ "Mất sáng nghiêm trọng"', () => {
+  it('chỉ có 4 thẻ, tỷ lệ sáng nằm ở thẻ "Tình trạng chiếu sáng"', () => {
     render(<DashboardKpiCards {...baseProps} />)
-    expect(screen.getByText('100 / 120 cột · 2 mất sáng')).toBeTruthy()
-    expect(screen.queryByText('Mất sáng nghiêm trọng')).toBeNull()
+    expect(screen.getAllByRole('button')).toHaveLength(4)
+    expect(screen.queryByText('Tỷ lệ sáng bình thường')).toBeNull()
   })
 
   it('thẻ sự cố đếm sự cố đang mở và số chưa phân lịch', () => {
@@ -68,6 +63,32 @@ describe('DashboardKpiCards', () => {
     expect(screen.getByText('2 quá hạn · toàn xã')).toBeTruthy()
     fireEvent.click(screen.getByTitle('Cuộn xuống bảng bảo dưỡng tủ điện, IoT node'))
     expect(onClickMaintenance).toHaveBeenCalledOnce()
+  })
+
+  it('thẻ phiếu sửa chữa quá hạn: kèm tỷ lệ đúng hạn của phiếu đã xong, bấm thì gọi onClickRepairSla', () => {
+    const onClickRepairSla = vi.fn()
+    render(<DashboardKpiCards {...baseProps} onClickRepairSla={onClickRepairSla} />)
+    expect(screen.getByText('Phiếu sửa chữa quá hạn')).toBeTruthy()
+    expect(screen.getByText('phiếu đã xong: 86% đúng hạn')).toBeTruthy()
+    fireEvent.click(screen.getByTitle(/6 đúng hạn, 1 trễ hạn, 1 không gắn hạn/))
+    expect(onClickRepairSla).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    [false, 'Đang tải'],
+    [true, 'Không tải được'],
+  ])('thẻ sửa chữa chưa có số liệu thì hiện "-" và lý do (lỗi: %s)', (repairSlaError, hint) => {
+    render(<DashboardKpiCards {...baseProps} repairSla={null} repairSlaError={repairSlaError} />)
+    expect(screen.getByText('-')).toBeTruthy()
+    expect(screen.getByText(hint)).toBeTruthy()
+  })
+
+  it('không còn phiếu quá hạn thì thẻ sửa chữa hiện 0 màu xanh', () => {
+    const repairSla = { completed: 0, onTime: 0, late: 0, noDueDate: 0, openOverdue: 0, onTimeRate: null }
+    render(<DashboardKpiCards {...baseProps} repairSla={repairSla} />)
+    const hint = screen.getByText('chưa có phiếu đã xong')
+    expect(hint.previousElementSibling).toHaveTextContent('0')
+    expect(hint.previousElementSibling).toHaveClass('text-emerald-600')
   })
 
   it('thẻ bảo dưỡng hiện "-" khi chưa tải xong', () => {

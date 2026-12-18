@@ -8,6 +8,7 @@ import faultReducer from '../../feature/faults/faultSlice'
 import iotMonitorReducer from '../../feature/iot/iotMonitorSlice'
 import * as dashboardAPI from '../../feature/dashboard/dashboardAPI'
 import iotAPI from '../../feature/iot/iotAPI'
+import { mapAPI } from '../../feature/map/mapAPI'
 import {
   CITIZEN_SCREENING_REFRESH_MS,
   ManagerDashboardPage,
@@ -15,19 +16,22 @@ import {
 import type { CitizenScreeningStatistics } from '../../types/statistics/citizen-screening'
 
 vi.mock('../../feature/dashboard/dashboardAPI', () => ({
-  fetchSegmentsList: vi.fn(),
-  fetchWarrantyStatistics: vi.fn(),
-  fetchFaultsList: vi.fn(),
-  fetchFixtureStatusStatistics: vi.fn(),
+  fetchSegmentsListOrNull: vi.fn(),
+  fetchWarrantyOrNull: vi.fn(),
+  fetchFaultsListOrNull: vi.fn(),
+  fetchFixtureStatusOrNull: vi.fn(),
   fetchDashboardPoles: vi.fn(),
   fetchDashboardUnlocatedPoles: vi.fn(),
   fetchBusyGpsPoleIds: vi.fn(),
   fetchOpenMaintenanceOrders: async () => ({ total: 0, items: [] }),
   fetchCitizenScreeningStatistics: vi.fn(),
+  fetchRepairTimelinessOrNull: vi.fn(),
+  fetchOpenRepairOrders: vi.fn(),
 }))
 vi.mock('../../feature/iot/iotAPI', () => ({
   default: { getDiagnosticsSummary: vi.fn(), getServers: vi.fn() },
 }))
+vi.mock('../../feature/map/mapAPI', () => ({ mapAPI: { getPoles: vi.fn() } }))
 // Tab Bảo dưỡng có test riêng (DashboardMaintenance.test.tsx); ở đây chỉ chặn gọi mạng
 vi.mock('../../feature/assets/assetAPI', () => {
   const empty = async () => ({ total: 0, items: [] })
@@ -95,11 +99,22 @@ const QueueStub = () => (
   </>
 )
 
+const ScheduleStub = () => {
+  const { state, search } = useLocation()
+  return (
+    <>
+      <p data-testid="schedule-state">{JSON.stringify(state)}</p>
+      <p data-testid="schedule-query">{search}</p>
+    </>
+  )
+}
+
 const renderDashboard = () => renderWithSagaStore(
   <MemoryRouter initialEntries={['/dashboard']}>
     <Routes>
       <Route path="/dashboard" element={<ManagerDashboardPage />} />
       <Route path="/citizen-reports" element={<QueueStub />} />
+      <Route path="/work-schedule" element={<ScheduleStub />} />
     </Routes>
   </MemoryRouter>,
   {
@@ -107,6 +122,9 @@ const renderDashboard = () => renderWithSagaStore(
     sagas: [dashboardSaga],
   }
 )
+
+// Trang lớn: máy tải nặng thì quá 5 giây mặc định, và một test quá giờ kéo hỏng các test sau
+vi.setConfig({ testTimeout: 20_000 })
 
 const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 
@@ -118,7 +136,7 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     const slot = document.createElement('div')
     slot.id = 'ops-topbar-slot'
     document.body.appendChild(slot)
-    api.fetchSegmentsList.mockResolvedValue(['seg-1', 'seg-2'].map((segment_id) => ({
+    api.fetchSegmentsListOrNull.mockResolvedValue(['seg-1', 'seg-2'].map((segment_id) => ({
       segment_id,
       segment_name: `Tuyến ${segment_id}`,
       road_class: 'inter_village',
@@ -130,16 +148,18 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
       has_geometry: false,
       updated_at: null,
     })))
-    api.fetchWarrantyStatistics.mockResolvedValue({
+    api.fetchWarrantyOrNull.mockResolvedValue({
       today: '2026-12-02', expiring_within_days: 30, page: 1, page_size: 100, total: 0, items: [],
     })
-    api.fetchFaultsList.mockResolvedValue([])
-    api.fetchFixtureStatusStatistics.mockResolvedValue({
+    api.fetchFaultsListOrNull.mockResolvedValue([])
+    api.fetchFixtureStatusOrNull.mockResolvedValue({
       as_of: '2026-12-02T10:00:00Z', group_by: ['segment'], rows: [],
     })
     api.fetchDashboardPoles.mockResolvedValue([])
     api.fetchDashboardUnlocatedPoles.mockResolvedValue({ page: 1, page_size: 200, total: 0, items: [] })
     api.fetchBusyGpsPoleIds.mockResolvedValue([])
+    api.fetchRepairTimelinessOrNull.mockResolvedValue(null)
+    api.fetchOpenRepairOrders.mockReset().mockResolvedValue({ total: 0, items: [] })
     api.fetchCitizenScreeningStatistics.mockReset().mockResolvedValue(screeningStats('not_analyzed'))
     iot.getDiagnosticsSummary.mockResolvedValue({ page: 1, page_size: 200, total: 0, items: [] })
     iot.getServers.mockResolvedValue([])
@@ -382,5 +402,275 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     expect(document.body).not.toHaveTextContent(/xác nhận|mở báo cáo lần đầu|báo cáo chưa ai mở|ảnh cho thấy/i)
     fireEvent.click(screen.getByRole('button', { name: 'Mở hàng chờ duyệt' }))
     expect(screen.getByRole('heading', { name: 'Hàng chờ duyệt' })).toBeInTheDocument()
+  })
+
+  it('bấm "chưa quét" mở danh sách cột của tuyến, tải lỗi thì thử lại được, tạo lịch chọn sẵn cột chưa có phiếu', async () => {
+    api.fetchFixtureStatusOrNull.mockResolvedValue({
+      as_of: '2026-12-02T10:00:00Z',
+      group_by: ['segment'],
+      rows: [{
+        data_source: 'field', commune_id: null, segment_id: 'seg-1', pole_count: 5, normal: 1, dim: 0, out: 0,
+        unknown: 4, never_surveyed: 4, unassigned_segment_pole_count: 0,
+      }],
+    })
+    const noGps = (pole_id: string, segment_id: string | null) => ({ pole_id, segment_id, location: null })
+    api.fetchDashboardUnlocatedPoles.mockResolvedValue({
+      page: 1, page_size: 200, total: 2, items: [noGps('POLE-1', 'seg-1'), noGps('POLE-9', null)],
+    } as never)
+    api.fetchBusyGpsPoleIds.mockResolvedValue(['POLE-3'])
+    const getPoles = vi.mocked(mapAPI.getPoles)
+    getPoles.mockReset().mockRejectedValueOnce(new Error('500')).mockResolvedValue({
+      features: ['POLE-2', 'POLE-3'].map((pole_id) => ({ properties: { pole_id } })),
+    } as never)
+
+    renderDashboard()
+    await tick(0)
+    expect(screen.queryByText('Chuẩn bị dữ liệu')).not.toBeInTheDocument()
+    expect(screen.getByText('1 cột thiếu GPS chưa gán tuyến')).toBeInTheDocument()
+    expect(getPoles).not.toHaveBeenCalled()
+
+    const chip = screen.getByRole('button', { name: '4 chưa quét' })
+    fireEvent.click(chip)
+    await tick(0)
+    expect(getPoles).toHaveBeenLastCalledWith(expect.objectContaining({ segment_id: 'seg-1', status: 'unknown' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tải lại danh sách' }))
+    await tick(0)
+
+    expect(chip).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('POLE-1').closest('li')).toHaveTextContent('Thiếu GPS')
+    expect(screen.getByText('POLE-2').closest('li')).toHaveTextContent('Có GPS, chưa có trạng thái')
+    expect(screen.getByText('POLE-3').closest('li')).toHaveTextContent('Đang có phiếu')
+    expect(screen.getByText(/Còn 1 cột chưa hiện/)).toBeInTheDocument()
+
+    // Chưa chọn cột nào thì chưa tạo được; cột đang có phiếu không chọn được
+    const create = (count: number) => screen.getByRole('button', { name: `Tạo lịch cập nhật (${count} cột)` })
+    const pole = (id: string) => screen.getByRole('button', { name: new RegExp(id) })
+    expect(create(0)).toBeDisabled()
+    expect(pole('POLE-3')).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn tất cả (2)' }))
+    expect(create(2)).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ chọn tất cả' }))
+    expect(create(0)).toBeDisabled()
+    fireEvent.click(pole('POLE-2'))
+    expect(pole('POLE-2')).toHaveAttribute('aria-pressed', 'true')
+    expect(pole('POLE-1')).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(create(1))
+    expect(JSON.parse(screen.getByTestId('schedule-state').textContent!)).toEqual({
+      openCreateModal: true,
+      initialTaskKind: 'pole_gps_update',
+      prefillSegmentId: 'seg-1',
+      prefillPoleIds: ['POLE-2'],
+    })
+  })
+
+  it('thẻ "Phiếu sửa chữa quá hạn" mở danh sách phiếu quá hạn, tải lỗi thì tải lại được, bấm phiếu thì mở đúng phiếu trên lịch', async () => {
+    api.fetchRepairTimelinessOrNull.mockResolvedValue({
+      from: '2026-11-03', to: '2026-12-02', as_of: '2026-12-02T10:00:00Z', group_by: [],
+      rows: [{
+        commune_id: null, completed: 7, on_time: 6, late: 1, no_due_date: 0, on_time_rate: 0.8571, open_overdue: 2,
+      }],
+    })
+    const order = (work_order_id: string, due_date: string, scheduled_date: string | null) => ({
+      work_order_id, due_date, scheduled_date, title: `Sửa ${work_order_id}`, segment_id: 'seg-1', wo_status: 'assigned',
+      assigned_to: 'u1', assigned_to_name: 'Kỹ sư A',
+    })
+    api.fetchOpenRepairOrders.mockRejectedValueOnce(new Error('500')).mockResolvedValue({
+      total: 3,
+      items: [
+        order('WO-1', '2026-12-01', '2026-12-01'),
+        order('WO-2', '2026-11-20', null),
+        order('WO-3', '2026-12-02', '2026-12-02'),
+      ],
+    } as never)
+    renderDashboard()
+    await tick(0)
+    expect(api.fetchOpenRepairOrders).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: /Phiếu sửa chữa quá hạn/ }))
+    await tick(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Tải lại phiếu' }))
+    await tick(0)
+
+    expect(screen.getByRole('heading', { name: '2 phiếu đang quá hạn, tất cả tuyến' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^Sửa WO-/ }).map((b) => b.textContent)).toEqual([
+      expect.stringContaining('Trễ 12 ngày'),
+      expect.stringContaining('Trễ 1 ngày'),
+    ])
+    // Phiếu chưa xếp ngày trễ lâu nhất vẫn mở được
+    const unscheduled = screen.getByRole('button', { name: /Sửa WO-2/ })
+    expect(unscheduled).toHaveTextContent('Chưa xếp ngày')
+    fireEvent.click(unscheduled)
+    expect(screen.getByTestId('schedule-query')).toHaveTextContent('?work_order=WO-2')
+  })
+
+  it('danh sách tuyến: tuyến cần chú ý lên đầu, hiện 8 tuyến, bấm "Xem thêm" thì hiện hết', async () => {
+    const ids = Array.from({ length: 10 }, (_, i) => `seg-${i + 1}`)
+    const [template] = (await api.fetchSegmentsListOrNull())!
+    api.fetchSegmentsListOrNull.mockResolvedValue(
+      ids.map((segment_id) => ({ ...template, segment_id, segment_name: `Tuyến ${segment_id}` }))
+    )
+    const problems: Record<string, object> = { 'seg-8': { unknown: 5 }, 'seg-9': { dim: 1 }, 'seg-10': { out: 1 } }
+    api.fetchFixtureStatusOrNull.mockResolvedValue({
+      as_of: '2026-12-02T10:00:00Z',
+      group_by: ['segment'],
+      rows: ids.map((segment_id) => ({
+        data_source: 'field', commune_id: null, segment_id, pole_count: 6, normal: 1, dim: 0, out: 0,
+        unknown: 0, never_surveyed: 0, unassigned_segment_pole_count: 0, ...problems[segment_id],
+      })),
+    })
+    const { container } = renderDashboard()
+    await tick(0)
+    const rows = () =>
+      Array.from(container.querySelectorAll('#dashboard-charts ul.space-y-4 > li')).map(
+        (li) => li.querySelector('span')?.textContent
+      )
+    // Giữa vòng tròn: 10 cột sáng trên tổng 60 cột
+    expect(screen.getByText('sáng bình thường').previousElementSibling).toHaveTextContent('17%')
+    expect(rows()).toHaveLength(8)
+    expect(rows().slice(0, 4)).toEqual(['Tuyến seg-10', 'Tuyến seg-9', 'Tuyến seg-8', 'Tuyến seg-1'])
+    fireEvent.click(screen.getByRole('button', { name: 'Xem thêm 2 tuyến' }))
+    expect(rows()).toHaveLength(10)
+    fireEvent.click(screen.getByRole('button', { name: 'Thu gọn' }))
+    expect(rows()).toHaveLength(8)
+  })
+
+  it('báo cáo PDF: chỉ tính sự cố còn mở, có phiếu quá hạn, cột thiếu GPS kể cả cột đang có phiếu; đổi tuyến thì tải lại', async () => {
+    const fault = (fault_id: string, fault_type: string, fault_status: string) => ({
+      fault_id, fault_type, fault_status, segment_id: 'seg-1', severity: 'high', detected_at: '2026-12-01T10:00:00Z',
+    })
+    api.fetchFaultsListOrNull.mockResolvedValue([
+      fault('F-1', 'lamp_out', 'detected'),
+      fault('F-2', 'lamp_out', 'in_progress'),
+      fault('F-3', 'lamp_out', 'verified'),
+      fault('F-4', 'lamp_dim', 'rejected'),
+    ] as never)
+    api.fetchDashboardUnlocatedPoles.mockResolvedValue({
+      page: 1, page_size: 200, total: 2,
+      items: ['POLE-1', 'POLE-2'].map((pole_id) => ({ pole_id, segment_id: 'seg-1', location: null })),
+    } as never)
+    api.fetchBusyGpsPoleIds.mockResolvedValue(['POLE-2'])
+    api.fetchRepairTimelinessOrNull.mockResolvedValue({
+      from: '2026-11-03', to: '2026-12-02', as_of: '2026-12-02T10:00:00Z', group_by: [],
+      rows: [{
+        commune_id: null, completed: 4, on_time: 3, late: 1, no_due_date: 0, on_time_rate: 0.75, open_overdue: 1,
+      }],
+    })
+    let finishOrders = (_: unknown) => {}
+    api.fetchOpenRepairOrders.mockReturnValueOnce(new Promise((resolve) => { finishOrders = resolve }) as never)
+    renderDashboard()
+    await tick(0)
+
+    fireEvent.click(screen.getByRole('button', { name: /Xuất báo cáo/ }))
+    await tick(0)
+    expect(screen.getByRole('button', { name: 'Tải PDF' })).toBeDisabled()
+    finishOrders({
+      total: 1,
+      items: [{ work_order_id: 'WO-1', title: 'Sửa WO-1', due_date: '2026-12-01', segment_id: 'seg-1', wo_status: 'open' }],
+    })
+    await tick(0)
+    expect(screen.getByRole('button', { name: 'Tải PDF' })).toBeEnabled()
+
+    const report = within(screen.getByRole('region', { name: 'Xem trước báo cáo' }))
+    // "Đang sửa" còn có ở mục báo cáo QR phía sau, nên lấy ô đầu tiên
+    const value = (label: string) => report.getAllByText(label)[0].nextElementSibling
+    expect(value('Đang mở')).toHaveTextContent('2')
+    expect(value('Chờ xác nhận')).toHaveTextContent('1')
+    expect(value('Đang sửa')).toHaveTextContent('1')
+    expect(report.getByText('2 cột chưa có tọa độ GPS.')).toBeInTheDocument()
+    expect(report.getByText('Sửa WO-1').closest('tr')).toHaveTextContent('1 ngày')
+    expect(report.getByText(/Tỷ lệ đúng hạn: 75%/)).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Tuyến báo cáo'), { target: { value: 'seg-2' } })
+    await tick(0)
+    expect(api.fetchOpenRepairOrders).toHaveBeenLastCalledWith(expect.objectContaining({ segment_id: 'seg-2' }))
+    expect(report.getByText('Không có phiếu sửa chữa nào quá hạn.')).toBeInTheDocument()
+  })
+
+  it('hơn 100 sự cố: tải thêm sự cố còn mở cũ hơn, không đếm trùng', async () => {
+    const fault = (n: number, fault_status: string) => ({
+      fault_id: `F-${n}`, fault_type: 'lamp_out', fault_status, segment_id: 'seg-1', detected_at: '2026-11-20T10:00:00Z',
+    })
+    const recent = Array.from({ length: 100 }, (_, i) => fault(i, i < 98 ? 'verified' : 'detected'))
+    api.fetchFaultsListOrNull.mockImplementation(async (params) =>
+      (params.status ? [recent[98], recent[99], fault(500, 'detected')] : recent) as never
+    )
+    renderDashboard()
+    await tick(0)
+    expect(api.fetchFaultsListOrNull).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'detected,confirmed,in_progress', page: 1, page_size: 200 })
+    )
+    expect(screen.getByRole('button', { name: /Sự cố đang mở/ })).toHaveTextContent('3 chưa phân lịch')
+  })
+
+  const openFault = (fault_id: string) =>
+    ({
+      fault_id, fault_type: 'lamp_out', fault_status: 'detected', segment_id: 'seg-1', detected_at: '2026-12-01T10:00:00Z',
+    }) as never
+  const faultKpi = () => screen.getByRole('button', { name: /Sự cố đang mở/ })
+
+  it('API chậm hơn nhịp 5 giây thì dashboard vẫn cập nhật, không gọi chồng lượt', async () => {
+    api.fetchFaultsListOrNull.mockResolvedValue([openFault('A')])
+    renderDashboard()
+    await tick(0)
+    expect(faultKpi()).toHaveTextContent('1 chưa phân lịch')
+
+    api.fetchFaultsListOrNull.mockResolvedValue([openFault('A'), openFault('B')])
+    api.fetchBusyGpsPoleIds.mockClear()
+    api.fetchBusyGpsPoleIds.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve([]), 6000)))
+    await tick(5000)
+    await tick(5000)
+    expect(api.fetchBusyGpsPoleIds).toHaveBeenCalledTimes(1)
+    await tick(1000)
+    expect(faultKpi()).toHaveTextContent('2 chưa phân lịch')
+  })
+
+  it('làm mới lỗi thì giữ số cũ, lỗi 3 lượt liên tiếp mới báo, tải được lại thì hết báo', async () => {
+    api.fetchFaultsListOrNull.mockResolvedValue([openFault('A')])
+    renderDashboard()
+    await tick(0)
+    api.fetchFaultsListOrNull.mockResolvedValue(null)
+    await tick(5000)
+    expect(faultKpi()).toHaveTextContent('1 chưa phân lịch')
+    expect(screen.queryByText(/Đang hiện số cũ/)).not.toBeInTheDocument()
+    await tick(5000)
+    await tick(5000)
+    expect(screen.getByText(/Đang hiện số cũ/).closest('p')).toHaveTextContent('sự cố')
+    expect(faultKpi()).toHaveTextContent('1 chưa phân lịch')
+
+    api.fetchFaultsListOrNull.mockResolvedValue([])
+    await tick(5000)
+    expect(screen.queryByText(/Đang hiện số cũ/)).not.toBeInTheDocument()
+    expect(faultKpi()).toHaveTextContent('không có sự cố')
+  })
+
+  it('lỗi ngay lần tải đầu thì không hiện số 0, bấm "Tải lại số liệu" thì có số', async () => {
+    api.fetchFaultsListOrNull.mockResolvedValue(null)
+    renderDashboard()
+    await tick(0)
+    expect(faultKpi()).toHaveTextContent('-Không tải được')
+    expect(screen.queryByText('Không có sự cố cần xử lý')).not.toBeInTheDocument()
+    expect(screen.getByText(/Chưa tải được:/).closest('p')).toHaveTextContent('sự cố')
+
+    api.fetchFaultsListOrNull.mockResolvedValue([openFault('A')])
+    fireEvent.click(screen.getByRole('button', { name: 'Tải lại số liệu' }))
+    await tick(0)
+    expect(faultKpi()).toHaveTextContent('1 chưa phân lịch')
+    expect(screen.queryByText(/Chưa tải được:/)).not.toBeInTheDocument()
+  })
+
+  it('"Cần xử lý ngay": sự cố IoT hiện mạch điện, không hiện nhật ký kỹ thuật trong ghi chú', async () => {
+    api.fetchFaultsListOrNull.mockResolvedValue([{
+      fault_id: 'FAULT-1', fault_type: 'current_anomaly', fault_status: 'detected', severity: 'high',
+      origin_node_id: 'NODE-035', cabinet_id: 'CAB-016', feeder_id: 'FDR-014', detected_at: '2026-11-20T10:00:00Z',
+      note: 'IoT NODE-035, feeder FDR-014: current_when_off',
+    }] as never)
+    renderDashboard()
+    await tick(0)
+    const row = screen.getByTitle('Tạo lịch kiểm tra ngay')
+    expect(row).toHaveTextContent('NODE-035 • CAB-016')
+    expect(row).toHaveTextContent('Mạch FDR-014')
+    expect(row).toHaveTextContent('Chờ 12 ngày')
+    expect(row).not.toHaveTextContent('current_when_off')
   })
 })

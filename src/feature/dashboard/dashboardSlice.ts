@@ -9,7 +9,9 @@ import type { FixtureStatusRow } from '../../types/statistics/fixture-status'
 import type { IotDiagnosticSummaryItem } from '../../types/iot/diagnostics'
 import type { IotServerStatus } from '../../types/iot/servers'
 import type { CitizenScreeningStatistics } from '../../types/statistics/citizen-screening'
+import type { RepairTimelinessStatistics } from '../../types/statistics/repair-timeliness'
 import type { ReportEmailResult } from '../../types/statistics/report-email'
+import type { WorkOrderItem } from '../../types/workorders/orders'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 
 export type ReportEmailTarget = 'superiors' | 'self'
@@ -38,9 +40,31 @@ export interface DashboardMaintenance {
   error: string | null
 }
 
+/** Cột chưa quét của tuyến đang mở trong thẻ "Tình trạng chiếu sáng" (cột thiếu GPS nằm ở `unlocatedPoles`) */
+export interface DashboardUnknownPoles {
+  segmentId: string | null
+  /** Cột đã có GPS nhưng chưa có trạng thái đèn */
+  locatedPoleIds: string[]
+  /** Cột đang nằm trong phiếu cập nhật vị trí chưa đóng (mọi tuyến) */
+  busyPoleIds: string[]
+  isLoading: boolean
+  error: boolean
+}
+
+/** Các phần số liệu tải riêng; phần nào lỗi thì giữ số cũ của phần đó */
+export type DashboardPart = 'segments' | 'fixtures' | 'warranty' | 'faults' | 'unlocated' | 'iot' | 'feeders'
+
+export interface DashboardPartState {
+  /** Đã tải được ít nhất một lần */
+  isLoaded: boolean
+  /** Số lượt lỗi liên tiếp kể từ lần tải được gần nhất */
+  failedCount: number
+}
+
 export interface DashboardState {
   loading: boolean
   error: string | null
+  parts: Record<DashboardPart, DashboardPartState>
   segmentsList: SegmentListItem[]
   warrantyList: WarrantyList
   faultsList: FaultItem[]
@@ -54,7 +78,7 @@ export interface DashboardState {
   segmentFeederMap: Record<string, string[]>
   /** Danh sách cột chưa có toạ độ GPS */
   unlocatedPoles: PoleListItem[]
-  /** Danh sách segment_id của từng cột chưa có toạ độ GPS */
+  /** segment_id của từng cột chưa có toạ độ GPS, kể cả cột đang có phiếu cập nhật vị trí (`unlocatedPoles` đã bỏ các cột này) */
   unlocatedPoleSegments: (string | null)[]
   /** True khi danh sách cột tải về chạm giới hạn page_size 200 */
   polesCapped: boolean
@@ -68,6 +92,18 @@ export interface DashboardState {
   /** Phạm vi (`all` hoặc segment_id) của `citizenScreening`; null khi chưa yêu cầu lần nào */
   citizenScreeningScope: string | null
   citizenScreeningLoading: boolean
+  /**
+   * statistics/repair-timeliness: phiếu sửa chữa đúng hạn / trễ hạn trong 30 đêm gần nhất; null khi chưa tải được.
+   * Tải lại lỗi thì giữ số liệu cũ của cùng phạm vi; đổi phạm vi thì xoá ngay.
+   */
+  repairSla: RepairTimelinessStatistics | null
+  /** Phạm vi (`all` hoặc segment_id) của `repairSla`; null khi chưa yêu cầu lần nào */
+  repairSlaScope: string | null
+  /** Lần tải gần nhất bị lỗi */
+  repairSlaError: boolean
+  /** Phiếu sửa chữa chưa xong của phạm vi đang lọc, tải khi mở hộp thoại "Sửa chữa đúng hạn" */
+  openRepairs: { items: WorkOrderItem[]; isLoading: boolean; error: boolean }
+  unknownPoles: DashboardUnknownPoles
   maintenance: DashboardMaintenance
   /** Đích đang gửi báo cáo PDF qua email; null khi không gửi */
   reportEmailSending: ReportEmailTarget | null
@@ -79,6 +115,15 @@ export interface DashboardState {
 const initialState: DashboardState = {
   loading: false,
   error: null,
+  parts: {
+    segments: { isLoaded: false, failedCount: 0 },
+    fixtures: { isLoaded: false, failedCount: 0 },
+    warranty: { isLoaded: false, failedCount: 0 },
+    faults: { isLoaded: false, failedCount: 0 },
+    unlocated: { isLoaded: false, failedCount: 0 },
+    iot: { isLoaded: false, failedCount: 0 },
+    feeders: { isLoaded: false, failedCount: 0 },
+  },
   segmentsList: [],
   warrantyList: {
     today: new Date().toISOString().split('T')[0],
@@ -101,31 +146,65 @@ const initialState: DashboardState = {
   citizenScreening: null,
   citizenScreeningScope: null,
   citizenScreeningLoading: false,
+  repairSla: null,
+  repairSlaScope: null,
+  repairSlaError: false,
+  openRepairs: { items: [], isLoading: false, error: false },
+  unknownPoles: { segmentId: null, locatedPoleIds: [], busyPoleIds: [], isLoading: false, error: false },
   maintenance: { items: [], unknownCounts: null, cabinetNames: {}, orderStatuses: {}, isLoaded: false, isLoading: false, error: null },
   reportEmailSending: null,
   reportEmailResult: null,
   reportEmailError: null,
 }
 
-export interface FetchDashboardSuccessPayload {
-  segments: SegmentListItem[]
-  warranty: WarrantyList
-  faults: FaultItem[]
-  fixtureStatusRows: FixtureStatusRow[]
-  iotSummary: IotDiagnosticSummaryItem[]
-  iotServers: IotServerStatus[]
-  segmentFeederMap: Record<string, string[]>
-  unlocatedPoles: PoleListItem[]
-  unlocatedPoleSegments: (string | null)[]
-  polesCapped: boolean
+export interface DashboardUnlocated {
+  /** Cột chưa có toạ độ và chưa nằm trong phiếu cập nhật vị trí nào */
+  poles: PoleListItem[]
+  /** segment_id của mọi cột chưa có toạ độ */
+  segments: (string | null)[]
+  capped: boolean
 }
 
+/** Phần nào tải lỗi thì `null` */
 export interface FetchDashboardIotSuccessPayload {
-  iotSummary: IotDiagnosticSummaryItem[]
-  iotServers: IotServerStatus[]
-  unlocatedPoles?: PoleListItem[]
-  unlocatedPoleSegments?: (string | null)[]
-  polesCapped?: boolean
+  iotSummary: IotDiagnosticSummaryItem[] | null
+  iotServers: IotServerStatus[] | null
+  faults: FaultItem[] | null
+  unlocated: DashboardUnlocated | null
+}
+
+export interface FetchDashboardSuccessPayload extends FetchDashboardIotSuccessPayload {
+  segments: SegmentListItem[] | null
+  warranty: WarrantyList | null
+  fixtureStatusRows: FixtureStatusRow[] | null
+  segmentFeederMap: Record<string, string[]> | null
+}
+
+/** Ghi phần vừa tải được; lỗi (`null`) thì giữ số cũ và đếm lượt lỗi */
+function applyPart<T>(state: DashboardState, part: DashboardPart, value: T | null, apply: (value: T) => void) {
+  if (value === null) {
+    state.parts[part].failedCount += 1
+    return
+  }
+  state.parts[part] = { isLoaded: true, failedCount: 0 }
+  apply(value)
+}
+
+/** Các phần làm mới theo nhịp 5 giây, dùng chung cho lượt tải toàn trang */
+function applyLiveParts(state: DashboardState, payload: FetchDashboardIotSuccessPayload) {
+  applyPart(state, 'iot', payload.iotSummary, (items) => {
+    state.iotSummary = items
+    state.iotLastUpdated = new Date().toISOString()
+  })
+  if (payload.iotServers) state.iotServers = payload.iotServers
+  applyPart(state, 'faults', payload.faults, (items) => {
+    state.faultsList = items
+  })
+  applyPart(state, 'unlocated', payload.unlocated, (unlocated) => {
+    state.unlocatedPoles = unlocated.poles
+    state.unlocatedPoleSegments = unlocated.segments
+    state.polesCapped = unlocated.capped
+  })
 }
 
 const dashboardSlice = createSlice({
@@ -141,19 +220,20 @@ const dashboardSlice = createSlice({
       action: PayloadAction<FetchDashboardSuccessPayload>
     ) => {
       state.loading = false
-      state.segmentsList = action.payload.segments
-      state.warrantyList = action.payload.warranty
-      state.faultsList = action.payload.faults
-      state.fixtureStatusRows = action.payload.fixtureStatusRows
-      state.iotSummary = action.payload.iotSummary
-      state.iotServers = action.payload.iotServers
-      state.segmentFeederMap = action.payload.segmentFeederMap
-      state.unlocatedPoles = action.payload.unlocatedPoles
-      state.unlocatedPoleSegments = action.payload.unlocatedPoleSegments
-      state.polesCapped = action.payload.polesCapped
-      const nowIso = new Date().toISOString()
-      state.iotLastUpdated = nowIso
-      state.lastUpdated = nowIso
+      applyPart(state, 'segments', action.payload.segments, (items) => {
+        state.segmentsList = items
+      })
+      applyPart(state, 'warranty', action.payload.warranty, (list) => {
+        state.warrantyList = list
+      })
+      applyPart(state, 'fixtures', action.payload.fixtureStatusRows, (rows) => {
+        state.fixtureStatusRows = rows
+      })
+      applyPart(state, 'feeders', action.payload.segmentFeederMap, (map) => {
+        state.segmentFeederMap = map
+      })
+      applyLiveParts(state, action.payload)
+      state.lastUpdated = new Date().toISOString()
       state.error = null
     },
     fetchDashboardDataFailure: (state, action: PayloadAction<string>) => {
@@ -167,21 +247,7 @@ const dashboardSlice = createSlice({
       state,
       action: PayloadAction<FetchDashboardIotSuccessPayload>
     ) => {
-      state.iotSummary = action.payload.iotSummary
-      state.iotServers = action.payload.iotServers
-      if (action.payload.unlocatedPoles !== undefined) {
-        state.unlocatedPoles = action.payload.unlocatedPoles
-      }
-      if (action.payload.unlocatedPoleSegments !== undefined) {
-        state.unlocatedPoleSegments = action.payload.unlocatedPoleSegments
-      }
-      if (action.payload.polesCapped !== undefined) {
-        state.polesCapped = action.payload.polesCapped
-      }
-      state.iotLastUpdated = new Date().toISOString()
-    },
-    updateFaultsListSuccess: (state, action: PayloadAction<FaultItem[]>) => {
-      state.faultsList = action.payload
+      applyLiveParts(state, action.payload)
     },
     /** payload: segment_id đang lọc, `null` = toàn địa bàn */
     fetchCitizenScreeningRequest: (state, action: PayloadAction<string | null>) => {
@@ -196,6 +262,50 @@ const dashboardSlice = createSlice({
     fetchCitizenScreeningSuccess: (state, action: PayloadAction<CitizenScreeningStatistics | null>) => {
       if (action.payload) state.citizenScreening = action.payload
       state.citizenScreeningLoading = false
+    },
+    /** payload: segment_id đang lọc, `null` = toàn địa bàn */
+    fetchRepairSlaRequest: (state, action: PayloadAction<string | null>) => {
+      const scope = action.payload ?? 'all'
+      if (state.repairSlaScope !== scope) {
+        state.repairSla = null
+        state.repairSlaError = false
+        state.repairSlaScope = scope
+      }
+    },
+    /** payload `null` = tải lỗi: giữ số liệu cũ của cùng phạm vi (đổi phạm vi đã xoá ở lúc yêu cầu) */
+    fetchRepairSlaSuccess: (state, action: PayloadAction<RepairTimelinessStatistics | null>) => {
+      if (action.payload) state.repairSla = action.payload
+      state.repairSlaError = action.payload === null
+    },
+    /** payload: segment_id đang lọc, `null` = toàn địa bàn */
+    fetchOpenRepairsRequest: (state, _action: PayloadAction<string | null>) => {
+      state.openRepairs = { items: [], isLoading: true, error: false }
+    },
+    fetchOpenRepairsSuccess: (state, action: PayloadAction<WorkOrderItem[]>) => {
+      state.openRepairs = { items: action.payload, isLoading: false, error: false }
+    },
+    fetchOpenRepairsFailure: (state) => {
+      state.openRepairs = { items: [], isLoading: false, error: true }
+    },
+    /** payload: segment_id của tuyến vừa mở danh sách */
+    fetchUnknownPolesRequest: (state, action: PayloadAction<string>) => {
+      state.unknownPoles = {
+        segmentId: action.payload,
+        locatedPoleIds: [],
+        busyPoleIds: [],
+        isLoading: true,
+        error: false,
+      }
+    },
+    fetchUnknownPolesSuccess: (
+      state,
+      action: PayloadAction<Pick<DashboardUnknownPoles, 'locatedPoleIds' | 'busyPoleIds'>>
+    ) => {
+      state.unknownPoles = { ...state.unknownPoles, ...action.payload, isLoading: false }
+    },
+    fetchUnknownPolesFailure: (state) => {
+      state.unknownPoles.isLoading = false
+      state.unknownPoles.error = true
     },
     fetchDashboardMaintenanceRequest: (state) => {
       state.maintenance.isLoading = true
@@ -240,9 +350,16 @@ export const {
   fetchDashboardDataFailure,
   fetchDashboardIotRequest,
   fetchDashboardIotSuccess,
-  updateFaultsListSuccess,
   fetchCitizenScreeningRequest,
   fetchCitizenScreeningSuccess,
+  fetchRepairSlaRequest,
+  fetchRepairSlaSuccess,
+  fetchOpenRepairsRequest,
+  fetchOpenRepairsSuccess,
+  fetchOpenRepairsFailure,
+  fetchUnknownPolesRequest,
+  fetchUnknownPolesSuccess,
+  fetchUnknownPolesFailure,
   fetchDashboardMaintenanceRequest,
   fetchDashboardMaintenanceSuccess,
   fetchDashboardMaintenanceFailure,

@@ -987,7 +987,9 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                     Ngày thực hiện
                   </div>
                   <div className="text-xs font-bold text-slate-800 mt-1 flex flex-wrap items-center gap-1.5">
-                    <span>{currentPhase.date}</span>
+                    <span>
+                      {isCurrentPhaseDetail && !workOrderDetail?.scheduled_date ? 'Chưa xếp ngày' : currentPhase.date}
+                    </span>
                     {currentPhase.dueDate && currentPhase.dueDate !== currentPhase.date && (
                       <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded-md">
                         Hạn chót: {currentPhase.dueDate}
