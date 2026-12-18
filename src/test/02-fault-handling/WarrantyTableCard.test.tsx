@@ -15,6 +15,7 @@ const item = (i: number, over: Partial<WarrantyItem> = {}): WarrantyItem => ({
   commune_id: 'COM-001',
   data_source: 'field',
   fixture_id: `FIX-${String(i).padStart(4, '0')}`,
+  lamp_code: null,
   fixture_type: 'led_road_lamp',
   lamp_watt: 60,
   lamp_count: 1,

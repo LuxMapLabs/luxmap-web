@@ -21,6 +21,7 @@ const item = (patch: Partial<WarrantyItem> = {}): WarrantyItem => ({
   commune_id: 'COM-1',
   data_source: 'field',
   fixture_id: 'FIX-0330',
+  lamp_code: 'DEN-0330',
   fixture_type: 'led_road_lamp',
   lamp_watt: 80,
   lamp_count: 1,
@@ -88,7 +89,7 @@ describe('Dashboard — bấm hàng ở tab Bảo hành bóng đèn mở chi ti�
     renderCard([item()])
 
     fireEvent.click(screen.getByText('IOT-009').closest('tr')!)
-    expect(screen.getByText(/Đang tải thông tin bóng đèn/)).toBeTruthy()
+    expect(screen.getByText(/Đang tải thông tin bóng DEN-0330/)).toBeTruthy()
 
     expect(await screen.findByText('Đèn LED Chiếu Sáng Đường Phố')).toBeTruthy()
     expect(screen.getByText('Rạng Đông')).toBeTruthy()
