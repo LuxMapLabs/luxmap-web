@@ -1,5 +1,8 @@
 import { MOBILE_CARD_TABLE } from '../../../utils/ui/mobileTable'
 import React, { useMemo, useState } from 'react'
+import { useSelector } from 'react-redux'
+import type { RootState } from '../../../redux/rootReducer'
+import { lampCodeLabel } from '../../../utils/assets/fixtureLabel'
 import { OpsTabs } from '../../../components/ops/OpsTabs'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import type { WarrantyItem } from '../../../types/statistics/warranty'
@@ -31,6 +34,16 @@ export const WarrantyTableCard: React.FC<WarrantyTableCardProps> = ({
   segmentNameMap,
 }) => {
   const code = usePoleCode()
+  const poles = useSelector((state: RootState) => state.assets?.poles)
+  // API bảo hành chưa trả lamp_code: tra theo fixture_id từ danh sách cột đã tải
+  const lampCodeById = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const p of poles ?? []) {
+      const f = p.active_fixture
+      if (f?.fixture_id && f.lamp_code) map.set(f.fixture_id, f.lamp_code)
+    }
+    return map
+  }, [poles])
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [opened, setOpened] = useState<WarrantyItem | null>(null)
@@ -126,7 +139,7 @@ export const WarrantyTableCard: React.FC<WarrantyTableCardProps> = ({
                         {code(item.pole_id)}
                       </span>
                       <div className="text-[11px] font-mono text-teal-700 mt-0.5">
-                        {item.fixture_id || 'Chưa gán mã'}
+                        {lampCodeLabel(lampCodeById.get(item.fixture_id ?? ''))}
                       </div>
                     </td>
                     <td className="py-3 px-3">

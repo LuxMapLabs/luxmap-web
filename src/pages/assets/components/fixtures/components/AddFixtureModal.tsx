@@ -7,7 +7,7 @@ import type { PoleListItem } from '../../../../../types/assets/poles'
 import type { SegmentListItem } from '../../../../../types/assets/segments'
 import { useCloseAfterMutation } from '../../../../../hooks/assets/useCloseAfterMutation'
 import { parseRatedLifetime } from '../../../../../utils/assets/fixtureLifetime'
-import { changedLabelFields } from '../../../../../utils/assets/fixtureLabel'
+import { changedLabelFields, lampCodeLabel } from '../../../../../utils/assets/fixtureLabel'
 
 export interface AddFixtureModalProps {
   isOpen: boolean
@@ -241,7 +241,7 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
         accent="amber"
         title={
           editFixture
-            ? `Sửa bộ đèn ${editFixture.fixture.fixture_id} (cột ${editFixture.poleLabel})`
+            ? `Sửa bộ đèn ${lampCodeLabel(editFixture.fixture.lamp_code)} (cột ${editFixture.poleLabel})`
             : fixedPole
               ? `Gắn bộ đèn cho cột ${fixedPole.external_ref || 'chưa cấp mã'}`
               : 'Thêm bộ đèn chiếu sáng'

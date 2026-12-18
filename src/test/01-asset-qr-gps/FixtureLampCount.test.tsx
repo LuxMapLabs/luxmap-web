@@ -39,6 +39,7 @@ describe('Fixture & Pole Lamp Count (Số lượng bóng đèn trên cột) Test
       updated_at: '2026-10-21T00:00:00Z',
       active_fixture: {
         fixture_id: 'FIX-POLE-0001',
+        lamp_code: 'LC-POLE-0001',
         fixture_type: 'led_road_lamp',
         power_source: 'grid',
         lamp_watt: 100,
@@ -103,6 +104,7 @@ describe('Fixture & Pole Lamp Count (Số lượng bóng đèn trên cột) Test
 
   const mockFixtures: ManagedFixture[] = [
     {
+      lamp_code: 'LC-POLE-0001',
       fixture_id: 'FIX-POLE-0001',
       pole_id: 'POLE-001',
       pole_external_ref: 'POLE-0001',
@@ -285,6 +287,7 @@ describe('Fixture & Pole Lamp Count (Số lượng bóng đèn trên cột) Test
     fixture: {
       ...(mockFixtures[0] as ActiveFixture),
       fixture_id: 'FIX-0001',
+      lamp_code: 'LC-0001',
       lamp_watt: 60,
       lamp_count: 2,
       install_date: '2023-01-15',
@@ -298,7 +301,7 @@ describe('Fixture & Pole Lamp Count (Số lượng bóng đèn trên cột) Test
       <AddFixtureModal isOpen={true} onClose={vi.fn()} poles={mockPoles} segments={mockSegments} editFixture={EDIT_TARGET} />
     )
 
-    expect(screen.getByText('Sửa bộ đèn FIX-0001 (cột POLE-0001)')).toBeInTheDocument()
+    expect(screen.getByText('Sửa bộ đèn LC-0001 (cột POLE-0001)')).toBeInTheDocument()
     // Nhắc phân biệt sửa nhập sai với thay đèn thật
     expect(screen.getByText(/tháo bộ cũ rồi gắn bộ mới/)).toBeInTheDocument()
     expect(screen.queryByLabelText(/Tuyến đường/)).not.toBeInTheDocument()
@@ -519,7 +522,7 @@ describe('Fixture & Pole Lamp Count (Số lượng bóng đèn trên cột) Test
         onClose={onCloseMock}
       />
     )
-    expect(screen.getByText("FIX-POLE-0001")).toBeInTheDocument()
+    expect(screen.getByText("LC-POLE-0001")).toBeInTheDocument()
     expect(screen.getByText("Đang hoạt động")).toBeInTheDocument()
     expect(screen.getByText("Đèn LED Chiếu Sáng Đường Phố")).toBeInTheDocument()
     expect(screen.getByText("2 bóng")).toBeInTheDocument()

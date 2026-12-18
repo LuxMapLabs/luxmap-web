@@ -1,3 +1,4 @@
+import { lampCodeLabel } from '../../../utils/assets/fixtureLabel'
 import { useSegmentPanel } from '../../../hooks/gis-map/useSegmentPanel'
 import React, { useState, useMemo, useEffect, useRef } from 'react'
 import {
@@ -1137,20 +1138,14 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                             >
                               <span className="text-slate-700 dark:text-slate-300">
                                 <span className="font-mono font-bold text-slate-900 dark:text-white">
-                                  {fixture.fixture_id || 'Bộ đèn'}
+                                  {lampCodeLabel(fixture.lamp_code)}
                                 </span>
                                 {typeof fixture.lamp_watt === 'number' &&
                                   ` · ${fixture.lamp_watt} W (${fixture.lamp_count || 1} bóng)`}
                                 {fixture.install_date && ` · lắp ${formatDate(fixture.install_date)}`}
-                                {(fixture.manufacturer || fixture.lamp_model || fixture.lamp_code) && (
+                                {(fixture.manufacturer || fixture.lamp_model) && (
                                   <span className="block text-slate-500 dark:text-slate-400">
                                     {[fixture.manufacturer, fixture.lamp_model].filter(Boolean).join(' ')}
-                                    {fixture.lamp_code && (
-                                      <>
-                                        {(fixture.manufacturer || fixture.lamp_model) && ' · '}
-                                        Mã <span className="font-mono">{fixture.lamp_code}</span>
-                                      </>
-                                    )}
                                   </span>
                                 )}
                                 {fixture.note && (
@@ -1181,6 +1176,7 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                                     pole_id: poleId,
                                     pole_external_ref: poleLabel,
                                     install_date: fixture.install_date ?? null,
+                                    lamp_code: fixture.lamp_code ?? null,
                                     lamp_watt: fixture.lamp_watt,
                                     lamp_count: fixture.lamp_count,
                                   })

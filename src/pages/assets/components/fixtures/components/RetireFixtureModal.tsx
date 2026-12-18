@@ -1,3 +1,4 @@
+import { lampCodeLabel } from '../../../../../utils/assets/fixtureLabel'
 import React, { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { X, AlertTriangle, Check, Calendar } from 'lucide-react'
@@ -5,7 +6,7 @@ import type { RetireFixtureRequest } from '../../../../../types/assets/fixtures'
 import type { ManagedFixture } from '../../../../../hooks/assets/useAssetData'
 
 /** Những gì form đọc: dùng chung cho tab tài sản (ManagedFixture) và Bản đồ GIS (bóng trong chi tiết cột). */
-export type RetirableFixture = Pick<ManagedFixture, 'fixture_id' | 'pole_id' | 'pole_external_ref' | 'install_date'> & {
+export type RetirableFixture = Pick<ManagedFixture, 'fixture_id' | 'pole_id' | 'pole_external_ref' | 'install_date' | 'lamp_code'> & {
   lamp_watt?: number
   lamp_count?: number
 }
@@ -62,7 +63,7 @@ export const RetireFixtureModal: React.FC<RetireFixtureModalProps> = ({
               <div className="flex items-center gap-2">
                 <h3 className="font-bold text-slate-900 text-base">Tháo Dỡ Bộ Đèn</h3>
                 <span className="font-mono text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
-                  {fixture.fixture_id || 'CHƯA ĐẶT'}
+                  {lampCodeLabel(fixture.lamp_code)}
                 </span>
               </div>
               <p className="text-xs text-slate-500">Xác nhận gỡ bỏ bộ đèn khỏi cột chiếu sáng</p>

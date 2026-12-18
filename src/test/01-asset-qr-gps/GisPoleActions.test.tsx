@@ -67,8 +67,8 @@ const DETAIL: PoleMapDetail = {
   commune_id: 'COM-001',
   location: { lat: 10.84, lng: 106.84 },
   fixtures: [
-    { fixture_id: 'FIX-0001', lamp_watt: 60, lamp_count: 1, install_date: '2026-01-10' },
-    { fixture_id: 'FIX-0002', lamp_watt: 100, lamp_count: 1, install_date: '2026-03-02' },
+    { fixture_id: 'FIX-0001', lamp_code: 'LC-0001', lamp_watt: 60, lamp_count: 1, install_date: '2026-01-10' },
+    { fixture_id: 'FIX-0002', lamp_code: 'LC-0002', lamp_watt: 100, lamp_count: 1, install_date: '2026-03-02' },
   ],
   current_status: { fixture_status: 'normal' },
   luminance_baselines: [],
@@ -145,10 +145,10 @@ describe('Panel cột trên Bản đồ GIS: sửa cột và tháo bộ đèn', 
     expect(screen.queryByRole('button', { name: /Dời vị trí cột/ })).not.toBeInTheDocument()
     const retire = screen.getAllByRole('button', { name: /Tháo bộ đèn/ })
     expect(retire).toHaveLength(2)
-    expect(screen.getByText('FIX-0001')).toBeInTheDocument()
-    expect(screen.getByText('FIX-0002')).toBeInTheDocument()
+    expect(screen.getByText('LC-0001')).toBeInTheDocument()
+    expect(screen.getByText('LC-0002')).toBeInTheDocument()
     // "Bóng" ở đây là bộ đèn; mỗi dòng ghi cả số bóng trong bộ
-    const row = screen.getByText('FIX-0001').parentElement as HTMLElement
+    const row = screen.getByText('LC-0001').parentElement as HTMLElement
     expect(row.textContent).toMatch(/60 W \(1 bóng\)/)
   })
 
@@ -248,7 +248,7 @@ describe('Khung cột trên Bản đồ GIS: sửa thông tin cột và gắn b�
     const { dispatched, store } = setup('manager', {}, { ...DETAIL, fixtures: [DETAIL.fixtures![0]] })
     fireEvent.click(screen.getByRole('button', { name: /^Sửa$/ }))
 
-    expect(screen.getByText('Sửa bộ đèn FIX-0001 (cột KS-01)')).toBeInTheDocument()
+    expect(screen.getByText('Sửa bộ đèn LC-0001 (cột KS-01)')).toBeInTheDocument()
     expect((screen.getByLabelText('Công suất (W)') as HTMLSelectElement).value).toBe('60')
 
     fireEvent.change(screen.getByLabelText('Công suất (W)'), { target: { value: '100' } })
@@ -267,7 +267,7 @@ describe('Khung cột trên Bản đồ GIS: sửa thông tin cột và gắn b�
     act(() => {
       store.dispatch(mutationSuccess())
     })
-    expect(screen.queryByText(/Sửa bộ đèn FIX-0001/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Sửa bộ đèn LC-0001/)).not.toBeInTheDocument()
   })
 
   it('Sửa bộ đèn: lưu lỗi thì giữ form và những gì đã nhập', () => {
@@ -278,7 +278,7 @@ describe('Khung cột trên Bản đồ GIS: sửa thông tin cột và gắn b�
     act(() => {
       store.dispatch(mutationFailure('Resource not found.'))
     })
-    expect(screen.getByText('Sửa bộ đèn FIX-0001 (cột KS-01)')).toBeInTheDocument()
+    expect(screen.getByText('Sửa bộ đèn LC-0001 (cột KS-01)')).toBeInTheDocument()
     expect((screen.getByLabelText('Ghi chú') as HTMLTextAreaElement).value).toBe('thực tế chỉ thay 1 bóng')
     expect(screen.getByRole('button', { name: /Lưu thay đổi/ })).toBeEnabled()
   })

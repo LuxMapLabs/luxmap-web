@@ -1,3 +1,4 @@
+import { lampCodeLabel } from '../../../../../utils/assets/fixtureLabel'
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
 import React from 'react'
 import { createPortal } from 'react-dom'
@@ -130,7 +131,7 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
                 {pole.active_fixture ? (
                   <>
                     <span className="font-mono font-bold text-slate-800 dark:text-slate-100 truncate">
-                      {pole.active_fixture.fixture_id || '-'}
+                      {lampCodeLabel(pole.active_fixture.lamp_code)}
                     </span>
                     <span className="text-slate-400">·</span>
                     <span className="text-slate-600 dark:text-slate-300">{lampCount ? `${lampCount} bóng` : '-'}</span>
@@ -148,10 +149,6 @@ export const PoleDetailModal: React.FC<PoleDetailModalProps> = ({
                   </span>
                   <span>
                     Model: <strong className="text-slate-800 dark:text-slate-100">{pole.active_fixture.lamp_model || '—'}</strong>
-                  </span>
-                  <span>
-                    Mã đèn:{' '}
-                    <strong className="font-mono text-slate-800 dark:text-slate-100">{pole.active_fixture.lamp_code || '—'}</strong>
                   </span>
                 </div>
               )}

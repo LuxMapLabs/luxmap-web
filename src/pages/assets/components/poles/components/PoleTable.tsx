@@ -1,3 +1,4 @@
+import { lampCodeLabel } from '../../../../../utils/assets/fixtureLabel'
 import { useMediaQuery } from '../../../../../hooks/useMediaQuery'
 import { MOBILE_ASSET_TABLE, MOBILE_ASSET_WRAP } from '../../../../../utils/ui/mobileTable'
 import { useShowCommune } from '../../../../../hooks/useShowCommune'
@@ -247,7 +248,7 @@ export const PoleTable: React.FC<PoleTableProps> = ({
                     <td data-label="Mã bộ đèn" className="p-3.5">
                       {pole.active_fixture ? (
                         (() => {
-                          const fixtureCode = pole.active_fixture?.fixture_id || '-'
+                          const fixtureCode = lampCodeLabel(pole.active_fixture?.lamp_code)
                           const lampCount = pole.active_fixture?.lamp_count || 0
                           return (
                             <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
