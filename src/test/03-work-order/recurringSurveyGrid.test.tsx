@@ -345,13 +345,31 @@ describe('RecurringSurveyModal', () => {
     expect(api.patchRecurringSurveySchedule).not.toHaveBeenCalled()
   })
 
-  it('shows the frozen and editable weeks after Thursday 17:00', async () => {
+  it('shows the effective week and generation date after Thursday 17:00', async () => {
     vi.setSystemTime(new Date('2026-12-17T10:05:00Z'))
     try {
       renderModal()
       await screen.findByRole('button', { name: 'Tuyến 1 – Thứ Hai', pressed: true })
-      expect(screen.getByText('Đã chốt 21/12/2026 – 27/12/2026')).toBeInTheDocument()
-      expect(screen.getByText('Áp dụng từ tuần 28/12/2026 – 03/01/2027')).toBeInTheDocument()
+      expect(screen.getByText(/hiệu lực từ thứ Hai 28\/12\/2026\. Phiếu tuần đó được tạo lúc 17:00 thứ Năm 24\/12\/2026\./))
+        .toBeInTheDocument()
+      expect(screen.getByText('Phiếu đã tạo không đổi theo lịch. Muốn đổi người, mở chi tiết phiếu.')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows the effective week and the plain engineer wording before Thursday 17:00', async () => {
+    vi.setSystemTime(new Date('2026-12-17T09:55:00Z'))
+    try {
+      renderModal()
+      const cell = await screen.findByRole('button', { name: 'Tuyến 1 – Thứ Hai', pressed: true })
+      expect(screen.getByText(/thứ Hai 21\/12\/2026\. Phiếu tuần đó được tạo lúc 17:00 thứ Năm 17\/12\/2026/))
+        .toBeInTheDocument()
+      expect(within(cell).getByText('Tự động')).toBeInTheDocument()
+      fireEvent.click(cell)
+      expect(
+        screen.getByRole('option', { name: 'Phân công tự động' })
+      ).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }

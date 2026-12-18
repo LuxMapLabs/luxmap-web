@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Filter } from 'lucide-react'
 
 export interface OpsSelectOption {
@@ -50,6 +51,8 @@ export interface OpsSelectProps {
   ariaLabel?: string
   /** Tooltip khi rê chuột vào nút */
   title?: string
+  /** Vẽ bảng chọn ra `document.body` (rộng bằng nút) để khung cuộn / popup chứa nó không cắt mất */
+  portal?: boolean
 }
 
 export const OpsSelect: React.FC<OpsSelectProps> = ({
@@ -70,10 +73,13 @@ export const OpsSelect: React.FC<OpsSelectProps> = ({
   hideOptionIcons = false,
   ariaLabel,
   title,
+  portal = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false)
   const [openUpward, setOpenUpward] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
+  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>({})
 
   const computeOpenUpward = (el: HTMLElement | null): boolean => {
     if (!el || typeof window === 'undefined') return false
@@ -109,7 +115,8 @@ export const OpsSelect: React.FC<OpsSelectProps> = ({
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node
+      if (containerRef.current && !containerRef.current.contains(target) && !popoverRef.current?.contains(target)) {
         setIsOpen(false)
       }
     }
@@ -119,15 +126,39 @@ export const OpsSelect: React.FC<OpsSelectProps> = ({
         setIsOpen(false)
       }
     }
+    // Bảng vẽ ra ngoài đứng yên theo màn hình, nên cuộn hay đổi cỡ cửa sổ thì đóng lại để khỏi lệch khỏi nút
+    const handleMove = (event: Event) => {
+      if (!popoverRef.current?.contains(event.target as Node)) setIsOpen(false)
+    }
     if (isOpen) {
       document.addEventListener('mousedown', handleClickOutside)
       document.addEventListener('keydown', handleKeyDown, true)
+      if (portal) {
+        window.addEventListener('scroll', handleMove, true)
+        window.addEventListener('resize', handleMove)
+      }
     }
     return () => {
+      window.removeEventListener('scroll', handleMove, true)
+      window.removeEventListener('resize', handleMove)
       document.removeEventListener('mousedown', handleClickOutside)
       document.removeEventListener('keydown', handleKeyDown, true)
     }
-  }, [isOpen])
+  }, [isOpen, portal])
+
+  const placePortal = () => {
+    const rect = containerRef.current?.getBoundingClientRect()
+    if (!rect) return
+    // Xổ xuống là mặc định; chỉ bật lên khi phía dưới không đủ cho chính danh sách này (~40px mỗi mục)
+    const needed = Math.min(options.length * 40 + 16, 300)
+    const upward = window.innerHeight - rect.bottom < needed && rect.top > window.innerHeight - rect.bottom
+    setOpenUpward(upward)
+    setPortalStyle({
+      left: rect.left,
+      width: rect.width,
+      ...(upward ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
+    })
+  }
 
   return (
     <div ref={containerRef} className={`relative ${isOpen ? 'z-50' : ''} ${className}`}>
@@ -156,7 +187,8 @@ export const OpsSelect: React.FC<OpsSelectProps> = ({
           if (disabled) return
           setIsOpen((prev) => {
             const next = !prev
-            if (next) setOpenUpward(computeOpenUpward(containerRef.current))
+            if (next && portal) placePortal()
+            else if (next) setOpenUpward(computeOpenUpward(containerRef.current))
             return next
           })
         }}
@@ -228,14 +260,18 @@ export const OpsSelect: React.FC<OpsSelectProps> = ({
       </button>
 
       {/* Bảng Popover danh sách lựa chọn */}
-      {isOpen && (
+      {isOpen && ((popover: React.ReactElement) => (portal ? createPortal(popover, document.body) : popover))(
         <div
+          ref={popoverRef}
           role="listbox"
-          className={`absolute ${
-            openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-          } ${
-            align === 'right' ? 'right-0' : 'left-0'
-          } ${popoverClassName} rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white/98 dark:bg-slate-900/95 backdrop-blur-xl p-1.5 shadow-[0_18px_42px_-12px_rgba(15,23,42,0.22),0_4px_16px_-4px_rgba(15,23,42,0.08)] z-50 animate-in fade-in zoom-in-95 duration-150 select-none`}
+          style={portal ? portalStyle : undefined}
+          className={`${
+            portal
+              ? 'fixed z-[70]'
+              : `absolute z-50 ${openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${
+                  align === 'right' ? 'right-0' : 'left-0'
+                } ${popoverClassName}`
+          } rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white/98 dark:bg-slate-900/95 backdrop-blur-xl p-1.5 shadow-[0_18px_42px_-12px_rgba(15,23,42,0.22),0_4px_16px_-4px_rgba(15,23,42,0.08)] animate-in fade-in zoom-in-95 duration-150 select-none`}
         >
           {(headerLabel || headerBadge) && (
             <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-slate-100 dark:border-slate-800 mb-1">
