@@ -8,9 +8,11 @@ import {
   ChevronRight,
   ChevronDown,
   Zap,
+  CheckCircle2,
 } from 'lucide-react'
 import { WorkScheduleState, ScheduleCase } from '../../../feature/work-schedule/workScheduleSlice'
 import { OpsSelect } from '../../../components/ops/OpsSelect'
+import { PHASE_ICONS, PHASE_ICON_CLASSES } from './phaseOptionIcons'
 import { getPhaseOverdueInfo, getLocalTodayYmd } from '../../../utils/work-schedule/scheduleRules'
 
 interface ScheduleFilterBarProps {
@@ -290,7 +292,7 @@ export const ScheduleFilterBar: React.FC<ScheduleFilterBarProps> = ({
           icon={<Filter className="w-3.5 h-3.5" />}
           headerLabel="Giai đoạn ca công tác"
           headerBadge={`${metrics.total} ca`}
-          align="right"
+          align="left"
           triggerClassName="min-w-[180px]"
           popoverClassName="w-68"
           options={[
@@ -306,7 +308,8 @@ export const ScheduleFilterBar: React.FC<ScheduleFilterBarProps> = ({
               label: '1. Khảo sát',
               nativeLabel: '🟡 1. Khảo sát',
               subLabel: 'Ca quét camera AI & thu thập dữ liệu',
-              dotColor: 'bg-amber-400',
+              icon: PHASE_ICONS.survey,
+              iconClassName: PHASE_ICON_CLASSES.survey,
               badge: metrics.survey,
             },
             {
@@ -314,7 +317,8 @@ export const ScheduleFilterBar: React.FC<ScheduleFilterBarProps> = ({
               label: '2. Kiểm tra',
               nativeLabel: '🔵 2. Kiểm tra',
               subLabel: 'Ca kiểm tra xác minh sự cố hiện trường',
-              dotColor: 'bg-blue-500',
+              icon: PHASE_ICONS.inspection,
+              iconClassName: PHASE_ICON_CLASSES.inspection,
               badge: metrics.inspection,
             },
             {
@@ -322,7 +326,8 @@ export const ScheduleFilterBar: React.FC<ScheduleFilterBarProps> = ({
               label: '3. Sửa chữa',
               nativeLabel: '🟢 3. Sửa chữa',
               subLabel: 'Ca khắc phục & thay thế thiết bị',
-              dotColor: 'bg-emerald-500',
+              icon: PHASE_ICONS.repair,
+              iconClassName: PHASE_ICON_CLASSES.repair,
               badge: metrics.repair,
             },
             {
@@ -330,7 +335,8 @@ export const ScheduleFilterBar: React.FC<ScheduleFilterBarProps> = ({
               label: 'Cập nhật vị trí và trạng thái đèn',
               nativeLabel: '🟣 Cập nhật vị trí và trạng thái đèn',
               subLabel: 'Giai đoạn độc lập: Gắn QR, cập nhật GPS và trạng thái đèn',
-              dotColor: 'bg-violet-500',
+              icon: PHASE_ICONS.pole_gps_update,
+              iconClassName: PHASE_ICON_CLASSES.pole_gps_update,
               badge: metrics.poleGpsUpdate,
             },
             {
@@ -338,7 +344,8 @@ export const ScheduleFilterBar: React.FC<ScheduleFilterBarProps> = ({
               label: 'Bảo dưỡng',
               nativeLabel: '🔧 Bảo dưỡng',
               subLabel: 'Giai đoạn độc lập: Bảo dưỡng tủ điện & IoT node',
-              dotColor: 'bg-cyan-500',
+              icon: PHASE_ICONS.maintenance,
+              iconClassName: PHASE_ICON_CLASSES.maintenance,
               badge: metrics.maintenance,
             },
             {
@@ -346,7 +353,8 @@ export const ScheduleFilterBar: React.FC<ScheduleFilterBarProps> = ({
               label: 'Đã kết thúc',
               nativeLabel: `⚪ Đã kết thúc (${metrics.ended})`,
               subLabel: 'Ca đã hoàn thành hoặc đóng hồ sơ',
-              dotColor: 'bg-slate-400',
+              icon: <CheckCircle2 className="w-3.5 h-3.5" />,
+              iconClassName: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
               badge: metrics.ended,
             },
           ]}
