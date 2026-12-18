@@ -3,7 +3,6 @@ import { useDispatch, useSelector } from 'react-redux'
 import {
   X,
   Calendar,
-  CalendarCheck,
   MapPin,
   User,
   Route,
@@ -14,8 +13,6 @@ import {
   Eye,
   QrCode,
   ScanLine,
-  ClipboardCheck,
-  MapPinned,
   Loader2,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -33,6 +30,7 @@ import { maintenanceTargetKey } from '../../../utils/assets/maintenanceWorkOrder
 import { extractSegmentId } from '../../../utils/work-schedule/poleUtils'
 import { segmentTitleList } from '../../../utils/work-schedule/nearbySegments'
 import { OpsSelect } from '../../../components/ops/OpsSelect'
+import { PHASE_ICONS, PHASE_ICON_CLASSES } from './phaseOptionIcons'
 import { LateNightScheduleWarning } from './LateNightScheduleWarning'
 import { iotAnomalyLabel } from '../../../constants/iot'
 import { usePoleQrLabelsPdf } from '../../../hooks/work-schedule/usePoleQrLabelsPdf'
@@ -49,22 +47,6 @@ function nameInitials(name: string) {
     .join('')
     .toUpperCase()
   return initials ? <span className="text-[10px] font-extrabold leading-none">{initials}</span> : undefined
-}
-
-const PHASE_ICON_CLASSES: Record<TaskKind, string> = {
-  survey: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400',
-  inspection: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400',
-  repair: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400',
-  pole_gps_update: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400',
-  maintenance: 'bg-cyan-50 text-cyan-600 dark:bg-cyan-950/50 dark:text-cyan-400',
-}
-
-const PHASE_ICONS: Partial<Record<TaskKind, React.ReactNode>> = {
-  survey: <ScanLine className="w-3.5 h-3.5" />,
-  inspection: <ClipboardCheck className="w-3.5 h-3.5" />,
-  repair: <Wrench className="w-3.5 h-3.5" />,
-  pole_gps_update: <MapPinned className="w-3.5 h-3.5" />,
-  maintenance: <CalendarCheck className="w-3.5 h-3.5" />,
 }
 
 interface IotWorkOrderTarget {
