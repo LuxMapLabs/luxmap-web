@@ -58,7 +58,7 @@ export const FixturesTab: React.FC<FixturesTabProps> = ({
     if (!active?.fixture_id) return undefined
     return {
       fixture: { ...active, fixture_id: active.fixture_id },
-      poleLabel: pole?.pole_id || '-',
+      poleLabel: pole?.external_ref || 'chưa cấp mã',
     }
   }, [editingFixture, poles])
 
@@ -76,7 +76,7 @@ export const FixturesTab: React.FC<FixturesTabProps> = ({
       const query = searchTerm.toLowerCase().trim()
       const matchSearch =
         !query ||
-        [item.pole_id, item.pole_external_ref, item.fixture_id, item.lamp_code, item.manufacturer, item.lamp_model].some(
+        [item.pole_external_ref, item.fixture_id, item.lamp_code, item.manufacturer, item.lamp_model].some(
           (value) => Boolean(value) && String(value).toLowerCase().includes(query)
         )
 

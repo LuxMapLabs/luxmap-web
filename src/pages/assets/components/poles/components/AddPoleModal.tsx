@@ -272,7 +272,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
         const id = p.pole_id || p.external_ref || `${p.location.lng.toFixed(6)}-${p.location.lat.toFixed(6)}`
         polesMap.set(id, {
           pole_id: p.pole_id || id,
-          code: p.pole_id || '',
+          code: p.external_ref || '',
           segment_id: p.segment_id,
           lat: p.location.lat,
           lng: p.location.lng,

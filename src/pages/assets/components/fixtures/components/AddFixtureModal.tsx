@@ -243,7 +243,7 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
           editFixture
             ? `Sửa bộ đèn ${editFixture.fixture.fixture_id} (cột ${editFixture.poleLabel})`
             : fixedPole
-              ? `Gắn bộ đèn cho cột ${fixedPole.pole_id || '-'}`
+              ? `Gắn bộ đèn cho cột ${fixedPole.external_ref || 'chưa cấp mã'}`
               : 'Thêm bộ đèn chiếu sáng'
         }
         subtitle={
@@ -346,7 +346,7 @@ export const AddFixtureModal: React.FC<AddFixtureModalProps> = ({
                             onChange={() => togglePole(id)}
                             className="w-4 h-4 accent-blue-600 cursor-pointer"
                           />
-                          <span className="truncate">{p.pole_id || '-'}</span>
+                          <span className="truncate">{p.external_ref || 'Cột chưa đặt mã'}</span>
                         </label>
                       </li>
                     )

@@ -276,7 +276,7 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
         type: 'Feature',
         properties: {
           id: p.pole_id,
-          code: p.pole_id || '',
+          code: p.external_ref || '',
           cabinet_id: p.cabinet_id || p.feeder_id,
         },
         geometry: {
@@ -452,7 +452,7 @@ const EditPoleModalInner: React.FC<EditPoleModalProps & { pole: PoleListItem }> 
       <AssetModalHeader
         icon={<Edit3 className="w-5 h-5" />}
         accent="blue"
-        title={`Chỉnh sửa cột đèn: ${pole.pole_id || '-'}`}
+        title={`Chỉnh sửa cột đèn: ${pole.external_ref || 'Chưa cấp mã'}`}
         subtitle="Hiệu chỉnh thông số kỹ thuật, kết cấu trụ và vị trí trên bản đồ"
         onClose={onClose}
       />

@@ -918,7 +918,7 @@ describe('PoleDetailModal — hiển thị kết cấu & quyền sở hữu tr�
       />
     )
 
-    const headerRow = screen.getByText('POLE-0162').parentElement!
+    const headerRow = screen.getByText('LB-001').parentElement!
     expect(within(headerRow).getByText('Tự sở hữu')).toBeInTheDocument()
     const managementCard = screen.getByText('Quản lý & bảo dưỡng').closest('div')!.parentElement!
     expect(within(managementCard).queryByText('Tự sở hữu')).not.toBeInTheDocument()
@@ -945,7 +945,7 @@ describe('PoleDetailModal — hiển thị kết cấu & quyền sở hữu tr�
         onClose={vi.fn()}
       />
     )
-    expect(within(screen.getByText('POLE-0162').parentElement!).queryByText('Tự sở hữu')).not.toBeInTheDocument()
+    expect(within(screen.getByText('LB-001').parentElement!).queryByText('Tự sở hữu')).not.toBeInTheDocument()
     expect(screen.getByText('Composite')).toBeInTheDocument()
     expect(screen.getByText('Lục giác')).toBeInTheDocument()
     expect(screen.getAllByText('Khác')).toHaveLength(2)
