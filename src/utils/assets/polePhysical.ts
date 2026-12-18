@@ -14,7 +14,7 @@ export interface PolePhysicalDraft {
 export const POLE_MATERIAL_SUGGESTIONS = ['Bê tông cốt thép', 'Thép', 'Gỗ']
 export const POLE_SHAPE_SUGGESTIONS = ['Tròn', 'Vuông', 'Đa giác']
 
-export const POLE_MEASUREMENT_HINT = 'Đo tại chân thân trụ, không tính đế móng.'
+export const POLE_MEASUREMENT_HINT = 'Kích thước ngang đo tại chân thân trụ, không tính đế móng. Cách đo (đường kính, cạnh...) có thể ghi kèm ở hình dạng.'
 
 /** Dữ liệu trụ từ BE → giá trị form (boolean + chuỗi; rỗng = chưa rõ). */
 export function toPolePhysicalDraft(source?: PoleListItem | null): PolePhysicalDraft {
