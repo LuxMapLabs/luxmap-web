@@ -30,7 +30,6 @@ import {
   fetchWorkOrderDetailRequest,
   fetchCasePreviewRequest,
   clearCasePreview,
-  rejectConflictPhotoRequest,
   cancelConflictWorkOrderRequest,
   setVerifyFixtureIssue,
   type ScheduleCase,
@@ -38,7 +37,7 @@ import {
 import { WO_STATUS_LABELS_VN } from '../../../constants/enums'
 import type { WorkOrderAssignee, WorkOrderPoleLampReport, WorkOrderPoleLocation } from '../../../types/workorders/orders'
 import { summarizePoleReports } from '../../../utils/work-schedule/poleReports'
-import { surveyFaultPoleIds, buildSurveyConflicts } from '../../../utils/work-schedule/surveyPreview'
+import { surveyFaultTargets, buildSurveyConflicts, type SurveyPoleConflict } from '../../../utils/work-schedule/surveyPreview'
 import { pickCurrentPoleEvidence } from '../../../utils/work-schedule/currentRoundEvidence'
 import { useWaitUntilIdle } from '../../../hooks/work-schedule/useWaitUntilIdle'
 import { FAULT_TYPE_LABELS_VN } from '../../../utils/citizen-report/citizenReviewFormat'
@@ -48,7 +47,9 @@ import { EditScheduleModal } from './EditScheduleModal'
 import { CancelScheduleModal } from './CancelScheduleModal'
 import { ApproveCancellationModal } from './ApproveCancellationModal'
 import { RejectCancellationModal } from './RejectCancellationModal'
-import { SurveyConflictModal, type SurveyPoleConflict } from './SurveyConflictModal'
+import { SurveyConflictModal } from './SurveyConflictModal'
+import { SurveyReportSummary } from './SurveyReportSummary'
+import { surveyApprovalBlockers } from '../../../utils/work-schedule/surveyReport'
 import {
   checkScheduleModificationAllowed,
   getLocalTodayYmd,
@@ -65,13 +66,12 @@ import {
 import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
 import { EvidenceImage } from './EvidenceImage'
 import { ReportNoteText } from './ReportNoteText'
-import LuxVerdictBadge from './LuxVerdictBadge'
 import { RepairVerifyConfirmModal } from './RepairVerifyConfirmModal'
 import { MaintenanceTargetList } from './MaintenanceTargetList'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
 import { evidenceCaption } from '../../../utils/work-schedule/evidenceLabel'
-import { luxAwaitingVerdict, luxVerdict } from '../../../utils/work-schedule/luxVerdict'
+import { luxAwaitingVerdict } from '../../../utils/work-schedule/luxVerdict'
 
 interface CaseDetailModalProps {
   isOpen: boolean
@@ -221,21 +221,23 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
     [isPreviewCurrent, casePreview.evidence]
   )
   const isResolvingConflict = casePreview.isResolvingConflict
-  const surveyPoles = useMemo(
-    () => surveyFaultPoleIds(previewPoles, surveyPolePhotos),
+  const surveyTargets = useMemo(
+    () => surveyFaultTargets(previewPoles, surveyPolePhotos),
     [previewPoles, surveyPolePhotos]
   )
+  const surveyPoles = useMemo(() => surveyTargets.map((t) => t.poleId), [surveyTargets])
+  const managerId = useSelector((state: RootState) => state.auth?.user?.user_id)
+  const workOrders = useSelector((state: RootState) => state.workSchedule.workOrders)
   const surveyConflicts: SurveyPoleConflict[] = useMemo(
     () =>
-      isPreviewCurrent && previewWorkOrderId && surveyPoles.length > 0
+      isPreviewCurrent && previewWorkOrderId && surveyTargets.length > 0
         ? buildSurveyConflicts({
             faults: casePreview.conflictFaults,
-            targetPoleIds: surveyPoles,
-            photos: surveyPolePhotos,
+            targets: surveyTargets,
             currentWorkOrderId: previewWorkOrderId,
           })
         : [],
-    [isPreviewCurrent, previewWorkOrderId, surveyPoles, surveyPolePhotos, casePreview.conflictFaults]
+    [isPreviewCurrent, previewWorkOrderId, surveyTargets, casePreview.conflictFaults]
   )
   const [isConflictModalOpen, setIsConflictModalOpen] = useState(false)
   const [conflictToCancel, setConflictToCancel] = useState<{ workOrderId: string; poleId: string } | null>(null)
@@ -299,6 +301,11 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const isCurrentPhaseDetail = workOrderDetail?.work_order_id === currentPhase?.workOrderId
   // Phiếu đã nghiệm thu thì không còn gì để duyệt (chi tiết đã tải có thể còn ở trạng thái cũ)
   const isCurrentPhaseVerified = currentPhase?.status === 'ended' || currentPhase?.rawStatus === 'verified'
+  // Nhắc cột đang ở phiếu khác chỉ để Quản lý lưu ý lúc duyệt. Duyệt xong thì việc trùng phiếu xử lý ở nút tạo lịch kiểm tra,
+  // và phiếu tiếp nối của chính sự vụ này cũng giữ các cột đó nên không được báo là "phiếu khác".
+  const reviewConflicts = isCurrentPhaseVerified ? [] : surveyConflicts
+  const surveyBlockers = surveyApprovalBlockers(surveyPolePhotos, managerId)
+  const hasSurveyBlockers = surveyBlockers.video.length + surveyBlockers.inconclusive.length > 0
   const hasReport =
     currentPhase?.status === 'reported' ||
     currentPhase?.rawStatus === 'done' ||
@@ -419,19 +426,6 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
     (surveyPoles && surveyPoles.length > 0 && surveyPoles) ||
     []
   const freeSurveyPolesForNext = surveyPolesForNext.filter((pid) => !conflictPoleSet.has(pid))
-
-  const handleRejectConflictPhoto = (conflict: SurveyPoleConflict) => {
-    const workOrderId = currentPhase?.workOrderId
-    if (!workOrderId || !conflict.photoId || isResolvingConflict) return
-    dispatch(
-      rejectConflictPhotoRequest({
-        workOrderId,
-        photoId: conflict.photoId,
-        poleId: conflict.poleId,
-        conflictWorkOrderId: conflict.workOrderId,
-      })
-    )
-  }
 
   // CancelScheduleModal chờ Promise này rồi mới đóng: Promise xong khi saga hủy phiếu xong (thành công hay lỗi)
   const handleConfirmCancelConflictOrder = (reason: string): Promise<void> => {
@@ -1542,7 +1536,22 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                   )
                 ) : hasPhaseReport ? (
                   <div className="flex flex-col gap-3">
-                    <ReportNoteText note={effectiveReportNote} className="text-xs text-slate-800 leading-relaxed font-medium whitespace-pre-line" />
+                    {currentPhase.phaseType === 'survey' && (
+                      <SurveyReportSummary
+                        photos={surveyPolePhotos}
+                        poles={previewPoles}
+                        reportNote={effectiveReportNote}
+                        suggestedPoleIds={surveyPoles}
+                        conflicts={reviewConflicts}
+                        isLoading={casePreview.isLoading}
+                        error={casePreview.error}
+                        onRetry={() => casePreview.request && dispatch(fetchCasePreviewRequest(casePreview.request))}
+                      />
+                    )}
+                    {/* Ca khảo sát đã có ảnh/video: ghi chú đầy đủ nằm trong báo cáo hiện trường */}
+                    {!(currentPhase.phaseType === 'survey' && surveyPolePhotos.length > 0) && (
+                      <ReportNoteText note={effectiveReportNote} className="text-xs text-slate-800 leading-relaxed font-medium whitespace-pre-line" />
+                    )}
 
                     {/* NÚT BẤM DUY NHẤT: XEM BÁO CÁO HIỆN TRƯỜNG CHI TIẾT */}
                     <button
@@ -1675,224 +1684,8 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                         </div>
                       )}
 
-                    {/* Bằng chứng / Thông tin hiện trường */}
-                    {currentPhase.phaseType === 'survey' ? (
-                      <div className="flex flex-col gap-2">
-                        <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-xl flex items-center justify-between text-xs">
-                          <div className="flex items-center gap-2">
-                            <span className="w-2.5 h-2.5 rounded-full bg-blue-600 animate-pulse" />
-                            <span className="font-bold text-blue-950">
-                              Khảo sát thực địa trên tuyến:
-                            </span>
-                            <span className="font-extrabold text-blue-800 font-mono">
-                              {surveyPolePhotos.length > 0
-                                ? surveyPoles.length > 0
-                                  ? `${surveyPoles.length} cột ghi nhận sự cố`
-                                  : 'Không phát hiện cột mất sáng'
-                                : surveyPoles.length > 0
-                                ? `Kỹ sư chưa gửi kết quả khảo sát · ${surveyPoles.length} cột đang có sự cố trên tuyến (đề xuất)`
-                                : 'Kỹ sư chưa gửi kết quả khảo sát'}
-                              {(() => {
-                                const dimCount = surveyPolePhotos.filter(
-                                  (p) => p.decision === 'confirm' && luxVerdict(p)?.tone === 'dim'
-                                ).length
-                                return dimCount > 0 ? ` · ${dimCount} cột mờ` : null
-                              })()}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Danh sách cột đèn do Kỹ sư hiện trường gửi báo cáo */}
-                        {surveyPolePhotos.length > 0 && (
-                          <div className="flex flex-col gap-1.5 mt-0.5">
-                            <span className="text-[11px] font-bold text-slate-600">
-                              Cột đèn Kỹ sư hiện trường đã gửi báo cáo ({surveyPolePhotos.length}):
-                            </span>
-                            <div className="flex flex-col gap-1.5">
-                              {surveyPolePhotos.map((photo, i) => {
-                                const effectiveState = photo.final_cv_state || photo.cv_state
-                                const isOut = effectiveState === 'off'
-                                const isNormal = effectiveState === 'on'
-                                const isRejected = photo.decision === 'reject'
-                                const isConfirmed = photo.decision === 'confirm'
-                                const isDim = !isRejected && luxVerdict(photo)?.tone === 'dim'
-                                const isEngineerOverride = Boolean(
-                                  photo.final_cv_state &&
-                                    photo.cv_state &&
-                                    photo.final_cv_state !== photo.cv_state
-                                )
-                                const needsVideoView = Boolean(
-                                  photo.video && !photo.video.viewed_by && photo.decision !== 'confirm' && !isRejected
-                                )
-                                const aiStateLabel =
-                                  photo.ai_status === 'unavailable'
-                                    ? 'AI: Không khả dụng'
-                                    : photo.cv_state === 'off'
-                                    ? 'AI: Đèn tắt'
-                                    : photo.cv_state === 'on'
-                                    ? 'AI: Đèn sáng'
-                                    : photo.cv_state === 'inconclusive'
-                                    ? 'AI: Chưa rõ'
-                                    : null
-                                const aiConfText =
-                                  typeof photo.confidence === 'number'
-                                    ? ` (${Math.round(photo.confidence * 100)}%)`
-                                    : ''
-
-                                return (
-                                  <div
-                                    key={photo.photo_id || i}
-                                    className={`p-2.5 rounded-xl border text-xs flex flex-col gap-1 ${
-                                      isRejected
-                                        ? 'bg-slate-100/80 border-slate-300 opacity-75'
-                                        : isOut
-                                        ? 'bg-rose-50/70 border-rose-200/90'
-                                        : isDim
-                                        ? 'bg-orange-50/80 border-orange-300/90'
-                                        : isNormal
-                                        ? 'bg-emerald-50/70 border-emerald-200/90'
-                                        : 'bg-amber-50/70 border-amber-200/90'
-                                    }`}
-                                  >
-                                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                                      <div className="flex items-center gap-2 flex-wrap">
-                                        <span className={`font-bold ${isRejected ? 'text-slate-500 line-through' : 'text-slate-900'}`}>
-                                          Cột <strong className="font-mono text-blue-700">{code(photo.pole_id)}</strong>
-                                        </span>
-                                        {typeof photo.lux_value === 'number' && (
-                                          <span
-                                            className="px-2 py-0.5 bg-amber-100 text-amber-900 border border-amber-300 font-mono font-extrabold text-[10px] rounded-md"
-                                            title={
-                                              photo.lux_measured_at
-                                                ? `Đo Lux lúc ${new Date(photo.lux_measured_at).toLocaleString('vi-VN')}`
-                                                : 'Độ rọi đo từ cảm biến BLE hiện trường'
-                                            }
-                                          >
-                                            ☀ {photo.lux_value.toFixed(1)} lux
-                                          </span>
-                                        )}
-                                        {!isRejected && <LuxVerdictBadge photo={photo} />}
-                                        {aiStateLabel && (
-                                          <span className="px-1.5 py-0.5 bg-white/90 text-slate-600 border border-slate-200 font-semibold text-[10px] rounded-md">
-                                            {aiStateLabel}
-                                            {aiConfText}
-                                          </span>
-                                        )}
-                                        {isEngineerOverride && (
-                                          <span className="px-1.5 py-0.5 bg-violet-100 text-violet-800 border border-violet-300 font-bold text-[10px] rounded-md">
-                                            ⚡ Kỹ sư ghi đè AI
-                                          </span>
-                                        )}
-                                      </div>
-                                      <div className="flex items-center gap-1.5 flex-wrap">
-                                        {!isRejected && photo.pole_id && conflictPoleSet.has(photo.pole_id) && (
-                                          <span className="px-2 py-0.5 bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[10px] rounded-md">
-                                            Đang ở phiếu{' '}
-                                            {surveyConflicts.find((c) => c.poleId === photo.pole_id)?.workOrderId}
-                                          </span>
-                                        )}
-                                        {needsVideoView && (
-                                          <span className="px-2 py-0.5 bg-indigo-100 text-indigo-800 font-bold text-[10px] rounded-md">
-                                            Cần mở xem video
-                                          </span>
-                                        )}
-                                        {isConfirmed && (
-                                          <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold text-[10px] rounded-md">
-                                            ✓ Đã xác nhận
-                                          </span>
-                                        )}
-                                        {isRejected && (
-                                          <span className="px-2 py-0.5 bg-rose-100 text-rose-800 border border-rose-300 font-bold text-[10px] rounded-md">
-                                            ✕ Đã từ chối
-                                          </span>
-                                        )}
-                                        <span
-                                          className={`px-2 py-0.5 font-extrabold text-[10px] rounded-md ${
-                                            isRejected
-                                              ? 'bg-slate-200 text-slate-600'
-                                              : isOut
-                                              ? 'bg-rose-200/80 text-rose-900'
-                                              : isNormal
-                                              ? 'bg-emerald-200/80 text-emerald-900'
-                                              : 'bg-amber-200/80 text-amber-900'
-                                          }`}
-                                        >
-                                          {isOut
-                                            ? 'Kỹ sư: Mất sáng (Cần kiểm tra)'
-                                            : isNormal
-                                            ? 'Kỹ sư: Đèn bật'
-                                            : 'Chưa chốt trạng thái (Cần yêu cầu làm lại)'}
-                                        </span>
-                                      </div>
-                                    </div>
-                                    {photo.review_note && (
-                                      <p className="text-[11px] text-slate-700">
-                                        <strong>Ghi chú kỹ sư:</strong> {photo.review_note}
-                                      </p>
-                                    )}
-                                    {isRejected && photo.decision_note && (
-                                      <p className="text-[11px] text-rose-700">
-                                        <strong>Lý do từ chối:</strong> {photo.decision_note}
-                                      </p>
-                                    )}
-                                  </div>
-                                )
-                              })}
-                            </div>
-                          </div>
-                        )}
-                        {/* Cảnh báo xung đột khi có cột đang nằm trong phiếu công tác khác chưa đóng */}
-                        {surveyConflicts.length > 0 && (
-                          <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 flex flex-col gap-2 text-xs text-amber-950">
-                            <div className="flex items-start gap-2">
-                              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                              <div>
-                                <strong>Phát hiện {surveyConflicts.length} cột đang nằm trong phiếu khác chưa đóng:</strong>{' '}
-                                Cần hủy phiếu đang giữ cột hoặc từ chối cột khỏi báo cáo khảo sát (nếu chưa duyệt) để đưa vào lịch kiểm tra mới.
-                              </div>
-                            </div>
-                            <div className="flex flex-col gap-1.5">
-                              {surveyConflicts.map((c) => (
-                                <div
-                                  key={`${c.poleId}-${c.workOrderId}`}
-                                  className="px-2.5 py-2 rounded-lg bg-white border border-amber-200 flex items-center justify-between gap-2 flex-wrap"
-                                >
-                                  <span>
-                                    Cột <strong className="font-mono text-slate-900">{code(c.poleId)}</strong> đang thuộc phiếu{' '}
-                                    <strong className="font-mono text-rose-700">{c.workOrderId}</strong>
-                                  </span>
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    {c.canRejectPhoto && (
-                                      <button
-                                        type="button"
-                                        disabled={isResolvingConflict}
-                                        onClick={() => handleRejectConflictPhoto(c)}
-                                        className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-bold text-[10.5px] transition cursor-pointer disabled:opacity-50"
-                                      >
-                                        Từ chối cột này
-                                      </button>
-                                    )}
-                                    <button
-                                      type="button"
-                                      disabled={isResolvingConflict}
-                                      onClick={() =>
-                                        setConflictToCancel({
-                                          workOrderId: c.workOrderId,
-                                          poleId: c.poleId,
-                                        })
-                                      }
-                                      className="px-2 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white font-bold text-[10.5px] transition cursor-pointer disabled:opacity-50"
-                                    >
-                                      Hủy phiếu {c.workOrderId}
-                                    </button>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    ) : previewEvidence.length > 0 ? (
+                    {/* Ảnh bằng chứng (ca khảo sát đã tóm tắt ở trên) */}
+                    {currentPhase.phaseType === 'survey' ? null : previewEvidence.length > 0 ? (
                       <div className="grid grid-cols-3 gap-2 select-none">
                         {/* Quá 3 ảnh: hiện 2 ảnh đầu và ô "+N ảnh" mở báo cáo hiện trường (xem đủ, gom theo cột) */}
                         {previewEvidence.slice(0, previewEvidence.length > 3 ? 2 : 3).map((ev, idx) => {
@@ -2126,6 +1919,9 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
 
                   {canSpawnInspectionFromSurvey && (() => {
                     const hasAnyFaultPoles = surveyPolesForNext.length > 0
+                    const noFaultPolesTitle = casePreview.error
+                      ? 'Chưa tải được kết quả khảo sát. Bấm "Tải lại" ở phần báo cáo.'
+                      : 'Ca khảo sát này không ghi nhận cột đèn nào bị sự cố'
                     const allFaultPolesBusy = hasAnyFaultPoles && freeSurveyPolesForNext.length === 0
 
                     return (
@@ -2156,7 +1952,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                           title={
                             hasAnyFaultPoles
                               ? 'Tạo lịch sửa chữa ngay cho các cột khảo sát thấy tắt / mờ (kế thừa mã sự vụ)'
-                              : 'Ca khảo sát này không ghi nhận cột đèn nào bị sự cố'
+                              : noFaultPolesTitle
                           }
                         >
                           <span>➕ Tạo lịch sửa chữa</span>
@@ -2196,7 +1992,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                             title={
                               hasAnyFaultPoles
                                 ? 'Cần kiểm tra lại trước khi sửa: tạo lịch kiểm tra tiếp nối (kế thừa mã sự vụ)'
-                                : 'Ca khảo sát này không ghi nhận cột đèn nào bị sự cố cần kiểm tra'
+                                : noFaultPolesTitle
                             }
                           >
                             <span>➕ Tạo lịch kiểm tra</span>
@@ -2561,6 +2357,36 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
             {(() => {
               const pendingPhotoCount = surveyPolePhotos.filter((p) => p.photo_id && !p.decision).length
               if (pendingPhotoCount === 0) return null
+              if (hasSurveyBlockers) {
+                const codesOf = (photos: typeof surveyPolePhotos) =>
+                  Array.from(new Set(photos.map((p) => code(p.pole_id)))).join(', ')
+                return (
+                  <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 leading-relaxed">
+                    <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+                    <div className="flex flex-col gap-1">
+                      <strong>Chưa duyệt được, còn cột cần xử lý:</strong>
+                      {surveyBlockers.video.length > 0 && (
+                        <span>Video chưa mở xem: {codesOf(surveyBlockers.video)}</span>
+                      )}
+                      {surveyBlockers.inconclusive.length > 0 && (
+                        <span>
+                          Kỹ sư chưa chốt sáng/tắt: {codesOf(surveyBlockers.inconclusive)} (từ chối cột hoặc yêu cầu làm lại)
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsSurveyVerifyModalOpen(false)
+                          setIsFieldReportModalOpen(true)
+                        }}
+                        className="self-start mt-1 px-3 py-1.5 rounded-lg bg-white border border-rose-300 font-bold hover:bg-rose-100 transition cursor-pointer"
+                      >
+                        Mở báo cáo hiện trường
+                      </button>
+                    </div>
+                  </div>
+                )
+              }
               return (
                 <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
                   <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
@@ -2596,6 +2422,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
               </button>
               <button
                 type="button"
+                disabled={hasSurveyBlockers}
                 onClick={() => {
                   onEndNormally(
                     caseItem.code,
@@ -2603,7 +2430,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                   )
                   setIsSurveyVerifyModalOpen(false)
                 }}
-                className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95"
+                className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 title="Duyệt nghiệm thu báo cáo khảo sát và cập nhật lên hệ thống"
               >
                 <Check className="w-3.5 h-3.5" />
@@ -2621,6 +2448,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
         phase={currentPhase || null}
         onClose={() => setIsFieldReportModalOpen(false)}
         onPreviewGis={onPreviewGis}
+        surveyConflicts={reviewConflicts}
       />
 
       {/* Modal Chỉnh Sửa Lịch Công Tác */}
@@ -2689,13 +2517,14 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
       <SurveyConflictModal
         isOpen={isConflictModalOpen}
         conflicts={surveyConflicts}
+        faults={casePreview.conflictFaults}
+        workOrders={workOrders}
         freePoleIds={freeSurveyPolesForNext}
         isProcessing={isResolvingConflict}
         onClose={() => setIsConflictModalOpen(false)}
         onRequestCancelOtherOrder={(workOrderId, poleId) =>
           setConflictToCancel({ workOrderId, poleId })
         }
-        onRejectPolePhoto={handleRejectConflictPhoto}
         onProceedWithFreePoles={() => {
           setIsConflictModalOpen(false)
           if (freeSurveyPolesForNext.length > 0) {

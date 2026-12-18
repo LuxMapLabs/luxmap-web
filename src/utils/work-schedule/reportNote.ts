@@ -77,3 +77,45 @@ export const parseReportNote = (
     .map(toBlock)
     .filter((b) => b.head || b.items.length > 0)
 }
+
+/** Thông tin từng cột mà app chỉ ghi trong ghi chú báo cáo khảo sát, backend chưa có trường riêng (mobile SurveyReportNote.kt) */
+export interface SurveyPoleNote {
+  /** Lý do kỹ sư bỏ qua cột */
+  skipReason?: string
+  /** File lấy từ thư viện: "chụp 03/10/2026 22:42", "không có thời điểm chụp, không có vị trí"... */
+  gallery?: string
+  /** Chốt lại ở bước kiểm tra trước khi gửi, ví dụ "Tắt → Sáng" */
+  settled?: string
+  /** Kỹ sư chọn lại sau khi đã xem kết quả AI */
+  afterAi?: boolean
+  /** Gửi khi chưa có kết quả AI để đối chiếu */
+  awaitingAi?: boolean
+  /** Lý do gửi thiếu số đo lux */
+  luxWaiver?: string
+}
+
+const SURVEY_NOTE_SECTIONS: { title: RegExp; read: (detail: string) => SurveyPoleNote }[] = [
+  { title: /^Bỏ qua \d+ cột$/, read: (detail) => ({ skipReason: detail }) },
+  { title: /^Dùng file từ thư viện \d+ cột$/, read: (detail) => ({ gallery: detail }) },
+  { title: /^Chốt lại ở bước kiểm tra \d+ cột$/, read: (detail) => ({ settled: detail }) },
+  { title: /^Chọn lại sau khi xem kết quả AI \d+ cột$/, read: () => ({ afterAi: true }) },
+  { title: /^Chưa đối chiếu AI \d+ cột$/, read: () => ({ awaitingAi: true }) },
+  { title: /^Gửi thiếu số đo lux$/, read: (detail) => ({ luxWaiver: detail }) },
+]
+
+/** Gom các câu trong ghi chú khảo sát theo pole_id. Câu không đúng mẫu của app thì bỏ qua (vẫn đọc được ở ghi chú đầy đủ). */
+export const parseSurveyPoleNotes = (note: string | null | undefined): Map<string, SurveyPoleNote> => {
+  const byPole = new Map<string, SurveyPoleNote>()
+  for (const sentence of splitOutsideParens((note || '').trim(), sentenceBreak)) {
+    const clean = sentence.replace(/\.$/, '').trim()
+    const colon = headColonIndex(clean)
+    if (colon < 0) continue
+    const section = SURVEY_NOTE_SECTIONS.find((s) => s.title.test(clean.slice(0, colon)))
+    if (!section) continue
+    for (const item of splitOutsideParens(clean.slice(colon + 1), (s, i) => (s[i] === ';' || s[i] === ',' ? 1 : 0))) {
+      const match = item.match(/^(\S+)(?:\s+\(([\s\S]*)\))?$/)
+      if (match) byPole.set(match[1], { ...byPole.get(match[1]), ...section.read(match[2] ?? '') })
+    }
+  }
+  return byPole
+}

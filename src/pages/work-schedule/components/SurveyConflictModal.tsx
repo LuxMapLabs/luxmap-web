@@ -1,19 +1,23 @@
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React from 'react'
-import { X, AlertTriangle, Trash2, Ban, ArrowRight } from 'lucide-react'
+import { X, AlertTriangle, Trash2, ArrowRight } from 'lucide-react'
 
+import { WO_STATUS_LABELS_VN } from '../../../constants/enums'
+import type { FaultItem } from '../../../types/faults/faults'
+import type { WorkOrderItem } from '../../../types/workorders/orders'
 import type { SurveyPoleConflict } from '../../../utils/work-schedule/surveyPreview'
-
-export type { SurveyPoleConflict }
 
 interface SurveyConflictModalProps {
   isOpen: boolean
   conflicts: SurveyPoleConflict[]
+  /** Sự cố đang mở trên các tuyến khảo sát, để biết phiếu kia còn giữ cột nào khác */
+  faults: FaultItem[]
+  /** Lịch đang có trên trang, để biết trạng thái phiếu kia (phiếu tháng khác có thể không có trong danh sách) */
+  workOrders: WorkOrderItem[]
   freePoleIds: string[]
   isProcessing: boolean
   onClose: () => void
   onRequestCancelOtherOrder: (workOrderId: string, poleId: string) => void
-  onRejectPolePhoto: (conflict: SurveyPoleConflict) => void
   onProceedWithFreePoles?: () => void
 }
 
@@ -24,17 +28,22 @@ interface SurveyConflictModalProps {
 export const SurveyConflictModal: React.FC<SurveyConflictModalProps> = ({
   isOpen,
   conflicts,
+  faults,
+  workOrders,
   freePoleIds,
   isProcessing,
   onClose,
   onRequestCancelOtherOrder,
-  onRejectPolePhoto,
   onProceedWithFreePoles,
 }) => {
   const code = usePoleCode()
   if (!isOpen || conflicts.length === 0) return null
 
   const hasFreePoles = freePoleIds.length > 0
+  const otherPolesOf = (workOrderId: string, poleId: string) =>
+    Array.from(
+      new Set(faults.filter((f) => f.work_order_id === workOrderId && f.pole_id && f.pole_id !== poleId).map((f) => f.pole_id))
+    )
 
   return (
     <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
@@ -71,50 +80,57 @@ export const SurveyConflictModal: React.FC<SurveyConflictModalProps> = ({
         <div className="p-5 overflow-y-auto flex-1 flex flex-col gap-3">
           <p className="text-xs text-slate-600 leading-relaxed">
             Để đưa các cột dưới đây vào lịch kiểm tra mới, Quản lý cần{' '}
-            <strong>hủy phiếu công tác đang giữ cột</strong> hoặc{' '}
-            <strong>từ chối cột đó khỏi báo cáo khảo sát</strong> (nếu chưa duyệt nghiệm thu).
+            <strong>hủy hết các phiếu đang giữ cột</strong>.
           </p>
 
           <div className="flex flex-col gap-2">
             {conflicts.map((c) => (
               <div
-                key={`${c.poleId}-${c.workOrderId}`}
+                key={c.poleId}
                 className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col gap-2 text-xs"
               >
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-md bg-white border border-slate-300 font-mono font-black text-slate-900">
-                      {code(c.poleId)}
-                    </span>
-                    <span className="text-slate-600">đang nằm trong phiếu</span>
-                    <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 font-mono font-bold">
-                      {c.workOrderId}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-200/70 flex-wrap">
-                  {c.canRejectPhoto && (
-                    <button
-                      type="button"
-                      disabled={isProcessing}
-                      onClick={() => onRejectPolePhoto(c)}
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-[11px] transition cursor-pointer disabled:opacity-50"
+                <span className="self-start px-2 py-0.5 rounded-md bg-white border border-slate-300 font-mono font-black text-slate-900">
+                  {code(c.poleId)}
+                </span>
+                {c.workOrderIds.map((workOrderId) => {
+                  const status = workOrders.find((wo) => wo.work_order_id === workOrderId)?.wo_status
+                  // Backend chỉ cho hủy phiếu chưa có báo cáo (INVALID_STATE_TRANSITION)
+                  const isReported = status === 'done'
+                  const otherPoles = otherPolesOf(workOrderId, c.poleId)
+                  return (
+                    <div
+                      key={workOrderId}
+                      className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70 flex-wrap"
                     >
-                      <Ban className="w-3.5 h-3.5 text-slate-600" />
-                      <span>Từ chối cột khỏi khảo sát</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={isProcessing}
-                    onClick={() => onRequestCancelOtherOrder(c.workOrderId, c.poleId)}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] transition cursor-pointer disabled:opacity-50"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Hủy phiếu {c.workOrderId}</span>
-                  </button>
-                </div>
+                      <div className="flex flex-col gap-0.5 text-slate-600 flex-1 min-w-[200px]">
+                        <span>
+                          Đang ở phiếu <strong className="font-mono text-slate-900">{workOrderId}</strong>
+                          {status ? ` · ${WO_STATUS_LABELS_VN[status] ?? status}` : ''}
+                        </span>
+                        {isReported ? (
+                          <span>Phiếu đã có báo cáo nên không hủy được. Cần duyệt hoặc yêu cầu làm lại phiếu này.</span>
+                        ) : (
+                          otherPoles.length > 0 && (
+                            <span className="text-amber-800 font-semibold">
+                              Hủy là hủy cả phiếu, gồm cả cột {otherPoles.map((id) => code(id)).join(', ')}
+                            </span>
+                          )
+                        )}
+                      </div>
+                      {!isReported && (
+                        <button
+                          type="button"
+                          disabled={isProcessing}
+                          onClick={() => onRequestCancelOtherOrder(workOrderId, c.poleId)}
+                          className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] transition cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Hủy phiếu {workOrderId}</span>
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
             ))}
           </div>

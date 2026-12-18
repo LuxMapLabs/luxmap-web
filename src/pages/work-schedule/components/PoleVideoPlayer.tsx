@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Loader2, VideoOff } from 'lucide-react'
+import { Loader2, RotateCcw, VideoOff } from 'lucide-react'
 import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
 
 interface PoleVideoPlayerProps {
@@ -26,6 +26,8 @@ export const PoleVideoPlayer: React.FC<PoleVideoPlayerProps> = ({
   const [blobUrl, setBlobUrl] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState<boolean>(Boolean(workOrderId && photoId))
   const [hasError, setHasError] = useState<boolean>(false)
+  /** Tăng lên để tải lại sau khi lỗi */
+  const [attempt, setAttempt] = useState(0)
   const onVideoLoadedRef = React.useRef(onVideoLoaded)
   onVideoLoadedRef.current = onVideoLoaded
 
@@ -71,7 +73,7 @@ export const PoleVideoPlayer: React.FC<PoleVideoPlayerProps> = ({
         URL.revokeObjectURL(createdUrl)
       }
     }
-  }, [workOrderId, photoId])
+  }, [workOrderId, photoId, attempt])
 
   if (isLoading) {
     return (
@@ -87,7 +89,13 @@ export const PoleVideoPlayer: React.FC<PoleVideoPlayerProps> = ({
       <div className={`flex flex-col items-center justify-center bg-slate-950 text-slate-400 p-4 text-center ${className}`}>
         <VideoOff className="w-8 h-8 mb-2 opacity-60" />
         <span className="text-xs font-bold text-slate-300">Không thể tải video từ máy chủ</span>
-        <span className="text-[11px] text-slate-500 mt-1">Vui lòng kiểm tra kết nối hoặc thử lại sau.</span>
+        <button
+          type="button"
+          onClick={() => setAttempt((n) => n + 1)}
+          className="mt-2 flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white/90 hover:bg-white text-slate-900 text-[11px] font-bold transition cursor-pointer"
+        >
+          <RotateCcw className="w-3.5 h-3.5" /> Tải lại video
+        </button>
       </div>
     )
   }

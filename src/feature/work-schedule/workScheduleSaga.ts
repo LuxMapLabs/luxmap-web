@@ -26,8 +26,10 @@ import type { SurveyRecurringItemPagedResult } from '../../types/survey-schedule
 
 import { executeSave, type SaveOp, type SaveResult } from '../../utils/work-schedule/recurringGrid'
 import { createInBatches, DISPATCH_TASK_KINDS } from '../../utils/work-schedule/autoDispatch'
-import type { FaultItem, FaultItemPagedResult } from '../../types/faults/faults'
+import type { FaultItem } from '../../types/faults/faults'
 import { faultAPI } from '../faults/faultAPI'
+import { fetchAllPages } from '../assets/fetchAllPages'
+import { SurveyNotReadyError } from '../../utils/work-schedule/surveyReport'
 import { surveyFaultPoleIds, surveyConflictSegmentIds } from '../../utils/work-schedule/surveyPreview'
 import type { RootState } from '../../redux/rootReducer'
 import { fetchDashboardDataRequest } from '../dashboard/dashboardSlice'
@@ -102,7 +104,6 @@ import {
   fetchCasePreviewRequest,
   fetchCasePreviewSuccess,
   fetchCasePreviewFailure,
-  rejectConflictPhotoRequest,
   cancelConflictWorkOrderRequest,
   resolveConflictFinished,
   fetchAutoDispatchPreviewRequest,
@@ -195,6 +196,7 @@ function* reloadIfStateChanged(err: unknown, workOrderId: string) {
 }
 
 export function extractApiErrorMessage(err: unknown, fallbackMessage: string): string {
+  if (err instanceof SurveyNotReadyError) return err.message
   const errObj = (err && typeof err === 'object' ? err : {}) as ApiResponseErrorShape
   const errData = errObj.response?.data
   const apiError = errData?.error
@@ -540,7 +542,8 @@ function* handleFollowUpWorkOrder(
   try {
     // 1. Nếu mở từ ca khảo sát (chuyển tiếp sang inspection), tự động xác nhận toàn bộ ảnh cột đèn sang backend để tạo lỗi confirmed
     if (payload.task_kind === 'inspection') {
-      yield call([workScheduleAPI, workScheduleAPI.confirmAllPendingPolePhotos], parentWorkOrderId)
+      const managerId: string | null | undefined = yield select((s: RootState) => s.auth?.user?.user_id)
+      yield call([workScheduleAPI, workScheduleAPI.confirmAllPendingPolePhotos], parentWorkOrderId, managerId)
     }
 
     const followUpDetail: WorkOrderDetail = yield call(
@@ -694,7 +697,8 @@ export function* handleVerifyWorkOrder(
 
     // 1b. Tự động xác nhận ảnh khảo sát cột đèn (chỉ áp dụng cho phiếu survey) để Backend kích hoạt chuyển cột thành 'out' và tạo fault 'confirmed'
     if (!currentDetail?.task_kind || currentDetail.task_kind === 'survey') {
-      yield call([workScheduleAPI, workScheduleAPI.confirmAllPendingPolePhotos], workOrderId)
+      const managerId: string | null | undefined = yield select((s: RootState) => s.auth?.user?.user_id)
+      yield call([workScheduleAPI, workScheduleAPI.confirmAllPendingPolePhotos], workOrderId, managerId)
     }
 
     // 2. Lưu hình tuyến mới trước khi nghiệm thu; lỗi thì dừng, chưa ghi gì khác
@@ -1094,17 +1098,19 @@ export function* handleFetchCasePreview(action: PayloadAction<CasePreviewRequest
       if (surveyFaultPoleIds(poles, polePhotos).length > 0) {
         const segIds = surveyConflictSegmentIds(poles, extraSegmentIds)
         if (segIds.length > 0) {
-          const results: (FaultItemPagedResult | null)[] = yield all(
-            segIds.map((segId) =>
-              call(callOrNull<FaultItemPagedResult>, () =>
-                faultAPI.getFaults({ segment_id: segId, page_size: 200 })
+          // Một tuyến lỗi thì bỏ cả kết quả dò trùng, giống cách làm trước đây
+          try {
+            const results: FaultItem[][] = yield all(
+              segIds.map((segId) =>
+                call(fetchAllPages<FaultItem>, (page) =>
+                  faultAPI.getFaults({ ...page, segment_id: segId, status: 'detected,confirmed,in_progress' })
+                )
               )
             )
-          )
-          // Một tuyến lỗi thì bỏ cả kết quả dò trùng, giống cách làm trước đây
-          conflictFaults = results.some((r) => r === null)
-            ? []
-            : results.flatMap((r) => r?.items || [])
+            conflictFaults = results.flat()
+          } catch {
+            conflictFaults = []
+          }
         }
       }
       yield put(
@@ -1147,30 +1153,6 @@ function* refreshCasePreview() {
     (state: RootState) => state.workSchedule.casePreview.request
   )
   if (request) yield put(fetchCasePreviewRequest(request))
-}
-
-/** Loại cột khỏi báo cáo khảo sát (từ chối ảnh/video) vì cột đang nằm trong phiếu khác */
-function* handleRejectConflictPhoto(
-  action: PayloadAction<{
-    workOrderId: string
-    photoId: string
-    poleId: string
-    conflictWorkOrderId: string
-  }>
-) {
-  const { workOrderId, photoId, poleId, conflictWorkOrderId } = action.payload
-  try {
-    yield call([workScheduleAPI, workScheduleAPI.decidePolePhoto], workOrderId, photoId, {
-      decision: 'reject',
-      note: `Từ chối vì cột ${poleId} đang nằm trong phiếu công tác ${conflictWorkOrderId}.`,
-    })
-    toast.success(`Đã loại cột ${poleId} khỏi báo cáo khảo sát.`)
-    yield put(resolveConflictFinished())
-    yield call(refreshCasePreview)
-  } catch {
-    toast.error(`Không thể từ chối báo cáo của cột ${poleId}.`)
-    yield put(resolveConflictFinished())
-  }
 }
 
 /** Hủy phiếu công tác khác đang giữ cột để giải phóng cột cho ca Kiểm tra */
@@ -1515,7 +1497,6 @@ export default function* workScheduleSaga() {
     takeLeading(saveRecurringGridRequest.type, handleSaveRecurringGrid),
     takeLeading(approveCancellationReassignRequest.type, handleApproveCancellationReassign),
     takeLatest(fetchCasePreviewRequest.type, handleFetchCasePreview),
-    takeLeading(rejectConflictPhotoRequest.type, handleRejectConflictPhoto),
     takeLeading(cancelConflictWorkOrderRequest.type, handleCancelConflictWorkOrder),
     takeLatest(checkWorkOrderFreshnessRequest.type, handleCheckWorkOrderFreshness),
     takeLatest(fetchWorkOrdersRequest.type, handleFetchWorkOrders),

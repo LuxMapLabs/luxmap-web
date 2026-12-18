@@ -150,8 +150,6 @@ export interface WorkScheduleState {
     isLoading: boolean
     error: string | null
     decidingPhotoId: string | null
-    /** Tăng mỗi lần tải xong, để popup chọn tab mặc định theo dữ liệu vừa tải (không theo dữ liệu cũ) */
-    loadId: number
   }
 
   // 5. Dữ liệu xem trước trong popup Chi tiết sự vụ (cột, ảnh khảo sát, ảnh nghiệm thu, sự cố để dò trùng phiếu)
@@ -293,7 +291,6 @@ const initialState: WorkScheduleState = {
     isLoading: false,
     error: null,
     decidingPhotoId: null,
-    loadId: 0,
   },
   casePreview: {
     request: null,
@@ -849,7 +846,6 @@ export const workScheduleSlice = createSlice({
         isLoading: true,
         error: null,
         decidingPhotoId: null,
-        loadId: state.fieldReport.loadId,
       }
     },
     fetchFieldReportDataSuccess(
@@ -871,7 +867,6 @@ export const workScheduleSlice = createSlice({
       state.fieldReport.assetsFailed = action.payload.assetsFailed
       state.fieldReport.isLoading = false
       state.fieldReport.error = null
-      state.fieldReport.loadId += 1
     },
     fetchFieldReportDataFailure(state, action: PayloadAction<{ workOrderId: string; error: string }>) {
       if (state.fieldReport.workOrderId !== action.payload.workOrderId) return
@@ -949,17 +944,6 @@ export const workScheduleSlice = createSlice({
     },
     clearCasePreview(state) {
       state.casePreview = initialState.casePreview
-    },
-    rejectConflictPhotoRequest(
-      state,
-      _action: PayloadAction<{
-        workOrderId: string
-        photoId: string
-        poleId: string
-        conflictWorkOrderId: string
-      }>
-    ) {
-      state.casePreview.isResolvingConflict = true
     },
     cancelConflictWorkOrderRequest(
       state,
@@ -1113,10 +1097,10 @@ export const workScheduleSlice = createSlice({
     },
 
     /** Đánh dấu tạm clip đã được Quản lý xem (BE ghi nhận khi tải video) để mở nút Xác nhận ngay */
-    markPoleVideoViewed(state, action: PayloadAction<string>) {
-      const item = state.fieldReport.polePhotos.find((p) => p.photo_id === action.payload)
-      if (item?.video && !item.video.viewed_by) {
-        item.video.viewed_by = 'current_manager'
+    markPoleVideoViewed(state, action: PayloadAction<{ photoId: string; managerId: string | null | undefined }>) {
+      const item = state.fieldReport.polePhotos.find((p) => p.photo_id === action.payload.photoId)
+      if (item?.video) {
+        item.video.viewed_by = action.payload.managerId || 'current_manager'
         item.video.viewed_at = new Date().toISOString()
       }
     },
@@ -1156,7 +1140,6 @@ export const {
   fetchCasePreviewSuccess,
   fetchCasePreviewFailure,
   clearCasePreview,
-  rejectConflictPhotoRequest,
   cancelConflictWorkOrderRequest,
   resolveConflictFinished,
   fetchAutoDispatchPreviewRequest,

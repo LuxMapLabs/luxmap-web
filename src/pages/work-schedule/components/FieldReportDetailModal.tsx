@@ -1,9 +1,7 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import {
   X,
-  Video,
   Camera,
-  Gauge,
   Wrench,
   Maximize2,
   CheckCircle2,
@@ -44,28 +42,14 @@ import { GisPreviewPopup } from './GisPreviewPopup'
 import { EvidenceImage } from './EvidenceImage'
 import { ReportNoteText } from './ReportNoteText'
 import { PolePhotoImage } from './PolePhotoImage'
-import LuxVerdictBadge from './LuxVerdictBadge'
 import { MaintenanceTargetList } from './MaintenanceTargetList'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
 import { StatusBadge } from '../../../components/StatusBadge'
-import { PoleVideoPlayer } from './PoleVideoPlayer'
+import { SurveyReportView } from './SurveyReportView'
+import { RejectPolePhotoModal } from './RejectPolePhotoModal'
+import type { SurveyPoleConflict } from '../../../utils/work-schedule/surveyPreview'
 import { FixtureChangesPanel } from './FixtureChangesPanel'
-
-
-const formatDurationMs = (ms?: number): string => {
-  if (ms == null || ms <= 0) return '—'
-  const totalSeconds = Math.round(ms / 1000)
-  const mins = Math.floor(totalSeconds / 60)
-  const secs = totalSeconds % 60
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
-}
-
-const formatByteCount =(bytes?: number): string => {
-  if (bytes == null || bytes <= 0) return '—'
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
 
 interface FieldReportDetailModalProps {
   isOpen: boolean
@@ -77,6 +61,8 @@ interface FieldReportDetailModalProps {
     segment: string
     poles: WorkOrderPoleLocation[]
   }) => void
+  /** Cột khảo sát đang nằm trong phiếu khác, popup chi tiết lịch đã dò sẵn */
+  surveyConflicts: SurveyPoleConflict[]
 }
 
 interface ZoomImageTarget {
@@ -93,13 +79,13 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
   phase,
   onClose,
   onPreviewGis,
+  surveyConflicts,
 }) => {
   const dispatch = useDispatch()
   const code = usePoleCode()
   // API phiếu/sự cố chỉ trả mã nội bộ của tủ, mạch: đổi sang mã external_ref để hiển thị
   const { cabinetCode, feederCode } = useAssetCodes()
-  const [activeTab, setActiveTab] = useState<'video' | 'photos' | 'ai' | 'gps'>('video')
-  const [selectedVideoIndex, setSelectedVideoIndex] = useState(0)
+  const [activeTab, setActiveTab] = useState<'photos' | 'ai' | 'gps'>('photos')
   const [zoomImage, setZoomImage] = useState<ZoomImageTarget | null>(null)
   const fieldReport = useSelector((state: RootState) => state.workSchedule.fieldReport)
   const backendEvidence = fieldReport.evidence
@@ -112,24 +98,20 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
   // Popup Xem GIS (chỉnh tạm tuyến và tọa độ cột trước khi Duyệt báo cáo)
   const [isGisPreviewOpen, setIsGisPreviewOpen] = useState(false)
 
-  const handleDecidePolePhoto = (
-    photoId: string | null | undefined,
-    decision: 'confirm' | 'reject'
-  ) => {
-    if (!targetWorkOrderId || !photoId || decidingPhotoId) return
-    dispatch(
-      decidePolePhotoRequest({
-        workOrderId: targetWorkOrderId,
-        photoId,
-        payload: {
-          decision,
-          note:
-            decision === 'confirm'
-              ? 'Quản lý xác nhận báo cáo khảo sát cột đèn.'
-              : 'Quản lý từ chối ảnh/video khảo sát không hợp lệ.',
-        },
-      })
-    )
+  const managerId = useSelector((state: RootState) => state.auth?.user?.user_id)
+  const [rejectingPhotoId, setRejectingPhotoId] = useState<string | null>(null)
+  // Từ chối xong (ảnh đã có quyết định) thì hộp lý do tự đóng; lỗi thì còn mở để không mất nội dung đã nhập
+  const rejectingPhoto = polePhotos.find((p) => p.photo_id === rejectingPhotoId && !p.decision)
+
+  const decidePolePhoto = (photoId: string, decision: 'confirm' | 'reject', note: string) => {
+    if (!targetWorkOrderId || decidingPhotoId) return
+    dispatch(decidePolePhotoRequest({ workOrderId: targetWorkOrderId, photoId, payload: { decision, note } }))
+  }
+
+  const handleDecidePolePhoto = (photoId: string | null | undefined, decision: 'confirm' | 'reject') => {
+    if (!photoId) return
+    if (decision === 'reject') setRejectingPhotoId(photoId)
+    else decidePolePhoto(photoId, 'confirm', 'Quản lý xác nhận báo cáo khảo sát cột đèn.')
   }
 
   // Chi tiết lệnh công tác từ Redux store
@@ -286,7 +268,6 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
   // nếu không tọa độ / ghi chú / giờ nộp vẫn là của lần trước trong khi ảnh đã là ảnh mới.
   useEffect(() => {
     if (isOpen && targetWorkOrderId) {
-      setSelectedVideoIndex(0)
       dispatch(fetchWorkOrderDetailRequest(targetWorkOrderId))
       dispatch(
         fetchFieldReportDataRequest({
@@ -298,27 +279,10 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
     }
   }, [isOpen, targetWorkOrderId, phase?.phaseType, dispatch])
 
-  // Ca khảo sát: mỗi lần tải xong thì mở tab Video nếu có clip, không có clip mà có ảnh thì mở tab Ảnh.
-  // Chỉ phản ứng khi loadId đổi (lượt tải mới xong), để dữ liệu còn trong store từ lần mở trước
-  // không quyết định tab rồi bị tab mặc định ghi đè.
-  const fieldReportLoadId = fieldReport.loadId
-  const handledLoadIdRef = useRef(fieldReportLoadId)
-  useEffect(() => {
-    if (fieldReportLoadId === handledLoadIdRef.current) return
-    handledLoadIdRef.current = fieldReportLoadId
-    if (phase?.phaseType !== 'survey' || fieldReport.workOrderId !== targetWorkOrderId) return
-    const hasClip = polePhotos.some((p) => Boolean(p.video && p.photo_id))
-    setActiveTab(hasClip ? 'video' : polePhotos.length > 0 ? 'photos' : 'video')
-    // Các giá trị khác luôn được cập nhật cùng loadId
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fieldReportLoadId])
-
   // Mỗi lần mở một giai đoạn mới thì quay về tab ảnh bằng chứng
   useEffect(() => {
     if (isOpen && phase) {
-      if (phase.phaseType === 'survey') {
-        setActiveTab('video')
-      } else if (phase.phaseType === 'pole_gps_update') {
+      if (phase.phaseType === 'pole_gps_update') {
         setActiveTab('gps')
       } else {
         setActiveTab('photos')
@@ -442,13 +406,6 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
         })
       : []
 
-  // Danh sách clip video thực địa theo từng cột đèn từ Backend
-  const poleVideos = polePhotos.filter((p) => Boolean(p.video && p.photo_id))
-  const selectedVideoPhoto = poleVideos[selectedVideoIndex] || poleVideos[0] || null
-
-  // Tổng số ảnh thực tế hiển thị trong Tab 2 theo đúng giai đoạn
-  const photoCount = phase.phaseType === 'survey' ? polePhotos.length : displayPhotos.length
-
   return (
     <div className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200 flex flex-col max-h-[94dvh] md:max-h-[94vh] overflow-hidden">
@@ -496,7 +453,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
           </button>
         </div>
 
-        {/* Navigation Tabs */}
+        {/* Navigation Tabs (báo cáo khảo sát chỉ có một trang nên không có tab) */}
+        {phase.phaseType !== 'survey' && (
         <div className="px-6 border-b border-slate-200 bg-white flex items-center gap-2 shrink-0">
           {phase.phaseType === 'pole_gps_update' ? (
             <button
@@ -515,25 +473,6 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
             </button>
           ) : (
             <>
-              {(phase.phaseType === 'survey' || poleVideos.length > 0) && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('video')}
-                  className={`py-3 px-4 text-xs font-bold flex items-center gap-2 border-b-2 transition cursor-pointer ${
-                    activeTab === 'video'
-                      ? 'border-blue-600 text-blue-600'
-                      : 'border-transparent text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  <Video className="w-4 h-4" />
-                  <span>
-                    {phase.phaseType === 'survey'
-                      ? `Video Quét Thực Địa (${poleVideos.length})`
-                      : `Video Tuyến (${poleVideos.length})`}
-                  </span>
-                </button>
-              )}
-
               <button
                 type="button"
                 onClick={() => setActiveTab('photos')}
@@ -546,10 +485,10 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                 <Camera className="w-4 h-4" />
                 <span>
                   {phase.phaseType === 'repair'
-                    ? `Ảnh Trước & Sau Sửa Chữa (${photoCount})`
+                    ? `Ảnh Trước & Sau Sửa Chữa (${displayPhotos.length})`
                     : phase.phaseType === 'inspection'
-                    ? `Ảnh Hiện Trường & Đo Đạc (${photoCount})`
-                    : `Ảnh Chụp Bằng Chứng (${photoCount})`}
+                    ? `Ảnh Hiện Trường & Đo Đạc (${displayPhotos.length})`
+                    : `Ảnh Chụp Bằng Chứng (${displayPhotos.length})`}
                 </span>
               </button>
 
@@ -564,9 +503,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
               >
                 <FileText className="w-4 h-4" />
                 <span>
-                  {phase.phaseType === 'survey'
-                    ? 'Kết Quả Khảo Sát & Đánh Giá Kỹ Thuật'
-                    : phase.phaseType === 'inspection'
+                  {phase.phaseType === 'inspection'
                     ? 'Chẩn Đoán Lỗi & Đề Xuất Vật Tư'
                     : 'Nghiệm Thu Kỹ Thuật & Vật Tư'}
                 </span>
@@ -574,6 +511,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
             </>
           )}
         </div>
+        )}
 
         {/* Modal Content Body */}
         <div className="p-6 overflow-y-auto flex-1 flex flex-col gap-6 custom-scrollbar bg-slate-50/50">
@@ -1046,575 +984,99 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
             </div>
           )}
 
-          {/* TAB 1: VIDEO KHẢO SÁT THỰC ĐỊA */}
-          {activeTab === 'video' && (
+          {/* BÁO CÁO KHẢO SÁT: một trang, mỗi cột một thẻ ảnh hoặc video */}
+          {phase.phaseType === 'survey' && targetWorkOrderId && fieldReport.workOrderId === targetWorkOrderId && (
+            <SurveyReportView
+              key={targetWorkOrderId}
+              workOrderId={targetWorkOrderId}
+              photos={polePhotos}
+              poles={poles}
+              reportNote={effectiveReportNote}
+              conflicts={surveyConflicts}
+              isUnavailable={isLoadingFieldReport || Boolean(fieldReportError)}
+              decidingPhotoId={decidingPhotoId}
+              managerId={managerId}
+              onDecide={handleDecidePolePhoto}
+              onVideoLoaded={(photoId) => dispatch(markPoleVideoViewed({ photoId, managerId }))}
+              onZoom={(photo) =>
+                setZoomImage({
+                  polePhotoId: photo.photo_id,
+                  workOrderId: targetWorkOrderId,
+                  src: photo.original_url || photo.thumbnail_url || undefined,
+                  title: `Cột ${code(photo.pole_id)}`,
+                })
+              }
+            />
+          )}
+
+          {/* TAB 1: ẢNH CHỤP BẰNG CHỨNG HIỆN TRƯỜNG */}
+          {phase.phaseType !== 'survey' && activeTab === 'photos' && (
             <div className="flex flex-col gap-4 animate-in fade-in duration-150">
-              {poleVideos.length > 0 && selectedVideoPhoto && targetWorkOrderId ? (
-                <>
-                  <div className="relative rounded-2xl overflow-hidden bg-slate-950 aspect-video shadow-xl border border-slate-800">
-                    <PoleVideoPlayer
-                      workOrderId={targetWorkOrderId}
-                      photoId={selectedVideoPhoto.photo_id}
-                      className="w-full h-full object-contain bg-black"
-                      onVideoLoaded={(loadedPhotoId) => {
-                        dispatch(markPoleVideoViewed(loadedPhotoId))
-                      }}
-                    />
-                  </div>
-
-                  {/* Thông số thực tế và báo cáo của kỹ sư trên clip đang phát */}
-                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col gap-2.5 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-md font-mono font-bold bg-slate-900 text-white">
-                          {selectedVideoPhoto.pole_id ? code(selectedVideoPhoto.pole_id) : 'Cột đèn'}
-                        </span>
-                        <span className="text-slate-600 font-medium">
-                          Thời lượng: <strong>{formatDurationMs(selectedVideoPhoto.video?.duration_ms)}</strong>
-                        </span>
-                        <span className="text-slate-300">•</span>
-                        <span className="text-slate-600 font-medium">
-                          Dung lượng: <strong>{formatByteCount(selectedVideoPhoto.video?.byte_count)}</strong>
-                        </span>
-                        {typeof selectedVideoPhoto.lux_value === 'number' && (
-                          <>
-                            <span className="text-slate-300">•</span>
-                            <span
-                              className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 font-mono font-extrabold text-[11px]"
-                              title={
-                                selectedVideoPhoto.lux_measured_at
-                                  ? `Đo Lux lúc ${new Date(selectedVideoPhoto.lux_measured_at).toLocaleString('vi-VN')}`
-                                  : 'Độ rọi đo từ cảm biến BLE ESP32C3_LUX'
-                              }
-                            >
-                              ☀ {selectedVideoPhoto.lux_value.toFixed(1)} lux
-                            </span>
-                            <LuxVerdictBadge photo={selectedVideoPhoto} />
-                          </>
-                        )}
-                        {(() => {
-                          const effectiveState = selectedVideoPhoto.final_cv_state || selectedVideoPhoto.cv_state
-                          const isOut = effectiveState === 'off'
-                          const isNormal = effectiveState === 'on'
-                          const isOverride = Boolean(
-                            selectedVideoPhoto.final_cv_state &&
-                              selectedVideoPhoto.cv_state &&
-                              selectedVideoPhoto.final_cv_state !== selectedVideoPhoto.cv_state
-                          )
-                          return (
-                            <>
-                              <span className="text-slate-300">•</span>
-                              <span className="text-slate-600 font-medium">
-                                Kỹ sư chốt:{' '}
-                                <strong
-                                  className={
-                                    isOut
-                                      ? 'text-rose-700'
-                                      : isNormal
-                                      ? 'text-emerald-700'
-                                      : 'text-amber-700'
-                                  }
-                                >
-                                  {isOut ? 'Mất sáng (Cần kiểm tra)' : isNormal ? 'Đèn bật' : 'Chưa chốt trạng thái'}
-                                </strong>
-                              </span>
-                              {isOverride && (
-                                <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-300 text-[10px] font-bold">
-                                  ⚡ Kỹ sư ghi đè AI
-                                </span>
-                              )}
-                            </>
-                          )
-                        })()}
-                        {selectedVideoPhoto.video?.hdr && (
-                          <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">
-                            HDR
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        {selectedVideoPhoto.captured_at && (
-                          <span className="text-[11px] text-slate-500">
-                            Quay lúc: {new Date(selectedVideoPhoto.captured_at).toLocaleString('vi-VN')}
-                          </span>
-                        )}
-                        {selectedVideoPhoto.decision === 'confirm' ? (
-                          <span className="text-[10.5px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
-                            ✓ Đã xác nhận
-                          </span>
-                        ) : selectedVideoPhoto.decision === 'reject' ? (
-                          <span className="text-[10.5px] font-bold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200">
-                            ✕ Đã từ chối
-                          </span>
-                        ) : (
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={decidingPhotoId === selectedVideoPhoto.photo_id}
-                              onClick={() => handleDecidePolePhoto(selectedVideoPhoto.photo_id, 'confirm')}
-                              className="py-1 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition cursor-pointer disabled:opacity-50"
-                            >
-                              ✓ Xác nhận clip
-                            </button>
-                            <button
-                              type="button"
-                              disabled={decidingPhotoId === selectedVideoPhoto.photo_id}
-                              onClick={() => handleDecidePolePhoto(selectedVideoPhoto.photo_id, 'reject')}
-                              className="py-1 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] transition cursor-pointer disabled:opacity-50"
-                            >
-                              Từ chối
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Thông số phân tích AI trên các frame của Video */}
-                    <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
-                      <span className="font-bold text-slate-700">Phân tích AI:</span>
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 font-semibold">
-                        {selectedVideoPhoto.ai_status === 'unavailable'
-                          ? 'AI không khả dụng'
-                          : selectedVideoPhoto.cv_state === 'off'
-                          ? 'Đèn tắt'
-                          : selectedVideoPhoto.cv_state === 'on'
-                          ? 'Đèn sáng'
-                          : 'Chưa rõ (Inconclusive)'}
-                        {typeof selectedVideoPhoto.confidence === 'number'
-                          ? ` • Độ tin cậy: ${Math.round(selectedVideoPhoto.confidence * 100)}%`
-                          : typeof selectedVideoPhoto.video?.confidence_median === 'number'
-                          ? ` • Độ tin cậy TV: ${Math.round(selectedVideoPhoto.video.confidence_median * 100)}%`
-                          : ''}
-                      </span>
-                      {typeof selectedVideoPhoto.video?.sampled_frames === 'number' && (
-                        <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200 font-mono font-semibold">
-                          Frame sáng: {selectedVideoPhoto.video.on_frames ?? 0}/{selectedVideoPhoto.video.sampled_frames} • Tắt:{' '}
-                          {selectedVideoPhoto.video.off_frames ?? 0}
-                          {selectedVideoPhoto.video.daylight_frames
-                            ? ` • Quá sáng: ${selectedVideoPhoto.video.daylight_frames}`
-                            : ''}
-                        </span>
-                      )}
-                      {selectedVideoPhoto.video?.reason_code && (
-                        <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
-                          Mã cảnh báo AI:{' '}
-                          {selectedVideoPhoto.video.reason_code === 'NO_LAMP'
-                            ? 'Không tìm thấy đèn trong khung hình'
-                            : selectedVideoPhoto.video.reason_code === 'MULTIPLE_LAMPS'
-                            ? 'Có nhiều nguồn sáng gây nhiễu'
-                            : selectedVideoPhoto.video.reason_code === 'TOO_BRIGHT'
-                            ? 'Khung hình quá sáng / ban ngày'
-                            : selectedVideoPhoto.video.reason_code === 'INCONSISTENT'
-                            ? 'Trạng thái đèn chập chờn giữa các frame'
-                            : selectedVideoPhoto.video.reason_code}
-                        </span>
-                      )}
-                    </div>
-
-                    {selectedVideoPhoto.review_note && (
-                      <div className="p-2 rounded-xl bg-amber-50/80 border border-amber-200 text-[11px] text-amber-900">
-                        <strong>Giải trình / Ghi chú kỹ sư trên cột này:</strong> {selectedVideoPhoto.review_note}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Danh sách chọn video theo cột đèn (nếu có nhiều hơn 1 clip) */}
-                  {poleVideos.length > 1 && (
-                    <div className="flex flex-col gap-2">
-                      <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                        Danh sách video cột đèn ({poleVideos.length} clip)
-                      </span>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                        {poleVideos.map((vp, idx) => {
-                          const effectiveState = vp.final_cv_state || vp.cv_state
-                          const isOut = effectiveState === 'off'
-                          const isNormal = effectiveState === 'on'
-                          const isSelected = idx === selectedVideoIndex
-
-                          return (
-                            <button
-                              key={vp.photo_id || idx}
-                              type="button"
-                              onClick={() => setSelectedVideoIndex(idx)}
-                              className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex flex-col gap-1 ${
-                                isSelected
-                                  ? 'bg-blue-50 border-blue-500 ring-2 ring-blue-500/20'
-                                  : 'bg-white border-slate-200 hover:border-blue-300'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="font-mono font-bold text-xs text-slate-900 truncate">
-                                  {vp.pole_id ? code(vp.pole_id) : `Clip #${idx + 1}`}
-                                </span>
-                                <span
-                                  className={`px-1.5 py-0.5 rounded text-[9px] font-black ${
-                                    isOut
-                                      ? 'bg-rose-100 text-rose-800'
-                                      : isNormal
-                                      ? 'bg-emerald-100 text-emerald-800'
-                                      : 'bg-amber-100 text-amber-800'
-                                  }`}
-                                >
-                                  {isOut ? 'LỖI' : isNormal ? 'ĐẠT' : 'CHƯA RÕ'}
-                                </span>
-                              </div>
-                              <div className="flex items-center justify-between gap-1 text-[10px]">
-                                <span className="text-slate-500 font-mono">
-                                  {formatDurationMs(vp.video?.duration_ms)} • {formatByteCount(vp.video?.byte_count)}
-                                </span>
-                                {vp.decision === 'confirm' ? (
-                                  <span className="text-emerald-700 font-bold">✓ Đã duyệt</span>
-                                ) : vp.decision === 'reject' ? (
-                                  <span className="text-rose-700 font-bold">✕ Từ chối</span>
-                                ) : vp.video?.viewed_by ? (
-                                  <span className="text-blue-700 font-bold">✓ Đã xem</span>
-                                ) : (
-                                  <span className="text-amber-700 font-bold">👁 Chưa xem</span>
-                                )}
-                              </div>
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
+              {/* Ảnh Before/After/Observation của phiếu Kiểm tra / Sửa chữa / Bảo dưỡng */}
+              {displayPhotos.length > 0 ? (
+                <div className="flex flex-col gap-5">
+                {(polePhotoGroups.length > 0
+                  ? polePhotoGroups
+                  : [{ key: 'all', label: '', photos: displayPhotos }]
+                ).map((group) => (
+                <div key={group.key} className="flex flex-col gap-2">
+                  {group.label && (
+                    <h4 className="text-xs font-black text-slate-800 flex items-center gap-1.5">
+                      {group.label}
+                      <span className="text-[11px] font-semibold text-slate-500">({group.photos.length} ảnh)</span>
+                    </h4>
                   )}
-                </>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {group.photos.map((photo, idx) => (
+                    <div
+                      key={idx}
+                      onClick={() => setZoomImage({ evidenceId: photo.evidenceId, src: photo.src })}
+                      className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs hover:shadow-lg transition-all duration-200 hover:-translate-y-1 cursor-pointer group flex flex-col"
+                    >
+                      <div className="relative aspect-4/3 overflow-hidden bg-slate-950">
+                        <EvidenceImage
+                          evidenceId={photo.evidenceId}
+                          fallbackSrc={photo.src}
+                          alt={photo.title}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                        <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-900/80 backdrop-blur-md text-white border border-white/20">
+                          {photo.tag}
+                        </span>
+                        <div className="absolute inset-0 bg-blue-600/0 group-hover:bg-blue-600/20 transition-colors flex items-center justify-center">
+                          <span className="opacity-0 group-hover:opacity-100 transition-opacity bg-white/90 text-slate-900 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 shadow-lg">
+                            <Maximize2 className="w-3.5 h-3.5" /> Phóng to
+                          </span>
+                        </div>
+                      </div>
+                      <div className="p-3.5 flex flex-col gap-1 flex-1 justify-between">
+                        <h4 className="text-xs font-extrabold text-slate-900 line-clamp-1">
+                          {photo.title}
+                        </h4>
+                        <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">
+                          {photo.desc}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                </div>
+                ))}
+                </div>
               ) : (
                 <div className="p-8 rounded-2xl bg-white border border-slate-200 text-center flex flex-col items-center justify-center gap-2">
-                  <Video className="w-8 h-8 text-slate-400" />
-                  <span className="text-xs font-bold text-slate-700">Chưa có video thực địa được tải lên</span>
-                  <span className="text-[11px] text-slate-500 max-w-md">
-                    Kỹ sư hiện trường chưa tải lên clip video nào cho lệnh công tác này. Sau khi kỹ sư đồng bộ video từ ứng dụng di động, video sẽ xuất hiện tại đây.
+                  <Camera className="w-8 h-8 text-slate-400" />
+                  <span className="text-xs font-bold text-slate-700">Chưa có ảnh bằng chứng được tải lên</span>
+                  <span className="text-[11px] text-slate-500">
+                    Kỹ sư hiện trường chưa đính kèm ảnh trước / sau tác nghiệp cho lệnh này.
                   </span>
                 </div>
               )}
-
-              {/* Thông tin mô tả video & báo cáo kỹ sư */}
-              <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex flex-col gap-2">
-                <h4 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                  <Video className="w-4 h-4 text-blue-600" />
-                  Ghi Nhận Báo Cáo Khảo Sát Thực Địa
-                </h4>
-                <ReportNoteText note={effectiveReportNote} className="text-xs text-slate-700 leading-relaxed font-medium whitespace-pre-line" />
-              </div>
             </div>
           )}
 
-          {/* TAB 2: ẢNH CHỤP BẰNG CHỨNG HIỆN TRƯỜNG */}
-          {activeTab === 'photos' && (
-            <div className="flex flex-col gap-4 animate-in fade-in duration-150">
-              {/* Trường hợp 1: Giai đoạn Khảo sát (Survey) - Hiển thị ảnh chụp từng cột đèn từ Mobile */}
-              {phase.phaseType === 'survey' ? (
-                polePhotos.length > 0 ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    {polePhotos.map((photo, idx) => {
-                      const effectiveState = photo.final_cv_state || photo.cv_state
-                      const isOut = effectiveState === 'off'
-                      const isNormal = effectiveState === 'on'
-                      const isConfirmed = photo.decision === 'confirm'
-                      const isRejected = photo.decision === 'reject'
-
-                      return (
-                        <div
-                          key={photo.photo_id || idx}
-                          onClick={() =>
-                            setZoomImage({
-                              polePhotoId: photo.photo_id,
-                              workOrderId: targetWorkOrderId,
-                              src: photo.original_url || photo.thumbnail_url || undefined,
-                              title: `Cột ${photo.pole_id ? code(photo.pole_id) : ''}`,
-                            })
-                          }
-                          className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs hover:shadow-lg transition-all duration-200 hover:-translate-y-1 cursor-pointer group flex flex-col"
-                        >
-                          <div className="relative aspect-4/3 overflow-hidden bg-slate-950">
-                            <PolePhotoImage
-                              workOrderId={targetWorkOrderId}
-                              photoId={photo.photo_id}
-                              fallbackSrc={photo.original_url || photo.thumbnail_url || undefined}
-                              alt={`Cột ${photo.pole_id ? code(photo.pole_id) : ''}`}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            />
-                            {/* Badge trạng thái phát hiện của đèn */}
-                            <span
-                              className={`absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-md text-[10px] font-black backdrop-blur-md shadow-xs border ${
-                                isOut
-                                  ? 'bg-rose-600/90 text-white border-rose-400/30'
-                                  : isNormal
-                                  ? 'bg-emerald-600/90 text-white border-emerald-400/30'
-                                  : 'bg-amber-600/90 text-white border-amber-400/30'
-                              }`}
-                            >
-                              {isOut ? 'MẤT SÁNG (LỖI)' : isNormal ? 'ĐÈN BẬT' : 'CHƯA RÕ'}
-                            </span>
-
-                            {/* Mã cột, nhãn có video & số đo Lux thực địa */}
-                            <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 flex-wrap">
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-900/80 backdrop-blur-md text-white border border-blue-400/20">
-                                {photo.pole_id ? code(photo.pole_id) : `Cột #${idx + 1}`}
-                              </span>
-                              {photo.video && (
-                                <span className="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-blue-600/90 backdrop-blur-md text-white border border-blue-400/30 flex items-center gap-1">
-                                  <Video className="w-2.5 h-2.5" /> Video
-                                </span>
-                              )}
-                            </div>
-
-                            {typeof photo.lux_value === 'number' && (
-                              <span
-                                className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-md text-[10px] font-mono font-extrabold bg-amber-400/95 text-slate-950 shadow-xs border border-amber-200"
-                                title={
-                                  photo.lux_measured_at
-                                    ? `Đo bằng ESP32C3_LUX lúc ${new Date(photo.lux_measured_at).toLocaleString('vi-VN')}`
-                                    : 'Độ rọi đo từ cảm biến BLE hiện trường'
-                                }
-                              >
-                                ☀ {photo.lux_value.toFixed(1)} lux
-                              </span>
-                            )}
-
-                            <div className="absolute inset-0 bg-blue-600/0 group-hover:bg-blue-600/20 transition-colors flex items-center justify-center">
-                              <span className="opacity-0 group-hover:opacity-100 transition-opacity bg-white/90 text-slate-900 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 shadow-lg">
-                                <Maximize2 className="w-3.5 h-3.5" /> Phóng to
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="p-3.5 flex flex-col gap-1.5 flex-1 justify-between text-xs">
-                            <div>
-                              <div className="flex items-center justify-between">
-                                <span className="font-extrabold text-slate-900 text-sm">
-                                  Cột {photo.pole_id ? code(photo.pole_id) : 'Chưa định danh'}
-                                </span>
-                                {isConfirmed ? (
-                                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                                    ✓ Đã xác nhận
-                                  </span>
-                                ) : isRejected ? (
-                                  <span className="text-[10px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
-                                    ✕ Đã từ chối
-                                  </span>
-                                ) : (
-                                  <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                                    Chờ duyệt ca
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-[11px] text-slate-500 mt-1">
-                                Chụp lúc: {photo.captured_at ? new Date(photo.captured_at).toLocaleString('vi-VN') : '-'}
-                              </p>
-
-                              {/* Đối chiếu Nhận định AI vs Kết luận của Kỹ sư */}
-                              <div className="mt-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col gap-1 text-[11px]">
-                                <div className="flex items-center justify-between gap-1">
-                                  <span className="text-slate-500">AI nhận định:</span>
-                                  <span className="font-bold text-slate-800">
-                                    {photo.ai_status === 'unavailable'
-                                      ? 'Không khả dụng'
-                                      : photo.cv_state === 'off'
-                                      ? 'Đèn tắt'
-                                      : photo.cv_state === 'on'
-                                      ? 'Đèn sáng'
-                                      : 'Chưa rõ'}
-                                    {typeof photo.confidence === 'number'
-                                      ? ` (${Math.round(photo.confidence * 100)}%)`
-                                      : ''}
-                                  </span>
-                                </div>
-                                <div className="flex items-center justify-between gap-1">
-                                  <span className="text-slate-500">Kỹ sư chốt:</span>
-                                  <span
-                                    className={`font-extrabold ${
-                                      isOut
-                                        ? 'text-rose-700'
-                                        : isNormal
-                                        ? 'text-emerald-700'
-                                        : 'text-amber-700'
-                                    }`}
-                                  >
-                                    {photo.final_cv_state === 'off'
-                                      ? 'Đèn tắt (Mất sáng)'
-                                      : photo.final_cv_state === 'on'
-                                      ? 'Đèn bật'
-                                      : isOut
-                                      ? 'Đèn tắt (Theo AI)'
-                                      : isNormal
-                                      ? 'Đèn sáng (Theo AI)'
-                                      : 'Chưa chốt'}
-                                  </span>
-                                </div>
-                                {photo.final_cv_state &&
-                                  photo.cv_state &&
-                                  photo.final_cv_state !== photo.cv_state && (
-                                    <div className="mt-0.5 px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-200 text-[10px] font-bold text-center">
-                                      ⚡ Kỹ sư đã ghi đè kết quả nhận diện của AI
-                                    </div>
-                                  )}
-                              </div>
-
-                              {photo.review_note && (
-                                <p className="text-[11px] text-amber-800 bg-amber-50 p-1.5 rounded border border-amber-200 mt-1.5 line-clamp-2">
-                                  <strong>Ghi chú kỹ sư:</strong> {photo.review_note}
-                                </p>
-                              )}
-                              {isRejected && photo.decision_note && (
-                                <p className="text-[11px] text-rose-700 bg-rose-50 p-1.5 rounded border border-rose-200 mt-1 line-clamp-2">
-                                  <strong>Lý do từ chối:</strong> {photo.decision_note}
-                                </p>
-                              )}
-                              {photo.video && (
-                                <div
-                                  className="mt-2"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const vidIdx = poleVideos.findIndex(
-                                        (vp) => vp.photo_id === photo.photo_id
-                                      )
-                                      if (vidIdx >= 0) setSelectedVideoIndex(vidIdx)
-                                      setActiveTab('video')
-                                    }}
-                                    className="w-full py-1 px-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-[10.5px] transition cursor-pointer flex items-center justify-center gap-1"
-                                  >
-                                    <Video className="w-3 h-3" />
-                                    <span>
-                                      {photo.video.viewed_by
-                                        ? 'Mở xem lại Video clip'
-                                        : '▶ Mở xem Video (Bắt buộc trước khi duyệt)'}
-                                    </span>
-                                  </button>
-                                </div>
-                              )}
-                              {!photo.decision && (
-                                <div
-                                  className="flex items-center gap-1.5 mt-2"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <button
-                                    type="button"
-                                    disabled={decidingPhotoId === photo.photo_id}
-                                    onClick={() => handleDecidePolePhoto(photo.photo_id, 'confirm')}
-                                    className="flex-1 py-1 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10.5px] transition cursor-pointer disabled:opacity-50"
-                                  >
-                                    ✓ Xác nhận
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={decidingPhotoId === photo.photo_id}
-                                    onClick={() => handleDecidePolePhoto(photo.photo_id, 'reject')}
-                                    className="py-1 px-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[10.5px] transition cursor-pointer disabled:opacity-50"
-                                  >
-                                    Từ chối
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-
-                            {!isRejected && typeof photo.lux_value === 'number' && (
-                              <div className="mb-1.5 flex items-center gap-1.5 text-[10.5px] text-slate-500 font-medium">
-                                Độ sáng: <LuxVerdictBadge photo={photo} />
-                              </div>
-                            )}
-                            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[10.5px] text-slate-500 font-medium">
-                              <span>
-                                Đánh giá:{' '}
-                                <strong className="text-slate-700">
-                                  {isOut
-                                    ? 'Mất sáng'
-                                    : isNormal
-                                    ? 'Đèn sáng'
-                                    : 'Chưa chốt kết luận'}
-                                </strong>
-                              </span>
-                              {photo.lat && photo.lng && (
-                                <span className="font-mono text-slate-400">
-                                  GPS: {photo.lat.toFixed(4)}, {photo.lng.toFixed(4)}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                ) : (
-                  <div className="p-8 rounded-2xl bg-white border border-slate-200 text-center flex flex-col items-center justify-center gap-2">
-                    <Camera className="w-8 h-8 text-slate-400" />
-                    <span className="text-xs font-bold text-slate-700">Chưa có ảnh khảo sát cột đèn</span>
-                    <span className="text-[11px] text-slate-500 max-w-md">
-                      Kỹ sư hiện trường chưa tải lên ảnh chụp cột đèn nào cho lệnh khảo sát này. Sau khi kỹ sư hoàn tất trên ứng dụng di động, ảnh sẽ xuất hiện tại đây.
-                    </span>
-                  </div>
-                )
-              ) : (
-                /* Trường hợp 2: Giai đoạn Kiểm tra / Sửa chữa - Hiển thị ảnh Before/After/Observation */
-                displayPhotos.length > 0 ? (
-                  <div className="flex flex-col gap-5">
-                  {(polePhotoGroups.length > 0
-                    ? polePhotoGroups
-                    : [{ key: 'all', label: '', photos: displayPhotos }]
-                  ).map((group) => (
-                  <div key={group.key} className="flex flex-col gap-2">
-                    {group.label && (
-                      <h4 className="text-xs font-black text-slate-800 flex items-center gap-1.5">
-                        {group.label}
-                        <span className="text-[11px] font-semibold text-slate-500">({group.photos.length} ảnh)</span>
-                      </h4>
-                    )}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    {group.photos.map((photo, idx) => (
-                      <div
-                        key={idx}
-                        onClick={() => setZoomImage({ evidenceId: photo.evidenceId, src: photo.src })}
-                        className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs hover:shadow-lg transition-all duration-200 hover:-translate-y-1 cursor-pointer group flex flex-col"
-                      >
-                        <div className="relative aspect-4/3 overflow-hidden bg-slate-950">
-                          <EvidenceImage
-                            evidenceId={photo.evidenceId}
-                            fallbackSrc={photo.src}
-                            alt={photo.title}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                          />
-                          <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-900/80 backdrop-blur-md text-white border border-white/20">
-                            {photo.tag}
-                          </span>
-                          <div className="absolute inset-0 bg-blue-600/0 group-hover:bg-blue-600/20 transition-colors flex items-center justify-center">
-                            <span className="opacity-0 group-hover:opacity-100 transition-opacity bg-white/90 text-slate-900 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 shadow-lg">
-                              <Maximize2 className="w-3.5 h-3.5" /> Phóng to
-                            </span>
-                          </div>
-                        </div>
-                        <div className="p-3.5 flex flex-col gap-1 flex-1 justify-between">
-                          <h4 className="text-xs font-extrabold text-slate-900 line-clamp-1">
-                            {photo.title}
-                          </h4>
-                          <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">
-                            {photo.desc}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  </div>
-                  ))}
-                  </div>
-                ) : (
-                  <div className="p-8 rounded-2xl bg-white border border-slate-200 text-center flex flex-col items-center justify-center gap-2">
-                    <Camera className="w-8 h-8 text-slate-400" />
-                    <span className="text-xs font-bold text-slate-700">Chưa có ảnh bằng chứng được tải lên</span>
-                    <span className="text-[11px] text-slate-500">
-                      Kỹ sư hiện trường chưa đính kèm ảnh trước / sau tác nghiệp cho lệnh này.
-                    </span>
-                  </div>
-                )
-              )}
-            </div>
-          )}
-
-          {/* TAB 3: KẾT QUẢ KHẢO SÁT & ĐÁNH GIÁ KỸ THUẬT */}
-          {activeTab === 'ai' && (
+          {/* TAB 2: KẾT QUẢ & ĐÁNH GIÁ KỸ THUẬT */}
+          {phase.phaseType !== 'survey' && activeTab === 'ai' && (
             <div className="flex flex-col gap-4 animate-in fade-in duration-150">
               {phase.phaseType === 'repair' && isTargetDetail && (
                 <FixtureChangesPanel
@@ -1636,11 +1098,6 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                       <>
                         <Cpu className="w-4 h-4 text-indigo-600" />
                         Danh Sách Mạch (Feeder) &amp; Node IoT Ghi Nhận Từ Kỹ Sư Hiện Trường
-                      </>
-                    ) : phase.phaseType === 'survey' ? (
-                      <>
-                        <FileText className="w-4 h-4 text-blue-600" />
-                        Danh Sách Cột Đèn Khảo Sát Thực Địa ({polePhotos.length})
                       </>
                     ) : phase.phaseType === 'inspection' ? (
                       <>
@@ -1667,144 +1124,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                       (fieldReport.assetsFailed || Boolean(fieldReportError))
                     }
                   />
-                ) : /* Nhánh 1: Giai đoạn Khảo sát (Survey) */
-                phase.phaseType === 'survey' && polePhotos.length > 0 ? (
-                  <div className="flex flex-col gap-2">
-                    {polePhotos.map((photo, idx) => {
-                      const effectiveState = photo.final_cv_state || photo.cv_state
-                      const isOut = effectiveState === 'off'
-                      const isNormal = effectiveState === 'on'
-                      const isRejected = photo.decision === 'reject'
-                      const isConfirmed = photo.decision === 'confirm'
-                      const isEngineerOverride = Boolean(
-                        photo.final_cv_state &&
-                          photo.cv_state &&
-                          photo.final_cv_state !== photo.cv_state
-                      )
-                      const aiLabel =
-                        photo.ai_status === 'unavailable'
-                          ? 'AI: Không khả dụng'
-                          : photo.cv_state === 'off'
-                          ? 'AI: Đèn tắt'
-                          : photo.cv_state === 'on'
-                          ? 'AI: Đèn sáng'
-                          : photo.cv_state === 'inconclusive'
-                          ? 'AI: Chưa rõ'
-                          : null
-                      const aiConf =
-                        typeof photo.confidence === 'number'
-                          ? ` (${Math.round(photo.confidence * 100)}%)`
-                          : ''
-
-                      return (
-                        <div
-                          key={photo.photo_id || idx}
-                          className={`p-3 rounded-xl border flex items-start gap-3 ${
-                            isRejected
-                              ? 'bg-slate-100/80 border-slate-300 opacity-75'
-                              : isOut
-                              ? 'bg-rose-50/70 border-rose-200'
-                              : isNormal
-                              ? 'bg-emerald-50/70 border-emerald-200'
-                              : 'bg-amber-50/70 border-amber-200'
-                          }`}
-                        >
-                          <AlertTriangle
-                            className={`w-4 h-4 shrink-0 mt-0.5 ${
-                              isRejected
-                                ? 'text-slate-400'
-                                : isOut
-                                ? 'text-rose-600'
-                                : isNormal
-                                ? 'text-emerald-600'
-                                : 'text-amber-600'
-                            }`}
-                          />
-                          <div className="flex flex-col gap-1 text-xs text-slate-900 flex-1">
-                            <div className="font-extrabold text-sm flex items-center gap-2 flex-wrap">
-                              <span
-                                className={`font-mono font-bold ${
-                                  isRejected ? 'text-slate-500 line-through' : 'text-blue-700'
-                                }`}
-                              >
-                                {code(photo.pole_id)}
-                              </span>
-                              <span
-                                className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                  isRejected
-                                    ? 'bg-slate-200 text-slate-700'
-                                    : isOut
-                                    ? 'bg-rose-100 text-rose-800'
-                                    : isNormal
-                                    ? 'bg-emerald-100 text-emerald-800'
-                                    : 'bg-amber-100 text-amber-800'
-                                }`}
-                              >
-                                {isOut
-                                  ? 'Kỹ sư: Báo mất sáng (Cần kiểm tra)'
-                                  : isNormal
-                                  ? 'Kỹ sư: Đèn bật'
-                                  : 'Chưa chốt trạng thái (Cần yêu cầu làm lại)'}
-                              </span>
-                              {aiLabel && (
-                                <span className="px-2 py-0.5 rounded bg-white text-slate-700 border border-slate-200 text-[10px] font-semibold">
-                                  {aiLabel}
-                                  {aiConf}
-                                </span>
-                              )}
-                              {isEngineerOverride && (
-                                <span className="px-2 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-300 text-[10px] font-bold">
-                                  ⚡ Kỹ sư ghi đè AI
-                                </span>
-                              )}
-                              {typeof photo.lux_value === 'number' && (
-                                <span
-                                  className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-mono text-[10px] font-extrabold"
-                                  title={
-                                    photo.lux_measured_at
-                                      ? `Đo bằng ESP32C3_LUX lúc ${new Date(photo.lux_measured_at).toLocaleString('vi-VN')}`
-                                      : 'Độ rọi thực địa từ cảm biến BLE'
-                                  }
-                                >
-                                  ☀ {photo.lux_value.toFixed(1)} lux
-                                </span>
-                              )}
-                              {!isRejected && <LuxVerdictBadge photo={photo} />}
-                              {typeof photo.video?.sampled_frames === 'number' && (
-                                <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 font-mono text-[10px] font-semibold">
-                                  Video: {photo.video.on_frames ?? 0}/{photo.video.sampled_frames} frame sáng
-                                </span>
-                              )}
-                              {isConfirmed && (
-                                <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-bold">
-                                  ✓ Đã duyệt nghiệm thu
-                                </span>
-                              )}
-                              {isRejected && (
-                                <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-bold">
-                                  ✕ Đã từ chối
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11px] text-slate-700 leading-relaxed">
-                              {photo.review_note || 'Kỹ sư không đính kèm ghi chú riêng cho cột này.'}
-                            </p>
-                            {isRejected && photo.decision_note && (
-                              <p className="text-[11px] text-rose-700 font-medium">
-                                Lý do từ chối: {photo.decision_note}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                ) : phase.phaseType === 'survey' ? (
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
-                    Kỹ sư hiện trường chưa gửi kết quả khảo sát cột nào cho lệnh này.
-                  </div>
                 ) : detailFaults.length > 0 ? (
-                  /* Nhánh 2: Phiếu Kiểm tra / Sửa chữa có danh sách sự cố từ Backend (cả cột đèn lẫn Tủ/Node IoT) */
+                  /* Phiếu Kiểm tra / Sửa chữa có danh sách sự cố từ Backend (cả cột đèn lẫn Tủ/Node IoT) */
                   <div className="flex flex-col gap-2">
                     {detailFaults.map((f, idx) => {
                       const outcome = f.inspection_outcome
@@ -1960,105 +1281,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                 <ReportNoteText note={effectiveReportNote} className="text-xs text-slate-800 leading-relaxed font-medium bg-slate-50 p-3 rounded-xl border border-slate-200 whitespace-pre-line" />
               </div>
 
-              {/* Thẻ tổng hợp theo đúng nghiệp vụ từng giai đoạn (Khảo sát vs Kiểm tra vs Sửa chữa) */}
-              {phase.phaseType === 'survey' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Thẻ 1: Độ rọi mặt đường đo thực tế từ cảm biến BLE ESP32C3_LUX */}
-                  <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col gap-2">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
-                      <Gauge className="w-3.5 h-3.5 text-blue-600" />
-                      Số đo lux từng cột (so với baseline của chính cột)
-                    </span>
-                    {(() => {
-                      // Lux chỉ so từng cột với chính nó qua các đêm (D-R29): không gộp trung bình giữa các cột.
-                      const validLuxPhotos = polePhotos.filter(
-                        (p) => p.decision !== 'reject' && typeof p.lux_value === 'number'
-                      )
-                      if (validLuxPhotos.length > 0) {
-                        return (
-                          <div className="flex flex-col gap-2">
-                            <span className="text-[11px] font-bold text-slate-600">
-                              {validLuxPhotos.length} ảnh có số đo
-                            </span>
-                            <div className="flex flex-col gap-1.5">
-                              {validLuxPhotos.map((p, idx) => (
-                                <div key={p.photo_id || idx} className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-mono text-[10.5px] font-bold">
-                                    {p.pole_id ? code(p.pole_id) : `Cột #${idx + 1}`}: {(p.lux_value as number).toFixed(1)} lux
-                                  </span>
-                                  <LuxVerdictBadge photo={p} />
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )
-                      }
-                      if (report?.luxMeasured) {
-                        return (
-                          <div className="flex items-baseline gap-2">
-                            <span className="text-3xl font-black text-rose-600 font-mono">
-                              {report.luxMeasured}
-                            </span>
-                          </div>
-                        )
-                      }
-                      return (
-                        <div className="flex flex-col gap-1">
-                          <span className="text-xs font-bold text-slate-500">
-                            Chưa có số đo Lux thực địa
-                          </span>
-                          <p className="text-[11px] text-slate-400">
-                            Kỹ sư hiện trường không đính kèm kết quả đo cảm biến BLE ESP32C3_LUX trong ca khảo sát này.
-                          </p>
-                        </div>
-                      )
-                    })()}
-                  </div>
-
-                  {/* Thẻ 2: Tổng hợp Đối chiếu AI & Kỹ sư khảo sát */}
-                  <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col gap-2">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                      Tổng hợp Đối chiếu AI &amp; Kỹ sư Hiện trường
-                    </span>
-                    {(() => {
-                      const activePhotos = polePhotos.filter((p) => p.decision !== 'reject')
-                      const offCount = activePhotos.filter(
-                        (p) => (p.final_cv_state || p.cv_state) === 'off'
-                      ).length
-                      const onCount = activePhotos.filter(
-                        (p) => (p.final_cv_state || p.cv_state) === 'on'
-                      ).length
-                      const overrideCount = polePhotos.filter(
-                        (p) => p.final_cv_state && p.cv_state && p.final_cv_state !== p.cv_state
-                      ).length
-                      const rejectedCount = polePhotos.filter(
-                        (p) => p.decision === 'reject'
-                      ).length
-                      return (
-                        <div className="grid grid-cols-2 gap-2 text-xs">
-                          <div className="p-2 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between">
-                            <span className="text-rose-800 font-semibold">Đèn tắt (Lỗi):</span>
-                            <span className="font-mono font-black text-rose-900">{offCount}</span>
-                          </div>
-                          <div className="p-2 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
-                            <span className="text-emerald-800 font-semibold">Đèn sáng (Đạt):</span>
-                            <span className="font-mono font-black text-emerald-900">{onCount}</span>
-                          </div>
-                          <div className="p-2 rounded-xl bg-violet-50 border border-violet-200 flex items-center justify-between">
-                            <span className="text-violet-800 font-semibold">Kỹ sư ghi đè AI:</span>
-                            <span className="font-mono font-black text-violet-900">{overrideCount}</span>
-                          </div>
-                          <div className="p-2 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-between">
-                            <span className="text-slate-600 font-semibold">Đã từ chối:</span>
-                            <span className="font-mono font-black text-slate-800">{rejectedCount}</span>
-                          </div>
-                        </div>
-                      )
-                    })()}
-                  </div>
-                </div>
-              ) : phase.phaseType === 'inspection' ? (
+              {/* Thẻ tổng hợp theo đúng nghiệp vụ từng giai đoạn (Kiểm tra vs Sửa chữa) */}
+              {phase.phaseType === 'inspection' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Thẻ 1: Tổng hợp Kết quả Kiểm tra Sự cố */}
                   <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col gap-2">
@@ -2185,6 +1409,16 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
           savedEdits={savedEditedGps}
           savedRoute={savedRoute}
           onClose={() => setIsGisPreviewOpen(false)}
+        />
+      )}
+
+      {rejectingPhoto?.photo_id && (
+        <RejectPolePhotoModal
+          key={rejectingPhoto.photo_id}
+          poleCode={code(rejectingPhoto.pole_id)}
+          isSubmitting={decidingPhotoId !== null}
+          onClose={() => setRejectingPhotoId(null)}
+          onReject={(reason) => decidePolePhoto(rejectingPhoto.photo_id!, 'reject', reason)}
         />
       )}
 
