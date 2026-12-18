@@ -1,6 +1,6 @@
 import type { MaintenanceDueItem } from '../../types/assets/maintenance-due'
 import type { WorkOrderStatus } from '../../types/common/enums'
-import { normalizeSearchText } from './warrantyList'
+import { normalizeSearchText } from '../searchText'
 
 /** "Sắp tới" trên Dashboard: tủ / node đến hạn bảo dưỡng trong số ngày này (tính cả hôm nay) */
 export const MAINTENANCE_SOON_DAYS = 90

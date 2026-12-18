@@ -227,6 +227,40 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       expect(screen.queryByText('CAB-TL02')).toBeNull()
     })
 
+    it('đếm tủ theo từ khóa, hạn bảo dưỡng và trạng thái định vị đang chọn', () => {
+      const cabinets = [
+        { ...mockCabinetWithGeo, next_maintenance_due: '2020-01-01' },
+        mockCabinetNoGeo,
+      ]
+      render(
+        <Provider store={configureStore({ reducer: rootReducer })}>
+          <CabinetsTab {...defaultProps} cabinets={cabinets} />
+        </Provider>
+      )
+
+      const search = screen.getByPlaceholderText(/Tìm theo mã tủ/)
+      fireEvent.change(search, { target: { value: 'nga 4 tan quy' } })
+      const trigger = screen.getByTitle('Tất cả trạng thái định vị')
+      expect(trigger).toHaveTextContent('1 tủ')
+
+      fireEvent.change(search, { target: { value: 'tu dien' } })
+      expect(trigger).toHaveTextContent('2 tủ')
+      fireEvent.change(screen.getByLabelText('Hạn bảo dưỡng'), { target: { value: 'unknown' } })
+      expect(trigger).toHaveTextContent('1 tủ')
+      fireEvent.click(trigger)
+
+      const located = screen.getByRole('option', { name: /Đã định vị GIS.*0 tủ/ })
+      expect(screen.getByRole('option', { name: /Chưa định vị.*1 tủ/ })).toBeInTheDocument()
+      fireEvent.click(located)
+      const locatedTrigger = screen.getByTitle('Đã định vị GIS')
+      expect(locatedTrigger).toHaveTextContent('0 tủ')
+      expect(screen.queryByText('CAB-TL02')).not.toBeInTheDocument()
+
+      fireEvent.click(locatedTrigger)
+      const header = within(screen.getByRole('listbox')).getByText('Trạng thái định vị GIS')
+      expect(header.parentElement).toHaveTextContent('0 tủ')
+    })
+
     it('lọc theo trạng thái định vị GIS (Đã định vị vs Chưa định vị)', () => {
       render(<Provider store={configureStore({ reducer: rootReducer })}><CabinetsTab {...defaultProps} /></Provider>)
 

@@ -13,6 +13,7 @@ export interface FeederTableProps {
   /** Để hiện mã tủ (external_ref) thay vì mã nội bộ */
   cabinets?: CabinetListItem[]
   isLoading?: boolean
+  isFiltered?: boolean
   flashingFeederId?: string
   onViewDetail: (feeder: FeederListItem) => void
   onEdit: (feeder: FeederListItem) => void
@@ -24,6 +25,7 @@ export const FeederTable: React.FC<FeederTableProps> = ({
   feeders,
   cabinets = [],
   isLoading = false,
+  isFiltered = false,
   flashingFeederId,
   onViewDetail,
   onEdit,
@@ -50,10 +52,12 @@ export const FeederTable: React.FC<FeederTableProps> = ({
           <Zap className="w-8 h-8" />
         </div>
         <h3 className="text-base font-bold text-slate-800 dark:text-slate-100 mb-1">
-          Chưa có mạch điện nào
+          {isFiltered ? 'Không tìm thấy mạch điện phù hợp' : 'Chưa có mạch điện nào'}
         </h3>
         <p className="text-slate-500 dark:text-slate-400 text-xs max-w-sm mx-auto mb-4">
-          Hệ thống chưa ghi nhận mạch xuất tuyến nào. Bạn có thể thêm mạch mới hoặc nạp dữ liệu từ file Excel.
+          {isFiltered
+            ? 'Hãy thử từ khóa khác hoặc đổi bộ lọc tủ điện.'
+            : 'Hệ thống chưa ghi nhận mạch xuất tuyến nào. Bạn có thể thêm mạch mới hoặc nạp dữ liệu từ file Excel.'}
         </p>
       </div>
     )

@@ -170,11 +170,18 @@ describe('FeedersTab & Feeder Components Integration Tests', () => {
     )
 
     const searchInput = screen.getByPlaceholderText(/Tìm theo mã lộ, tên mạch/i)
-    fireEvent.change(searchInput, { target: { value: 'Tủ B' } })
+    fireEvent.change(searchInput, { target: { value: '  tu b  ' } })
 
     // Chỉ hiển thị Tủ B
     expect(screen.getByText('FDR-CAB-TL8-B')).toBeInTheDocument()
     expect(screen.queryByText('FDR-CAB-TL8-A')).not.toBeInTheDocument()
+
+    fireEvent.change(searchInput, { target: { value: 'khong-co-mach' } })
+    expect(screen.getByText('Không tìm thấy mạch điện phù hợp')).toBeInTheDocument()
+    expect(screen.queryByText('Chưa có mạch điện nào')).not.toBeInTheDocument()
+
+    fireEvent.change(searchInput, { target: { value: '' } })
+    expect(screen.getByText('FDR-CAB-TL8-A')).toBeInTheDocument()
   })
 
   it('2b. Sắp mạch theo mã dù dữ liệu về không theo thứ tự, và có bộ lọc theo tủ', () => {

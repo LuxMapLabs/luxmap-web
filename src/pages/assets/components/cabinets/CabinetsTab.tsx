@@ -1,6 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react'
+import { matchesSearchText, normalizeSearchText } from '../../../../utils/searchText'
 import { Button } from '../../../../components/Button'
-import { Search, Plus, MapPin, Wrench } from 'lucide-react'
+import { Search, Plus, MapPin, Wrench, MapPinCheck, MapPinOff } from 'lucide-react'
+import { OPTION_TONE } from '../../../../components/ops/optionTone'
 import {
   type MaintenanceFilter,
   maintenanceFilterOptions,
@@ -33,6 +35,8 @@ export interface CabinetsTabProps {
   initialMaintenanceFilter?: MaintenanceFilter
 }
 
+const hasGeo = (cabinet: CabinetListItem) => Boolean(cabinet.location?.lat && cabinet.location?.lng)
+
 export const CabinetsTab: React.FC<CabinetsTabProps> = ({
   cabinets,
   segments,
@@ -63,37 +67,32 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
   const [editCabinet, setEditCabinet] = useState<CabinetListItem | null>(null)
   const [deleteCabinetItem, setDeleteCabinetItem] = useState<CabinetListItem | null>(null)
 
-  // Filtered Cabinets
-  const filteredCabinets = useMemo(() => {
-    const list = cabinets.filter((cab) => {
-      const q = searchQuery.toLowerCase().trim()
+  const cabinetsForGeoFilter = useMemo(() => {
+    const q = normalizeSearchText(searchQuery)
+    return cabinets.filter((cab) => {
+      if (!matchesMaintenanceFilter(cab.next_maintenance_due, maintenanceFilter, today)) return false
+      if (!q) return true
       // Chỉ tìm theo thông tin đang hiển thị: mã, tên tủ, mã và tên mạch, mã IoT
       const cabFeeders = feeders.filter(
         (f) => f.cabinet?.cabinet_id === cab.cabinet_id || (f.feeder_id && cab.feeder_ids?.includes(f.feeder_id))
       )
-      const matchesQuery =
-        !q ||
-        [
-          cab.external_ref,
-          cab.cabinet_name,
-          ...cab.iot_node_ids,
-          ...cabFeeders.flatMap((f) => [f.external_ref, f.feeder_name]),
-        ].some((v) => v?.toLowerCase().includes(q))
-
-      const hasGeo = Boolean(cab.location?.lat && cab.location?.lng)
-      const matchesStatus =
-        statusFilter === 'all' ||
-        (statusFilter === 'with_geo' ? hasGeo : !hasGeo)
-
-      return (
-        matchesQuery && matchesStatus && matchesMaintenanceFilter(cab.next_maintenance_due, maintenanceFilter, today)
-      )
+      return matchesSearchText(q, [
+        cab.external_ref,
+        cab.cabinet_name,
+        ...cab.iot_node_ids,
+        ...cabFeeders.flatMap((f) => [f.external_ref, f.feeder_name]),
+      ])
     })
+  }, [cabinets, feeders, searchQuery, maintenanceFilter, today])
 
-    return [...list].sort((a, b) =>
+  const filteredCabinets = useMemo(() => {
+    const list = cabinetsForGeoFilter.filter(
+      (cab) => statusFilter === 'all' || (statusFilter === 'with_geo' ? hasGeo(cab) : !hasGeo(cab))
+    )
+    return list.sort((a, b) =>
       (a.external_ref || '').localeCompare(b.external_ref || '', undefined, { numeric: true })
     )
-  }, [cabinets, feeders, searchQuery, statusFilter, maintenanceFilter, today])
+  }, [cabinetsForGeoFilter, statusFilter])
 
   const totalPages = Math.max(1, Math.ceil(filteredCabinets.length / pageSize))
 
@@ -134,17 +133,15 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
 
   const geoCounts = useMemo(() => {
     let withGeo = 0
-    let noGeo = 0
-    cabinets.forEach((cab) => {
-      if (cab.location?.lat && cab.location?.lng) withGeo++
-      else noGeo++
+    cabinetsForGeoFilter.forEach((cab) => {
+      if (hasGeo(cab)) withGeo++
     })
     return {
-      all: cabinets.length,
+      all: cabinetsForGeoFilter.length,
       withGeo,
-      noGeo,
+      noGeo: cabinetsForGeoFilter.length - withGeo,
     }
-  }, [cabinets])
+  }, [cabinetsForGeoFilter])
 
   return (
     <>
@@ -176,7 +173,7 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
             }}
             icon={<MapPin className="w-3.5 h-3.5" />}
             headerLabel="Trạng thái định vị GIS"
-            headerBadge={`${geoCounts.all} tủ`}
+            headerBadge={`${filteredCabinets.length} tủ`}
             triggerClassName="min-w-[215px]"
             popoverClassName="w-68"
             options={[
@@ -190,14 +187,16 @@ export const CabinetsTab: React.FC<CabinetsTabProps> = ({
                 value: 'with_geo',
                 label: 'Đã định vị GIS',
                 subLabel: 'Đã gắn tọa độ GPS trên bản đồ',
-                dotColor: 'bg-emerald-500',
+                icon: <MapPinCheck className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.emerald,
                 badge: `${geoCounts.withGeo} tủ`,
               },
               {
                 value: 'no_geo',
                 label: 'Chưa định vị',
                 subLabel: 'Thiếu tọa độ thực địa (cần cập nhật)',
-                dotColor: 'bg-amber-500',
+                icon: <MapPinOff className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.amber,
                 badge: `${geoCounts.noGeo} tủ`,
               },
             ]}

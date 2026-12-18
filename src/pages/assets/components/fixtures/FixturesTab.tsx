@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import { Button } from '../../../../components/Button'
-import { Search, Plus, Filter, Zap } from 'lucide-react'
+import { Search, Plus, Filter, Zap, CheckCircle2, PackageMinus } from 'lucide-react'
+import { OPTION_TONE } from '../../../../components/ops/optionTone'
 import { OpsSelect } from '../../../../components/ops/OpsSelect'
 import type { CreateFixtureRequest, RetireFixtureRequest, UpdateFixtureRequest } from '../../../../types/assets/fixtures'
 import type { ManagedFixture } from '../../../../hooks/assets/useAssetData'
@@ -246,14 +247,16 @@ export const FixturesTab: React.FC<FixturesTabProps> = ({
                 value: 'active',
                 label: 'Đang hoạt động',
                 subLabel: 'Đang gắn trên cột và vận hành',
-                dotColor: 'bg-emerald-500',
+                icon: <CheckCircle2 className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.emerald,
                 badge: `${fixtureCounts.active} bóng`,
               },
               {
                 value: 'retired',
                 label: 'Đã tháo dỡ',
                 subLabel: 'Đã thu hồi hoặc thay thế mới',
-                dotColor: 'bg-slate-400',
+                icon: <PackageMinus className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.slate,
                 badge: `${fixtureCounts.retired} bóng`,
               },
             ]}

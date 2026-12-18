@@ -1,7 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react'
+import { matchesSearchText, normalizeSearchText } from '../../../../utils/searchText'
 import { Button } from '../../../../components/Button'
 import { useDispatch, useSelector } from 'react-redux'
-import { Search, Plus, Filter, Printer } from 'lucide-react'
+import { Search, Plus, Filter, Printer, Lightbulb, SunDim, LightbulbOff, CircleHelp, Unplug, MapPinOff } from 'lucide-react'
+import { OPTION_TONE } from '../../../../components/ops/optionTone'
 import { OpsSelect } from '../../../../components/ops/OpsSelect'
 import type { RootState } from '../../../../redux/rootReducer'
 import { fetchMapLayersRequest } from '../../../../feature/map/mapSlice'
@@ -130,15 +132,15 @@ export const PolesTab: React.FC<PolesTabProps> = ({
     }
   }, [editFixturePole])
 
-  // Filtered Poles
-  const filteredPoles = useMemo(() => {
-    const list = poles.filter((pole) => {
-      const q = searchQuery.toLowerCase().trim()
-      // Tìm theo mã hiển thị và tên: cột, tuyến, tủ, mạch, bộ đèn, địa bàn
+  const searchMatchedPoles = useMemo(() => {
+    const q = normalizeSearchText(searchQuery)
+    if (!q) return poles
+    return poles.filter((pole) => {
       const seg = findByIdOrRef(segments, (s) => s.segment_id, pole.segment_id)
       const cab = cabinetOfPole(cabinets, pole)
       const feeder = findByIdOrRef(feeders, (f) => f.feeder_id, pole.feeder_id)
-      const haystack = [
+      return matchesSearchText(q, [
+        pole.pole_id,
         pole.external_ref,
         seg?.segment_name,
         seg?.external_ref,
@@ -148,9 +150,12 @@ export const PolesTab: React.FC<PolesTabProps> = ({
         feeder?.feeder_name,
         pole.active_fixture?.fixture_id,
         pole.commune_name,
-      ]
-      const matchesQuery = !q || haystack.some((v) => v && v.toLowerCase().includes(q))
+      ])
+    })
+  }, [poles, segments, cabinets, feeders, searchQuery])
 
+  const filteredPoles = useMemo(() => {
+    const list = searchMatchedPoles.filter((pole) => {
       const hasFixture = Boolean(pole.active_fixture)
       const currentStatus: FixtureStatus = hasFixture
         ? (pole.pole_id && poleStatusMap.get(pole.pole_id)) ||
@@ -158,7 +163,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
           'unknown'
         : 'out'
 
-      const matchesStatus =
+      return (
         statusFilter === 'all' ||
         (statusFilter === 'no_gps' && !pole.location) ||
         (statusFilter === 'no_fixture' && !hasFixture) ||
@@ -166,14 +171,13 @@ export const PolesTab: React.FC<PolesTabProps> = ({
         (statusFilter === 'dim' && hasFixture && currentStatus === 'dim') ||
         (statusFilter === 'out' && hasFixture && currentStatus === 'out') ||
         (statusFilter === 'unknown' && hasFixture && currentStatus === 'unknown')
-
-      return matchesQuery && matchesStatus
+      )
     })
 
     return [...list].sort((a, b) => {
       return (a.external_ref || '').localeCompare(b.external_ref || '', undefined, { numeric: true })
     })
-  }, [poles, segments, cabinets, feeders, searchQuery, statusFilter, poleStatusMap])
+  }, [searchMatchedPoles, statusFilter, poleStatusMap])
 
   const totalPages = Math.max(1, Math.ceil(filteredPoles.length / pageSize))
 
@@ -261,7 +265,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
     let noFixture = 0
     let noGps = 0
 
-    poles.forEach((pole) => {
+    searchMatchedPoles.forEach((pole) => {
       if (!pole.location) noGps++
       const hasFixture = Boolean(pole.active_fixture)
       if (!hasFixture) {
@@ -281,7 +285,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
     })
 
     return {
-      all: poles.length,
+      all: searchMatchedPoles.length,
       normal,
       dim,
       out,
@@ -289,7 +293,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
       noFixture,
       noGps,
     }
-  }, [poles, poleStatusMap])
+  }, [searchMatchedPoles, poleStatusMap])
 
   return (
     <>
@@ -320,7 +324,7 @@ export const PolesTab: React.FC<PolesTabProps> = ({
             }}
             icon={<Filter className="w-3.5 h-3.5" />}
             headerLabel="Trạng thái chiếu sáng"
-            headerBadge={`${poleStatusCounts.all} cột`}
+            headerBadge={`${filteredPoles.length} cột`}
             triggerClassName="min-w-[185px]"
             popoverClassName="w-68"
             options={[
@@ -335,7 +339,8 @@ export const PolesTab: React.FC<PolesTabProps> = ({
                 label: 'Sáng tốt',
                 nativeLabel: '🟢 Sáng tốt',
                 subLabel: 'Bóng đèn hoạt động bình thường',
-                dotColor: 'bg-emerald-500',
+                icon: <Lightbulb className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.emerald,
                 badge: poleStatusCounts.normal,
               },
               {
@@ -343,7 +348,8 @@ export const PolesTab: React.FC<PolesTabProps> = ({
                 label: 'Sáng yếu',
                 nativeLabel: '🟡 Sáng yếu',
                 subLabel: 'Độ rọi suy giảm, cần kiểm tra',
-                dotColor: 'bg-amber-400',
+                icon: <SunDim className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.amber,
                 badge: poleStatusCounts.dim,
               },
               {
@@ -351,7 +357,8 @@ export const PolesTab: React.FC<PolesTabProps> = ({
                 label: 'Mất sáng',
                 nativeLabel: '🔴 Mất sáng',
                 subLabel: 'Bóng đèn tắt hoặc gặp sự cố',
-                dotColor: 'bg-rose-500',
+                icon: <LightbulbOff className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.rose,
                 badge: poleStatusCounts.out,
               },
               {
@@ -359,7 +366,8 @@ export const PolesTab: React.FC<PolesTabProps> = ({
                 label: 'Chưa quét',
                 nativeLabel: '⚪ Chưa quét',
                 subLabel: 'Chưa có dữ liệu khảo sát gần đây',
-                dotColor: 'bg-slate-300',
+                icon: <CircleHelp className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.slate,
                 badge: poleStatusCounts.unknown,
               },
               {
@@ -367,7 +375,8 @@ export const PolesTab: React.FC<PolesTabProps> = ({
                 label: 'Chưa gắn bóng',
                 nativeLabel: '⚫ Chưa gắn bóng',
                 subLabel: 'Cột đèn chưa lắp đặt bộ đèn',
-                dotColor: 'bg-slate-700',
+                icon: <Unplug className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.dark,
                 badge: poleStatusCounts.noFixture,
               },
               {
@@ -375,7 +384,8 @@ export const PolesTab: React.FC<PolesTabProps> = ({
                 label: 'Chưa có GPS',
                 nativeLabel: '📍 Chưa có GPS',
                 subLabel: 'Cột chưa gắn vị trí, chưa hiện trên bản đồ',
-                dotColor: 'bg-amber-500',
+                icon: <MapPinOff className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.amber,
                 badge: poleStatusCounts.noGps,
               },
             ]}

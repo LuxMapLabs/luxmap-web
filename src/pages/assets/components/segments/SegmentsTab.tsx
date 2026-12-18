@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react'
+import { matchesSearchText, normalizeSearchText } from '../../../../utils/searchText'
 import { Button } from '../../../../components/Button'
-import { Search, Plus, Route } from 'lucide-react'
+import { Search, Plus, Route, Milestone, Waypoints } from 'lucide-react'
+import { OPTION_TONE } from '../../../../components/ops/optionTone'
 import { OpsSelect } from '../../../../components/ops/OpsSelect'
 import type { SegmentListItem } from '../../../../types/assets/segments'
 import { SegmentTable } from './components/SegmentTable'
@@ -44,13 +46,9 @@ export const SegmentsTab: React.FC<SegmentsTabProps> = ({
 
   // Filtered Segments
   const filteredSegments = useMemo(() => {
+    const q = normalizeSearchText(searchQuery)
     const list = segments.filter((seg) => {
-      const q = searchQuery.toLowerCase().trim()
-      const matchesQuery =
-        !q ||
-        (seg.external_ref && seg.external_ref.toLowerCase().includes(q)) ||
-        (seg.segment_name && seg.segment_name.toLowerCase().includes(q)) ||
-        (seg.commune_id && seg.commune_id.toLowerCase().includes(q))
+      const matchesQuery = matchesSearchText(q, [seg.external_ref, seg.segment_name])
 
       const matchesRoadClass =
         roadClassFilter === 'all' || seg.road_class === roadClassFilter
@@ -102,7 +100,7 @@ export const SegmentsTab: React.FC<SegmentsTabProps> = ({
           <div className="flex-1 min-w-60 relative">
             <input
               type="text"
-              placeholder="Tìm theo mã tuyến (SEG-001), tên tuyến đường..."
+              placeholder="Tìm theo mã hiển thị hoặc tên tuyến đường..."
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value)
@@ -136,14 +134,16 @@ export const SegmentsTab: React.FC<SegmentsTabProps> = ({
                 value: 'inter_commune',
                 label: 'Đường liên xã',
                 subLabel: 'Trục giao thông chính kết nối liên xã',
-                dotColor: 'bg-blue-500',
+                icon: <Milestone className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.blue,
                 badge: `${roadClassCounts.interCommune} tuyến`,
               },
               {
                 value: 'inter_village',
                 label: 'Đường liên thôn',
                 subLabel: 'Tuyến nhánh nội bộ thôn, ấp, khu dân cư',
-                dotColor: 'bg-teal-500',
+                icon: <Waypoints className="w-3.5 h-3.5" />,
+                iconClassName: OPTION_TONE.teal,
                 badge: `${roadClassCounts.interVillage} tuyến`,
               },
             ]}

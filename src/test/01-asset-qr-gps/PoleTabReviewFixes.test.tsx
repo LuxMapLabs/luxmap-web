@@ -76,11 +76,11 @@ const poleWithoutFixture = {
   active_fixture: undefined,
 } as unknown as PoleListItem
 
-const renderPolesTab = () =>
+const renderPolesTab = (poles = [poleWithFixture, poleWithoutFixture]) =>
   render(
     <Provider store={configureStore({ reducer: rootReducer })}>
       <PolesTab
-        poles={[poleWithFixture, poleWithoutFixture]}
+        poles={poles}
         cabinets={[cabinet]}
         segments={[segment]}
         feeders={[feeder]}
@@ -92,15 +92,42 @@ const renderPolesTab = () =>
   )
 
 describe('Tab Cột: các lỗi đã sửa sau review', () => {
-  it.each(['CAB-01', 'Tủ điện Tỉnh', 'FDR-01', 'SEG-01', 'FIX-0080'])(
-    'tìm "%s" ra đúng cột có tủ, mạch, tuyến, bộ đèn đó',
+  it.each(['  POLE_01  ', 'POLE-A', 'CAB-01', 'tu dien tinh', 'FDR-01', 'SEG-01', 'FIX-0080'])(
+    'tìm "%s" ra đúng cột theo mã hoặc tài sản liên kết',
     (query) => {
       renderPolesTab()
       fireEvent.change(screen.getByPlaceholderText(/Tìm theo mã cột/), { target: { value: query } })
       expect(screen.getByText('POLE-A')).toBeInTheDocument()
       expect(screen.queryByText('POLE-B')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '1 cột' })).toBeInTheDocument()
     }
   )
+
+  it('tìm mã đầy đủ phân biệt mã cột với mã bộ đèn cùng phần số', () => {
+    const fixture = poleWithFixture.active_fixture!
+    renderPolesTab([
+      { ...poleWithoutFixture, pole_id: 'POLE-0182', external_ref: 'POLE-0182' },
+      {
+        ...poleWithFixture,
+        pole_id: 'POLE-0178',
+        external_ref: 'POLE-0178',
+        active_fixture: { ...fixture, fixture_id: 'FIX-0182' },
+      },
+    ])
+    const search = screen.getByPlaceholderText(/Tìm theo mã cột/)
+
+    fireEvent.change(search, { target: { value: 'POLE-0182' } })
+    expect(screen.getByText('POLE-0182')).toBeInTheDocument()
+    expect(screen.queryByText('POLE-0178')).not.toBeInTheDocument()
+
+    fireEvent.change(search, { target: { value: 'FIX-0182' } })
+    expect(screen.getByText('POLE-0178')).toBeInTheDocument()
+    expect(screen.queryByText('POLE-0182')).not.toBeInTheDocument()
+
+    fireEvent.change(search, { target: { value: '0182' } })
+    expect(screen.getByText('POLE-0182')).toBeInTheDocument()
+    expect(screen.getByText('POLE-0178')).toBeInTheDocument()
+  })
 
   it('cột chưa gắn bộ đèn mang badge màu trung tính, không đỏ như "Mất sáng"', () => {
     render(
