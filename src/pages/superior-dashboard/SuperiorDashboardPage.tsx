@@ -4,6 +4,7 @@ import type { AppDispatch, RootState } from '../../redux/store'
 import {
   fetchCitizenScreeningRequest,
   fetchDashboardDataRequest,
+  fetchOpenOrdersRequest,
   fetchRepairSlaRequest,
 } from '../../feature/dashboard/dashboardSlice'
 import { exportSuperiorCsvRequest, fetchSuperiorWorkOrdersRequest } from '../../feature/dashboard/superiorDashboardSlice'
@@ -14,6 +15,7 @@ import { isOpenFault } from '../../utils/faults/adminReport'
 import type { FaultType, TaskKind } from '../../types/common/enums'
 import { longStalePartLabels, missingPartLabels } from '../../utils/dashboard/dashboardParts'
 import { summarizeRepairSla } from '../../utils/dashboard/repairSla'
+import { listOverdueOrders } from '../../utils/dashboard/overdueOrders'
 import { DataIssueBanner } from '../dashboard/components/DataIssueBanner'
 import { SuperiorToolbar, type SuperiorCsvExportType } from './components/SuperiorToolbar'
 import { SuperiorKpiGrid, type SuperiorKpi } from './components/SuperiorKpiGrid'
@@ -52,6 +54,7 @@ export const SuperiorDashboardPage: React.FC = () => {
     loading,
     repairSla,
     repairSlaScope,
+    openOrders,
     citizenScreening,
     citizenScreeningScope,
   } = useSelector((state: RootState) => state.dashboard)
@@ -72,6 +75,7 @@ export const SuperiorDashboardPage: React.FC = () => {
   const load = useCallback(() => {
     const segmentId = segment === 'all' ? null : segment
     dispatch(fetchRepairSlaRequest(segmentId))
+    dispatch(fetchOpenOrdersRequest(segmentId))
     dispatch(fetchCitizenScreeningRequest(segmentId))
     dispatch(fetchSuperiorWorkOrdersRequest(segmentId))
   }, [dispatch, segment])
@@ -116,6 +120,14 @@ export const SuperiorDashboardPage: React.FC = () => {
     () => (repairSla && repairSlaScope === segment ? summarizeRepairSla(repairSla) : null),
     [repairSla, repairSlaScope, segment]
   )
+
+  // Cùng luật quá hạn với dashboard Quản lý, chỉ lấy phiếu sửa chữa cho khớp với khối sửa chữa
+  const overdueRepairs =
+    openOrders.isLoaded && openOrders.scope === segment
+      ? listOverdueOrders(openOrders.items, segment === 'all' ? null : segment).filter(
+          (row) => row.order.task_kind === 'repair'
+        ).length
+      : null
 
   const warranty = parts.warranty.isLoaded ? warrantyKpis : null
   const lightingLoaded = parts.segments.isLoaded && parts.fixtures.isLoaded
@@ -166,7 +178,9 @@ export const SuperiorDashboardPage: React.FC = () => {
     {
       label: 'Sửa chữa đúng hạn (30 đêm)',
       value: repair?.onTimeRate != null ? `${Math.round(repair.onTimeRate * 100)}%` : null,
-      note: repair ? `${repair.completed} phiếu đã xong, ${repair.openOverdue} phiếu đang quá hạn` : 'Chưa có số liệu',
+      note: repair
+        ? `${repair.completed} phiếu đã xong, ${overdueRepairs ?? '-'} phiếu đang quá hạn`
+        : 'Chưa có số liệu',
     },
     // Hạn bảo dưỡng tủ, node không có ở đây: backend chỉ cho Quản lý đọc
     {
@@ -241,11 +255,11 @@ export const SuperiorDashboardPage: React.FC = () => {
             note: 'Sự cố đang mở',
           }}
           repair={{
-            parts: repair
+            parts: repair && overdueRepairs !== null
               ? [
                   { label: 'Đúng hạn', value: repair.onTime, color: COLORS.green },
                   { label: 'Trễ hạn', value: repair.late, color: COLORS.amber },
-                  { label: 'Đang quá hạn', value: repair.openOverdue, color: COLORS.rose },
+                  { label: 'Đang quá hạn', value: overdueRepairs, color: COLORS.rose },
                   { label: 'Không gắn hạn', value: repair.noDueDate, color: COLORS.slate },
                 ]
               : null,
