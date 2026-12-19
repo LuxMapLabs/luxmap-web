@@ -1,9 +1,11 @@
 import apiClient from '../../config/apiClient'
+import { SurveyNotReadyError, surveyApprovalBlockers } from '../../utils/work-schedule/surveyReport'
 import type { TaskKind, WorkOrderStatus } from '../../types/common/enums'
 import type {
   WorkOrderDetail,
   WorkOrderItemPagedResult,
   WorkOrderAssigneePagedResult,
+  WorkOrderPole,
   WorkOrderPolePagedResult,
   WorkOrderAssetItemPagedResult,
   EvidenceItem,
@@ -41,6 +43,19 @@ export interface GetWorkOrdersFilter {
   cancellation_request_status?: string
   case_id?: string
   page?: number
+}
+
+/** Đọc mọi trang của một danh sách (backend cắt page_size ở 200 mà không báo lỗi) */
+async function readAllPages<T>(url: string): Promise<{ items: T[]; total: number }> {
+  const pageSize = 200
+  const items: T[] = []
+  for (let page = 1; ; page++) {
+    const { data } = await apiClient.get<{ items?: T[]; total?: number }>(url, { params: { page, page_size: pageSize } })
+    const batch = data?.items ?? []
+    items.push(...batch)
+    const total = data?.total ?? items.length
+    if (batch.length < pageSize || items.length >= total) return { items, total }
+  }
 }
 
 export const workScheduleAPI = {
@@ -212,13 +227,10 @@ export const workScheduleAPI = {
   },
 
   /**
-   * Lấy danh sách cột đèn theo lệnh công tác từ Backend
+   * Lấy toàn bộ cột đèn theo lệnh công tác (mọi trang)
    */
-  async getWorkOrderPoles(id: string, page = 1): Promise<WorkOrderPolePagedResult> {
-    const response = await apiClient.get<WorkOrderPolePagedResult>(`/work-orders/${id}/poles`, {
-      params: { page },
-    })
-    return response.data
+  async getWorkOrderPoles(id: string): Promise<WorkOrderPolePagedResult> {
+    return readAllPages<WorkOrderPole>(`/work-orders/${id}/poles`)
   },
 
   /**
@@ -344,29 +356,12 @@ export const workScheduleAPI = {
   },
 
   /**
-   * Lấy danh sách ảnh chụp từng cột đèn trong lệnh công tác (kèm phân loại AI và review của kỹ sư)
+   * Lấy toàn bộ ảnh/video từng cột đèn trong lệnh công tác (mọi trang, kèm phân loại AI và review của kỹ sư).
+   * Lỗi thì ném ra để popup báo "tải lỗi", không trả danh sách rỗng (sẽ bị hiểu thành kỹ sư chưa gửi).
    * GET /api/v1/work-orders/{id}/pole-photos
    */
-  async getWorkOrderPolePhotos(
-    id: string,
-    params?: { pole_id?: string; page?: number; page_size?: number }
-  ): Promise<PolePhotoItemPagedResult> {
-    try {
-      const response = await apiClient.get<PolePhotoItemPagedResult>(`/work-orders/${id}/pole-photos`, {
-        params: { page_size: 100, ...params },
-      })
-      return (
-        response.data || {
-          items: [],
-          total: 0,
-          page: 1,
-          page_size: 100,
-        }
-      )
-    } catch (error) {
-      console.warn(`[WorkScheduleAPI] getWorkOrderPolePhotos failed for ${id}:`, error)
-      return { items: [], total: 0, page: 1, page_size: 100 }
-    }
+  async getWorkOrderPolePhotos(id: string): Promise<PolePhotoItemPagedResult> {
+    return readAllPages<PolePhotoItem>(`/work-orders/${id}/pole-photos`)
   },
 
   /**
@@ -422,15 +417,24 @@ export const workScheduleAPI = {
   /**
    * Tự động xác nhận toàn bộ các ảnh cột đèn chưa duyệt trong ca khảo sát
    * Gọi khi Quản lý bấm Duyệt báo cáo khảo sát hoặc Tạo lịch tiếp theo.
-   * Không dùng Promise.allSettled nuốt lỗi: nếu có video chưa xem (POLE_VIDEO_NOT_VIEWED)
-   * hoặc ảnh kỹ sư chưa chốt kết luận (POLE_PHOTO_INCONCLUSIVE), ném lỗi để Saga dừng lại và báo rõ cho Quản lý.
+   * Quyết định không hoàn tác được nên kiểm tra hết trước: còn video chưa xem hoặc cột chưa chốt thì dừng,
+   * chưa xác nhận ảnh nào. Lỗi giữa chừng vẫn ném ra để Saga dừng lại và báo rõ cho Quản lý.
    */
-  async confirmAllPendingPolePhotos(workOrderId: string): Promise<void> {
-    const photosRes = await this.getWorkOrderPolePhotos(workOrderId)
-    const items = photosRes.items || []
+  async confirmAllPendingPolePhotos(workOrderId: string, managerId: string | null | undefined): Promise<void> {
+    const { items = [] } = await this.getWorkOrderPolePhotos(workOrderId)
+    const blockers = surveyApprovalBlockers(items, managerId)
+    const reasons = [
+      blockers.video.length > 0 && `${blockers.video.length} video chưa mở xem`,
+      blockers.inconclusive.length > 0 && `${blockers.inconclusive.length} cột kỹ sư chưa chốt sáng/tắt`,
+    ].filter(Boolean)
+    if (reasons.length > 0) {
+      throw new SurveyNotReadyError(
+        `Chưa duyệt: còn ${reasons.join(' và ')}. Mở "Xem Báo Cáo Hiện Trường Thực Địa" để xử lý rồi duyệt lại.`
+      )
+    }
+
     // Lọc các ảnh/video chưa có quyết định decision
     const pendingItems = items.filter((p) => p.photo_id && !p.decision)
-    if (pendingItems.length === 0) return
 
     // Xác nhận tuần tự từng báo cáo cột đèn (tránh tranh chấp khóa FOR UPDATE trên cùng work_order)
     for (const p of pendingItems) {
