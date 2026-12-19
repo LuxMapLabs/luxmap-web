@@ -1785,19 +1785,14 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                     )}
 
                     {/* Vật tư thực tế đã thay tại hiện trường (ở bước Sửa chữa: Báo cáo gốc từ Kỹ sư) */}
-                    {(currentPhase.phaseType === 'repair' || currentPhase.phaseType === 'maintenance') && (
+                    {currentPhase.phaseType === 'repair' && (
                       <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl flex flex-col gap-1 text-xs">
                         <span className="font-extrabold text-emerald-950 flex items-center gap-1.5">
                           <Wrench className="w-3.5 h-3.5 text-emerald-700" />
-                          {currentPhase.phaseType === 'maintenance'
-                            ? 'Vật tư Kỹ sư đã sử dụng khi bảo dưỡng:'
-                            : 'Vật tư Kỹ sư thực tế đã thay tại hiện trường:'}
+                          Vật tư Kỹ sư thực tế đã thay tại hiện trường:
                         </span>
                         <p className="text-slate-800 font-medium">
-                          {editedMaterialsNote ||
-                            (currentPhase.phaseType === 'maintenance'
-                              ? 'Kỹ sư không ghi nhận vật tư sử dụng'
-                              : 'Kỹ sư không ghi nhận vật tư thay thế')}
+                          {editedMaterialsNote || 'Kỹ sư không ghi nhận vật tư thay thế'}
                         </p>
                       </div>
                     )}
