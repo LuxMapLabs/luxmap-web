@@ -1,14 +1,19 @@
 import React, { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Printer, Download, X, ShieldCheck, Loader2, FileText } from 'lucide-react'
+import { Printer, Download, X, ShieldCheck, Loader2, FileText, AlertTriangle } from 'lucide-react'
+import { toast } from 'sonner'
 import type { SuperiorReportItem } from '../../../types/reports/report'
 import { exportReportToPdf } from '../../../utils/reports/reportPdfGenerator'
+import { waitForImages } from '../../../utils/reports/waitForImages'
 import { EvidenceImage } from '../../work-schedule/components/EvidenceImage'
 
 interface ReportDetailModalProps {
   isOpen: boolean
   report: SuperiorReportItem | null
   superiorApproverName?: string
+  /** Chi tiết và ảnh của báo cáo: chưa tải xong thì chưa cho in hay xuất */
+  detailStatus?: 'idle' | 'loading' | 'failed'
+  onRetryDetail?: () => void
   onClose: () => void
 }
 
@@ -24,34 +29,37 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
   isOpen,
   report,
   superiorApproverName = '-',
+  detailStatus = 'idle',
+  onRetryDetail,
   onClose,
 }) => {
   const paperRef = useRef<HTMLDivElement>(null)
-  const [isExporting, setIsExporting] = useState(false)
+  const [busyAction, setBusyAction] = useState<'print' | 'pdf' | null>(null)
 
   if (!isOpen || !report) return null
 
-  const handlePrint = () => {
-    window.print()
-  }
-
-  const handleExportPdf = async () => {
-    if (!report || isExporting) return
+  // Ảnh chưa tải xong mà chụp hoặc in ngay thì biên bản dính khung "Đang tải ảnh..."
+  const runWhenImagesReady = async (action: 'print' | 'pdf', run: (paper: HTMLElement) => Promise<void> | void) => {
+    const paper = paperRef.current
+    if (!paper || busyAction) return
+    setBusyAction(action)
     try {
-      setIsExporting(true)
-      await exportReportToPdf(report, paperRef.current, superiorApproverName)
+      if (await waitForImages(paper)) await run(paper)
     } catch (err) {
-      console.error('Lỗi xuất PDF:', err)
+      console.error('Lỗi xuất biên bản:', err)
+      toast.error(action === 'pdf' ? 'Không thể xuất file PDF, vui lòng thử lại' : 'Không thể in biên bản, vui lòng thử lại')
     } finally {
-      setIsExporting(false)
+      setBusyAction(null)
     }
   }
+  const handlePrint = () => runWhenImagesReady('print', () => window.print())
+  const handleExportPdf = () => runWhenImagesReady('pdf', (paper) => exportReportToPdf(report, paper, superiorApproverName))
+  const isActionDisabled = busyAction !== null || detailStatus !== 'idle'
 
   const reportYear = extractReportYear(report.verifiedDate || report.completedDate)
   const isIotReport = /^(Tủ\s+|Node\s+|Mạch\s+)/i.test((report.road || '').trim())
 
-  const beforePhoto = report.evidencePhotos?.find((p) => p.kind === 'before') || report.evidencePhotos?.[0]
-  const afterPhoto = report.evidencePhotos?.find((p) => p.kind === 'after') || report.evidencePhotos?.[1]
+  const photos = report.evidencePhotos ?? []
 
   return createPortal(
     <div className="fixed inset-0 z-50 font-ops antialiased flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
@@ -78,20 +86,25 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              disabled={isActionDisabled}
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
             >
-              <Printer className="w-4 h-4 text-slate-500" />
+              {busyAction === 'print' ? (
+                <Loader2 className="w-4 h-4 animate-spin text-slate-500" />
+              ) : (
+                <Printer className="w-4 h-4 text-slate-500" />
+              )}
               <span>In biên bản</span>
             </button>
 
             <button
               type="button"
-              disabled={isExporting}
+              disabled={isActionDisabled}
               onClick={handleExportPdf}
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#4A7AA3] hover:bg-[#3B6385] disabled:opacity-60 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-[#4A7AA3]/25 cursor-pointer active:scale-95"
             >
-              {isExporting ? (
+              {busyAction === 'pdf' ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
                   <span>Đang tạo PDF...</span>
@@ -117,6 +130,21 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
 
         {/* BODY MODAL: TRANG VĂN BẢN A4 CHUẨN THỂ THỨC */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-8 bg-slate-100/70">
+          {detailStatus === 'loading' && (
+            <p role="status" className="mx-auto mb-3 flex max-w-3xl items-center gap-2 text-xs text-slate-600">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              Đang tải ảnh hiện trường...
+            </p>
+          )}
+          {detailStatus === 'failed' && (
+            <p role="alert" className="mx-auto mb-3 flex max-w-3xl items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              Không tải được chi tiết và ảnh hiện trường nên chưa in hay xuất được.
+              <button type="button" onClick={onRetryDetail} className="font-bold underline hover:no-underline cursor-pointer">
+                Tải lại
+              </button>
+            </p>
+          )}
           <div
             ref={paperRef}
             className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-10 text-slate-800 max-w-3xl mx-auto printable-report"
@@ -251,50 +279,42 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
             </div>
 
             {/* PHẦN III: MINH CHỨNG HÌNH ẢNH HIỆN TRƯỜNG */}
-            {report.evidencePhotos && report.evidencePhotos.length > 0 && (
+            {photos.length > 0 && (
               <div className="mb-6">
                 <h3 className="text-xs font-extrabold uppercase text-[#3B6385] pb-1.5 border-b border-[#DCE8F3] flex items-center gap-2 mb-3">
                   <span>III. MINH CHỨNG HÌNH ẢNH HIỆN TRƯỜNG</span>
                 </h3>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {beforePhoto && (
-                    <div className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50">
-                      <div className="px-3 py-1.5 bg-rose-50 border-b border-rose-100 text-rose-700 font-bold text-[11px] flex justify-between">
-                        <span>📸 TRƯỚC TÁC NGHIỆP (BEFORE)</span>
-                      </div>
-                      <div className="h-44 bg-slate-200 flex items-center justify-center overflow-hidden">
-                        <EvidenceImage
-                          evidenceId={beforePhoto.id}
-                          fallbackSrc={beforePhoto.url}
-                          alt="Trước tác nghiệp"
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                      <div className="p-2 text-[10.5px] text-slate-500 bg-white">
-                        {beforePhoto.locationText || 'Hiện trường trước khi sửa'} • {beforePhoto.capturedAt || 'Ghi nhận'}
-                      </div>
-                    </div>
-                  )}
-
-                  {afterPhoto && (
-                    <div className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50">
-                      <div className="px-3 py-1.5 bg-emerald-50 border-b border-emerald-100 text-emerald-700 font-bold text-[11px] flex justify-between">
-                        <span>✨ SAU HOÀN TẤT (AFTER)</span>
-                      </div>
-                      <div className="h-44 bg-slate-200 flex items-center justify-center overflow-hidden">
-                        <EvidenceImage
-                          evidenceId={afterPhoto.id}
-                          fallbackSrc={afterPhoto.url}
-                          alt="Sau tác nghiệp"
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                      <div className="p-2 text-[10.5px] text-slate-500 bg-white">
-                        {afterPhoto.locationText || 'Hiện trường sau nghiệm thu'} • {afterPhoto.capturedAt || 'Hoàn thành'}
-                      </div>
-                    </div>
-                  )}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {photos.map((photo) => {
+                    const isAfter = photo.kind === 'after'
+                    const label = isAfter ? 'Sau sửa chữa' : 'Trước sửa chữa'
+                    return (
+                      <figure key={photo.id} data-keep-together className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50">
+                        <div
+                          className={`px-3 py-1.5 border-b font-bold text-[11px] ${
+                            isAfter
+                              ? 'bg-emerald-50 border-emerald-100 text-emerald-700'
+                              : 'bg-rose-50 border-rose-100 text-rose-700'
+                          }`}
+                        >
+                          {label}
+                        </div>
+                        <div className="h-36 bg-slate-200 flex items-center justify-center overflow-hidden">
+                          <EvidenceImage
+                            evidenceId={photo.id}
+                            fallbackSrc={photo.url}
+                            alt={photo.locationText ? `${label}, ${photo.locationText}` : label}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <figcaption className="p-2 text-[10.5px] text-slate-500 bg-white">
+                          {photo.locationText && <strong className="block text-slate-900">{photo.locationText}</strong>}
+                          {photo.capturedAt || '-'}
+                        </figcaption>
+                      </figure>
+                    )
+                  })}
                 </div>
               </div>
             )}
@@ -314,7 +334,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
             </div>
 
             {/* PHẦN V: CHỮ KÝ XÁC NHẬN */}
-            <div className="grid grid-cols-2 gap-6 mt-8 pt-4 text-center select-none">
+            <div data-keep-together className="grid grid-cols-2 gap-6 mt-8 pt-4 text-center select-none">
               <div>
                 <h4 className="text-xs font-bold uppercase text-slate-800">
                   ĐẠI DIỆN ĐƠN VỊ QUẢN LÝ
