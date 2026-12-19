@@ -1,10 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { renderWithSagaStore } from '../utils/sagaStore'
 import faultReducer from '../../feature/faults/faultSlice'
 import faultSaga from '../../feature/faults/faultSaga'
 import faultAPI from '../../feature/faults/faultAPI'
-import { HardwareFaultHistory } from '../../pages/iot-bridge/components/HardwareFaultHistory'
+import { MemoryRouter } from 'react-router-dom'
+import inspectionReportReducer from '../../feature/iot/inspectionReportSlice'
+import inspectionReportSaga from '../../feature/iot/inspectionReportSaga'
+import { inspectionReportAPI } from '../../feature/iot/inspectionReportAPI'
+import { IotDeviceFaults } from '../../pages/iot-bridge/components/IotDeviceFaults'
 import { IncidentBanner } from '../../pages/admin-dashboard/components/IncidentBanner'
 import { getIncidentCount, getUnreadFaultNotifications } from '../../utils/admin-dashboard/incidents'
 import { getNotificationRoute } from '../../utils/notifications/notificationRoute'
@@ -16,7 +20,12 @@ vi.mock('../../feature/faults/faultAPI', () => {
   return { default: mocked, faultAPI: mocked }
 })
 
+vi.mock('../../feature/iot/inspectionReportAPI', () => ({
+  inspectionReportAPI: { getMeasurementReports: vi.fn() },
+}))
+
 const api = vi.mocked(faultAPI)
+const reportApi = vi.mocked(inspectionReportAPI)
 
 const hw = (over: Partial<FaultItem>): FaultItem => ({
   fault_id: 'FAULT-X',
@@ -51,12 +60,19 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-describe('HardwareFaultHistory — nút "Sự cố được báo" ở trang IoT', () => {
+describe('IotDeviceFaults — nút "Lỗi thiết bị IoT" ở trang IoT', () => {
+  beforeEach(() => reportApi.getMeasurementReports.mockResolvedValue({ total: 0, items: [] }))
+
   const renderButton = (onSelect = vi.fn()) =>
-    renderWithSagaStore(<HardwareFaultHistory onSelectFault={onSelect} />, {
-      reducers: { faults: faultReducer },
-      sagas: [faultSaga],
-    })
+    renderWithSagaStore(
+      <MemoryRouter>
+        <IotDeviceFaults communeName={() => 'Xã A'} onSelectFault={onSelect} />
+      </MemoryRouter>,
+      {
+        reducers: { faults: faultReducer, inspectionReports: inspectionReportReducer },
+        sagas: [faultSaga, inspectionReportSaga],
+      }
+    )
 
   const reported = { status: 'reported' }
   const offline = { fault_type: 'node_offline' as const, iot_anomaly_code: 'telemetry_stale' }
@@ -74,31 +90,61 @@ describe('HardwareFaultHistory — nút "Sự cố được báo" ở trang IoT'
     const onSelect = vi.fn()
     renderButton(onSelect)
 
-    const button = await screen.findByRole('button', { name: 'Sự cố được báo, 2 đang chờ xử lý' })
+    const button = await screen.findByRole('button', { name: 'Lỗi thiết bị IoT, 2 đang chờ xử lý' })
     expect(api.getFaults).toHaveBeenCalledWith(
       expect.objectContaining({ fault_type: 'iot_hardware_fault,node_offline' })
     )
     expect(screen.queryByRole('dialog')).toBeNull()
 
     fireEvent.click(button)
-    expect((await screen.findAllByText('FAULT-SENT')).length).toBeGreaterThan(0)
-    expect(screen.getAllByText('FAULT-HW').length).toBeGreaterThan(0)
-    expect(screen.queryAllByText('FAULT-QUIET')).toHaveLength(0)
+    expect((await screen.findAllByText(/FAULT-SENT/)).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/FAULT-HW/).length).toBeGreaterThan(0)
+    expect(screen.queryAllByText(/FAULT-QUIET/)).toHaveLength(0)
 
     fireEvent.click(screen.getByRole('tab', { name: 'Đã xử lý (2)' }))
-    expect(screen.queryAllByText('FAULT-HW')).toHaveLength(0)
-    expect(screen.getAllByText('FAULT-RECOVERED').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Admin đã xử lý').length).toBeGreaterThan(0)
+    expect(screen.queryAllByText(/FAULT-HW/)).toHaveLength(0)
+    expect(screen.getAllByText(/FAULT-RECOVERED/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Đã xử lý').length).toBeGreaterThan(0)
 
-    fireEvent.click(screen.getAllByText('FAULT-DONE')[0])
+    fireEvent.click(screen.getAllByText(/FAULT-DONE/)[0])
     expect(onSelect).toHaveBeenCalledWith('FAULT-DONE')
   })
 
   it('không có lỗi đang chờ: nút không có số, mở ra hiện câu trống', async () => {
     api.getFaults.mockResolvedValue({ page: 1, page_size: 100, total: 0, items: [] })
     renderButton()
-    fireEvent.click(screen.getByRole('button', { name: 'Sự cố được báo' }))
-    expect(await screen.findByText('Không có sự cố nào đang chờ xử lý.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Lỗi thiết bị IoT' }))
+    expect(await screen.findByText('Không có lỗi thiết bị nào đang chờ xử lý.')).toBeTruthy()
+  })
+})
+
+describe('IotDeviceFaults — gộp hai nguồn', () => {
+  it('đếm chung, mỗi dòng ghi rõ nguồn, mới nhất nằm trên', async () => {
+    api.getFaults.mockResolvedValue({ items: [hw({ fault_id: 'FAULT-HW', admin_report: { status: 'reported' } })] })
+    reportApi.getMeasurementReports.mockResolvedValue({
+      total: 1,
+      items: [
+        {
+          report_id: 'R-1',
+          diagnosis: 'iot_measurement_fault',
+          status: 'reported',
+          diagnosis_note: 'Đo tay bình thường',
+          reported_at: '2026-12-13T08:00:00Z',
+        },
+      ],
+    })
+    renderWithSagaStore(
+      <MemoryRouter>
+        <IotDeviceFaults communeName={() => 'Xã A'} onSelectFault={vi.fn()} />
+      </MemoryRouter>,
+      {
+        reducers: { faults: faultReducer, inspectionReports: inspectionReportReducer },
+        sagas: [faultSaga, inspectionReportSaga],
+      }
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Lỗi thiết bị IoT, 2 đang chờ xử lý' }))
+    const sources = await screen.findAllByText(/^(Quản lý báo|Kỹ sư kết luận đo sai)$/)
+    expect(sources.map((el) => el.textContent)).toEqual(['Kỹ sư kết luận đo sai', 'Quản lý báo'])
   })
 })
 

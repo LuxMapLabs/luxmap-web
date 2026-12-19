@@ -6,7 +6,9 @@ import apiClient from '../../config/apiClient'
 import { renderWithSagaStore } from '../utils/sagaStore'
 import inspectionReportReducer from '../../feature/iot/inspectionReportSlice'
 import inspectionReportSaga from '../../feature/iot/inspectionReportSaga'
-import { IotInspectionReports } from '../../pages/iot-bridge/components/IotInspectionReports'
+import faultReducer from '../../feature/faults/faultSlice'
+import faultSaga from '../../feature/faults/faultSaga'
+import { IotDeviceFaults } from '../../pages/iot-bridge/components/IotDeviceFaults'
 import { IncidentBanner } from '../../pages/admin-dashboard/components/IncidentBanner'
 import { IotInspectionConclusion } from '../../components/IotInspectionConclusion'
 import { getNotificationRoute } from '../../utils/notifications/notificationRoute'
@@ -38,6 +40,8 @@ let reports: IotInspectionReportItem[]
 beforeEach(() => {
   reports = [report(1), report(2, { status: 'completed', completion_note: 'Đã hiệu chuẩn' }), report(3, { status: 'superseded' })]
   http.get.mockImplementation(async (url: string, config) => {
+    // Lỗi Quản lý báo nằm ở test HardwareFaultAdmin, ở đây để trống
+    if (url === '/faults') return { data: { total: 0, items: [] } }
     if (url === '/iot/inspection-reports') {
       const { page = 1, page_size = 200 } = (config?.params ?? {}) as { page?: number; page_size?: number }
       return { data: { total: reports.length, items: reports.slice((page - 1) * page_size, page * page_size) } }
@@ -56,9 +60,12 @@ afterEach(() => {
 const renderReports = (entry = '/admin/iot-bridge') =>
   renderWithSagaStore(
     <MemoryRouter initialEntries={[entry]}>
-      <IotInspectionReports communeName={() => 'Xã A'} />
+      <IotDeviceFaults communeName={() => 'Xã A'} onSelectFault={() => {}} />
     </MemoryRouter>,
-    { reducers: { inspectionReports: inspectionReportReducer }, sagas: [inspectionReportSaga] }
+    {
+      reducers: { inspectionReports: inspectionReportReducer, faults: faultReducer },
+      sagas: [inspectionReportSaga, faultSaga],
+    }
   )
 
 describe('Admin xử lý báo cáo "IoT đo sai"', () => {
@@ -68,7 +75,7 @@ describe('Admin xử lý báo cáo "IoT đo sai"', () => {
       return { data: reports[0] }
     })
     renderReports()
-    fireEvent.click(await screen.findByRole('button', { name: 'IoT đo sai, 1 đang chờ xử lý' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Lỗi thiết bị IoT, 1 đang chờ xử lý' }))
     expect(screen.getByRole('tab', { name: 'Đã xử lý (2)' })).toBeInTheDocument()
     expect(screen.getByText('Vẫn có điện khi đã tắt đèn')).toBeInTheDocument()
     fireEvent.click(screen.getByText('Đo tay bình thường 1'))
@@ -85,13 +92,13 @@ describe('Admin xử lý báo cáo "IoT đo sai"', () => {
     expect(screen.getByText('Đã thay INA226')).toBeInTheDocument()
     expect(http.post).toHaveBeenCalledWith('/iot/inspection-reports/R-1/complete', { note: 'Đã thay INA226' })
     expect(screen.queryByRole('button', { name: 'Hoàn thành' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'IoT đo sai' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lỗi thiết bị IoT' })).toBeInTheDocument()
   })
 
   it('báo cáo cũ còn chờ nằm ngoài 200 báo cáo đầu vẫn được đếm', async () => {
     reports = [...Array.from({ length: 200 }, (_, i) => report(i + 10, { status: 'completed' })), report(1)]
     renderReports()
-    expect(await screen.findByRole('button', { name: 'IoT đo sai, 1 đang chờ xử lý' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Lỗi thiết bị IoT, 1 đang chờ xử lý' })).toBeInTheDocument()
   })
 
   it('phiếu vừa bị trả lại: báo lỗi, tải lại và khoá nút hoàn thành', async () => {
@@ -133,7 +140,7 @@ describe('Admin xử lý báo cáo "IoT đo sai"', () => {
       await act(() => vi.advanceTimersByTimeAsync(0))
       reports = [...reports, report(4)]
       await act(() => vi.advanceTimersByTimeAsync(45_000))
-      const button = screen.getByRole('button', { name: 'IoT đo sai, 2 đang chờ xử lý' })
+      const button = screen.getByRole('button', { name: 'Lỗi thiết bị IoT, 2 đang chờ xử lý' })
       fireEvent.click(button)
       await act(() => vi.advanceTimersByTimeAsync(0))
       http.get.mockClear()
@@ -146,7 +153,7 @@ describe('Admin xử lý báo cáo "IoT đo sai"', () => {
 
   it('lượt tải danh sách về trễ không làm báo cáo vừa hoàn thành hiện lại là đang chờ', async () => {
     const { store } = renderReports('/admin/iot-bridge?inspection_report=R-1')
-    await screen.findByRole('button', { name: 'IoT đo sai, 1 đang chờ xử lý' })
+    await screen.findByRole('button', { name: 'Lỗi thiết bị IoT, 1 đang chờ xử lý' })
     let sendStale: (value: unknown) => void = () => {}
     const stale = { data: { total: 1, items: [report(1)] } }
     http.get.mockImplementationOnce(() => new Promise((resolve) => (sendStale = resolve)))
@@ -161,7 +168,7 @@ describe('Admin xử lý báo cáo "IoT đo sai"', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hoàn thành' }))
     expect(await screen.findByText(/Admin đã xử lý lúc/)).toBeInTheDocument()
     await act(async () => sendStale(stale))
-    expect(screen.getByRole('button', { name: 'IoT đo sai' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lỗi thiết bị IoT' })).toBeInTheDocument()
   })
 
   it('"Cần chú ý" ở Tổng quan có link mở thẳng từng báo cáo; tải lỗi thì không nói là an toàn', () => {
@@ -177,9 +184,14 @@ describe('Admin xử lý báo cáo "IoT đo sai"', () => {
   })
 
   it('tải danh sách lỗi thì báo và tải lại được', async () => {
-    http.get.mockRejectedValueOnce(new Error('500')).mockRejectedValueOnce(new Error('500'))
+    const ok = http.get.getMockImplementation()!
+    let fails = 2
+    http.get.mockImplementation(async (url: string, config) => {
+      if (url === '/iot/inspection-reports' && fails-- > 0) throw new Error('500')
+      return ok(url, config)
+    })
     renderReports()
-    fireEvent.click(screen.getByRole('button', { name: 'IoT đo sai' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lỗi thiết bị IoT' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Thử lại' }))
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Chờ xử lý (1)' })).toBeInTheDocument())
   })

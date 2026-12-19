@@ -34,3 +34,14 @@ export const repairableInspectionFaults = (
       f.inspection_outcome === 'fault_present' &&
       currentInspectionReport(reports?.filter((r) => r.fault_id === f.fault_id))?.diagnosis !== 'iot_measurement_fault'
   )
+
+/** "Node … · Server … · Mạch … · Tủ …", thiếu hết thì '-' */
+export const inspectionDeviceText = (r: IotInspectionReportItem): string =>
+  [
+    r.node_id && `Node ${r.node_id}`,
+    r.server_id && `Server ${r.server_id}`,
+    r.feeder_id && `Mạch ${r.feeder_id}`,
+    r.cabinet_id && `Tủ ${r.cabinet_id}`,
+  ]
+    .filter(Boolean)
+    .join(' · ') || '-'
