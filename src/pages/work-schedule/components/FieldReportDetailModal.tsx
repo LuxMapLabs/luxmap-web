@@ -38,6 +38,7 @@ import { parseLineStringWkt } from '../../../utils/gis-map/routeUtils'
 import { movePoleNode } from '../../../utils/work-schedule/gpsReportRoute'
 import { pickCurrentPoleEvidence } from '../../../utils/work-schedule/currentRoundEvidence'
 import { groupPhotosBy, groupPhotosByPole, splitPhotosByRound } from '../../../utils/work-schedule/photoGroups'
+import { IotInspectionConclusion } from '../../../components/IotInspectionConclusion'
 import { GisPreviewPopup } from './GisPreviewPopup'
 import { EvidenceImage } from './EvidenceImage'
 import { ReportNoteText } from './ReportNoteText'
@@ -1219,6 +1220,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                                 GPS: {f.location.lat.toFixed(6)}, {f.location.lng.toFixed(6)}
                               </div>
                             )}
+                            <IotInspectionConclusion reports={workOrderDetail?.inspection_reports} faultId={f.fault_id} />
                           </div>
                           <span
                             className={`px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 ${outcomeBadge.cls}`}

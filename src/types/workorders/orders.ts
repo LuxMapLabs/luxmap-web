@@ -4,6 +4,7 @@
  */
 import type { AgendaFlag, CancellationRequestStatus, DataSource, EvidenceKind, FaultStatus, FaultType, FixtureChangeAction, FixtureStatus, FixtureType, InspectionOutcome, MaintenanceStatus, ObservedLampState, SchedulingSuggestionKind, SchedulingSuggestionState, Severity, TaskKind, WorkOrderStatus } from '../common/enums'
 import type { AssetLocation } from '../common/base'
+import type { IotInspectionReportItem } from '../iot/inspection-reports'
 
 export interface AgendaWorkOrder {
     work_order_id: string | null
@@ -148,6 +149,8 @@ export interface EvidenceItemPagedResult {
 export interface FaultOutcomeRequest {
     fault_id?: string | null
     outcome?: InspectionOutcome
+    diagnosis?: 'circuit_fault' | 'iot_measurement_fault' | null
+    diagnosis_note?: string | null
 }
 
 export interface FeederRepairRequest {
@@ -435,6 +438,7 @@ export interface WorkOrderDetail {
     scheduled_date?: string | null
     completed_at?: string | null
     closed_at?: string | null
+    inspection_reports?: IotInspectionReportItem[]
     fixture_changes?: WorkOrderFixtureChangeItem[]
     segment_ids?: string[]
     maintenance_ids?: string[]

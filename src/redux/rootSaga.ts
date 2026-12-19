@@ -19,6 +19,7 @@ import superiorDashboardSaga from '../feature/dashboard/superiorDashboardSaga'
 import reportsSaga from '../feature/reports/reportsSaga'
 import iotBridgeSaga from '../feature/iot/iotBridgeSaga'
 import iotMonitorSaga from '../feature/iot/iotMonitorSaga'
+import inspectionReportSaga from '../feature/iot/inspectionReportSaga'
 import faultSaga from '../feature/faults/faultSaga'
 import importSaga from '../feature/assetImport/importSaga'
 
@@ -44,6 +45,7 @@ export default function* rootSaga() {
         fork(reportsSaga),
         fork(iotBridgeSaga),
         fork(iotMonitorSaga),
+        fork(inspectionReportSaga),
         fork(faultSaga),
         fork(importSaga),
     ])

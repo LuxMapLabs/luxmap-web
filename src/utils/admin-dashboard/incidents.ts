@@ -7,15 +7,16 @@ export const getUnreadFaultNotifications = (items: NotificationItem[]): Notifica
 
 /**
  * Đếm số mục cần chú ý trên Tổng quan Admin:
- * worker thất bại, worker bị kẹt, ổ cứng sắp đầy, sự cố phần cứng được báo chưa xem.
+ * worker thất bại, worker bị kẹt, ổ cứng sắp đầy, sự cố phần cứng được báo chưa xem, báo cáo IoT đo sai đang chờ.
  */
 export const getIncidentCount = (
   jobs: JobStatusItem[],
   storage?: StorageSummary,
-  faultNotificationCount = 0
+  faultNotificationCount = 0,
+  inspectionReportCount = 0
 ): number => {
   const failing = jobs.filter((j) => j.state === 'failing').length
   const stalled = jobs.filter((j) => j.state === 'stalled').length
   const diskLow = storage?.disk?.low ? 1 : 0
-  return failing + stalled + diskLow + faultNotificationCount
+  return failing + stalled + diskLow + faultNotificationCount + inspectionReportCount
 }

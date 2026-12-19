@@ -19,6 +19,7 @@ import superiorDashboardReducer from '../feature/dashboard/superiorDashboardSlic
 import reportsReducer from '../feature/reports/reportsSlice'
 import iotBridgeReducer from '../feature/iot/iotBridgeSlice'
 import iotMonitorReducer from '../feature/iot/iotMonitorSlice'
+import inspectionReportReducer from '../feature/iot/inspectionReportSlice'
 import faultReducer from '../feature/faults/faultSlice'
 import assetImportReducer from '../feature/assetImport/importSlice'
 
@@ -43,6 +44,7 @@ const rootReducer = combineReducers({
     reports: reportsReducer,
     iotBridge: iotBridgeReducer,
     iotMonitor: iotMonitorReducer,
+    inspectionReports: inspectionReportReducer,
     faults: faultReducer,
     assetImport: assetImportReducer,
 })

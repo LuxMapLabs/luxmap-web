@@ -42,6 +42,7 @@ import { pickCurrentPoleEvidence } from '../../../utils/work-schedule/currentRou
 import { useWaitUntilIdle } from '../../../hooks/work-schedule/useWaitUntilIdle'
 import { FAULT_TYPE_LABELS_VN } from '../../../utils/citizen-report/citizenReviewFormat'
 import { iotAnomalyLabel } from '../../../constants/iot'
+import { IotInspectionConclusion } from '../../../components/IotInspectionConclusion'
 import { FieldReportDetailModal } from './FieldReportDetailModal'
 import { EditScheduleModal } from './EditScheduleModal'
 import { CancelScheduleModal } from './CancelScheduleModal'
@@ -169,8 +170,8 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const editedGpsByWorkOrder = useSelector((state: RootState) => state.workSchedule.editedGpsByWorkOrder)
   const editedRouteByWorkOrder = useSelector((state: RootState) => state.workSchedule.editedRouteByWorkOrder)
 
-  // Trạng thái cục bộ khi duyệt kiểm tra
-  const [isInspectionApprovedLocal, setIsInspectionApprovedLocal] = useState(false)
+  // Đã bấm duyệt kiểm tra, dữ liệu phiếu mới chưa tải về
+  const [isInspectionVerifyRequested, setIsInspectionVerifyRequested] = useState(false)
 
   // State mở modal Duyệt báo cáo khảo sát (POST /verify)
   const [isSurveyVerifyModalOpen, setIsSurveyVerifyModalOpen] = useState(false)
@@ -182,6 +183,13 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   // Popup xác nhận duyệt phiếu sửa chữa (tóm tắt bộ đèn sẽ thay, cột chưa sửa được, lỗi theo cột)
   const [isRepairVerifyOpen, setIsRepairVerifyOpen] = useState(false)
   const isSubmitting = useSelector((state: RootState) => state.workSchedule.isSubmitting)
+  const actionError = useSelector((state: RootState) => state.workSchedule.actionError)
+  // Chỉ coi là đã duyệt khi máy chủ báo xong; bị lỗi thì trả lại nút để duyệt tiếp
+  const isApprovingInspection = isInspectionVerifyRequested && isSubmitting
+  const isInspectionApproved = isInspectionVerifyRequested && !isSubmitting && !actionError
+  useEffect(() => {
+    if (!isSubmitting && actionError) setIsInspectionVerifyRequested(false)
+  }, [isSubmitting, actionError])
   const verifyFixtureIssue = useSelector((state: RootState) => state.workSchedule.verifyFixtureIssue)
   useEffect(() => {
     if (!isOpen) setIsRepairVerifyOpen(false)
@@ -245,7 +253,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const waitUntilConflictResolved = useWaitUntilIdle(isResolvingConflict)
 
   useEffect(() => {
-    setIsInspectionApprovedLocal(false)
+    setIsInspectionVerifyRequested(false)
     if (caseItem) {
       const currentP = caseItem.phases[viewingPhaseIndex]
       const matNote =
@@ -392,7 +400,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
       : undefined) || currentPhase?.returnReason
 
   // Kiểm tra bước hiện tại đã được duyệt hay chưa
-  const isCurrentlyApproved = isInspectionApprovedLocal && currentPhase?.phaseType === 'inspection'
+  const isCurrentlyApproved = isInspectionApproved && currentPhase?.phaseType === 'inspection'
 
   // Kiểm tra cảnh báo quá hạn
   const overdueInfo = getPhaseOverdueInfo(
@@ -1664,6 +1672,10 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                         GPS: {f.location.lat.toFixed(6)}, {f.location.lng.toFixed(6)}
                                       </div>
                                     )}
+                                    <IotInspectionConclusion
+                                      reports={workOrderDetail.inspection_reports}
+                                      faultId={f.fault_id}
+                                    />
                                   </div>
                                   <span
                                     className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${outcomeBadge.cls}`}
@@ -2007,15 +2019,16 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
               {/* Giai đoạn 2: Kiểm tra */}
               {currentPhase.phaseType === 'inspection' && (
                 <>
-                  {isActivePhase && hasReport && !isCurrentPhaseVerified && !isInspectionApprovedLocal && (
+                  {isActivePhase && hasReport && !isCurrentPhaseVerified && !isInspectionApproved && (
                     <>
                       <button
                         type="button"
+                        disabled={isSubmitting}
                         onClick={() => {
                           setReturnReason('')
                           setIsReturnModalOpen(true)
                         }}
-                        className="flex items-center gap-1 px-3.5 py-2 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition cursor-pointer active:scale-95"
+                        className="flex items-center gap-1 px-3.5 py-2 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Yêu cầu kỹ sư hiện trường đo lại hoặc bổ sung báo cáo kiểm tra"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
@@ -2023,20 +2036,21 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       </button>
                       <button
                         type="button"
+                        disabled={isSubmitting}
                         onClick={() => {
                           onEndNormally(caseItem.code, 'Quản lý đã nghiệm thu đạt báo cáo kiểm tra.')
-                          setIsInspectionApprovedLocal(true)
+                          setIsInspectionVerifyRequested(true)
                         }}
-                        className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95"
+                        className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Duyệt báo cáo kiểm tra và xác nhận sự cố"
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>Duyệt báo cáo kiểm tra</span>
+                        <span>{isApprovingInspection ? 'Đang duyệt...' : 'Duyệt báo cáo kiểm tra'}</span>
                       </button>
                     </>
                   )}
 
-                  {(isInspectionApprovedLocal || canSpawnRepairFromInspection) &&
+                  {(isInspectionApproved || canSpawnRepairFromInspection) &&
                     (() => {
                       const detailFaults =
                         isCurrentPhaseDetail && workOrderDetail?.faults

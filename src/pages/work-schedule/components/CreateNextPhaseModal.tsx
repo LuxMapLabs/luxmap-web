@@ -1,7 +1,9 @@
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
 import React, { useState, useEffect } from 'react'
-import { X, Wrench, Search, Calendar, User, FileText, MapPin } from 'lucide-react'
+import { useSelector } from 'react-redux'
+import { X, Wrench, Search, Calendar, User, FileText, MapPin, Loader2 } from 'lucide-react'
+import type { RootState } from '../../../redux/rootReducer'
 import type { TaskKind } from '../../../types/common/enums'
 import type { WorkOrderAssignee, WorkOrderFaultDetail } from '../../../types/workorders/orders'
 import { formatSegmentDisplay } from '../../../utils/work-schedule/workScheduleUtils'
@@ -17,6 +19,7 @@ interface CreateNextPhaseModalProps {
   defaultPoleIds?: string[]
   targetNextPhaseType: 'inspection' | 'repair'
   assignees: WorkOrderAssignee[]
+  onRetryAssignees: () => void
   onClose: () => void
   onSubmit: (payload: {
     code: string
@@ -45,6 +48,7 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
   defaultPoleIds = [],
   targetNextPhaseType,
   assignees,
+  onRetryAssignees,
   onClose,
   onSubmit,
 }) => {
@@ -53,10 +57,15 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
   const { cabinetCode, feederCode } = useAssetCodes()
   const [assigneeId, setAssigneeId] = useState((assignees || [])[0]?.user_id || '')
   const [date, setDate] = useState(getTodayStr())
-  const [selectedPoleIds, setSelectedPoleIds] = useState<string[]>(defaultPoleIds)
+  // Cột lấy theo phiếu trước, form không cho sửa
+  const selectedPoleIds = defaultPoleIds
   const [selectedFaultIds, setSelectedFaultIds] = useState<string[]>([])
   const [materialsNote, setMaterialsNote] = useState('')
   const [notes, setNotes] = useState('')
+  // Form chỉ đóng khi máy chủ báo xong: khóa nút trong lúc gửi
+  const isSubmitting = useSelector((state: RootState) => state.workSchedule.isSubmitting)
+  const isLoadingAssignees = useSelector((state: RootState) => state.workSchedule.isLoadingAssignees)
+  const assigneesError = useSelector((state: RootState) => state.workSchedule.assigneesError)
 
   // Đồng bộ kỹ sư khi danh sách assignees tải xong từ API
   useEffect(() => {
@@ -69,21 +78,16 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setDate(getTodayStr())
-      const initialPoles =
-        defaultPoleIds && defaultPoleIds.length > 0
-          ? [...defaultPoleIds]
-          : []
-      setSelectedPoleIds(initialPoles)
       setSelectedFaultIds([])
       setMaterialsNote('')
       setNotes('')
     }
-  }, [isOpen, caseCode, defaultPoleIds])
+  }, [isOpen, caseCode])
 
   if (!isOpen) return null
 
   const isRepair = targetNextPhaseType === 'repair'
-  const effectivePoleIds = selectedPoleIds.length > 0 ? selectedPoleIds : defaultPoleIds
+  const selectedAssignee = assignees.find((a) => a.user_id === assigneeId)
   const normalizedSegment = (segment || '').trim()
   const hasSegment = Boolean(
     normalizedSegment && normalizedSegment !== '-' && normalizedSegment !== '—'
@@ -98,15 +102,15 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
     new Set(faults.map((f) => f.origin_node_id).filter((v): v is string => Boolean(v)))
   )
   const isIotTarget =
-    effectivePoleIds.length === 0 &&
+    selectedPoleIds.length === 0 &&
     !hasSegment &&
     (iotNodes.length > 0 || iotCabinets.length > 0 || iotFeeders.length > 0)
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    if (!selectedAssignee || isSubmitting) return
 
-    const selectedAssignee = assignees.find((a) => a.user_id === assigneeId)
-    const assigneeName = selectedAssignee?.full_name ? selectedAssignee.full_name.split(' (')[0] : 'Kỹ sư hiện trường'
+    const assigneeName = selectedAssignee.full_name ? selectedAssignee.full_name.split(' (')[0] : 'Kỹ sư hiện trường'
 
     onSubmit({
       code: caseCode,
@@ -270,7 +274,12 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
                 showTriggerBadge={false}
                 options={
                   assignees.length === 0
-                    ? [{ value: '', label: 'Chưa có kỹ sư thuộc địa bàn này' }]
+                    ? [
+                        {
+                          value: '',
+                          label: isLoadingAssignees ? 'Đang tải danh sách kỹ sư...' : 'Chưa có kỹ sư thuộc địa bàn này',
+                        },
+                      ]
                     : assignees.map((a) => ({
                         value: a.user_id || '',
                         label: a.full_name || a.user_id || '',
@@ -279,6 +288,14 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
                       }))
                 }
               />
+              {assigneesError && assignees.length === 0 && (
+                <p role="alert" className="text-[11px] font-semibold text-rose-600">
+                  {assigneesError}{' '}
+                  <button type="button" onClick={onRetryAssignees} className="underline cursor-pointer">
+                    Tải lại
+                  </button>
+                </p>
+              )}
             </div>
 
             {/* Ngày thực hiện */}
@@ -345,10 +362,18 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
             </button>
             <button
               type="submit"
-              className={`px-4 py-2 text-xs font-bold text-white rounded-xl shadow-xs transition cursor-pointer active:scale-98 ${isRepair ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-blue-600 hover:bg-blue-700'
+              disabled={!selectedAssignee || isSubmitting}
+              title={selectedAssignee ? undefined : 'Cần chọn kỹ sư hiện trường'}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white rounded-xl shadow-xs transition cursor-pointer active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed ${isRepair ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-blue-600 hover:bg-blue-700'
                 }`}
             >
-              ✓ Mở giai đoạn tiếp theo
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Đang tạo lịch...
+                </>
+              ) : (
+                '✓ Mở giai đoạn tiếp theo'
+              )}
             </button>
           </div>
         </form>

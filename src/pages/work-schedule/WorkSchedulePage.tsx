@@ -57,6 +57,7 @@ export const WorkSchedulePage: React.FC = () => {
     segmentNames,
     isLoadingWorkOrders,
     isSubmitting,
+    actionError,
   } = useSelector(
     // Chỉ lấy đúng các trường trang dùng: dữ liệu riêng của các popup (báo cáo, xem trước, phân lịch...)
     // cũng nằm trong slice này, lấy cả slice thì mỗi lần popup tải dữ liệu cả trang Lịch sẽ render lại.
@@ -73,6 +74,7 @@ export const WorkSchedulePage: React.FC = () => {
       segmentNames: state.workSchedule.segmentNames,
       isLoadingWorkOrders: state.workSchedule.isLoadingWorkOrders,
       isSubmitting: state.workSchedule.isSubmitting,
+      actionError: state.workSchedule.actionError,
     }),
     shallowEqual
   )
@@ -164,6 +166,18 @@ export const WorkSchedulePage: React.FC = () => {
     targetNextPhaseType: 'inspection' | 'repair'
     poleIds: string[]
   } | null>(null)
+  // Chỉ đóng form khi máy chủ báo tạo xong; bị từ chối thì giữ nguyên nội dung đã nhập
+  const pendingNextPhaseRef = useRef(false)
+  const closeNextPhaseModal = () => {
+    pendingNextPhaseRef.current = false
+    setIsNextPhaseModalOpen(false)
+    setNextPhaseContext(null)
+  }
+  useEffect(() => {
+    if (!pendingNextPhaseRef.current || isSubmitting) return
+    pendingNextPhaseRef.current = false
+    if (!actionError) closeNextPhaseModal()
+  }, [isSubmitting, actionError])
 
   const selectedCase = (cases || []).find((c) => c?.code === selectedCaseCode) || null
 
@@ -406,6 +420,7 @@ export const WorkSchedulePage: React.FC = () => {
       followUpPayload.fault_ids = payload.faultIds
     }
 
+    pendingNextPhaseRef.current = true
     dispatch(
       followUpWorkOrderRequest({
         parentWorkOrderId,
@@ -413,8 +428,6 @@ export const WorkSchedulePage: React.FC = () => {
         nextPhaseLabel: payload.nextPhaseType === 'repair' ? 'Sửa chữa' : 'Kiểm tra',
       })
     )
-    setIsNextPhaseModalOpen(false)
-    setNextPhaseContext(null)
   }
 
   // Xử lý Quản lý Yêu cầu làm lại (POST /api/v1/work-orders/{id}/return)
@@ -729,10 +742,8 @@ export const WorkSchedulePage: React.FC = () => {
         }
         targetNextPhaseType={nextPhaseContext?.targetNextPhaseType || targetNextPhaseType}
         assignees={assignees}
-        onClose={() => {
-          setIsNextPhaseModalOpen(false)
-          setNextPhaseContext(null)
-        }}
+        onRetryAssignees={() => dispatch(fetchAssigneesRequest(activeCommuneId || undefined))}
+        onClose={closeNextPhaseModal}
         onSubmit={handleNextPhaseSubmit}
       />
 
