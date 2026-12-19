@@ -12,7 +12,7 @@ import {
   fetchOpenMaintenanceOrders,
   fetchCitizenScreeningStatistics,
   fetchRepairTimelinessOrNull,
-  fetchOpenRepairOrders,
+  fetchOpenWorkOrders,
   sendDashboardReportEmail,
 } from './dashboardAPI'
 import assetAPI from '../assets/assetAPI'
@@ -56,9 +56,9 @@ import {
   fetchCitizenScreeningSuccess,
   fetchRepairSlaRequest,
   fetchRepairSlaSuccess,
-  fetchOpenRepairsRequest,
-  fetchOpenRepairsSuccess,
-  fetchOpenRepairsFailure,
+  fetchOpenOrdersRequest,
+  fetchOpenOrdersSuccess,
+  fetchOpenOrdersFailure,
   fetchReportScopeRequest,
   fetchReportScopeSuccess,
   fetchUnknownPolesRequest,
@@ -73,7 +73,10 @@ import {
   sendReportEmailRequest,
   sendReportEmailSuccess,
   sendReportEmailFailure,
+  fetchReportPeriodRequest,
+  fetchReportPeriodSuccess,
 } from './dashboardSlice'
+import { faultNight } from '../../utils/dashboard/reportPeriod'
 
 async function fetchIotSummarySafe(): Promise<IotDiagnosticSummaryItem[] | null> {
   try {
@@ -275,22 +278,17 @@ function* handleFetchRepairSla(action: ReturnType<typeof fetchRepairSlaRequest>)
 /** Số liệu theo tuyến của báo cáo PDF, tách khỏi số liệu dashboard đang hiển thị; phần nào lỗi thì `null` */
 function* handleFetchReportScope(action: ReturnType<typeof fetchReportScopeRequest>) {
   const segment_id = action.payload ?? undefined
-  const [citizenScreening, repairSla, openRepairs]: [
-    CitizenScreeningStatistics | null,
-    RepairTimelinessStatistics | null,
-    WorkOrderItem[] | null
-  ] = yield all([
-    call(fetchCitizenScreeningStatistics, { ...screeningWindow(new Date()), segment_id }),
+  const [repairSla, openOrders]: [RepairTimelinessStatistics | null, WorkOrderItem[] | null] = yield all([
     call(fetchRepairTimelinessOrNull, { segment_id }),
-    call(loadOpenRepairsOrNull, segment_id),
+    call(loadOpenOrdersOrNull, segment_id),
   ])
-  yield put(fetchReportScopeSuccess({ citizenScreening, repairSla, openRepairs }))
+  yield put(fetchReportScopeSuccess({ repairSla, openOrders }))
 }
 
-function* loadOpenRepairsOrNull(segment_id: string | undefined) {
+function* loadOpenOrdersOrNull(segment_id: string | undefined) {
   try {
     const orders: WorkOrderItem[] = yield* fetchAllPages<WorkOrderItem>(({ page, page_size }) =>
-      fetchOpenRepairOrders({ segment_id, page, page_size })
+      fetchOpenWorkOrders({ segment_id, page, page_size })
     )
     return orders
   } catch {
@@ -298,14 +296,14 @@ function* loadOpenRepairsOrNull(segment_id: string | undefined) {
   }
 }
 
-function* handleFetchOpenRepairs(action: ReturnType<typeof fetchOpenRepairsRequest>) {
+function* handleFetchOpenOrders(action: ReturnType<typeof fetchOpenOrdersRequest>) {
   try {
     const orders: WorkOrderItem[] = yield* fetchAllPages<WorkOrderItem>(({ page, page_size }) =>
-      fetchOpenRepairOrders({ segment_id: action.payload ?? undefined, page, page_size })
+      fetchOpenWorkOrders({ segment_id: action.payload ?? undefined, page, page_size })
     )
-    yield put(fetchOpenRepairsSuccess(orders))
+    yield put(fetchOpenOrdersSuccess(orders))
   } catch {
-    yield put(fetchOpenRepairsFailure())
+    yield put(fetchOpenOrdersFailure())
   }
 }
 
@@ -350,6 +348,41 @@ function* handleFetchUnknownPoles(action: ReturnType<typeof fetchUnknownPolesReq
   } catch {
     yield put(fetchUnknownPolesFailure())
   }
+}
+
+/**
+ * Sự cố phát hiện trong kỳ. Backend chưa lọc theo ngày nên đọc từ mới tới cũ, gặp sự cố trước đầu kỳ thì dừng.
+ * Lỗi ở bất kỳ trang nào cũng trả `null`, không trả danh sách thiếu.
+ */
+export async function loadPeriodFaults(from: string, to: string): Promise<FaultItem[] | null> {
+  const faults: FaultItem[] = []
+  for (let page = 1; ; page++) {
+    const items = await fetchFaultsListOrNull({
+      sort: '-detected_at',
+      data_source: ALL_FAULT_DATA_SOURCES,
+      page,
+      page_size: ASSET_PAGE_SIZE,
+    })
+    if (!items) return null
+    faults.push(...items.filter((f) => faultNight(f) >= from && faultNight(f) <= to))
+    const oldest = items[items.length - 1]
+    if (items.length < ASSET_PAGE_SIZE || (oldest && faultNight(oldest) < from)) return faults
+  }
+}
+
+function* handleFetchReportPeriod(action: ReturnType<typeof fetchReportPeriodRequest>) {
+  const { from, to, segmentId } = action.payload
+  const query = { from, to, segment_id: segmentId ?? undefined }
+  const [repair, screening, faults]: [
+    RepairTimelinessStatistics | null,
+    CitizenScreeningStatistics | null,
+    FaultItem[] | null
+  ] = yield all([
+    call(fetchRepairTimelinessOrNull, query),
+    call(fetchCitizenScreeningStatistics, query),
+    call(loadPeriodFaults, from, to),
+  ])
+  yield put(fetchReportPeriodSuccess({ repair, screening, faults }))
 }
 
 type MaintenanceStateSlice = { dashboard: { maintenance: DashboardMaintenance } }
@@ -495,7 +528,7 @@ export default function* dashboardSaga() {
   yield takeLeading(fetchDashboardIotRequest.type, handleFetchDashboardIot)
   yield takeLatest(fetchCitizenScreeningRequest.type, handleFetchCitizenScreening)
   yield takeLatest(fetchRepairSlaRequest.type, handleFetchRepairSla)
-  yield takeLatest(fetchOpenRepairsRequest.type, handleFetchOpenRepairs)
+  yield takeLatest(fetchOpenOrdersRequest.type, handleFetchOpenOrders)
   yield takeLatest(fetchReportScopeRequest.type, handleFetchReportScope)
   yield takeLatest(fetchUnknownPolesRequest.type, handleFetchUnknownPoles)
   yield takeLatest(fetchDashboardMaintenanceRequest.type, handleFetchDashboardMaintenance)
@@ -509,5 +542,6 @@ export default function* dashboardSaga() {
     ],
     handleMaintenanceChanged
   )
+  yield takeLatest(fetchReportPeriodRequest.type, handleFetchReportPeriod)
   yield takeLeading(sendReportEmailRequest.type, handleSendReportEmail)
 }

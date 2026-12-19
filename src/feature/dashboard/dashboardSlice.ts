@@ -16,6 +16,21 @@ import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyLis
 
 export type ReportEmailTarget = 'superiors' | 'self'
 
+export interface ReportPeriodRequest {
+  from: string
+  to: string
+  /** Tuyến đang lọc; `null` = toàn địa bàn */
+  segmentId: string | null
+}
+
+/** Số liệu theo kỳ của báo cáo PDF. Phần nào tải lỗi thì `null`. */
+export interface ReportPeriodData {
+  repair: RepairTimelinessStatistics | null
+  screening: CitizenScreeningStatistics | null
+  /** Sự cố phát hiện trong kỳ, mọi tuyến */
+  faults: FaultItem[] | null
+}
+
 export interface SendReportEmailPayload {
   file: Blob
   fileName: string
@@ -58,10 +73,9 @@ export interface DashboardReportScope {
   /** `all` hoặc segment_id; null khi chưa yêu cầu lần nào */
   scope: string | null
   isLoading: boolean
-  citizenScreening: CitizenScreeningStatistics | null
   repairSla: RepairTimelinessStatistics | null
   /** Phiếu sửa chữa chưa xong; null khi tải lỗi */
-  openRepairs: WorkOrderItem[] | null
+  openOrders: WorkOrderItem[] | null
 }
 
 /** Các phần số liệu tải riêng; phần nào lỗi thì giữ số cũ của phần đó */
@@ -115,10 +129,12 @@ export interface DashboardState {
   /** Lần tải gần nhất bị lỗi */
   repairSlaError: boolean
   /** Phiếu sửa chữa chưa xong của phạm vi đang lọc, tải khi mở hộp thoại "Sửa chữa đúng hạn" */
-  openRepairs: { items: WorkOrderItem[]; isLoading: boolean; error: boolean }
+  openOrders: { scope: string | null; items: WorkOrderItem[]; isLoaded: boolean; isLoading: boolean; error: boolean }
   reportScope: DashboardReportScope
   unknownPoles: DashboardUnknownPoles
   maintenance: DashboardMaintenance
+  /** `request` là kỳ đang tải hoặc đã tải xong; `data` null khi chưa tải xong */
+  reportPeriod: { request: ReportPeriodRequest | null; data: ReportPeriodData | null }
   /** Đích đang gửi báo cáo PDF qua email; null khi không gửi */
   reportEmailSending: ReportEmailTarget | null
   /** Kết quả lần gửi gần nhất (từng người nhận); xoá khi gửi lại hoặc đóng hộp thoại */
@@ -163,10 +179,11 @@ const initialState: DashboardState = {
   repairSla: null,
   repairSlaScope: null,
   repairSlaError: false,
-  openRepairs: { items: [], isLoading: false, error: false },
-  reportScope: { scope: null, isLoading: false, citizenScreening: null, repairSla: null, openRepairs: null },
+  openOrders: { scope: null, items: [], isLoaded: false, isLoading: false, error: false },
+  reportScope: { scope: null, isLoading: false, repairSla: null, openOrders: null },
   unknownPoles: { segmentId: null, locatedPoleIds: [], unlocatedPoleIds: [], busyPoleIds: [], isLoading: false, error: false },
   maintenance: { items: [], unknownCounts: null, cabinetNames: {}, orderStatuses: {}, isLoaded: false, isLoading: false, error: null },
+  reportPeriod: { request: null, data: null },
   reportEmailSending: null,
   reportEmailResult: null,
   reportEmailError: null,
@@ -293,22 +310,31 @@ const dashboardSlice = createSlice({
       state.repairSlaError = action.payload === null
     },
     /** payload: segment_id đang lọc, `null` = toàn địa bàn */
-    fetchOpenRepairsRequest: (state, _action: PayloadAction<string | null>) => {
-      state.openRepairs = { items: [], isLoading: true, error: false }
+    fetchOpenOrdersRequest: (state, action: PayloadAction<string | null>) => {
+      const scope = action.payload ?? 'all'
+      const same = state.openOrders.scope === scope
+      state.openOrders = {
+        scope,
+        items: same ? state.openOrders.items : [],
+        isLoaded: same && state.openOrders.isLoaded,
+        isLoading: true,
+        error: false,
+      }
     },
-    fetchOpenRepairsSuccess: (state, action: PayloadAction<WorkOrderItem[]>) => {
-      state.openRepairs = { items: action.payload, isLoading: false, error: false }
+    fetchOpenOrdersSuccess: (state, action: PayloadAction<WorkOrderItem[]>) => {
+      state.openOrders = { ...state.openOrders, items: action.payload, isLoaded: true, isLoading: false }
     },
-    fetchOpenRepairsFailure: (state) => {
-      state.openRepairs = { items: [], isLoading: false, error: true }
+    /** Giữ danh sách cũ của cùng phạm vi để thẻ KPI không mất số khi một lần làm mới bị lỗi */
+    fetchOpenOrdersFailure: (state) => {
+      state.openOrders = { ...state.openOrders, isLoading: false, error: true }
     },
     /** payload: segment_id của báo cáo, `null` = toàn địa bàn */
     fetchReportScopeRequest: (state, action: PayloadAction<string | null>) => {
-      state.reportScope = { scope: action.payload ?? 'all', isLoading: true, citizenScreening: null, repairSla: null, openRepairs: null }
+      state.reportScope = { scope: action.payload ?? 'all', isLoading: true, repairSla: null, openOrders: null }
     },
     fetchReportScopeSuccess: (
       state,
-      action: PayloadAction<Pick<DashboardReportScope, 'citizenScreening' | 'repairSla' | 'openRepairs'>>
+      action: PayloadAction<Pick<DashboardReportScope, 'repairSla' | 'openOrders'>>
     ) => {
       state.reportScope = { ...state.reportScope, ...action.payload, isLoading: false }
     },
@@ -349,6 +375,12 @@ const dashboardSlice = createSlice({
     },
     /** Hạn bảo dưỡng của một tủ / node vừa đổi ở trang khác: saga tải lại nếu Dashboard đã từng mở */
     dashboardMaintenanceChanged: () => {},
+    fetchReportPeriodRequest: (state, action: PayloadAction<ReportPeriodRequest>) => {
+      state.reportPeriod = { request: action.payload, data: null }
+    },
+    fetchReportPeriodSuccess: (state, action: PayloadAction<ReportPeriodData>) => {
+      state.reportPeriod.data = action.payload
+    },
     sendReportEmailRequest: (state, action: PayloadAction<SendReportEmailPayload>) => {
       state.reportEmailSending = action.payload.target
       state.reportEmailResult = null
@@ -380,9 +412,9 @@ export const {
   fetchCitizenScreeningSuccess,
   fetchRepairSlaRequest,
   fetchRepairSlaSuccess,
-  fetchOpenRepairsRequest,
-  fetchOpenRepairsSuccess,
-  fetchOpenRepairsFailure,
+  fetchOpenOrdersRequest,
+  fetchOpenOrdersSuccess,
+  fetchOpenOrdersFailure,
   fetchReportScopeRequest,
   fetchReportScopeSuccess,
   fetchUnknownPolesRequest,
@@ -392,6 +424,8 @@ export const {
   fetchDashboardMaintenanceSuccess,
   fetchDashboardMaintenanceFailure,
   dashboardMaintenanceChanged,
+  fetchReportPeriodRequest,
+  fetchReportPeriodSuccess,
   sendReportEmailRequest,
   sendReportEmailSuccess,
   sendReportEmailFailure,
