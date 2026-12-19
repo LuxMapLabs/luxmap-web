@@ -31,8 +31,9 @@ const renderCard = (faults: FaultItem[]) =>
       onSelectFault={vi.fn()}
       totalCount={faults.length}
       blackoutCount={0}
-      dimCount={0}
       offlineCount={faults.length}
+      unknownCount={0}
+      unknownPanel={null}
     />
     </Provider>
   )

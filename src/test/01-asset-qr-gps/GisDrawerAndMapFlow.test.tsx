@@ -247,12 +247,14 @@ describe('GIS Map Flow, Topology & Drawer Panel Test Suite (Task 1)', () => {
     })
 
     it('GisMapLegend render đầy đủ các chỉ mục chú giải và nhãn "Chưa quét"', () => {
-      render(<GisMapLegend />)
+      const { rerender } = render(<GisMapLegend hasDimPoles={false} />)
 
       // Chú giải bản đồ
       expect(screen.getByText('Chú giải bản đồ')).toBeInTheDocument()
       expect(screen.getByText('Cột đèn')).toBeInTheDocument()
       expect(screen.queryByText('Bình thường')).not.toBeInTheDocument()
+      expect(screen.queryByText('Đèn mờ')).not.toBeInTheDocument()
+      rerender(<GisMapLegend hasDimPoles />)
       expect(screen.getByText('Đèn mờ')).toBeInTheDocument()
       expect(screen.getByText('Hỏng')).toBeInTheDocument()
       expect(screen.getByText('Mạch điện')).toBeInTheDocument()
@@ -670,7 +672,7 @@ describe('GIS Map Flow, Topology & Drawer Panel Test Suite (Task 1)', () => {
 
   describe('2. Edge Cases - Dữ liệu rỗng, Thu gọn chú giải & Kiểm tra tính toàn vẹn 100%', () => {
     it('GisMapLegend có thể thu gọn và mở rộng lại mượt mà', () => {
-      render(<GisMapLegend />)
+      render(<GisMapLegend hasDimPoles={false} />)
 
       // Nút thu nhỏ chú thích
       const collapseBtn = screen.getByTitle('Thu nhỏ chú thích')

@@ -3,16 +3,24 @@ import React, { useState } from 'react'
 import { configureStore } from '@reduxjs/toolkit'
 import createSagaMiddleware from 'redux-saga'
 import { Provider } from 'react-redux'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import rootReducer from '../../redux/rootReducer'
 import faultSaga from '../../feature/faults/faultSaga'
 import { faultAPI } from '../../feature/faults/faultAPI'
 import { FaultSelector } from '../../pages/work-schedule/components/FaultSelector'
 import { PoleSelector } from '../../pages/work-schedule/components/PoleSelector'
+import { mapAPI } from '../../feature/map/mapAPI'
+import { fetchFixtureStatusOrNull } from '../../feature/dashboard/dashboardAPI'
 import type { FaultItem } from '../../types/faults/faults'
 
 vi.mock('../../hooks/assets/usePoleCode', () => ({
-  usePoleCode: () => (id?: string | null) => id || '',
+  usePoleCode: () => (id?: string | null) => (id === 'POLE-0120' ? 'H275A-06' : id || ''),
+}))
+vi.mock('../../feature/map/mapAPI', () => ({ mapAPI: { getPoles: vi.fn(async () => ({ features: [] })) } }))
+vi.mock('../../feature/dashboard/dashboardAPI', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../feature/dashboard/dashboardAPI')>()),
+  fetchFixtureStatusOrNull: vi.fn(async () => ({ as_of: null, group_by: [], rows: [] })),
 }))
 
 // 0,01 độ vĩ ≈ 1,1 km
@@ -51,7 +59,7 @@ const renderWithStore = (ui: React.ReactElement) => {
       getDefault({ serializableCheck: false, immutableCheck: false }).concat(saga),
   })
   saga.run(faultSaga)
-  return render(<Provider store={store}>{ui}</Provider>)
+  return render(<Provider store={store}><MemoryRouter>{ui}</MemoryRouter></Provider>)
 }
 
 let lastFaultIds: string[] = []
@@ -205,6 +213,72 @@ describe('Phiếu kiểm tra nhiều tuyến (PoleSelector)', () => {
   })
 })
 
+
+describe('Cột mất sáng / sáng yếu không chọn được vào phiếu', () => {
+  const servePoles = (poles: [string, 'out' | 'dim'][], totals: { out: number; dim: number }) => {
+    vi.mocked(mapAPI.getPoles).mockResolvedValue({
+      features: poles.map(([pole_id, fixture_status]) => ({ properties: { pole_id, segment_id: 'SEG-A', fixture_status } })),
+    } as never)
+    vi.mocked(fetchFixtureStatusOrNull).mockResolvedValue({ as_of: null, group_by: [], rows: [totals] } as never)
+  }
+  const faults = [
+    // Dân báo qua QR, trạng thái đèn của cột chưa đổi
+    fault('F-QR', 'SEG-A', 'POLE-0120', 10, { fault_status: 'detected', needs_inspection: true }),
+    fault('F-WO', 'SEG-A', 'POLE-WO', 10, { fault_status: 'in_progress', work_order_id: 'WO-9' }),
+    fault('F-OK', 'SEG-A', 'POLE-OK', 10),
+  ]
+
+  beforeEach(() => {
+    serveFaults(faults)
+    servePoles([['POLE-WO', 'out'], ['POLE-OK', 'out'], ['POLE-NONE', 'dim']], { out: 3, dim: 1 })
+  })
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    vi.mocked(mapAPI.getPoles).mockResolvedValue({ features: [] })
+    vi.mocked(fetchFixtureStatusOrNull).mockResolvedValue({ as_of: null, group_by: [], rows: [] })
+  })
+
+  it('phiếu kiểm tra: nêu lý do từng cột, cột dân báo có nhãn riêng, dòng "Đã chỉ định" ghi mã cột', async () => {
+    renderWithStore(<InspectionHarness />)
+    const list = within(await screen.findByRole('region', { name: 'Cột không chọn được' }))
+    expect(list.getByText('3 cột lỗi đèn không chọn được vào phiếu này')).toBeTruthy()
+    expect(list.getByText('POLE-WO').closest('li')!.textContent).toContain('Đã có phiếu WO-9')
+    expect(list.getByRole('link', { name: 'Xem phiếu WO-9' }).getAttribute('href')).toBe('/work-schedule?work_order=WO-9')
+    expect(list.getByText('POLE-OK').closest('li')!.textContent).toContain('lập phiếu Sửa chữa')
+    expect(list.getByText('POLE-NONE').closest('li')!.textContent).toContain('Chưa ghi nhận sự cố')
+    expect(list.getByText(/Còn 1 cột lỗi đèn chưa có vị trí GPS/)).toBeTruthy()
+
+    expect(screen.getByText('Dân báo, chưa khảo sát xác nhận')).toBeTruthy()
+    fireEvent.click(screen.getByText('H275A-06'))
+    expect(screen.getByText(/Đã chỉ định:/).textContent).toBe('Đã chỉ định: H275A-06')
+  })
+
+  it('phiếu sửa chữa: cột sửa được không bị liệt kê', async () => {
+    renderWithStore(<RepairHarness />)
+    const list = within(await screen.findByRole('region', { name: 'Cột không chọn được' }))
+    expect(list.queryByText('POLE-OK')).toBeNull()
+    expect(list.getByText('POLE-WO')).toBeTruthy()
+  })
+
+  it('tải lỗi thì báo riêng, vẫn chọn được sự cố và tải lại được', async () => {
+    vi.mocked(mapAPI.getPoles).mockRejectedValueOnce(new Error('500'))
+    renderWithStore(<RepairHarness />)
+    expect(await screen.findByText(/Chưa tải được các cột lỗi đèn khác/)).toBeTruthy()
+    expect(await screen.findByText('Cột POLE-OK')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Tải lại danh sách cột' }))
+    expect(await screen.findByText('POLE-NONE')).toBeTruthy()
+  })
+
+  it('hết sự cố chọn được nhưng còn cột chưa có sự cố: không báo là đã lên lịch hết', async () => {
+    vi.restoreAllMocks()
+    serveFaults([])
+    servePoles([['POLE-NONE', 'out']], { out: 1, dim: 0 })
+    renderWithStore(<RepairHarness />)
+    expect(await screen.findByText('Không có sự cố nào chọn được cho phiếu sửa chữa.')).toBeTruthy()
+    expect(screen.queryByText(/đã được lên lịch xử lý/)).toBeNull()
+  })
+})
 
 describe.each(['inspection', 'repair'])('Cảnh báo thủ công %s', (kind) => {
   afterEach(() => { cleanup(); vi.restoreAllMocks() })

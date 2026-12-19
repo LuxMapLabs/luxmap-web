@@ -3,6 +3,7 @@ import { ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
 import { Link } from 'react-router-dom'
 import { CalendarPlus, ChevronDown, Loader2 } from 'lucide-react'
 import { OpsCard } from '../../../components/ops/OpsCard'
+import type { SegmentFaultPlan } from '../../../utils/faults/faultyPoles'
 
 interface BarChartItem {
   id: string
@@ -20,6 +21,8 @@ interface DonutChartItem {
   color: string
 }
 
+type LampFaultType = 'lamp_out' | 'lamp_dim'
+
 interface LightingStatusCardProps {
   barChartData: BarChartItem[]
   donutChartData: DonutChartItem[]
@@ -29,7 +32,9 @@ interface LightingStatusCardProps {
   /** Tuyến đang tải cột chưa quét để mở form tạo lịch */
   loadingUnknownSegmentId: string | null
   onScheduleUnknown: (segmentId: string) => void
-  onScheduleFaults: (segmentId: string, faultType: 'lamp_out' | 'lamp_dim') => void
+  /** segment_id → việc cần làm với cột mất sáng / sáng yếu; null khi chưa tải được sự cố thì chỉ hiện số cột */
+  faultPlans: Record<string, Record<LampFaultType, SegmentFaultPlan>> | null
+  onFaultAction: (segmentId: string, faultType: LampFaultType, action: SegmentFaultPlan['action']) => void
   /** Cột thiếu GPS chưa gán tuyến: backend không cho lập phiếu GPS, phải gán tuyến trước */
   unassignedUnlocatedCount: number
 }
@@ -41,27 +46,63 @@ const SEGMENT_PARTS: { key: 'normal' | 'dim' | 'out' | 'unknown'; label: string;
   { key: 'unknown', label: 'Chưa quét', color: '#cbd5e1' },
 ]
 
-const CHIP_TONES = {
-  out: 'border-red-200 bg-red-50 text-red-700 hover:border-red-400 hover:bg-red-100',
-  dim: 'border-amber-200 bg-amber-50 text-amber-800 hover:border-amber-400 hover:bg-amber-100',
-  unknown: 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-400 hover:bg-slate-100',
+const FAULT_TONES = {
+  out: { chip: 'border-red-200 bg-red-50 text-red-700', button: 'border-red-200 hover:bg-red-100' },
+  dim: { chip: 'border-amber-200 bg-amber-50 text-amber-800', button: 'border-amber-200 hover:bg-amber-100' },
 }
 
-/** Số cột cần xử lý của một tuyến, bấm để tạo lịch cho các cột đó */
+const actionLabel = (action: SegmentFaultPlan['action']): string => {
+  if (action.kind === 'schedule') return `Tạo lịch ${action.poleCount} cột`
+  if (action.kind === 'survey') return 'Tạo phiếu khảo sát'
+  return action.workOrderIds.length > 1 ? `Xem ${action.workOrderIds.length} phiếu` : 'Xem phiếu'
+}
+
+const actionTitle = (action: SegmentFaultPlan['action']): string => {
+  if (action.kind === 'schedule') return `Tạo phiếu ${action.isRepair ? 'sửa chữa' : 'kiểm tra'} cho ${action.poleCount} cột`
+  if (action.kind === 'survey') return 'Có cột chưa ghi nhận sự cố, cần khảo sát để xác định cột hỏng'
+  return 'Các cột này đều đã có phiếu'
+}
+
+/** Số cột mất sáng / sáng yếu và nút xử lý; tách riêng vì số cột lập lịch được có thể khác số cột đang đếm */
+const FaultChip: React.FC<{
+  tone: keyof typeof FAULT_TONES
+  label: string
+  plan?: SegmentFaultPlan
+  onAction: (action: SegmentFaultPlan['action']) => void
+}> = ({ tone, label, plan, onAction }) => (
+  <span className={`inline-flex items-stretch overflow-hidden rounded-full border font-semibold ${FAULT_TONES[tone].chip}`}>
+    <span className="px-2.5 py-1">
+      {label}
+      {plan && plan.details.length > 0 && <span className="font-normal"> ({plan.details.join(', ')})</span>}
+    </span>
+    {plan && (
+      <button
+        type="button"
+        title={actionTitle(plan.action)}
+        onClick={() => onAction(plan.action)}
+        className={`inline-flex items-center gap-1 whitespace-nowrap border-l bg-white px-2.5 py-1 transition-colors cursor-pointer ${FAULT_TONES[tone].button}`}
+      >
+        {actionLabel(plan.action)}
+        {plan.action.kind !== 'view' && <CalendarPlus className="h-3 w-3" />}
+      </button>
+    )}
+  </span>
+)
+
+/** Số cột chưa quét của một tuyến, bấm để tạo lịch cho các cột đó */
 const ScheduleChip: React.FC<{
-  tone: keyof typeof CHIP_TONES
   title: string
   loading?: boolean
   onClick: () => void
   children: React.ReactNode
-}> = ({ tone, title, loading = false, onClick, children }) => (
+}> = ({ title, loading = false, onClick, children }) => (
   <button
     type="button"
     title={title}
     disabled={loading}
     aria-busy={loading}
     onClick={onClick}
-    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-semibold transition-colors cursor-pointer disabled:cursor-wait disabled:opacity-70 ${CHIP_TONES[tone]}`}
+    className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-600 transition-colors cursor-pointer hover:border-slate-400 hover:bg-slate-100 disabled:cursor-wait disabled:opacity-70"
   >
     {children}
     {loading ? <Loader2 className="h-3 w-3 animate-spin" /> : <CalendarPlus className="h-3 w-3" />}
@@ -80,7 +121,8 @@ export const LightingStatusCard: React.FC<LightingStatusCardProps> = ({
   totalPoles,
   loadingUnknownSegmentId,
   onScheduleUnknown,
-  onScheduleFaults,
+  faultPlans,
+  onFaultAction,
   unassignedUnlocatedCount,
 }) => {
   const hasData = totalPoles > 0
@@ -174,26 +216,23 @@ export const LightingStatusCard: React.FC<LightingStatusCardProps> = ({
                       <div className="flex flex-wrap items-center justify-end gap-1.5 text-xs text-slate-500 tabular-nums">
                         <span className="mr-0.5 shrink-0">{total} cột</span>
                         {seg.out > 0 && (
-                          <ScheduleChip
+                          <FaultChip
                             tone="out"
-                            title="Tạo lịch cho các sự cố mất sáng chưa có phiếu"
-                            onClick={() => onScheduleFaults(seg.id, 'lamp_out')}
-                          >
-                            {seg.out} mất sáng
-                          </ScheduleChip>
+                            label={`${seg.out} mất sáng`}
+                            plan={faultPlans?.[seg.id]?.lamp_out}
+                            onAction={(action) => onFaultAction(seg.id, 'lamp_out', action)}
+                          />
                         )}
                         {seg.dim > 0 && (
-                          <ScheduleChip
+                          <FaultChip
                             tone="dim"
-                            title="Tạo lịch cho các sự cố sáng yếu chưa có phiếu"
-                            onClick={() => onScheduleFaults(seg.id, 'lamp_dim')}
-                          >
-                            {seg.dim} sáng yếu
-                          </ScheduleChip>
+                            label={`${seg.dim} sáng yếu`}
+                            plan={faultPlans?.[seg.id]?.lamp_dim}
+                            onAction={(action) => onFaultAction(seg.id, 'lamp_dim', action)}
+                          />
                         )}
                         {seg.unknown > 0 && (
                           <ScheduleChip
-                            tone="unknown"
                             title="Tạo lịch cập nhật cho các cột chưa quét"
                             loading={loadingUnknownSegmentId === seg.id}
                             onClick={() => onScheduleUnknown(seg.id)}

@@ -369,7 +369,6 @@ export const CODE_MEANINGS: CodeMeaning[] = [
   { column: 'near_sensitive_poi', code: 'true', meaning: 'Gần điểm nhạy cảm' },
   { column: 'near_sensitive_poi', code: 'false', meaning: 'Không gần điểm nhạy cảm' },
   { column: 'initial_status', code: 'normal', meaning: 'Đèn sáng bình thường' },
-  { column: 'initial_status', code: 'dim', meaning: 'Đèn sáng mờ' },
   { column: 'initial_status', code: 'out', meaning: 'Đèn tắt' },
   { column: 'fixture_type', code: 'led_road_lamp', meaning: 'Đèn LED chiếu sáng đường' },
   { column: 'power_source', code: 'grid', meaning: 'Điện lưới' },

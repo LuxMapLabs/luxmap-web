@@ -68,6 +68,8 @@ import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
 import { EvidenceImage } from './EvidenceImage'
 import { ReportNoteText } from './ReportNoteText'
 import { RepairVerifyConfirmModal } from './RepairVerifyConfirmModal'
+import { RepairReportSummary } from './RepairReport'
+import { MaterialsLine } from './MaterialsLine'
 import { MaintenanceTargetList } from './MaintenanceTargetList'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
@@ -95,7 +97,6 @@ interface CaseDetailModalProps {
     scheduledDate: string
     dueDate: string
     newAssigneeId: string
-    materialsNote?: string
   }) => Promise<void>
   onCancelSchedule?: (reason: string) => Promise<void>
   onApproveCancellationReassign?: (params: {
@@ -177,9 +178,6 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const [isSurveyVerifyModalOpen, setIsSurveyVerifyModalOpen] = useState(false)
   const [surveyVerifyNote, setSurveyVerifyNote] = useState('Quản lý đã nghiệm thu đạt báo cáo khảo sát.')
 
-  // Vật tư kỹ sư thực tế đã dùng ở bước sửa chữa / bảo dưỡng (chỉ hiển thị, không gửi khi duyệt)
-  const [editedMaterialsNote, setEditedMaterialsNote] = useState('')
-
   // Popup xác nhận duyệt phiếu sửa chữa (tóm tắt bộ đèn sẽ thay, cột chưa sửa được, lỗi theo cột)
   const [isRepairVerifyOpen, setIsRepairVerifyOpen] = useState(false)
   const isSubmitting = useSelector((state: RootState) => state.workSchedule.isSubmitting)
@@ -256,12 +254,6 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
     setIsInspectionVerifyRequested(false)
     if (caseItem) {
       const currentP = caseItem.phases[viewingPhaseIndex]
-      const matNote =
-        (workOrderDetail && workOrderDetail.work_order_id === currentP?.workOrderId && workOrderDetail.materials_used) ||
-        currentP?.report?.usedMaterialsNote ||
-        ''
-      setEditedMaterialsNote(matNote)
-
       if (currentP?.workOrderId) {
         dispatch(
           fetchCasePreviewRequest({
@@ -336,6 +328,9 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const effectiveSuggestedMaterials =
     (isCurrentPhaseDetail && workOrderDetail?.materials_note) ||
     currentPhase?.report?.suggestedMaterialsNote
+  const effectiveUsedMaterials =
+    (isCurrentPhaseDetail && workOrderDetail?.materials_used) ||
+    currentPhase?.report?.usedMaterialsNote
 
   const effectiveQrPdfFiles =
     isCurrentPhaseDetail && workOrderDetail?.attachments
@@ -1542,6 +1537,17 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       ⏳ Kỹ sư hiện trường đang thực hiện nhiệm vụ, chưa gửi báo cáo tọa độ GPS.
                     </div>
                   )
+                ) : hasPhaseReport && currentPhase.phaseType === 'repair' ? (
+                  <RepairReportSummary
+                    note={effectiveReportNote}
+                    faults={(isCurrentPhaseDetail && workOrderDetail?.faults) || []}
+                    fixtureChanges={(isCurrentPhaseDetail && workOrderDetail?.fixture_changes) || []}
+                    evidence={previewEvidence}
+                    isVerified={effectiveRawStatus === 'verified'}
+                    materialsPlanned={effectiveSuggestedMaterials}
+                    materialsUsed={effectiveUsedMaterials}
+                    onOpenReport={() => setIsFieldReportModalOpen(true)}
+                  />
                 ) : hasPhaseReport ? (
                   <div className="flex flex-col gap-3">
                     {currentPhase.phaseType === 'survey' && (
@@ -1586,27 +1592,13 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       workOrderDetail.faults.length > 0 && (
                         <div className="flex flex-col gap-2">
                           <span className="text-[11px] font-bold text-indigo-800">
-                            {currentPhase.phaseType === 'inspection'
-                              ? `Kết quả kiểm tra từng sự cố từ Kỹ sư (${workOrderDetail.faults.length}):`
-                              : `Danh sách sự cố thực hiện sửa chữa (${workOrderDetail.faults.length}):`}
+                            Kết quả kiểm tra từng sự cố từ Kỹ sư ({workOrderDetail.faults.length}):
                           </span>
                           <div className="flex flex-col gap-1.5">
                             {workOrderDetail.faults.map((f) => {
                               const outcome = f.inspection_outcome
                               const outcomeBadge =
-                                currentPhase.phaseType === 'repair'
-                                  ? effectiveRawStatus === 'verified' ||
-                                    f.fault_status === 'resolved' ||
-                                    f.fault_status === 'verified'
-                                    ? {
-                                        label: '✓ Đã khắc phục',
-                                        cls: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-                                      }
-                                    : {
-                                        label: 'Đã sửa chữa (Chờ duyệt)',
-                                        cls: 'bg-blue-100 text-blue-800 border-blue-200',
-                                      }
-                                  : outcome === 'fault_present'
+                                outcome === 'fault_present'
                                   ? {
                                       label: 'Xác nhận có sự cố',
                                       cls: 'bg-rose-100 text-rose-800 border-rose-200',
@@ -1686,13 +1678,6 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                               )
                             })}
                           </div>
-                          {workOrderDetail.materials_used &&
-                            currentPhase.phaseType !== 'repair' && (
-                              <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-[11px] text-emerald-900">
-                                <strong>Vật tư kỹ sư đã sử dụng:</strong>{' '}
-                                {workOrderDetail.materials_used}
-                              </div>
-                            )}
                         </div>
                       )}
 
@@ -1770,35 +1755,8 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       return null
                     })()}
 
-                    {/* Vật tư / Thiết bị Quản lý chỉ định mang theo */}
-                    {effectiveSuggestedMaterials && currentPhase.phaseType !== 'survey' && (
-                      <div className="p-3 bg-amber-50/70 border border-amber-200/90 rounded-xl text-xs flex flex-col gap-1">
-                        <span className="font-extrabold text-amber-900 flex items-center gap-1.5">
-                          <Wrench className="w-3.5 h-3.5 text-amber-700" />
-                          Vật tư / Thiết bị Quản lý chỉ định mang theo:
-                        </span>
-                        <p className="text-slate-800 font-medium">
-                          {effectiveSuggestedMaterials}
-                        </p>
-                      </div>
-                    )}
-
-                    {/* Vật tư thực tế đã thay tại hiện trường (ở bước Sửa chữa: Báo cáo gốc từ Kỹ sư) */}
-                    {(currentPhase.phaseType === 'repair' || currentPhase.phaseType === 'maintenance') && (
-                      <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl flex flex-col gap-1 text-xs">
-                        <span className="font-extrabold text-emerald-950 flex items-center gap-1.5">
-                          <Wrench className="w-3.5 h-3.5 text-emerald-700" />
-                          {currentPhase.phaseType === 'maintenance'
-                            ? 'Vật tư Kỹ sư đã sử dụng khi bảo dưỡng:'
-                            : 'Vật tư Kỹ sư thực tế đã thay tại hiện trường:'}
-                        </span>
-                        <p className="text-slate-800 font-medium">
-                          {editedMaterialsNote ||
-                            (currentPhase.phaseType === 'maintenance'
-                              ? 'Kỹ sư không ghi nhận vật tư sử dụng'
-                              : 'Kỹ sư không ghi nhận vật tư thay thế')}
-                        </p>
-                      </div>
+                    {currentPhase.phaseType !== 'survey' && (
+                      <MaterialsLine planned={effectiveSuggestedMaterials} used={effectiveUsedMaterials} />
                     )}
                   </div>
                 ) : overdueInfo.isOverdue ? (

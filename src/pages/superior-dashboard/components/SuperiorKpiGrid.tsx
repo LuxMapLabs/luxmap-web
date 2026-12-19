@@ -134,7 +134,12 @@ export const SuperiorKpiGrid: React.FC<SuperiorKpiGridProps> = ({
         </div>
         <div className="mt-2.5 flex items-center justify-between text-[11.5px] text-slate-500">
           <span>
-            Sáng yếu <strong className="text-amber-600">{data.dimCount}</strong> · Tắt{' '}
+            {data.dimCount > 0 && (
+              <>
+                Sáng yếu <strong className="text-amber-600">{data.dimCount}</strong> ·{' '}
+              </>
+            )}
+            Tắt{' '}
             <strong className="text-rose-500">{data.outCount}</strong>
           </span>
           <span>Chưa quét {data.unknownCount}</span>

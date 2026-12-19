@@ -314,7 +314,7 @@ export const SuperiorDashboardPage: React.FC = () => {
         { name: 'Sáng yếu / Suy giảm', value: filteredFaults.filter((f) => String(f.fault_type).includes('dim')).length, color: '#F2C46B' },
         { name: 'Mất điện / Mất pha', value: filteredFaults.filter((f) => String(f.fault_type).includes('outage')).length, color: '#E27474' },
         { name: 'Mất tín hiệu kết nối', value: filteredFaults.filter((f) => String(f.fault_type).includes('offline')).length, color: '#64748b' },
-      ],
+      ].filter((item) => item.name !== 'Sáng yếu / Suy giảm' || item.value > 0),
       aiPct: Math.round((aiCount / total) * 100),
       iotPct: Math.round((iotCount / total) * 100),
       citizenPct: Math.round((qrCount / total) * 100),

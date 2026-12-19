@@ -5,6 +5,7 @@ import type { MaintenanceDueItem } from '../../types/assets/maintenance-due'
 import type { WorkOrderStatus } from '../../types/common/enums'
 import type { WarrantyList } from '../../types/statistics/warranty'
 import type { FaultItem } from '../../types/faults/faults'
+import type { FaultyPole } from '../../utils/faults/faultyPoles'
 import type { FixtureStatusRow } from '../../types/statistics/fixture-status'
 import type { IotDiagnosticSummaryItem } from '../../types/iot/diagnostics'
 import type { IotServerStatus } from '../../types/iot/servers'
@@ -13,6 +14,7 @@ import type { RepairTimelinessStatistics } from '../../types/statistics/repair-t
 import type { ReportEmailResult } from '../../types/statistics/report-email'
 import type { WorkOrderItem } from '../../types/workorders/orders'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
+import type { UnknownPole } from '../../utils/dashboard/unknownPoles'
 
 export type ReportEmailTarget = 'superiors' | 'self'
 
@@ -53,6 +55,15 @@ export interface DashboardUnknownPoles {
   error: boolean
 }
 
+/** Mọi cột chưa quét của địa bàn, cho tab "Cột chưa quét"; chỉ tải khi mở tab */
+export interface DashboardUnknownPoleList {
+  poles: UnknownPole[]
+  /** Đã tải được ít nhất một lần */
+  isLoaded: boolean
+  isLoading: boolean
+  error: boolean
+}
+
 /** Số liệu theo tuyến của báo cáo PDF: tách riêng để chọn tuyến trong báo cáo không làm đổi dashboard */
 export interface DashboardReportScope {
   /** `all` hoặc segment_id; null khi chưa yêu cầu lần nào */
@@ -83,6 +94,8 @@ export interface DashboardState {
   faultsList: FaultItem[]
   /** statistics/fixture-status (group_by=segment): số cột theo trạng thái, tính ở backend */
   fixtureStatusRows: FixtureStatusRow[]
+  /** Từng cột mất sáng / sáng yếu đã có GPS, để đối chiếu với sự cố và phiếu; null khi chưa tải được */
+  faultyPoles: FaultyPole[] | null
   /** Tổng hợp chẩn đoán IoT từ GET /iot/diagnostics/summary */
   iotSummary: IotDiagnosticSummaryItem[]
   /** Trạng thái gateway IoT từ GET /iot/servers */
@@ -118,6 +131,7 @@ export interface DashboardState {
   openRepairs: { items: WorkOrderItem[]; isLoading: boolean; error: boolean }
   reportScope: DashboardReportScope
   unknownPoles: DashboardUnknownPoles
+  unknownPoleList: DashboardUnknownPoleList
   maintenance: DashboardMaintenance
   /** Đích đang gửi báo cáo PDF qua email; null khi không gửi */
   reportEmailSending: ReportEmailTarget | null
@@ -149,6 +163,7 @@ const initialState: DashboardState = {
   },
   faultsList: [],
   fixtureStatusRows: [],
+  faultyPoles: null,
   iotSummary: [],
   iotServers: [],
   segmentFeederMap: {},
@@ -166,6 +181,7 @@ const initialState: DashboardState = {
   openRepairs: { items: [], isLoading: false, error: false },
   reportScope: { scope: null, isLoading: false, citizenScreening: null, repairSla: null, openRepairs: null },
   unknownPoles: { segmentId: null, locatedPoleIds: [], unlocatedPoleIds: [], busyPoleIds: [], isLoading: false, error: false },
+  unknownPoleList: { poles: [], isLoaded: false, isLoading: false, error: false },
   maintenance: { items: [], unknownCounts: null, cabinetNames: {}, orderStatuses: {}, isLoaded: false, isLoading: false, error: null },
   reportEmailSending: null,
   reportEmailResult: null,
@@ -192,6 +208,7 @@ export interface FetchDashboardSuccessPayload extends FetchDashboardIotSuccessPa
   segments: SegmentListItem[] | null
   warranty: WarrantyList | null
   fixtureStatusRows: FixtureStatusRow[] | null
+  faultyPoles: FaultyPole[] | null
   segmentFeederMap: Record<string, string[]> | null
 }
 
@@ -244,6 +261,8 @@ const dashboardSlice = createSlice({
       applyPart(state, 'fixtures', action.payload.fixtureStatusRows, (rows) => {
         state.fixtureStatusRows = rows
       })
+      // Lỗi thì bỏ danh sách cũ, không giải thích số cột mới bằng danh sách của lượt tải trước
+      state.faultyPoles = action.payload.faultyPoles
       applyPart(state, 'feeders', action.payload.segmentFeederMap, (map) => {
         state.segmentFeederMap = map
       })
@@ -333,6 +352,18 @@ const dashboardSlice = createSlice({
       state.unknownPoles.isLoading = false
       state.unknownPoles.error = true
     },
+    fetchUnknownPoleListRequest: (state) => {
+      state.unknownPoleList.isLoading = true
+      state.unknownPoleList.error = false
+    },
+    fetchUnknownPoleListSuccess: (state, action: PayloadAction<UnknownPole[]>) => {
+      state.unknownPoleList = { poles: action.payload, isLoaded: true, isLoading: false, error: false }
+    },
+    /** Làm mới lỗi thì giữ danh sách của lần tải trước */
+    fetchUnknownPoleListFailure: (state) => {
+      state.unknownPoleList.isLoading = false
+      state.unknownPoleList.error = true
+    },
     fetchDashboardMaintenanceRequest: (state) => {
       state.maintenance.isLoading = true
     },
@@ -388,6 +419,9 @@ export const {
   fetchUnknownPolesRequest,
   fetchUnknownPolesSuccess,
   fetchUnknownPolesFailure,
+  fetchUnknownPoleListRequest,
+  fetchUnknownPoleListSuccess,
+  fetchUnknownPoleListFailure,
   fetchDashboardMaintenanceRequest,
   fetchDashboardMaintenanceSuccess,
   fetchDashboardMaintenanceFailure,

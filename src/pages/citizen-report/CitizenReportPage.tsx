@@ -25,7 +25,6 @@ import type { CitizenReportKind } from '../../types/common/enums'
 import {
   LightbulbOff,
   AlertTriangle,
-  ZapOff,
   HelpCircle,
   Camera,
   Plus,
@@ -57,13 +56,6 @@ const FAULT_OPTIONS: readonly FaultOptionItem[] = [
     title: 'Đèn tắt hoàn toàn / Mất chiếu sáng',
     desc: 'Đèn tắt hẳn vào ban đêm',
     icon: LightbulbOff,
-  },
-  {
-    id: 'lamp_dim',
-    kind: 'lamp_dim',
-    title: 'Đèn sáng yếu / Chập chờn',
-    desc: 'Sáng mờ hoặc nhấp nháy',
-    icon: ZapOff,
   },
   {
     id: 'pole_damaged',

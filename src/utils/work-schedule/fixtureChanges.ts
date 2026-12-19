@@ -1,5 +1,5 @@
 import type { FixtureChangeAction, WorkOrderStatus } from '../../types/common/enums'
-import type { WorkOrderFixtureChangeItem } from '../../types/workorders/orders'
+import type { WorkOrderFaultDetail, WorkOrderFixtureChangeItem } from '../../types/workorders/orders'
 
 /**
  * Khai báo bộ đèn trong báo cáo sửa chữa (REPAIR-FIXTURE-CHANGES, RFC-1..15).
@@ -103,6 +103,20 @@ export function summarizeFixtureChanges(items?: WorkOrderFixtureChangeItem[] | n
     repairedInPlace: list.filter((i) => i.action === 'repaired_in_place').length,
     notFixed: list.filter((i) => i.action === 'not_fixed'),
   }
+}
+
+/** Kết quả sửa một sự cố. Cột kỹ sư khai "Chưa sửa được" thì sự cố vẫn mở, kể cả khi phiếu đã duyệt. */
+export function repairFaultResult(
+  fault: Pick<WorkOrderFaultDetail, 'pole_id' | 'fault_status'>,
+  changes: WorkOrderFixtureChangeItem[],
+  isVerified: boolean
+): { label: string; cls: string } {
+  if (fault.pole_id && changes.some((c) => c.pole_id === fault.pole_id && c.action === 'not_fixed')) {
+    return { label: 'Chưa sửa được', cls: 'bg-rose-100 text-rose-800 border-rose-200' }
+  }
+  return isVerified || fault.fault_status === 'resolved' || fault.fault_status === 'verified'
+    ? { label: 'Đã khắc phục', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' }
+    : { label: 'Đã sửa, chờ duyệt', cls: 'bg-blue-100 text-blue-800 border-blue-200' }
 }
 
 /**

@@ -1,6 +1,7 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import type { FaultItem, FaultAdminReportResult, FaultAdminReportState } from '../../types/faults/faults'
 import type { GetFaultsFilter } from './faultAPI'
+import type { FaultyPole } from '../../utils/faults/faultyPoles'
 
 /**
  * Danh sách sự cố theo từng nơi dùng (key), để các bộ chọn cùng mở trên một form
@@ -15,8 +16,20 @@ export interface FaultListEntry {
   error: string | null
 }
 
+/** Cột mất sáng / sáng yếu của một tuyến cùng mọi sự cố còn mở của tuyến, cho form tạo phiếu */
+export interface FaultyPolesEntry {
+  poles: FaultyPole[]
+  faults: FaultItem[]
+  /** Cột mất sáng / sáng yếu chưa có GPS nên không có trong `poles` */
+  unlocatedCount: number
+  isLoading: boolean
+  error: boolean
+}
+
 export interface FaultState {
   lists: Record<string, FaultListEntry>
+  /** segment_id → cột mất sáng / sáng yếu của tuyến */
+  faultyPoles: Record<string, FaultyPolesEntry>
   /** Chi tiết các sự cố theo danh sách mã (popup xem sự cố của một đề xuất phân lịch) */
   details: {
     requestKey: string
@@ -48,6 +61,7 @@ export interface FaultState {
 
 const initialState: FaultState = {
   lists: {},
+  faultyPoles: {},
   details: {
     requestKey: '',
     faults: [],
@@ -113,6 +127,21 @@ export const faultSlice = createSlice({
     },
     clearFaultList(state, action: PayloadAction<string>) {
       delete state.lists[action.payload]
+    },
+
+    /** payload: segment_id */
+    fetchFaultyPolesRequest(state, action: PayloadAction<string>) {
+      state.faultyPoles[action.payload] = { poles: [], faults: [], unlocatedCount: 0, isLoading: true, error: false }
+    },
+    fetchFaultyPolesSuccess(
+      state,
+      action: PayloadAction<{ segmentId: string } & Pick<FaultyPolesEntry, 'poles' | 'faults' | 'unlocatedCount'>>
+    ) {
+      const { segmentId, ...data } = action.payload
+      state.faultyPoles[segmentId] = { ...data, isLoading: false, error: false }
+    },
+    fetchFaultyPolesFailure(state, action: PayloadAction<string>) {
+      state.faultyPoles[action.payload] = { poles: [], faults: [], unlocatedCount: 0, isLoading: false, error: true }
     },
 
     fetchFaultDetailsRequest(state, action: PayloadAction<string[]>) {
@@ -212,6 +241,9 @@ export const {
   fetchFaultListSuccess,
   fetchFaultListFailure,
   clearFaultList,
+  fetchFaultyPolesRequest,
+  fetchFaultyPolesSuccess,
+  fetchFaultyPolesFailure,
   fetchFaultDetailsRequest,
   fetchFaultDetailsSuccess,
   clearFaultDetails,

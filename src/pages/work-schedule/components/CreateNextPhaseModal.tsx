@@ -27,7 +27,6 @@ interface CreateNextPhaseModalProps {
     date: string
     assigneeId: string
     assigneeName: string
-    materialsNote?: string
     notes?: string
     poleIds?: string[]
     faultIds?: string[]
@@ -60,7 +59,6 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
   // Cột lấy theo phiếu trước, form không cho sửa
   const selectedPoleIds = defaultPoleIds
   const [selectedFaultIds, setSelectedFaultIds] = useState<string[]>([])
-  const [materialsNote, setMaterialsNote] = useState('')
   const [notes, setNotes] = useState('')
   // Form chỉ đóng khi máy chủ báo xong: khóa nút trong lúc gửi
   const isSubmitting = useSelector((state: RootState) => state.workSchedule.isSubmitting)
@@ -79,7 +77,6 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
     if (isOpen) {
       setDate(getTodayStr())
       setSelectedFaultIds([])
-      setMaterialsNote('')
       setNotes('')
     }
   }, [isOpen, caseCode])
@@ -118,7 +115,6 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
       date,
       assigneeId,
       assigneeName,
-      materialsNote: isRepair ? materialsNote : undefined,
       notes,
       poleIds: !isRepair ? selectedPoleIds : undefined,
       faultIds: isRepair ? selectedFaultIds : undefined,
@@ -317,23 +313,6 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
                 onSwitchToTomorrow={(tomorrow) => setDate(tomorrow)}
               />
             </div>
-
-            {/* GHI CHÚ VẬT TƯ (NẾU LÀ SỬA CHỮA) - QUẢN LÝ TỰ NHẬP */}
-            {isRepair && (
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                  <Wrench className="w-3.5 h-3.5 text-emerald-600" />
-                  Ghi chú thiết bị & vật tư mang theo (Quản lý tự do nhập):
-                </label>
-                <textarea
-                  rows={2}
-                  value={materialsNote}
-                  onChange={(e) => setMaterialsNote(e.target.value)}
-                  placeholder="Ví dụ: 02 bóng LED 100W Rạng Đông, 01 aptomat 16A..."
-                  className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-            )}
 
             {/* Ghi chú kỹ thuật */}
             <div className="flex flex-col gap-1.5">

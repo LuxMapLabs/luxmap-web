@@ -11,6 +11,7 @@ import {
   fetchRepairSlaRequest,
   fetchOpenRepairsRequest,
   fetchUnknownPolesRequest,
+  fetchUnknownPoleListRequest,
   fetchDashboardMaintenanceRequest,
 } from '../../feature/dashboard/dashboardSlice'
 import type { FaultItem } from '../../types/faults/faults'
@@ -34,7 +35,8 @@ import { MaintenanceTableCard, type MaintenancePrefill } from './components/Main
 import { MaintenanceCreateDialog } from './components/MaintenanceCreateDialog'
 import { OpsCard } from '../../components/ops/OpsCard'
 import { OpsTabs } from '../../components/ops/OpsTabs'
-import { FaultsTableCard } from './components/FaultsTableCard'
+import { FaultsTableCard, type FaultsTab } from './components/FaultsTableCard'
+import { UnknownPolesPanel } from './components/UnknownPolesPanel'
 import { UrgentFaultsCard } from './components/UrgentFaultsCard'
 import { OverdueRepairsModal } from './components/OverdueRepairsModal'
 import { DataIssueBanner } from './components/DataIssueBanner'
@@ -49,7 +51,8 @@ import { listOverdueRepairs, summarizeRepairSla } from '../../utils/dashboard/re
 import { workOrderPath } from '../../utils/assets/maintenanceWorkOrder'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 import { MAINTENANCE_SOON_DAYS, countMaintenanceDue } from '../../utils/dashboard/maintenanceList'
-import { isAdminHandledFault, isOpenFault } from '../../utils/faults/adminReport'
+import { isAdminHandledFault } from '../../utils/faults/adminReport'
+import { planSegmentFaults, type SegmentFaultPlan } from '../../utils/faults/faultyPoles'
 import { getLocalTodayYmd } from '../../utils/work-schedule/scheduleRules'
 
 export const CITIZEN_SCREENING_REFRESH_MS = 60_000
@@ -71,6 +74,7 @@ export const ManagerDashboardPage: React.FC = () => {
   const {
     segmentsList,
     faultsList,
+    faultyPoles,
     iotServers,
     unlocatedPoles,
     iotLastUpdated,
@@ -82,6 +86,8 @@ export const ManagerDashboardPage: React.FC = () => {
     repairSlaError,
     openRepairs,
     unknownPoles,
+    unknownPoleList,
+    fixtureStatusRows,
     maintenance,
     parts,
     loading,
@@ -99,7 +105,7 @@ export const ManagerDashboardPage: React.FC = () => {
     openFaultKpis,
     urgentFaults,
   } = useSegmentDashboardData(selectedSegment)
-  const [faultTab, setFaultTab] = useState<'all' | 'blackout' | 'dim' | 'offline'>('all')
+  const [faultTab, setFaultTab] = useState<FaultsTab>('all')
   const [warrantyTab, setWarrantyTab] = useState<WarrantyFilter>('all')
 
   const [careTab, setCareTab] = useState<'maintenance' | 'warranty'>('maintenance')
@@ -365,7 +371,7 @@ export const ManagerDashboardPage: React.FC = () => {
   const donutChartData = useMemo(() => {
     return [
       { name: 'Bình thường', value: fixtureKpis.totalNormal, color: '#10b981' },
-      { name: 'Sáng yếu', value: fixtureKpis.totalDim, color: '#f59e0b' },
+      ...(fixtureKpis.totalDim > 0 ? [{ name: 'Sáng yếu', value: fixtureKpis.totalDim, color: '#f59e0b' }] : []),
       { name: 'Mất sáng', value: fixtureKpis.totalOut, color: '#ef4444' },
       { name: 'Chưa quét', value: fixtureKpis.totalUnknown, color: '#cbd5e1' },
     ]
@@ -379,26 +385,44 @@ export const ManagerDashboardPage: React.FC = () => {
 
   const faultTypeCounts = useMemo(() => countFaultTypes(segmentFaults), [segmentFaults])
 
-  // Bấm "mất sáng" / "sáng yếu" của một tuyến: mở form chọn sẵn mọi sự cố loại đó chưa có phiếu
-  const handleScheduleSegmentFaults = (segmentId: string, faultType: 'lamp_out' | 'lamp_dim') => {
+  // Cột mất sáng / sáng yếu của từng tuyến: bao nhiêu cột đã có phiếu, bao nhiêu cột lập lịch được ngay
+  const faultPlans = useMemo(() => {
+    if (!parts.faults.isLoaded) return null
+    return Object.fromEntries(
+      barChartData.map(({ id }) => [
+        id,
+        {
+          lamp_out: planSegmentFaults(id, 'lamp_out', faultsList, faultyPoles),
+          lamp_dim: planSegmentFaults(id, 'lamp_dim', faultsList, faultyPoles),
+        },
+      ])
+    )
+  }, [parts.faults.isLoaded, barChartData, faultsList, faultyPoles])
+
+  // Nút cạnh số cột mất sáng / sáng yếu của một tuyến
+  const handleSegmentFaultAction = (
+    segmentId: string,
+    faultType: 'lamp_out' | 'lamp_dim',
+    action: SegmentFaultPlan['action']
+  ) => {
     const label = faultType === 'lamp_out' ? 'mất sáng' : 'sáng yếu'
     const segmentName = segmentNameMap[segmentId] || segmentId
-    if (!parts.faults.isLoaded) {
-      toast.error('Chưa tải được danh sách sự cố nên chưa tạo lịch được. Vui lòng tải lại trang.')
-      return
-    }
-    const result = buildSegmentFaultsPrefill(segmentId, segmentName, faultType, faultsList)
-    if (!result) {
-      const isAssigned = faultsList.some(
-        (f) => f.segment_id === segmentId && f.fault_type === faultType && isOpenFault(f) && f.work_order_id
-      )
-      if (isAssigned) {
-        toast.info(`Các sự cố ${label} trên ${segmentName} đều đã có phiếu.`)
+    if (action.kind === 'view') {
+      if (action.workOrderIds.length === 1) {
+        navigate(workOrderPath(action.workOrderIds[0]))
         return
       }
-      // Đếm theo trạng thái cột nên có thể có cột hỏng mà chưa ai ghi nhận sự cố: đi khảo sát mới có sự cố để sửa
+      // Nhiều phiếu: lọc bảng sự cố theo tuyến để xem tiến độ từng sự cố
+      setSelectedSegment(segmentId)
+      setFaultTab(faultType === 'lamp_out' ? 'blackout' : 'all')
+      faultsTableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      return
+    }
+    // Đếm theo trạng thái cột nên có thể có cột hỏng mà chưa ai ghi nhận sự cố: đi khảo sát mới có sự cố để sửa
+    const result = buildSegmentFaultsPrefill(segmentId, segmentName, faultType, faultsList)
+    if (!result) {
       openSchedule({ initialPhase: 'survey', initialSegmentId: segmentId })
-      toast.info(`${segmentName} có cột ${label} nhưng chưa ghi nhận sự cố nào. Tạo phiếu khảo sát để xác định cột cần sửa.`)
+      toast.info(`${segmentName} có cột ${label} chưa ghi nhận sự cố. Tạo phiếu khảo sát để xác định cột cần sửa.`)
       return
     }
     openSchedule(result.prefill)
@@ -448,6 +472,34 @@ export const ManagerDashboardPage: React.FC = () => {
       toast.info(`Đã bỏ qua ${busyCount} cột đang có phiếu cập nhật.`)
     }
   }, [pendingUnknownSegmentId, unknownPoles, dispatch])
+
+  // Tab "Cột chưa quét": tải khi mở tab, tách khỏi danh sách sự cố
+  useEffect(() => {
+    if (faultTab === 'unknown') dispatch(fetchUnknownPoleListRequest())
+  }, [faultTab, dispatch])
+  const scopedUnknownPoles = useMemo(
+    () =>
+      selectedSegment === 'all'
+        ? unknownPoleList.poles
+        : unknownPoleList.poles.filter((p) => p.segmentId === selectedSegment),
+    [unknownPoleList.poles, selectedSegment]
+  )
+  // Chưa mở tab thì lấy số của backend, kể cả cột chưa gán tuyến
+  const unknownCount = unknownPoleList.isLoaded
+    ? scopedUnknownPoles.length
+    : selectedSegment === 'all'
+    ? fixtureStatusRows.reduce((sum, r) => sum + r.unknown, 0)
+    : fixtureKpis.totalUnknown
+  const handleScheduleUnknownPoles = (segmentId: string, poleIds: string[]) => {
+    openSchedule({
+      initialPhase: 'pole_gps_update',
+      initialSegmentId: segmentId,
+      initialPoleIds: poleIds.slice(0, MAX_POLES_PER_GPS_ORDER),
+    })
+    if (poleIds.length > MAX_POLES_PER_GPS_ORDER) {
+      toast.warning(`Mỗi phiếu tối đa ${MAX_POLES_PER_GPS_ORDER} cột, còn ${poleIds.length - MAX_POLES_PER_GPS_ORDER} cột để phiếu sau.`)
+    }
+  }
 
   const filteredFaults = useMemo(
     () => (faultTab === 'all' ? segmentFaults : segmentFaults.filter((f) => faultTypeGroup(f.fault_type) === faultTab)),
@@ -509,7 +561,8 @@ export const ManagerDashboardPage: React.FC = () => {
               totalPoles={fixtureKpis.totalPoles}
               loadingUnknownSegmentId={pendingUnknownSegmentId}
               onScheduleUnknown={handleScheduleUnknown}
-              onScheduleFaults={handleScheduleSegmentFaults}
+              faultPlans={faultPlans}
+              onFaultAction={handleSegmentFaultAction}
               unassignedUnlocatedCount={
                 selectedSegment === 'all' ? unlocatedPoles.filter((p) => !p.segment_id).length : 0
               }
@@ -538,8 +591,19 @@ export const ManagerDashboardPage: React.FC = () => {
             onNavigateToCreateSchedule={handleCreateSchedule}
             totalCount={segmentFaults.length}
             blackoutCount={faultTypeCounts.blackout}
-            dimCount={faultTypeCounts.dim}
             offlineCount={faultTypeCounts.offline}
+            unknownCount={unknownCount}
+            unknownPanel={
+              <UnknownPolesPanel
+                poles={scopedUnknownPoles}
+                segmentNameMap={segmentNameMap}
+                isLoaded={unknownPoleList.isLoaded}
+                isLoading={unknownPoleList.isLoading}
+                error={unknownPoleList.error}
+                onRetry={() => dispatch(fetchUnknownPoleListRequest())}
+                onSchedule={handleScheduleUnknownPoles}
+              />
+            }
           />
         </div>
 

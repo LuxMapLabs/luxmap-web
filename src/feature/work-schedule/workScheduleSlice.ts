@@ -33,7 +33,6 @@ export interface SchedulePhase {
   status: 'pending' | 'reported' | 'ended'
   notes?: string
   returnReason?: string
-  materialsNote?: string // Ghi chú vật tư tự do (textarea)
   workOrderId?: string
   segmentId?: string
   poleIds?: string[] // Danh sách các cột đèn cụ thể cần kiểm tra / sửa chữa / cập nhật GPS
@@ -334,9 +333,9 @@ const initialState: WorkScheduleState = {
 }
 
 /**
- * Điền dữ liệu chỉ có ở chi tiết phiếu (ghi chú, ghi chú vật tư, cột, file đính kèm, báo cáo...) vào giai đoạn tương ứng.
- * GET /work-orders (danh sách) KHÔNG trả note / materials_note, nên gọi lại hàm này sau mỗi lần dựng lại lịch từ danh sách;
- * nếu không, ghi chú bị thay bằng tiêu đề và form Chỉnh sửa lịch gửi ghi chú vật tư rỗng lên máy chủ.
+ * Điền dữ liệu chỉ có ở chi tiết phiếu (ghi chú, cột, file đính kèm, báo cáo...) vào giai đoạn tương ứng.
+ * GET /work-orders (danh sách) KHÔNG trả note, nên gọi lại hàm này sau mỗi lần dựng lại lịch từ danh sách;
+ * nếu không, ghi chú bị thay bằng tiêu đề.
  */
 function mergeDetailIntoCases(state: WorkScheduleState, detail: WorkOrderDetail) {
     // Tự động gán poleIds, cập nhật báo cáo và segment từ chi tiết vào phase và case tương ứng
@@ -364,9 +363,6 @@ function mergeDetailIntoCases(state: WorkScheduleState, detail: WorkOrderDetail)
           }
           if (detail.note) {
             p.notes = detail.note
-          }
-          if (detail.materials_note) {
-            p.materialsNote = detail.materials_note
           }
           if (detail.attachments && detail.attachments.length > 0) {
             p.qrPdfFiles = detail.attachments

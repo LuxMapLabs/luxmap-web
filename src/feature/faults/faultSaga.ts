@@ -10,10 +10,18 @@ import type {
 } from '../../types/faults/faults'
 import { extractApiErrorMessage } from '../work-schedule/workScheduleSaga'
 import { fetchDashboardDataRequest } from '../dashboard/dashboardSlice'
+import { fetchFixtureStatusOrNull } from '../dashboard/dashboardAPI'
+import { fetchAllPages } from '../assets/fetchAllPages'
+import { fetchFaultyPoles } from '../map/faultyPoles'
+import type { FaultyPole } from '../../utils/faults/faultyPoles'
+import type { FixtureStatusStatistics } from '../../types/statistics/fixture-status'
 import {
   fetchFaultListRequest,
   fetchFaultListSuccess,
   fetchFaultListFailure,
+  fetchFaultyPolesRequest,
+  fetchFaultyPolesSuccess,
+  fetchFaultyPolesFailure,
   fetchFaultDetailsRequest,
   fetchFaultDetailsSuccess,
   rejectFaultRequest,
@@ -76,6 +84,30 @@ function* handleFetchFaultList(action: PayloadAction<{ key: string; filter: GetF
   } catch (error: unknown) {
     const errorMsg = extractApiErrorMessage(error, 'Không thể tải danh sách sự cố từ máy chủ.')
     yield put(fetchFaultListFailure({ key, filterKey, error: errorMsg }))
+  }
+}
+
+/** Cột mất sáng / sáng yếu của một tuyến và sự cố còn mở của tuyến; số cột chưa có GPS suy từ thống kê của backend */
+function* handleFetchFaultyPoles(action: PayloadAction<string>) {
+  const segmentId = action.payload
+  try {
+    const [poles, stats]: [FaultyPole[], FixtureStatusStatistics | null] = yield all([
+      call(fetchFaultyPoles, segmentId),
+      call(fetchFixtureStatusOrNull, { segment_id: segmentId }),
+    ])
+    if (!stats) throw new Error('fixture status')
+    const total = stats.rows.reduce((sum, r) => sum + r.out + r.dim, 0)
+    const faults: FaultItem[] =
+      poles.length === 0
+        ? []
+        : yield* fetchAllPages<FaultItem>(({ page, page_size }) =>
+            faultAPI.getFaults({ segment_id: segmentId, status: 'detected,confirmed,in_progress', page, page_size })
+          )
+    yield put(
+      fetchFaultyPolesSuccess({ segmentId, poles, faults, unlocatedCount: Math.max(0, total - poles.length) })
+    )
+  } catch {
+    yield put(fetchFaultyPolesFailure(segmentId))
   }
 }
 
@@ -177,6 +209,7 @@ function* handleCompleteAdminReport(action: PayloadAction<{ faultId: string; not
 export default function* faultSaga() {
   yield all([
     takeEvery(fetchFaultListRequest.type, handleFetchFaultList),
+    takeEvery(fetchFaultyPolesRequest.type, handleFetchFaultyPoles),
     takeLatest(fetchFaultDetailsRequest.type, handleFetchFaultDetails),
     takeLatest(rejectFaultRequest.type, handleRejectFault),
     takeLatest(reportFaultToAdminRequest.type, handleReportFaultToAdmin),

@@ -93,6 +93,8 @@ export const SuperiorMainCharts: React.FC<SuperiorMainChartsProps> = ({
 
   const baseBarData = barDimension === 'segment' ? segmentChartData : dataSourceChartData
 
+  const hasDim = baseBarData.some((item) => item.dim > 0)
+
   // Chuẩn hóa dữ liệu theo % nếu ở chế độ xem percent
   const activeBarData =
     viewMode === 'count'
@@ -210,15 +212,17 @@ export const SuperiorMainCharts: React.FC<SuperiorMainChartsProps> = ({
                             {normCount} ({share(normCount)}%)
                           </span>
                         </div>
-                        <div className="flex items-center justify-between gap-6">
-                          <span className="flex items-center gap-2">
-                            <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: AMBER }} />
-                            Sáng yếu
-                          </span>
-                          <span className="font-bold font-mono">
-                            {dimCount} ({share(dimCount)}%)
-                          </span>
-                        </div>
+                        {dimCount > 0 && (
+                          <div className="flex items-center justify-between gap-6">
+                            <span className="flex items-center gap-2">
+                              <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: AMBER }} />
+                              Sáng yếu
+                            </span>
+                            <span className="font-bold font-mono">
+                              {dimCount} ({share(dimCount)}%)
+                            </span>
+                          </div>
+                        )}
                         <div className="flex items-center justify-between gap-6">
                           <span className="flex items-center gap-2">
                             <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: ROSE }} />
@@ -256,7 +260,7 @@ export const SuperiorMainCharts: React.FC<SuperiorMainChartsProps> = ({
         <div className="flex items-center justify-center gap-5 pt-3 mt-1 border-t border-[#E4EFF8] text-xs text-slate-600 font-semibold flex-wrap">
           {[
             { label: 'Đạt chuẩn', color: GREEN },
-            { label: 'Sáng yếu', color: AMBER },
+            ...(hasDim ? [{ label: 'Sáng yếu', color: AMBER }] : []),
             { label: 'Mất sáng', color: ROSE },
             { label: 'Chưa khảo sát', color: '#CBD5E1' },
           ].map((item) => (

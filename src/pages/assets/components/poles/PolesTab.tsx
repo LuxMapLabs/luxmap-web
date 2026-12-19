@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react'
 import { matchesSearchText, normalizeSearchText } from '../../../../utils/searchText'
 import { Button } from '../../../../components/Button'
 import { useDispatch, useSelector } from 'react-redux'
-import { Search, Plus, Filter, Printer, Lightbulb, SunDim, LightbulbOff, CircleHelp, Unplug, MapPinOff } from 'lucide-react'
+import { Search, Plus, Filter, Printer, Lightbulb, LightbulbOff, CircleHelp, Unplug, MapPinOff } from 'lucide-react'
 import { OPTION_TONE } from '../../../../components/ops/optionTone'
 import { OpsSelect } from '../../../../components/ops/OpsSelect'
 import type { RootState } from '../../../../redux/rootReducer'
@@ -168,7 +168,6 @@ export const PolesTab: React.FC<PolesTabProps> = ({
         (statusFilter === 'no_gps' && !pole.location) ||
         (statusFilter === 'no_fixture' && !hasFixture) ||
         (statusFilter === 'normal' && hasFixture && currentStatus === 'normal') ||
-        (statusFilter === 'dim' && hasFixture && currentStatus === 'dim') ||
         (statusFilter === 'out' && hasFixture && currentStatus === 'out') ||
         (statusFilter === 'unknown' && hasFixture && currentStatus === 'unknown')
       )
@@ -259,7 +258,6 @@ export const PolesTab: React.FC<PolesTabProps> = ({
 
   const poleStatusCounts = useMemo(() => {
     let normal = 0
-    let dim = 0
     let out = 0
     let unknown = 0
     let noFixture = 0
@@ -279,15 +277,13 @@ export const PolesTab: React.FC<PolesTabProps> = ({
             poleStatusMap.get(pole.external_ref.toLowerCase()))) ||
         'unknown'
       if (currentStatus === 'normal') normal++
-      else if (currentStatus === 'dim') dim++
       else if (currentStatus === 'out') out++
-      else unknown++
+      else if (currentStatus === 'unknown') unknown++
     })
 
     return {
       all: searchMatchedPoles.length,
       normal,
-      dim,
       out,
       unknown,
       noFixture,
@@ -342,15 +338,6 @@ export const PolesTab: React.FC<PolesTabProps> = ({
                 icon: <Lightbulb className="w-3.5 h-3.5" />,
                 iconClassName: OPTION_TONE.emerald,
                 badge: poleStatusCounts.normal,
-              },
-              {
-                value: 'dim',
-                label: 'Sáng yếu',
-                nativeLabel: '🟡 Sáng yếu',
-                subLabel: 'Độ rọi suy giảm, cần kiểm tra',
-                icon: <SunDim className="w-3.5 h-3.5" />,
-                iconClassName: OPTION_TONE.amber,
-                badge: poleStatusCounts.dim,
               },
               {
                 value: 'out',

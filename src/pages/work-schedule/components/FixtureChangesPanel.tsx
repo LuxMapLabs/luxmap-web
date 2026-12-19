@@ -1,6 +1,6 @@
 import { lampCodeLabel } from '../../../utils/assets/fixtureLabel'
 import React from 'react'
-import { AlertTriangle, Lightbulb } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 import type { WorkOrderStatus } from '../../../types/common/enums'
 import type { WorkOrderFixtureChangeItem } from '../../../types/workorders/orders'
 import {
@@ -37,100 +37,81 @@ const ACTION_CLS: Record<string, string> = {
   repaired_in_place: 'bg-sky-50 text-sky-800 border-sky-200',
   replaced: 'bg-violet-50 text-violet-800 border-violet-200',
   installed_new: 'bg-indigo-50 text-indigo-800 border-indigo-200',
-  not_fixed: 'bg-rose-50 text-rose-800 border-rose-200',
 }
 
-interface FixtureChangesPanelProps {
-  items: WorkOrderFixtureChangeItem[]
+interface FixtureStatusProps {
   status?: WorkOrderStatus
-  poleCode: (poleId: string) => string
 }
 
-/** Kỹ sư khai từng cột có sự cố đã xử lý ra sao (REPAIR-FIXTURE-CHANGES). */
-export const FixtureChangesPanel: React.FC<FixtureChangesPanelProps> = ({ items, status, poleCode }) => {
+/** Khai báo bộ đèn đã vào tài sản hay chưa, nói một lần cho cả phiếu */
+export const FixtureStageNote: React.FC<FixtureStatusProps> = ({ status }) => {
+  const note = STAGE_NOTE[fixtureDeclarationStage(status)]
+  return <p className={`rounded-xl border px-3 py-2 text-xs ${note.cls}`}>{note.text}</p>
+}
+
+/** Kỹ sư khai một cột đã xử lý ra sao (REPAIR-FIXTURE-CHANGES) */
+export const FixtureChangeDetails: React.FC<FixtureStatusProps & { item: WorkOrderFixtureChangeItem }> = ({ item, status }) => {
   const stage = fixtureDeclarationStage(status)
-  const note = STAGE_NOTE[stage]
+  const action = item.action
+  const newFitting = isNewFitting(action)
+  // Bộ cũ đọc lại từ hồ sơ (RFW-2): vẫn hiện được sau khi duyệt, khi bộ cũ đã tháo
+  const oldText = action === 'replaced' ? summarizeOldFixture(item) : null
 
   return (
-    <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col gap-3">
-      <h4 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-100 pb-2.5">
-        <Lightbulb className="w-4 h-4 text-violet-600" />
-        Khai báo bộ đèn theo cột ({items.length})
-      </h4>
+    <div className="flex flex-col gap-1.5 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        {/* "Chưa sửa được" đã nằm ở nhãn kết quả của cột */}
+        {action !== 'not_fixed' && (
+          <span className={`px-2 py-0.5 rounded-md border text-[10.5px] font-bold ${ACTION_CLS[action || ''] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>
+            {fixtureActionLabel(action)}
+          </span>
+        )}
+        {item.replaced_on && (
+          <span className="text-[11px] text-slate-500">Ngày {action === 'not_fixed' ? 'ghi nhận' : 'xử lý'}: {formatDateOnly(item.replaced_on)}</span>
+        )}
+      </div>
 
-      {items.length === 0 ? (
-        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
-          Kỹ sư chưa khai báo bộ đèn cho báo cáo này (có thể gửi từ phiên bản ứng dụng cũ). Tài sản sẽ không thay đổi khi duyệt.
+      {newFitting && (
+        <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-x-3 gap-y-1 text-[11.5px]">
+          {oldText && (
+            <>
+              <span className="text-slate-500">{stage === 'applied' ? 'Bộ cũ (đã tháo)' : 'Bộ cũ'}</span>
+              <span className="text-slate-700">{oldText}</span>
+            </>
+          )}
+          <span className="text-slate-500">Bộ mới</span>
+          <span className="font-bold text-slate-900">{summarizeNewFixture(item)}</span>
+          <span className="text-slate-500">Bảo hành</span>
+          <span className="text-slate-800">{formatFixtureWarranty(item)}</span>
+          {item.label_photo_missing_reason && (
+            <>
+              <span className="text-slate-500">Ảnh tem nhãn</span>
+              <span className="text-amber-800">Không chụp được: {item.label_photo_missing_reason}</span>
+            </>
+          )}
+          {stage === 'applied' && item.new_fixture_id && (
+            <>
+              <span className="text-slate-500">Mã bộ đèn mới</span>
+              <span className="font-mono text-emerald-800">{lampCodeLabel(item.lamp_code)}</span>
+            </>
+          )}
         </div>
-      ) : (
-        <>
-          <div className={`p-2.5 rounded-xl border text-[11px] font-semibold ${note.cls}`}>{note.text}</div>
-          <div className="flex flex-col gap-2">
-            {items.map((item, idx) => {
-              const poleId = item.pole_id || ''
-              const action = item.action
-              const newFitting = isNewFitting(action)
-              // Bộ cũ đọc lại từ hồ sơ (RFW-2): vẫn hiện được sau khi duyệt, khi bộ cũ đã tháo
-              const oldText = action === 'replaced' ? summarizeOldFixture(item) : null
-              return (
-                <div key={`${poleId}-${idx}`} className="p-3 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col gap-1.5 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono font-black text-slate-900">{poleId ? poleCode(poleId) : '-'}</span>
-                    <span className={`px-2 py-0.5 rounded-md border text-[10.5px] font-bold ${ACTION_CLS[action || ''] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>
-                      {fixtureActionLabel(action)}
-                    </span>
-                    {item.replaced_on && (
-                      <span className="text-[11px] text-slate-500">Ngày {action === 'not_fixed' ? 'ghi nhận' : 'xử lý'}: {formatDateOnly(item.replaced_on)}</span>
-                    )}
-                  </div>
+      )}
 
-                  {newFitting && (
-                    <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-x-3 gap-y-1 text-[11.5px]">
-                      {oldText && (
-                        <>
-                          <span className="text-slate-500">{stage === 'applied' ? 'Bộ cũ (đã tháo)' : 'Bộ cũ'}</span>
-                          <span className="text-slate-700">{oldText}</span>
-                        </>
-                      )}
-                      <span className="text-slate-500">Bộ mới</span>
-                      <span className="font-bold text-slate-900">{summarizeNewFixture(item)}</span>
-                      <span className="text-slate-500">Bảo hành</span>
-                      <span className="text-slate-800">{formatFixtureWarranty(item)}</span>
-                      {item.label_photo_missing_reason && (
-                        <>
-                          <span className="text-slate-500">Ảnh tem nhãn</span>
-                          <span className="text-amber-800">Không chụp được: {item.label_photo_missing_reason}</span>
-                        </>
-                      )}
-                      {stage === 'applied' && item.new_fixture_id && (
-                        <>
-                          <span className="text-slate-500">Mã bộ đèn mới</span>
-                          <span className="font-mono text-emerald-800">{lampCodeLabel(item.lamp_code)}</span>
-                        </>
-                      )}
-                    </div>
-                  )}
+      {item.fixture_missing && (
+        <div className="flex items-start gap-1.5 text-[11px] text-amber-800">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>
+            Cột chưa có bộ đèn nào trong hệ thống dù kỹ sư sửa tại chỗ. Hãy bổ sung bộ đèn cho cột trong Quản lý tài sản.
+          </span>
+        </div>
+      )}
 
-                  {item.fixture_missing && (
-                    <div className="flex items-start gap-1.5 text-[11px] text-amber-800">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                      <span>
-                        Cột chưa có bộ đèn nào trong hệ thống dù kỹ sư sửa tại chỗ. Hãy bổ sung bộ đèn cho cột trong Quản lý tài sản.
-                      </span>
-                    </div>
-                  )}
-
-                  {item.note && (
-                    <p className={`text-[11.5px] ${action === 'not_fixed' ? 'text-rose-800 font-semibold' : 'text-slate-600'}`}>
-                      {action === 'not_fixed' ? 'Lý do: ' : 'Ghi chú: '}
-                      {item.note}
-                    </p>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        </>
+      {item.note && (
+        <p className={`text-[11.5px] ${action === 'not_fixed' ? 'text-rose-800 font-semibold' : 'text-slate-600'}`}>
+          {action === 'not_fixed' ? 'Lý do: ' : 'Ghi chú: '}
+          {item.note}
+        </p>
       )}
     </div>
   )

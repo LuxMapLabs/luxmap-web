@@ -26,3 +26,30 @@ export function buildUnknownPoleRows(
   }))
   return [...rows.filter((r) => !r.busy), ...rows.filter((r) => r.busy)]
 }
+
+/** Cột chưa quét kèm tuyến; `segmentId` null là cột chưa gán tuyến, backend không cho lập phiếu */
+export interface UnknownPole extends UnknownPoleRow {
+  segmentId: string | null
+}
+
+export interface UnknownPoleGroup {
+  segmentId: string | null
+  poles: UnknownPole[]
+  /** Cột chưa nằm trong phiếu nào, đưa được vào phiếu mới */
+  freePoleIds: string[]
+}
+
+/** Gom theo tuyến: tuyến nhiều cột chưa có phiếu đứng trước, cột chưa gán tuyến xuống cuối */
+export function groupUnknownPoles(poles: UnknownPole[]): UnknownPoleGroup[] {
+  const bySegment = new Map<string | null, UnknownPole[]>()
+  for (const pole of poles) bySegment.set(pole.segmentId, [...(bySegment.get(pole.segmentId) ?? []), pole])
+  return [...bySegment]
+    .map(([segmentId, rows]) => ({
+      segmentId,
+      poles: rows,
+      freePoleIds: rows.filter((p) => !p.busy).map((p) => p.poleId),
+    }))
+    .sort(
+      (a, b) => Number(a.segmentId === null) - Number(b.segmentId === null) || b.freePoleIds.length - a.freePoleIds.length
+    )
+}

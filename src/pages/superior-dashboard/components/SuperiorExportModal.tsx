@@ -16,7 +16,7 @@ const REPORTS: ReportOption[] = [
   {
     type: 'fixture-status',
     title: 'Hiện trạng chiếu sáng',
-    description: 'Số cột và bóng đạt chuẩn, sáng yếu, mất sáng, chưa khảo sát',
+    description: 'Số cột và bóng theo từng trạng thái chiếu sáng',
     icon: <FileSpreadsheet className="h-4 w-4 text-teal-600" />,
     byPeriod: false,
   },

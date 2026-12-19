@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { renderWithSagaStore } from '../utils/sagaStore'
 import dashboardReducer from '../../feature/dashboard/dashboardSlice'
 import dashboardSaga from '../../feature/dashboard/dashboardSaga'
+import { createWorkOrderSuccess } from '../../feature/work-schedule/workScheduleSlice'
 import faultReducer from '../../feature/faults/faultSlice'
 import iotMonitorReducer from '../../feature/iot/iotMonitorSlice'
 import { toast } from 'sonner'
@@ -435,14 +436,17 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     } as never)
     api.fetchBusyGpsPoleIds.mockResolvedValue(['POLE-3'])
     const getPoles = vi.mocked(mapAPI.getPoles)
-    getPoles.mockReset().mockRejectedValueOnce(new Error('500')).mockResolvedValue({
-      features: ['POLE-2', 'POLE-3'].map((pole_id) => ({ properties: { pole_id } })),
-    } as never)
+    let unknownCalls = 0
+    getPoles.mockReset().mockImplementation(async ({ status }) => {
+      if (status !== 'unknown') return { features: [] }
+      if (unknownCalls++ === 0) throw new Error('500')
+      return { features: ['POLE-2', 'POLE-3'].map((pole_id) => ({ properties: { pole_id } })) } as never
+    })
 
     renderDashboard()
     await tick(0)
     expect(screen.getByText('1 cột thiếu GPS chưa gán tuyến')).toBeInTheDocument()
-    expect(getPoles).not.toHaveBeenCalled()
+    expect(unknownCalls).toBe(0)
 
     const chip = screen.getByRole('button', { name: '4 chưa quét' })
     fireEvent.click(chip)
@@ -488,17 +492,101 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     expect(screen.queryByRole('dialog', { name: 'Tạo sự vụ' })).toBeNull()
   })
 
+  it('tab "Cột chưa quét": liệt kê theo tuyến, tạo lịch cả tuyến hoặc một cột, không tính vào "Tất cả"', async () => {
+    api.fetchFixtureStatusOrNull.mockResolvedValue(fixtureRow({ unknown: 3 }) as never)
+    const noGps = (pole_id: string, segment_id: string | null) => ({ pole_id, segment_id, location: null })
+    api.fetchDashboardUnlocatedPoles.mockResolvedValue({
+      page: 1, page_size: 200, total: 2, items: [noGps('POLE-1', 'seg-1'), noGps('POLE-9', null)],
+    } as never)
+    api.fetchBusyGpsPoleIds.mockResolvedValue(['POLE-3'])
+    let isDown = true
+    vi.mocked(mapAPI.getPoles).mockReset().mockImplementation(async ({ status }) => {
+      if (status !== 'unknown') return { features: [] }
+      if (isDown) throw new Error('500')
+      return { features: ['POLE-2', 'POLE-3'].map((pole_id) => ({ properties: { pole_id, segment_id: 'seg-1' } })) } as never
+    })
+    renderDashboard()
+    await tick(0)
+    expect(screen.queryByRole('tab', { name: /Sáng yếu/ })).toBeNull()
+    const tab = screen.getByRole('tab', { name: /Cột chưa quét/ })
+    expect(tab).toHaveTextContent('Cột chưa quét3')
+    expect(mapAPI.getPoles).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'unknown' }))
+
+    fireEvent.click(tab)
+    await tick(0)
+    expect(screen.getByText(/Không tải được danh sách cột chưa quét/)).toBeInTheDocument()
+    isDown = false
+    fireEvent.click(screen.getByRole('button', { name: 'Tải lại' }))
+    await tick(0)
+
+    expect(tab).toHaveTextContent('Cột chưa quét4')
+    expect(within(tab.parentElement!).getByRole('tab', { name: /Tất cả/ })).toHaveTextContent('Tất cả0')
+    const route = within(screen.getByRole('region', { name: 'Tuyến seg-1' }))
+    const sectionOf = (poleId: string) => route.getByText(poleId).closest('ul')?.parentElement
+    expect(sectionOf('POLE-1')).toHaveTextContent('Thiếu GPS (1)')
+    expect(sectionOf('POLE-2')).toHaveTextContent('Có GPS, chưa có trạng thái đèn (1)')
+    expect(sectionOf('POLE-3')).toHaveTextContent('Đang có phiếu (1)')
+    expect(route.queryByRole('button', { name: 'POLE-3' })).toBeNull()
+
+    // Không chọn cột nào thì tạo lịch cho mọi cột chưa có phiếu
+    fireEvent.click(route.getByRole('button', { name: 'Tạo lịch 2 cột' }))
+    expect(prefill()).toEqual({
+      initialPhase: 'pole_gps_update', initialSegmentId: 'seg-1', initialPoleIds: ['POLE-1', 'POLE-2'],
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng form' }))
+    fireEvent.click(route.getByRole('button', { name: 'POLE-2' }))
+    expect(route.getByRole('button', { name: 'POLE-2' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(route.getByRole('button', { name: 'Tạo lịch 1 cột' }))
+    expect(prefill().initialPoleIds).toEqual(['POLE-2'])
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng form' }))
+    fireEvent.click(route.getByRole('button', { name: 'Bỏ chọn' }))
+    expect(route.getByRole('button', { name: 'Tạo lịch 2 cột' })).toBeInTheDocument()
+
+    // Cột chưa gán tuyến: chỉ xem, không tạo lịch được
+    fireEvent.click(screen.getByRole('button', { name: /Chưa gán tuyến/ }))
+    const unassigned = within(screen.getByRole('region', { name: 'Chưa gán tuyến' }))
+    expect(unassigned.getByText(/Cần gán tuyến trước khi lập lịch/)).toBeInTheDocument()
+    expect(unassigned.getByText('POLE-9')).toBeInTheDocument()
+    expect(unassigned.queryByRole('button')).toBeNull()
+  })
+
+  it('tab "Cột chưa quét": vừa tạo phiếu thì cột chuyển sang "Đang có phiếu"', async () => {
+    vi.mocked(mapAPI.getPoles).mockReset().mockImplementation(async ({ status }) =>
+      ({ features: status === 'unknown' ? [{ properties: { pole_id: 'POLE-2', segment_id: 'seg-1' } }] : [] }) as never
+    )
+    const { store } = renderDashboard()
+    await tick(0)
+    fireEvent.click(screen.getByRole('tab', { name: /Cột chưa quét/ }))
+    await tick(0)
+    expect(screen.getByRole('button', { name: 'Tạo lịch 1 cột' })).toBeInTheDocument()
+    api.fetchBusyGpsPoleIds.mockResolvedValue(['POLE-2'])
+    act(() => {
+      store.dispatch(createWorkOrderSuccess({} as never))
+    })
+    await tick(0)
+    expect(screen.getByText('Các cột này đều đã có phiếu.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Tạo lịch 1 cột/ })).toBeNull()
+  })
+
+  const faultyPole = (pole_id: string, fixture_status: 'out' | 'dim') => ({
+    properties: { pole_id, segment_id: 'seg-1', fixture_status },
+  })
+
   it('có cột mất sáng nhưng chưa ghi nhận sự cố nào: mở phiếu khảo sát cho tuyến đó', async () => {
     vi.mocked(toast.info).mockClear()
     api.fetchFixtureStatusOrNull.mockResolvedValue(fixtureRow({ out: 2 }) as never)
+    vi.mocked(mapAPI.getPoles).mockReset().mockResolvedValue({
+      features: [faultyPole('POLE-1', 'out'), faultyPole('POLE-2', 'out')],
+    } as never)
     renderDashboard()
     await tick(0)
-    fireEvent.click(screen.getByRole('button', { name: '2 mất sáng' }))
+    expect(screen.getByText(/^2 mất sáng/)).toHaveTextContent('2 mất sáng (2 chưa có sự cố)')
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo phiếu khảo sát' }))
     expect(prefill()).toEqual({ initialPhase: 'survey', initialSegmentId: 'seg-1' })
-    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('chưa ghi nhận sự cố nào'))
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('chưa ghi nhận sự cố'))
   })
 
-  it('bấm "mất sáng" / "sáng yếu": chọn sẵn sự cố chưa có phiếu, sửa được thì sửa trước; hết việc thì chỉ báo', async () => {
+  it('nút cạnh "mất sáng" / "sáng yếu": ghi đúng số cột sẽ chọn sẵn và giải thích phần còn lại; hết việc thì mở phiếu', async () => {
     vi.mocked(toast.info).mockClear()
     api.fetchFixtureStatusOrNull.mockResolvedValue(fixtureRow({ out: 4, dim: 1 }) as never)
     const fault = (n: number, over: object) => ({
@@ -513,10 +601,15 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
       fault(5, { segment_id: 'seg-2' }),
       fault(6, { fault_type: 'lamp_dim', work_order_id: 'WO-2' }),
     ] as never)
+    vi.mocked(mapAPI.getPoles).mockReset().mockResolvedValue({
+      features: [1, 2, 3, 4].map((n) => faultyPole(`POLE-${n}`, 'out')).concat(faultyPole('POLE-6', 'dim')),
+    } as never)
     renderDashboard()
     await tick(0)
 
-    fireEvent.click(screen.getByRole('button', { name: '4 mất sáng' }))
+    expect(screen.getByText(/^4 mất sáng/)).toHaveTextContent('4 mất sáng (1 đã có phiếu, 1 chờ kiểm tra)')
+    expect(mapAPI.getPoles).toHaveBeenCalledWith(expect.objectContaining({ status: 'out,dim', segment_id: undefined }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo lịch 2 cột' }))
     expect(prefill()).toMatchObject({
       initialPhase: 'repair',
       initialSegmentId: 'seg-1',
@@ -526,9 +619,9 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Còn 1 sự cố mất sáng phải kiểm tra trước'))
     fireEvent.click(screen.getByRole('button', { name: 'Đóng form' }))
 
-    fireEvent.click(screen.getByRole('button', { name: '1 sáng yếu' }))
-    expect(toast.info).toHaveBeenLastCalledWith(expect.stringContaining('đều đã có phiếu'))
-    expect(screen.queryByRole('dialog', { name: 'Tạo sự vụ' })).toBeNull()
+    expect(screen.getByText(/^1 sáng yếu/)).toHaveTextContent('1 sáng yếu (1 đã có phiếu)')
+    fireEvent.click(screen.getByRole('button', { name: 'Xem phiếu' }))
+    expect(screen.getByTestId('schedule-query')).toHaveTextContent('?work_order=WO-2')
   })
 
   it('"Cần xử lý ngay": bấm một sự cố thì mở form ngay trên Dashboard, không chuyển trang', async () => {

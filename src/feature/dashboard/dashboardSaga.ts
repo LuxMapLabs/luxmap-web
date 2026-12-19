@@ -27,6 +27,7 @@ import type { CabinetListItem } from '../../types/assets/cabinets'
 import type { MaintenanceDueItem } from '../../types/assets/maintenance-due'
 import type { WorkOrderStatus } from '../../types/common/enums'
 import type { WorkOrderItem } from '../../types/workorders/orders'
+import { buildUnknownPoleRows, type UnknownPole } from '../../utils/dashboard/unknownPoles'
 import { isShownOnDashboard } from '../../utils/dashboard/maintenanceList'
 import { getLocalTodayYmd } from '../../utils/work-schedule/scheduleRules'
 import type { ReportEmailResult } from '../../types/statistics/report-email'
@@ -45,6 +46,8 @@ import { screeningWindow } from '../../utils/dashboard/citizenScreening'
 import type { PolePropertiesFeatureCollection } from '../../types/map/poles'
 import iotAPI from '../iot/iotAPI'
 import { mapAPI } from '../map/mapAPI'
+import { VIETNAM_BBOX, fetchFaultyPoles } from '../map/faultyPoles'
+import type { FaultyPole } from '../../utils/faults/faultyPoles'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 import {
   fetchDashboardDataRequest,
@@ -64,11 +67,15 @@ import {
   fetchUnknownPolesRequest,
   fetchUnknownPolesSuccess,
   fetchUnknownPolesFailure,
+  fetchUnknownPoleListRequest,
+  fetchUnknownPoleListSuccess,
+  fetchUnknownPoleListFailure,
   fetchDashboardMaintenanceRequest,
   fetchDashboardMaintenanceSuccess,
   fetchDashboardMaintenanceFailure,
   dashboardMaintenanceChanged,
   type DashboardMaintenance,
+  type DashboardUnknownPoleList,
   type DashboardUnlocated,
   sendReportEmailRequest,
   sendReportEmailSuccess,
@@ -79,6 +86,14 @@ async function fetchIotSummarySafe(): Promise<IotDiagnosticSummaryItem[] | null>
   try {
     const res = await iotAPI.getDiagnosticsSummary({ page: 1, page_size: 200 })
     return res.items || []
+  } catch {
+    return null
+  }
+}
+
+async function fetchFaultyPolesSafe(): Promise<FaultyPole[] | null> {
+  try {
+    return await fetchFaultyPoles()
   } catch {
     return null
   }
@@ -186,6 +201,7 @@ function* handleFetchDashboardData() {
       busyGpsPoleIds,
       iotSummary,
       iotServers,
+      faultyPoles,
     ]: [
       SegmentListItem[] | null,
       WarrantyList | null,
@@ -195,7 +211,8 @@ function* handleFetchDashboardData() {
       PoleListItemPagedResult | null,
       string[] | null,
       IotDiagnosticSummaryItem[] | null,
-      IotServerStatus[] | null
+      IotServerStatus[] | null,
+      FaultyPole[] | null
     ] = yield all([
       call(fetchSegmentsListOrNull),
       call(fetchDashboardWarranty),
@@ -206,6 +223,7 @@ function* handleFetchDashboardData() {
       call(fetchBusyGpsPoleIds),
       call(fetchIotSummarySafe),
       call(fetchIotServersSafe),
+      call(fetchFaultyPolesSafe),
     ])
 
     yield put(
@@ -214,6 +232,7 @@ function* handleFetchDashboardData() {
         warranty,
         faults,
         fixtureStatusRows: fixtureStatus?.rows ?? null,
+        faultyPoles,
         iotSummary,
         iotServers,
         segmentFeederMap: poles && buildSegmentFeederMap(poles),
@@ -309,29 +328,31 @@ function* handleFetchOpenRepairs(action: ReturnType<typeof fetchOpenRepairsReque
   }
 }
 
-// bbox là tham số bắt buộc của /map/poles; đã lọc theo tuyến nên lấy khung ôm trọn Việt Nam
-const VIETNAM_BBOX = '102,8,118,24'
+interface PoleRef {
+  poleId: string
+  segmentId: string | null
+}
 
 /**
- * Cột thiếu GPS của một tuyến. Backend không lọc được theo tuyến nên phải đọc hết các trang của xã:
+ * Mọi cột thiếu GPS của xã. Backend không lọc được theo tuyến nên phải đọc hết các trang:
  * chỉ đọc trang đầu thì tuyến có cột nằm ở trang sau sẽ bị coi là không còn cột nào.
  */
-async function loadUnlocatedPoleIds(segmentId: string): Promise<string[]> {
-  const ids: string[] = []
+async function loadUnlocatedPoles(): Promise<PoleRef[]> {
+  const poles: PoleRef[] = []
   for (let page = 1, seen = 0; ; page++) {
     const res = await fetchDashboardUnlocatedPoles(page)
     if (!res) throw new Error('unlocated poles')
     const items = res.items || []
-    ids.push(...items.filter((p) => p.segment_id === segmentId && p.pole_id).map((p) => p.pole_id as string))
+    poles.push(...items.flatMap((p) => (p.pole_id ? [{ poleId: p.pole_id, segmentId: p.segment_id ?? null }] : [])))
     seen += items.length
-    if (items.length < ASSET_PAGE_SIZE || seen >= (res.total ?? 0)) return ids
+    if (items.length < ASSET_PAGE_SIZE || seen >= (res.total ?? 0)) return poles
   }
 }
 
 /** Cột đã có GPS nhưng chưa có trạng thái đèn trên một tuyến, kèm các cột đang nằm trong phiếu cập nhật vị trí */
 function* handleFetchUnknownPoles(action: ReturnType<typeof fetchUnknownPolesRequest>) {
   try {
-    const [res, busyPoleIds, unlocatedPoleIds]: [PolePropertiesFeatureCollection, string[] | null, string[]] = yield all([
+    const [res, busyPoleIds, unlocated]: [PolePropertiesFeatureCollection, string[] | null, PoleRef[]] = yield all([
       call(mapAPI.getPoles, {
         bbox: VIETNAM_BBOX,
         segment_id: action.payload,
@@ -339,17 +360,50 @@ function* handleFetchUnknownPoles(action: ReturnType<typeof fetchUnknownPolesReq
         data_source: ALL_FAULT_DATA_SOURCES,
       }),
       call(fetchBusyGpsPoleIds),
-      call(loadUnlocatedPoleIds, action.payload),
+      call(loadUnlocatedPoles),
     ])
     // Không biết cột nào đang có phiếu thì báo lỗi để thử lại, không cho chọn nhầm
     if (!busyPoleIds) throw new Error('busy poles')
     const locatedPoleIds = (res.features || [])
       .map((f) => f.properties?.pole_id)
       .filter((id): id is string => Boolean(id))
+    const unlocatedPoleIds = unlocated.filter((p) => p.segmentId === action.payload).map((p) => p.poleId)
     yield put(fetchUnknownPolesSuccess({ locatedPoleIds, unlocatedPoleIds, busyPoleIds }))
   } catch {
     yield put(fetchUnknownPolesFailure())
   }
+}
+
+/** Như trên nhưng cho mọi tuyến, kể cả cột chưa gán tuyến */
+function* handleFetchUnknownPoleList() {
+  try {
+    const [res, busyPoleIds, unlocated]: [PolePropertiesFeatureCollection, string[] | null, PoleRef[]] = yield all([
+      call(mapAPI.getPoles, { bbox: VIETNAM_BBOX, status: 'unknown', data_source: ALL_FAULT_DATA_SOURCES }),
+      call(fetchBusyGpsPoleIds),
+      call(loadUnlocatedPoles),
+    ])
+    if (!busyPoleIds) throw new Error('busy poles')
+    const located: PoleRef[] = (res.features || []).flatMap(({ properties: p }) =>
+      p?.pole_id ? [{ poleId: p.pole_id, segmentId: p.segment_id ?? null }] : []
+    )
+    const segmentOf = new Map([...located, ...unlocated].map((p) => [p.poleId, p.segmentId]))
+    const poles: UnknownPole[] = buildUnknownPoleRows(
+      unlocated.map((p) => p.poleId),
+      located.map((p) => p.poleId),
+      busyPoleIds
+    ).map((row) => ({ ...row, segmentId: segmentOf.get(row.poleId) ?? null }))
+    yield put(fetchUnknownPoleListSuccess(poles))
+  } catch {
+    yield put(fetchUnknownPoleListFailure())
+  }
+}
+
+/** Vừa tạo phiếu: cột trong phiếu phải chuyển sang "Đang có phiếu". Chưa mở tab thì thôi. */
+function* handleWorkOrderCreated() {
+  const isLoaded: boolean = yield select(
+    (state: { dashboard: { unknownPoleList: DashboardUnknownPoleList } }) => state.dashboard.unknownPoleList.isLoaded
+  )
+  if (isLoaded) yield put(fetchUnknownPoleListRequest())
 }
 
 type MaintenanceStateSlice = { dashboard: { maintenance: DashboardMaintenance } }
@@ -498,6 +552,8 @@ export default function* dashboardSaga() {
   yield takeLatest(fetchOpenRepairsRequest.type, handleFetchOpenRepairs)
   yield takeLatest(fetchReportScopeRequest.type, handleFetchReportScope)
   yield takeLatest(fetchUnknownPolesRequest.type, handleFetchUnknownPoles)
+  yield takeLatest(fetchUnknownPoleListRequest.type, handleFetchUnknownPoleList)
+  yield takeLatest(createWorkOrderSuccess.type, handleWorkOrderCreated)
   yield takeLatest(fetchDashboardMaintenanceRequest.type, handleFetchDashboardMaintenance)
   yield takeLatest(
     [

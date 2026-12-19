@@ -413,7 +413,6 @@ export const WorkSchedulePage: React.FC = () => {
       scheduled_date: payload.date,
       assigned_to: payload.assigneeId,
       note: payload.notes,
-      materials_note: payload.materialsNote,
     }
 
     if (payload.faultIds && payload.faultIds.length > 0) {
@@ -523,7 +522,6 @@ export const WorkSchedulePage: React.FC = () => {
     scheduledDate: string
     dueDate: string
     newAssigneeId: string
-    materialsNote?: string
   }): Promise<void> => {
     const currentPhase =
       selectedCase?.phases[viewingPhaseIndex] ||
@@ -542,7 +540,6 @@ export const WorkSchedulePage: React.FC = () => {
           title: payload.title,
           scheduled_date: payload.scheduledDate,
           due_date: payload.dueDate,
-          materials_note: payload.materialsNote,
         },
         newAssigneeId: payload.newAssigneeId,
       })
