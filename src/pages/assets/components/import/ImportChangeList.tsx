@@ -49,9 +49,22 @@ function diffRows(conflict: ReviewedImportConflict) {
 const frame = (selected: boolean) =>
   selected ? 'border-teal-600 ring-2 ring-teal-600/30' : 'border-slate-200 dark:border-slate-700'
 
+/** Trường trỏ tới tài sản cha. Cha bị "Không thêm" thì BE không ghi liên kết này. */
+const PARENT_LINKS: Record<string, { type: string; name: string }> = {
+  cabinet_external_ref: { type: 'cabinet', name: 'tủ' },
+  segment_external_ref: { type: 'segment', name: 'tuyến' },
+  feeder_external_ref: { type: 'feeder', name: 'mạch' },
+}
+/** Độ tin cậy đi theo liên kết, bỏ liên kết thì cũng không ghi. */
+const LINK_SOURCES: Record<string, string> = {
+  cabinet_source: 'cabinet_external_ref',
+  feeder_source: 'feeder_external_ref',
+}
+
 interface ConflictCardProps {
   conflict: ReviewedImportConflict
   choice: string | undefined
+  skipped: Set<string>
   selected: boolean
   onChoose: (action: string) => void
   onFocus: () => void
@@ -60,6 +73,7 @@ interface ConflictCardProps {
 const ConflictCard: React.FC<ConflictCardProps> = ({
   conflict,
   choice,
+  skipped,
   selected,
   onChoose,
   onFocus,
@@ -83,6 +97,27 @@ const ConflictCard: React.FC<ConflictCardProps> = ({
           conflict.asset_type === 'segment' && field === 'geom_wkt'
             ? 'Đường đi'
             : (FIELD_LABELS[field ?? ''] ?? field)
+        const linkField = LINK_SOURCES[field ?? ''] ?? field ?? ''
+        const link = PARENT_LINKS[linkField]
+        const parent = conflict.incoming_data?.[linkField]
+        if (link && skipped.has(assetKey(link.type, parent))) {
+          if (linkField !== field) return null
+          return (
+            <div key={field} className="text-slate-500 dark:text-slate-400">
+              &nbsp;{' '}
+              {conflict.existing_data ? (
+                `${label}: ${formatFieldValue(field, existing)} (giữ nguyên vì ${link.name} ${parent} không được thêm)`
+              ) : (
+                <>
+                  <s>
+                    {label}: {parent}
+                  </s>{' '}
+                  (không gán vì {link.name} này không được thêm)
+                </>
+              )}
+            </div>
+          )
+        }
         if (existing === incoming) {
           return (
             <div key={field} className="text-slate-500 dark:text-slate-400">
@@ -241,6 +276,7 @@ export const ImportChangeList: React.FC<ImportChangeListProps> = ({
                   key={conflict.conflict_id}
                   conflict={conflict}
                   choice={decisions[conflict.conflict_id ?? '']}
+                  skipped={skipped}
                   selected={selected === key}
                   onFocus={() => onSelect(key)}
                   onChoose={(action) => onChoose(conflict.conflict_id ?? '', action)}

@@ -158,3 +158,85 @@ describe('ImportChangeList — thông số trụ', () => {
     expect(screen.getByText(/\+ Hình dạng tiết diện trụ: Khác/)).toBeInTheDocument()
   })
 })
+
+describe('ImportChangeList — tài sản cha không được thêm', () => {
+  const newConflict = (asset_type: string, asset_code: string, incoming_data = {}) => ({
+    conflict_id: asset_code,
+    asset_type,
+    asset_code,
+    existing_data: undefined,
+    incoming_data,
+    available_actions: ['SKIP_BRANCH', 'MERGE_BRANCH'],
+  })
+
+  function cardText(
+    conflicts: NonNullable<ImportPreviewData['preview']['conflicts']>,
+    decisions: Record<string, string>,
+    key: string
+  ) {
+    const items = conflicts.map((c) => ({ ...c, status: c.existing_data ? 'MODIFIED' : 'NEW' }))
+    const { container } = render(
+      <ImportChangeList
+        data={makeData({ items, conflicts })}
+        conflicts={conflicts}
+        decisions={decisions}
+        selected={null}
+        onSelect={vi.fn()}
+        onChoose={vi.fn()}
+        busy={false}
+        onRemoveRoute={vi.fn()}
+      />
+    )
+    return container.querySelector(`[data-key="${key}"]`)?.textContent ?? ''
+  }
+
+  const pole = newConflict('pole', 'NX-15', {
+    segment_external_ref: 'TUYEN-3',
+    feeder_external_ref: 'MACH-3',
+    feeder_source: 'inferred',
+  })
+  const parents = [newConflict('segment', 'TUYEN-3'), newConflict('feeder', 'MACH-3')]
+
+  it('cột mới: mã tuyến, mã mạch bị gạch kèm lý do; ẩn độ tin cậy của mạch', () => {
+    const text = cardText(
+      [...parents, pole],
+      { 'TUYEN-3': 'SKIP_BRANCH', 'MACH-3': 'SKIP_BRANCH', 'NX-15': 'MERGE_BRANCH' },
+      'pole:NX-15'
+    )
+    expect(text).toContain('Mã tuyến: TUYEN-3 (không gán vì tuyến này không được thêm)')
+    expect(text).toContain('Mã mạch: MACH-3 (không gán vì mạch này không được thêm)')
+    expect(text).not.toContain('+ Mã')
+    expect(text).not.toContain('Độ tin cậy')
+  })
+
+  it('chọn thêm tuyến và mạch thì hiện bình thường', () => {
+    const text = cardText(
+      [...parents, pole],
+      { 'TUYEN-3': 'MERGE_BRANCH', 'MACH-3': 'MERGE_BRANCH', 'NX-15': 'MERGE_BRANCH' },
+      'pole:NX-15'
+    )
+    expect(text).toContain('+ Mã tuyến: TUYEN-3')
+    expect(text).toContain('+ Độ tin cậy liên kết mạch: inferred')
+    expect(text).not.toContain('không được thêm vì')
+    expect(text).not.toContain('không gán')
+  })
+
+  it('cột đã có: giữ mã tuyến đang dùng', () => {
+    const moved = {
+      conflict_id: 'NX-01',
+      asset_type: 'pole',
+      asset_code: 'NX-01',
+      existing_data: { segment_external_ref: 'TUYEN-1' },
+      incoming_data: { segment_external_ref: 'TUYEN-3' },
+      changed_fields: [{ field: 'segment_external_ref', existing: 'TUYEN-1', incoming: 'TUYEN-3' }],
+      available_actions: ['KEEP_EXISTING', 'USE_IMPORTED'],
+    }
+    const text = cardText(
+      [parents[0], moved],
+      { 'TUYEN-3': 'SKIP_BRANCH', 'NX-01': 'USE_IMPORTED' },
+      'pole:NX-01'
+    )
+    expect(text).toContain('Mã tuyến: TUYEN-1 (giữ nguyên vì tuyến TUYEN-3 không được thêm)')
+    expect(text).not.toContain('+ Mã tuyến')
+  })
+})
