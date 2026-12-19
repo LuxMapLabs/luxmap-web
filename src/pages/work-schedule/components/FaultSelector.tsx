@@ -13,8 +13,10 @@ import {
   MapPin,
 } from 'lucide-react'
 import { useRouteFaultLists } from '../../../hooks/work-schedule/useRouteFaultLists'
+import { useFaultyPoles } from '../../../hooks/work-schedule/useFaultyPoles'
 import { severityLabel } from '../../../utils/citizen-report/citizenReviewFormat'
 import { MANUAL_ORDER_POLE_WARN, isRepairCandidate } from '../../../utils/work-schedule/nearbySegments'
+import { BlockedPoleList } from './BlockedPoleList'
 import { NearbySegmentPicker } from './NearbySegmentPicker'
 import { UnlistedSelectionNotice } from './UnlistedSelectionNotice'
 
@@ -65,9 +67,15 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
     nearbyCandidates,
     isLoading,
     error,
-    refresh: fetchFaults,
+    refresh,
     getTakenFaultIds,
   } = useRouteFaultLists(FAULT_LIST_KEY, 'confirmed,in_progress', segmentIds, isRepairCandidate)
+  const faultyPoles = useFaultyPoles(segmentIds, 'repair')
+  const hasUnscheduledBlocked = faultyPoles.blocked.some((p) => p.reason.kind !== 'scheduled')
+  const fetchFaults = () => {
+    refresh()
+    faultyPoles.refresh()
+  }
 
   const segmentId = segmentIds[0] || ''
   const prevSegmentIdRef = React.useRef(segmentId)
@@ -226,13 +234,17 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
         <div className="py-4 px-3 text-center rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-800 flex flex-col items-center gap-1.5 animate-in fade-in duration-200">
           <CheckCircle2 className="w-5 h-5 text-blue-600" />
           <span className="font-extrabold text-emerald-950 text-xs">
-            {isMultiSegment
+            {hasUnscheduledBlocked
+              ? 'Không có sự cố nào chọn được cho phiếu sửa chữa.'
+              : isMultiSegment
               ? 'Toàn bộ sự cố trên các tuyến đã chọn đều đã được lên lịch xử lý.'
               : 'Toàn bộ sự cố trên tuyến này đều đã được lên lịch xử lý.'}
           </span>
-          <span className="text-[11px] text-emerald-700">
-            Hiện không còn sự cố nào tồn đọng cần giao việc.
-          </span>
+          {!hasUnscheduledBlocked && (
+            <span className="text-[11px] text-emerald-700">
+              Hiện không còn sự cố nào tồn đọng cần giao việc.
+            </span>
+          )}
         </div>
       )}
 
@@ -324,6 +336,8 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
           })}
         </div>
       )}
+
+      <BlockedPoleList data={faultyPoles} phase="repair" segmentName={isMultiSegment ? segmentName : undefined} />
 
       {/* Cảnh báo mềm cho phiếu thủ công lớn, không chặn tạo */}
       {selectedPoleCount > MANUAL_ORDER_POLE_WARN && (

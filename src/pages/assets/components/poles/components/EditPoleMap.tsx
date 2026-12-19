@@ -26,6 +26,7 @@ import {
   snapPointToPolyline,
 } from '../../../../../utils/gis-map/routeUtils'
 import type { BendEdge } from '../../../../../utils/gis-map/lineEdit'
+import { escapeHtml } from '../../../../../utils/escapeHtml'
 import { drawBendHandles } from '../../../../../utils/gis-map/bendHandles'
 
 export type LngLat = [number, number]
@@ -549,7 +550,7 @@ export const EditPoleMap: React.FC<EditPoleMapProps> = ({
             .setLngLat(coords)
             .setHTML(
               `<div style="font-size: 11px; font-weight: 700; color: #0f172a; padding: 2px 4px; white-space: nowrap;">` +
-                `💡 Cột khác: <span style="color: #2563eb;">${code}</span>` +
+                `💡 Cột khác: <span style="color: #2563eb;">${escapeHtml(code)}</span>` +
                 `</div>`
             )
             .addTo(map)
@@ -882,7 +883,7 @@ export const EditPoleMap: React.FC<EditPoleMapProps> = ({
           ⚡
         </div>
         <div style="position: absolute; top: 17px; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, 0.92); color: #ffffff; padding: 1.5px 6px; border-radius: 5px; font-size: 9.5px; font-weight: 700; white-space: nowrap; border: 1px solid rgba(255,255,255,0.25); box-shadow: 0 2px 4px rgba(0,0,0,0.5); z-index: 1;">
-          ${currentCabinet.cabinet_name || currentCabinet.external_ref || 'Tủ'}
+          ${escapeHtml(currentCabinet.cabinet_name || currentCabinet.external_ref || 'Tủ')}
         </div>
       `
       const cabMarker = new maplibregl.Marker({

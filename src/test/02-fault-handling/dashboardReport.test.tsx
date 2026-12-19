@@ -129,6 +129,27 @@ describe('DashboardReportTemplate', () => {
     expect(screen.getByText('01/12/2026')).toBeInTheDocument()
   })
 
+  it('chỉ ghi "Sáng yếu" khi có cột hoặc sự cố như vậy', () => {
+    const renderReport = (data: DashboardReportData) => (
+      <Provider store={makeStore()}>
+        <DashboardReportTemplate data={data} />
+      </Provider>
+    )
+    const { rerender } = render(renderReport(baseData()))
+    expect(screen.getByRole('columnheader', { name: 'Sáng yếu' })).toBeInTheDocument()
+
+    const base = baseData()
+    rerender(
+      renderReport({
+        ...base,
+        lighting: { ...base.lighting, normal: base.lighting.normal + base.lighting.dim, dim: 0 },
+        segments: base.segments.map((s) => ({ ...s, normal: s.normal + s.dim, dim: 0 })),
+        faults: { ...base.faults, dim: 0 },
+      })
+    )
+    expect(screen.queryByText(/sáng yếu/i)).not.toBeInTheDocument()
+  })
+
   it('báo rõ khi không có dữ liệu thay vì hiện số giả', () => {
     render(
       <Provider store={makeStore()}>

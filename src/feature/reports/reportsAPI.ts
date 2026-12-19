@@ -1,14 +1,15 @@
 import { apiClient } from '../../config/apiClient'
-import type { SuperiorReportItem, ReportEvidencePhoto, ReportTaskKind } from '../../types/reports/report'
+import type { SuperiorReportItem, ReportTaskKind } from '../../types/reports/report'
 import type {
   WorkOrderItem,
   WorkOrderItemPagedResult,
   WorkOrderDetail,
-  EvidenceItemPagedResult,
 } from '../../types/workorders/orders'
 import type { SegmentListItemPagedResult } from '../../types/assets/segments'
 import { formatDate } from '../../utils/dateUtils'
 import { segmentLabelFromIds } from '../../utils/work-schedule/workScheduleUtils'
+import { toReportPhotos } from '../../utils/reports/reportPhotos'
+import { workScheduleAPI } from '../work-schedule/workScheduleAPI'
 
 const TASK_KIND_NAMES: Record<string, string> = {
   repair: 'Sửa chữa',
@@ -131,6 +132,21 @@ async function loadSegmentNames(): Promise<Record<string, string>> {
   return names
 }
 
+/** Chi tiết phiếu kèm ảnh từng cột; chỉ dùng khi mở hoặc xuất một báo cáo. Không tải được mã cột thì hiện pole_id */
+async function loadOrderWithPhotos(workOrderId: string) {
+  const [detailRes, evidence, poles] = await Promise.all([
+    apiClient.get<WorkOrderDetail>(`/work-orders/${workOrderId}`),
+    workScheduleAPI.getAllWorkOrderEvidence(workOrderId),
+    workScheduleAPI.getWorkOrderPoles(workOrderId).catch(() => null),
+  ])
+  const poleCodes: Record<string, string> = {}
+  poles?.items?.forEach((p) => {
+    if (p.pole_id && p.external_ref) poleCodes[p.pole_id] = p.external_ref
+  })
+  const photos = toReportPhotos(evidence, detailRes.data, poleCodes)
+  return { detail: detailRes.data, evidencePhotos: photos.length > 0 ? photos : undefined }
+}
+
 export const reportsAPI = {
   /**
    * Lấy danh sách các lệnh Sửa chữa (task_kind = 'repair') đã được Quản lý nghiệm thu và gửi lên Superior (wo_status = 'verified').
@@ -146,36 +162,21 @@ export const reportsAPI = {
       }),
       loadSegmentNames(),
     ])
+    // Danh sách đã có ngày duyệt: lọc theo tháng trước để chỉ tải chi tiết các phiếu của tháng đang xem
+    const isInMonth = (raw: WorkOrderItem) =>
+      reportsAPI.filterReports([toReportItem(raw, communeNames, segmentNames)], { month: filter?.month, year: filter?.year })
+        .length > 0
     const repairOrders = (ordersRes.data?.items || []).filter(
-      (raw) => !raw.task_kind || raw.task_kind === 'repair'
+      (raw) => (!raw.task_kind || raw.task_kind === 'repair') && isInMonth(raw)
     )
 
-    // Bổ sung thông tin chi tiết (created_by, closed_at, completed_at, faults/tủ IoT, ghi chú, ảnh hiện trường) cho các lệnh sửa chữa đã nghiệm thu
+    // Chi tiết để có tuyến / tủ IoT và ghi chú. Ảnh chỉ tải khi mở hoặc xuất từng báo cáo (getReportDetail)
     const detailedItems = await Promise.all(
       repairOrders.map(async (raw) => {
         if (!raw.work_order_id) return toReportItem(raw, communeNames, segmentNames)
         try {
-          const [detailRes, evidenceRes] = await Promise.all([
-            apiClient.get<WorkOrderDetail>(`/work-orders/${raw.work_order_id}`),
-            apiClient
-              .get<EvidenceItemPagedResult>(`/work-orders/${raw.work_order_id}/evidence`)
-              .catch(() => null),
-          ])
-          const item = toReportItem({ ...raw, ...detailRes.data }, communeNames, segmentNames)
-          const evidencePhotos: ReportEvidencePhoto[] = (evidenceRes?.data?.items || [])
-            .filter((e) => e.evidence_id && e.original_url && e.kind)
-            .map((e) => ({
-              id: e.evidence_id as string,
-              kind: e.kind as ReportEvidencePhoto['kind'],
-              url: e.original_url as string,
-              capturedAt: e.captured_at ? new Date(e.captured_at).toLocaleString('vi-VN') : undefined,
-              locationText:
-                e.lat != null && e.lng != null ? `Toạ độ: ${e.lat.toFixed(4)}°N, ${e.lng.toFixed(4)}°E` : undefined,
-            }))
-          if (evidencePhotos.length > 0) {
-            item.evidencePhotos = evidencePhotos
-          }
-          return item
+          const { data } = await apiClient.get<WorkOrderDetail>(`/work-orders/${raw.work_order_id}`)
+          return toReportItem({ ...raw, ...data }, communeNames, segmentNames)
         } catch {
           return toReportItem(raw, communeNames, segmentNames)
         }
@@ -189,22 +190,10 @@ export const reportsAPI = {
    * Bổ sung cho một dòng báo cáo phần chỉ có ở chi tiết lệnh: ghi chú, mốc thời gian và ảnh hiện trường
    */
   async getReportDetail(summary: SuperiorReportItem): Promise<SuperiorReportItem> {
-    const [detailRes, evidenceRes, segmentNames] = await Promise.all([
-      apiClient.get<WorkOrderDetail>(`/work-orders/${summary.workOrderId}`),
-      apiClient.get<EvidenceItemPagedResult>(`/work-orders/${summary.workOrderId}/evidence`).catch(() => null),
+    const [{ detail: raw, evidencePhotos }, segmentNames] = await Promise.all([
+      loadOrderWithPhotos(summary.workOrderId),
       loadSegmentNames(),
     ])
-    const raw = detailRes.data
-    const evidencePhotos: ReportEvidencePhoto[] = (evidenceRes?.data?.items || [])
-      .filter((e) => e.evidence_id && e.original_url && e.kind)
-      .map((e) => ({
-        id: e.evidence_id as string,
-        kind: e.kind as ReportEvidencePhoto['kind'],
-        url: e.original_url as string,
-        capturedAt: e.captured_at ? new Date(e.captured_at).toLocaleString('vi-VN') : undefined,
-        locationText:
-          e.lat != null && e.lng != null ? `Toạ độ: ${e.lat.toFixed(4)}°N, ${e.lng.toFixed(4)}°E` : undefined,
-      }))
 
     const resolvedRoad = resolveRoadOrCabinetLabel(raw, segmentNames)
 
@@ -221,7 +210,7 @@ export const reportsAPI = {
       solutionDesc: raw.report_note || summary.solutionDesc || '-',
       reviewNote: raw.review_note || summary.reviewNote || '-',
       reportNote: raw.report_note || summary.reportNote || undefined,
-      evidencePhotos: evidencePhotos.length > 0 ? evidencePhotos : undefined,
+      evidencePhotos,
     }
   },
 

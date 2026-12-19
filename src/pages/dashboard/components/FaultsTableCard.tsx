@@ -25,17 +25,21 @@ export type ProgressFilterType =
   | 'in_progress'
   | 'verified'
 
+export type FaultsTab = 'all' | 'blackout' | 'offline' | 'unknown'
+
 interface FaultsTableCardProps {
   faults: FaultItem[]
-  activeTab: 'all' | 'blackout' | 'dim' | 'offline'
-  onTabChange: (tab: 'all' | 'blackout' | 'dim' | 'offline') => void
+  activeTab: FaultsTab
+  onTabChange: (tab: FaultsTab) => void
   segmentNameMap: Record<string, string>
   onSelectFault: (fault: FaultItem) => void
   onNavigateToCreateSchedule?: (fault: FaultItem) => void
   totalCount: number
   blackoutCount: number
-  dimCount: number
   offlineCount: number
+  unknownCount: number
+  /** Nội dung tab "Cột chưa quét": các cột này không phải sự cố nên không dùng chung bảng */
+  unknownPanel: React.ReactNode
   /** Sự cố cần cuộn tới và làm nổi bật (mở từ thông báo) */
   highlightFaultId?: string | null
 }
@@ -180,8 +184,9 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
   onSelectFault,
   totalCount,
   blackoutCount,
-  dimCount,
   offlineCount,
+  unknownCount,
+  unknownPanel,
   highlightFaultId = null,
 }) => {
   const code = usePoleCode()
@@ -243,7 +248,7 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
       title="Tổng hợp sự cố vận hành"
       description="Tổng hợp từ xe quét AI, khảo sát, cảm biến IoT và người dân quét QR"
       actions={
-        <div className="flex flex-wrap items-center gap-2.5">
+        activeTab !== 'unknown' && <div className="flex flex-wrap items-center gap-2.5">
           <OpsSelect
             value={progressFilter}
           onChange={(val) => setProgressFilter(val as ProgressFilterType)}
@@ -322,12 +327,16 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
           items={[
             { key: 'all', label: 'Tất cả', count: totalCount },
             { key: 'blackout', label: 'Mất sáng hoàn toàn', count: blackoutCount },
-            { key: 'dim', label: 'Sáng yếu / Suy giảm', count: dimCount },
             { key: 'offline', label: 'Sự cố IoT', count: offlineCount },
+            { key: 'unknown', label: 'Cột chưa quét', count: unknownCount },
           ]}
         />
       </div>
 
+      {activeTab === 'unknown' ? (
+        unknownPanel
+      ) : (
+      <>
       <div ref={tableScrollRef} className="max-h-[360px] max-md:max-h-[60dvh] overflow-auto custom-scrollbar">
         <table className={`w-full text-left text-xs border-collapse ${MOBILE_CARD_TABLE}`}>
           <thead className="sticky top-0 z-10 bg-slate-50">
@@ -528,6 +537,8 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
           Hàng nền vàng là sự cố cần bạn xử lý, bấm để xem chi tiết
         </span>
       </div>
+      </>
+      )}
     </OpsCard>
   )
 }

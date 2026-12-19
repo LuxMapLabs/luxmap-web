@@ -521,7 +521,7 @@ export const GisMapPage: React.FC = () => {
         />
 
         {/* Bottom Left Legend Box */}
-        <GisMapLegend />
+        <GisMapLegend hasDimPoles={stats.dim > 0} />
       </div>
 
       {/* Right Drawer Side Panel */}

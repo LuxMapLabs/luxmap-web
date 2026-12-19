@@ -36,7 +36,6 @@ export interface CreateSchedulePayload {
   assigneeName: string
   date: string
   notes?: string
-  materialsNote?: string
   poleIds?: string[]
   faultIds?: string[]
   qrPdfRawFiles?: File[]
@@ -64,7 +63,6 @@ export function buildCreateWorkOrderRequest(
     due_date: payload.date,
     assigned_to: payload.assigneeId || undefined,
     note: payload.notes?.trim() || undefined,
-    materials_note: payload.materialsNote?.trim() || undefined,
   }
 
   if (payload.initPhase === 'pole_gps_update') {

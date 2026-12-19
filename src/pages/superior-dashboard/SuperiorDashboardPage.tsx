@@ -221,7 +221,9 @@ export const SuperiorDashboardPage: React.FC = () => {
             parts: lightingLoaded
               ? [
                   { label: 'Bình thường', value: fixtureKpis.totalNormal, color: COLORS.green },
-                  { label: 'Sáng yếu', value: fixtureKpis.totalDim, color: COLORS.amber },
+                  ...(fixtureKpis.totalDim > 0
+                    ? [{ label: 'Sáng yếu', value: fixtureKpis.totalDim, color: COLORS.amber }]
+                    : []),
                   { label: 'Mất sáng', value: fixtureKpis.totalOut, color: COLORS.rose },
                   { label: 'Chưa quét', value: fixtureKpis.totalUnknown, color: COLORS.slate },
                 ]
@@ -240,7 +242,9 @@ export const SuperiorDashboardPage: React.FC = () => {
           }}
           faultType={{
             parts: faultsLoaded
-              ? FAULT_GROUPS.map((g) => ({ label: g.label, color: g.color, value: byTypes(g.types) }))
+              ? FAULT_GROUPS.map((g) => ({ label: g.label, color: g.color, value: byTypes(g.types) })).filter(
+                  (p) => p.label !== 'Đèn sáng yếu' || p.value > 0
+                )
               : null,
             note: 'Sự cố đang mở',
           }}

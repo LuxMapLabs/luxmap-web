@@ -96,7 +96,7 @@ export const EvidenceImage: React.FC<EvidenceImageProps> = ({
         )
       }
       return (
-        <div className={`flex flex-col items-center justify-center bg-slate-900/40 text-slate-400 animate-pulse ${className}`}>
+        <div aria-busy="true" className={`flex flex-col items-center justify-center bg-slate-900/40 text-slate-400 animate-pulse ${className}`}>
           <Loader2 className="w-5 h-5 animate-spin text-blue-500 mb-1" />
           <span className="text-[10px] font-medium">Đang tải ảnh...</span>
         </div>

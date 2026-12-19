@@ -38,7 +38,7 @@ export const SuperiorReportsPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState<string>('')
 
   // Dữ liệu & Loading: tải qua Saga, lưu ở store reports
-  const { reports, loading: isLoading, loadFailed, selectedReport } = useSelector(
+  const { reports, loading: isLoading, loadFailed, selectedReport, detailStatus } = useSelector(
     (state: RootState) => state.reports
   )
 
@@ -52,7 +52,7 @@ export const SuperiorReportsPage: React.FC = () => {
 
   // Yêu cầu Saga tải danh sách báo cáo của tháng đang chọn
   const loadReports = () => {
-    dispatch(fetchReportsRequest({ month: currentMonth, year: currentYear, searchQuery, communeNames }))
+    dispatch(fetchReportsRequest({ month: currentMonth, year: currentYear, communeNames }))
   }
 
   useEffect(() => {
@@ -214,6 +214,8 @@ export const SuperiorReportsPage: React.FC = () => {
         isOpen={selectedReport !== null}
         report={selectedReport}
         superiorApproverName={superiorApproverName}
+        detailStatus={detailStatus}
+        onRetryDetail={() => selectedReport && dispatch(openReportRequest(selectedReport))}
         onClose={() => dispatch(closeReport())}
       />
     </div>

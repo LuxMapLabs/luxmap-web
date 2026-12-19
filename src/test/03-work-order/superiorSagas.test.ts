@@ -77,10 +77,10 @@ describe('reportsSaga', () => {
     mocked(reportsAPI.getVerifiedReports).mockResolvedValue([summary])
     const out = await run(
       handleFetchReports,
-      fetchReportsRequest({ month: 10, year: 2026, searchQuery: '', communeNames: { 'COM-001': 'Xã A' } })
+      fetchReportsRequest({ month: 10, year: 2026, communeNames: { 'COM-001': 'Xã A' } })
     )
     expect(reportsAPI.getVerifiedReports).toHaveBeenCalledWith(
-      { taskKind: 'all', searchQuery: '', month: 10, year: 2026 },
+      { taskKind: 'all', month: 10, year: 2026 },
       { 'COM-001': 'Xã A' }
     )
     expect(out).toEqual([{ type: 'reports/fetchReportsSuccess', payload: [summary] }])
@@ -90,7 +90,7 @@ describe('reportsSaga', () => {
     mocked(reportsAPI.getVerifiedReports).mockRejectedValue(new Error('down'))
     const out = await run(
       handleFetchReports,
-      fetchReportsRequest({ month: 10, year: 2026, searchQuery: '', communeNames: {} })
+      fetchReportsRequest({ month: 10, year: 2026, communeNames: {} })
     )
     expect(out.map((a) => a.type)).toEqual(['reports/fetchReportsFailure'])
   })
@@ -102,8 +102,10 @@ describe('reportsSaga', () => {
     expect(out).toEqual([{ type: 'reports/openReportDetailSuccess', payload: detail }])
   })
 
-  it('lỗi tải chi tiết thì không phát action nào (giữ bản tóm tắt)', async () => {
+  it('lỗi tải chi tiết thì báo đúng phiếu để màn hình cho tải lại', async () => {
     mocked(reportsAPI.getReportDetail).mockRejectedValue(new Error('x'))
-    expect(await run(handleOpenReport, openReportRequest(summary))).toEqual([])
+    expect(await run(handleOpenReport, openReportRequest(summary))).toEqual([
+      { type: 'reports/openReportDetailFailure', payload: 'WO-1' },
+    ])
   })
 })

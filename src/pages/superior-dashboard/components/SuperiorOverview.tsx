@@ -170,7 +170,7 @@ export const SuperiorOverview: React.FC<SuperiorOverviewProps> = ({
               {segments.map((seg) => {
                 const parts: ChartPart[] = [
                   { label: 'Bình thường', value: seg.normal, color: LIGHT_COLORS.normal },
-                  { label: 'Sáng yếu', value: seg.dim, color: LIGHT_COLORS.dim },
+                  ...(seg.dim > 0 ? [{ label: 'Sáng yếu', value: seg.dim, color: LIGHT_COLORS.dim }] : []),
                   { label: 'Mất sáng', value: seg.out, color: LIGHT_COLORS.out },
                   { label: 'Chưa quét', value: seg.unknown, color: LIGHT_COLORS.unknown },
                 ]

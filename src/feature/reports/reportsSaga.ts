@@ -9,16 +9,17 @@ import {
   fetchReportsFailure,
   openReportRequest,
   openReportDetailSuccess,
+  openReportDetailFailure,
   type FetchReportsRequest,
 } from './reportsSlice'
 
-/** Tải danh sách lệnh công tác đã nghiệm thu của tháng đang chọn (lọc theo loại công tác ở trình duyệt) */
+/** Tải danh sách lệnh công tác đã nghiệm thu của tháng đang chọn (loại công tác và từ khóa lọc ở trình duyệt) */
 export function* handleFetchReports(action: PayloadAction<FetchReportsRequest>) {
-  const { month, year, searchQuery, communeNames } = action.payload
+  const { month, year, communeNames } = action.payload
   try {
     const reports: SuperiorReportItem[] = yield call(
       [reportsAPI, reportsAPI.getVerifiedReports],
-      { taskKind: 'all', searchQuery, month, year },
+      { taskKind: 'all', month, year },
       communeNames
     )
     yield put(fetchReportsSuccess(reports))
@@ -28,13 +29,13 @@ export function* handleFetchReports(action: PayloadAction<FetchReportsRequest>) 
   }
 }
 
-/** Bổ sung chi tiết (ghi chú, mốc thời gian, ảnh hiện trường); lỗi thì giữ nguyên bản tóm tắt */
+/** Bổ sung chi tiết (ghi chú, mốc thời gian, ảnh hiện trường); lỗi thì giữ bản tóm tắt và cho tải lại */
 export function* handleOpenReport(action: PayloadAction<SuperiorReportItem>) {
   try {
     const detail: SuperiorReportItem = yield call([reportsAPI, reportsAPI.getReportDetail], action.payload)
     yield put(openReportDetailSuccess(detail))
   } catch {
-    // Giữ nguyên thông tin tóm tắt
+    yield put(openReportDetailFailure(action.payload.workOrderId))
   }
 }
 

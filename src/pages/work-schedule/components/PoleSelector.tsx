@@ -16,8 +16,10 @@ import {
 } from 'lucide-react'
 import { PoleItem } from '../../../utils/work-schedule/poleUtils'
 import { useRouteFaultLists } from '../../../hooks/work-schedule/useRouteFaultLists'
+import { useFaultyPoles } from '../../../hooks/work-schedule/useFaultyPoles'
 import type { RootState } from '../../../redux/rootReducer'
 import { MANUAL_ORDER_POLE_WARN, isInspectionCandidate } from '../../../utils/work-schedule/nearbySegments'
+import { BlockedPoleList } from './BlockedPoleList'
 import { NearbySegmentPicker } from './NearbySegmentPicker'
 import { UnlistedSelectionNotice } from './UnlistedSelectionNotice'
 
@@ -73,6 +75,17 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
     refresh,
     getTakenFaultIds,
   } = useRouteFaultLists(POLE_FAULT_LIST_KEY, 'detected,confirmed', segmentIds, isInspectionCandidate)
+  const faultyPoles = useFaultyPoles(segmentIds, 'inspection')
+  const hasUnscheduledBlocked = faultyPoles.blocked.some((p) => p.reason.kind !== 'scheduled')
+
+  // Cột người dân báo mà trạng thái đèn chưa là mất sáng / sáng yếu: không nằm trong số cột Dashboard đang đếm.
+  // Cột chưa có GPS không có trong danh sách cột nên không kết luận được
+  const unconfirmedPoleIds = new Set(
+    faults
+      .filter((f) => faultyPoles.isReady && f.needs_inspection && typeof f.location?.lat === 'number')
+      .map((f) => f.pole_id)
+      .filter((id): id is string => Boolean(id) && !faultyPoles.poleIds.has(id as string))
+  )
 
   const segmentId = segmentIds[0] || ''
   const segmentKey = segmentIds.join(',')
@@ -291,7 +304,10 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
           </div>
           <button
             type="button"
-            onClick={refresh}
+            onClick={() => {
+              refresh()
+              faultyPoles.refresh()
+            }}
             className="text-[11px] font-bold text-amber-900 underline hover:no-underline cursor-pointer"
           >
             Thử lại
@@ -351,13 +367,17 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
         <div className="py-4 px-3 text-center rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-800 flex flex-col items-center gap-1.5 animate-in fade-in duration-200">
           <CheckCircle2 className="w-5 h-5 text-blue-600" />
           <span className="font-extrabold text-emerald-950 text-xs">
-            {isMultiSegment
+            {hasUnscheduledBlocked
+              ? 'Không có cột nào chọn được cho phiếu kiểm tra.'
+              : isMultiSegment
               ? 'Toàn bộ sự cố trên các tuyến đã chọn đều đã được lên lịch xử lý.'
               : 'Toàn bộ sự cố trên tuyến này đều đã được lên lịch xử lý.'}
           </span>
-          <span className="text-[11px] text-emerald-700">
-            Hiện không còn sự cố nào tồn đọng cần giao việc.
-          </span>
+          {!hasUnscheduledBlocked && (
+            <span className="text-[11px] text-emerald-700">
+              Hiện không còn sự cố nào tồn đọng cần giao việc.
+            </span>
+          )}
         </div>
       )}
 
@@ -428,6 +448,11 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
                       {faultTypeText(pole.faultType)}
                       {pole.lampWatt != null ? ` · ${pole.lampWatt}W` : ''}
                     </span>
+                    {unconfirmedPoleIds.has(pole.poleId) && (
+                      <span className="shrink-0 whitespace-nowrap text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                        Dân báo, chưa khảo sát xác nhận
+                      </span>
+                    )}
                   </div>
                   <div className="text-[11px] text-slate-500 truncate flex items-center gap-1">
                     <MapPin className="w-2.5 h-2.5 text-blue-600 shrink-0" />
@@ -481,12 +506,14 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
         </div>
       )}
 
+      <BlockedPoleList data={faultyPoles} phase="inspection" segmentName={isMultiSegment ? segmentName : undefined} />
+
       {/* Hiển thị số lượng cột đã chọn */}
       {selectedPoleIds.length > 0 && (
         <div className="text-[11px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-xl flex items-center gap-1.5">
           <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
           <span className="truncate">
-            Đã chỉ định: <strong>{selectedPoleIds.join(', ')}</strong>
+            Đã chỉ định: <strong>{selectedPoleIds.map(code).join(', ')}</strong>
           </span>
         </div>
       )}

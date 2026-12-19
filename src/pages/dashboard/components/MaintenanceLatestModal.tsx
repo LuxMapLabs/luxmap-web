@@ -141,7 +141,7 @@ export const MaintenanceLatestModal: React.FC<MaintenanceLatestModalProps> = ({
                       {record.work_order_id ? (
                         <Link
                           to={workOrderPath(record.work_order_id)}
-                          title="Mở phiếu để xem ảnh và vật tư"
+                          title="Mở phiếu để xem ảnh"
                           className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-700 hover:underline"
                         >
                           <ClipboardList className="h-3 w-3" />

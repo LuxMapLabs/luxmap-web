@@ -374,7 +374,7 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
             <>
               <LightingBar counts={lighting} total={lighting.totalPoles} height={14} />
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 11 }}>
-                {LIGHTING_PARTS.map((part) => (
+                {LIGHTING_PARTS.filter((part) => part.key !== 'dim' || lighting.dim > 0).map((part) => (
                   <div key={part.key} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <div style={{ width: 9, height: 9, borderRadius: 2, background: part.color }} />
                     <span style={{ color: C.muted }}>{part.label}</span>
@@ -416,7 +416,7 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
                     <th style={thNum}>Số cột</th>
                     <th style={{ ...th, width: 90 }}>Phân bố</th>
                     <th style={thNum}>Bình thường</th>
-                    <th style={thNum}>Sáng yếu</th>
+                    {lighting.dim > 0 && <th style={thNum}>Sáng yếu</th>}
                     <th style={thNum}>Mất sáng</th>
                     <th style={thNum}>Chưa quét</th>
                     <th style={thNum}>Chưa có GPS</th>
@@ -432,7 +432,7 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
                         <LightingBar counts={seg} total={seg.poleCount} height={7} />
                       </td>
                       <td style={countCell(seg.normal)}>{seg.normal}</td>
-                      <td style={countCell(seg.dim, C.dim)}>{seg.dim}</td>
+                      {lighting.dim > 0 && <td style={countCell(seg.dim, C.dim)}>{seg.dim}</td>}
                       <td style={countCell(seg.out, C.out)}>{seg.out}</td>
                       <td style={countCell(seg.unknown)}>{seg.unknown}</td>
                       <td style={countCell(seg.missingGps)}>{data.missing.unlocated ? '-' : seg.missingGps}</td>
@@ -470,7 +470,7 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
               missing={data.missing.faults}
               rows={[
                 { label: 'Mất sáng', value: faults.blackout, color: alertColor(faults.blackout, C.out) },
-                { label: 'Sáng yếu', value: faults.dim, color: alertColor(faults.dim, C.dim) },
+                ...(faults.dim > 0 ? [{ label: 'Sáng yếu', value: faults.dim, color: C.dim }] : []),
                 { label: 'Thiết bị IoT', value: faults.offline },
               ]}
             />
@@ -520,7 +520,7 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
               rows={[
                 { label: 'Tổng', value: periodFaults?.total, strong: true },
                 { label: 'Mất sáng', value: periodFaults?.lampOut },
-                { label: 'Sáng yếu', value: periodFaults?.lampDim },
+                ...(periodFaults?.lampDim ? [{ label: 'Sáng yếu', value: periodFaults.lampDim }] : []),
               ]}
             />
             <StatList

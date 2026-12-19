@@ -1,7 +1,10 @@
 import html2canvas from 'html2canvas'
 import { jsPDF } from 'jspdf'
-import type { SuperiorReportItem } from '../../types/reports/report'
+import type { ReportEvidencePhoto, SuperiorReportItem } from '../../types/reports/report'
 import { workScheduleAPI } from '../../feature/work-schedule/workScheduleAPI'
+import { reportsAPI } from '../../feature/reports/reportsAPI'
+import { escapeHtml } from '../escapeHtml'
+import { pageStarts, type KeepTogetherBlock } from './pdfPages'
 
 /**
  * Xuất trực tiếp một thẻ DOM (biên bản A4) thành file PDF chất lượng cao,
@@ -12,15 +15,24 @@ export async function exportReportElementToPdf(
   filename: string
 ): Promise<void> {
   // 1. Chụp element thành Canvas độ phân giải cao (scale 2 = Retina / ~300 DPI)
+  // Đo các khung cần giữ nguyên trên bản sao mà html2canvas chụp, vì bề rộng của nó có thể khác màn hình
+  let blocks: KeepTogetherBlock[] = []
+  let contentHeight = 0
   const canvas = await html2canvas(element, {
     scale: 2,
     useCORS: true,
     logging: false,
     backgroundColor: '#ffffff',
     windowWidth: 850,
+    onclone: (_doc, clone) => {
+      const paper = clone.getBoundingClientRect()
+      contentHeight = paper.height
+      blocks = Array.from(clone.querySelectorAll('[data-keep-together]')).map((el) => {
+        const rect = el.getBoundingClientRect()
+        return { top: rect.top - paper.top, bottom: rect.bottom - paper.top }
+      })
+    },
   })
-
-  const imgData = canvas.toDataURL('image/jpeg', 0.95)
 
   // 2. Kích thước A4 chuẩn trong mm: 210mm x 297mm
   const pdf = new jsPDF({
@@ -33,26 +45,25 @@ export async function exportReportElementToPdf(
   const pageHeight = 297
   const margin = 10
   const printWidth = pageWidth - margin * 2
-  const printHeight = (canvas.height * printWidth) / canvas.width
+  const pxPerMm = canvas.width / printWidth
+  const pagePx = Math.floor((pageHeight - margin * 2) * pxPerMm)
+  const scale = contentHeight > 0 ? canvas.height / contentHeight : 1
 
-  // Nếu nội dung vừa hoặc gần vừa 1 trang A4 (<= 280mm)
-  if (printHeight <= pageHeight - margin * 2) {
-    pdf.addImage(imgData, 'JPEG', margin, margin, printWidth, printHeight)
-  } else {
-    // Phân trang tự động nếu biên bản dài (ví dụ kèm nhiều ảnh minh chứng)
-    let heightLeft = printHeight
-    let position = margin
-
-    pdf.addImage(imgData, 'JPEG', margin, position, printWidth, printHeight)
-    heightLeft -= pageHeight - margin * 2
-
-    while (heightLeft > 0) {
-      position = position - (pageHeight - margin * 2)
-      pdf.addPage()
-      pdf.addImage(imgData, 'JPEG', margin, position, printWidth, printHeight)
-      heightLeft -= pageHeight - margin * 2
-    }
-  }
+  // Mỗi trang vẽ đúng phần của nó; ảnh và ô chữ ký không bị cắt đôi giữa hai trang
+  const starts = pageStarts(
+    canvas.height,
+    pagePx,
+    blocks.map((b) => ({ top: Math.floor(b.top * scale), bottom: Math.ceil(b.bottom * scale) }))
+  )
+  starts.forEach((start, idx) => {
+    const height = (starts[idx + 1] ?? canvas.height) - start
+    const slice = document.createElement('canvas')
+    slice.width = canvas.width
+    slice.height = height
+    slice.getContext('2d')?.drawImage(canvas, 0, start, canvas.width, height, 0, 0, canvas.width, height)
+    if (idx > 0) pdf.addPage()
+    pdf.addImage(slice.toDataURL('image/jpeg', 0.95), 'JPEG', margin, margin, printWidth, height / pxPerMm)
+  })
 
   // 3. Tải file về máy người dùng
   pdf.save(filename.endsWith('.pdf') ? filename : `${filename}.pdf`)
@@ -66,17 +77,34 @@ function extractReportYear(dateStr?: string): number {
   return new Date().getFullYear()
 }
 
+function buildPhotoHtml(photo: ReportEvidencePhoto): string {
+  const isAfter = photo.kind === 'after'
+  const label = isAfter ? 'Sau sửa chữa' : 'Trước sửa chữa'
+  const tone = isAfter ? 'background: #ecfdf5; color: #047857;' : 'background: #fff1f2; color: #be123c;'
+  return `
+    <div data-keep-together style="border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; background: #f8fafc;">
+      <div style="${tone} font-size: 10px; font-weight: 700; padding: 5px 8px;">${label}</div>
+      <img src="${escapeHtml(photo.url)}" alt="${label}" style="width: 100%; height: 140px; object-fit: cover; display: block;" crossorigin="anonymous" />
+      <div style="padding: 5px 8px; font-size: 10px; color: #64748b; background: #ffffff;">
+        ${photo.locationText ? `<strong style="display: block; color: #0f172a;">${escapeHtml(photo.locationText)}</strong>` : ''}
+        ${photo.capturedAt || '-'}
+      </div>
+    </div>
+  `
+}
+
 /**
  * Xây dựng giao diện HTML văn bản A4 chuẩn thể thức hành chính cho một báo cáo
  */
-function buildReportHtmlString(
-  report: SuperiorReportItem,
+export function buildReportHtmlString(
+  source: SuperiorReportItem,
   superiorApproverName = '-'
 ): string {
-  const beforePhoto = report.evidencePhotos?.find((p) => p.kind === 'before') || report.evidencePhotos?.[0]
-  const afterPhoto = report.evidencePhotos?.find((p) => p.kind === 'after') || report.evidencePhotos?.[1]
-
-  const hasPhotos = Boolean(beforePhoto || afterPhoto)
+  // Thoát mọi ô chữ một lần ở đây để phần dưới ghép ô nào cũng an toàn
+  const report = Object.fromEntries(
+    Object.entries(source).map(([key, value]) => [key, typeof value === 'string' ? escapeHtml(value) : value])
+  ) as unknown as SuperiorReportItem
+  const photos = report.evidencePhotos ?? []
   const reportYear = extractReportYear(report.verifiedDate || report.completedDate)
   const isIotReport = /^(Tủ\s+|Node\s+|Mạch\s+)/i.test((report.road || '').trim())
   const targetLabel = isIotReport ? 'Thiết bị / Tủ điện:' : 'Tuyến đường xử lý:'
@@ -159,50 +187,15 @@ function buildReportHtmlString(
 
       <!-- III. MINH CHỨNG HÌNH ẢNH HIỆN TRƯỜNG -->
       ${
-        hasPhotos
+        photos.length > 0
           ? `
         <div style="margin-bottom: 20px;">
           <div style="font-size: 12px; font-weight: 800; text-transform: uppercase; color: #1d4ed8; border-bottom: 1px solid #bfdbfe; padding-bottom: 4px; margin-bottom: 10px;">
             III. MINH CHỨNG HÌNH ẢNH HIỆN TRƯỜNG
           </div>
-          <table style="width: 100%; border-collapse: collapse;">
-            <tr>
-              ${
-                beforePhoto
-                  ? `
-                <td style="width: 50%; padding-right: 8px; vertical-align: top;">
-                  <div style="border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; background: #f8fafc;">
-                    <div style="background: #fff1f2; color: #be123c; font-size: 10px; font-weight: 700; padding: 5px 8px; border-bottom: 1px solid #ffe4e6;">
-                      📸 TRƯỚC TÁC NGHIỆP (BEFORE)
-                    </div>
-                    <img src="${beforePhoto.url}" alt="Trước tác nghiệp" style="width: 100%; height: 160px; object-fit: cover; display: block;" crossorigin="anonymous" />
-                    <div style="padding: 5px 8px; font-size: 10px; color: #64748b; background: #ffffff;">
-                      ${beforePhoto.locationText || 'Hiện trường trước khi sửa'}
-                    </div>
-                  </div>
-                </td>
-              `
-                  : ''
-              }
-              ${
-                afterPhoto
-                  ? `
-                <td style="width: 50%; padding-left: 8px; vertical-align: top;">
-                  <div style="border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; background: #f8fafc;">
-                    <div style="background: #ecfdf5; color: #047857; font-size: 10px; font-weight: 700; padding: 5px 8px; border-bottom: 1px solid #d1fae5;">
-                      ✨ SAU HOÀN TẤT (AFTER)
-                    </div>
-                    <img src="${afterPhoto.url}" alt="Sau tác nghiệp" style="width: 100%; height: 160px; object-fit: cover; display: block;" crossorigin="anonymous" />
-                    <div style="padding: 5px 8px; font-size: 10px; color: #64748b; background: #ffffff;">
-                      ${afterPhoto.locationText || 'Hiện trường sau nghiệm thu'}
-                    </div>
-                  </div>
-                </td>
-              `
-                  : ''
-              }
-            </tr>
-          </table>
+          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;">
+            ${photos.map(buildPhotoHtml).join('')}
+          </div>
         </div>
       `
           : ''
@@ -219,7 +212,7 @@ function buildReportHtmlString(
       </div>
 
       <!-- V. CHỮ KÝ XÁC NHẬN -->
-      <table style="width: 100%; border-collapse: collapse; margin-top: 24px; text-align: center;">
+      <table data-keep-together style="width: 100%; border-collapse: collapse; margin-top: 24px; text-align: center;">
         <tr>
           <td style="width: 50%; vertical-align: top;">
             <div style="font-size: 11.5px; font-weight: 800; text-transform: uppercase; color: #0f172a;">ĐẠI DIỆN ĐƠN VỊ QUẢN LÝ</div>
@@ -237,7 +230,7 @@ function buildReportHtmlString(
               ✔ ĐÃ TIẾP NHẬN HỒ SƠ
               <div style="font-size: 8.5px; font-weight: 400; color: #2563eb; margin-top: 1px;">${agencyLabel}</div>
             </div>
-            <div style="font-size: 12px; font-weight: 800; color: #0f172a;">${superiorApproverName || '-'}</div>
+            <div style="font-size: 12px; font-weight: 800; color: #0f172a;">${escapeHtml(superiorApproverName || '-')}</div>
           </td>
         </tr>
       </table>
@@ -261,23 +254,15 @@ export async function exportReportToPdf(
     return
   }
 
-  // Trường hợp 2: Bấm xuất nhanh từ danh sách ngoài bảng (chưa mở modal)
-  const preparedReport = { ...report }
-  if (preparedReport.evidencePhotos && preparedReport.evidencePhotos.length > 0) {
-    const updatedPhotos = await Promise.all(
-      preparedReport.evidencePhotos.map(async (p) => {
-        if (p.id) {
-          try {
-            const b64 = await workScheduleAPI.fetchEvidenceBase64(p.id, false)
-            return { ...p, url: b64 }
-          } catch {
-            return p
-          }
-        }
-        return p
-      })
+  // Trường hợp 2: Bấm xuất nhanh từ danh sách ngoài bảng (chưa mở modal): dòng trong bảng chưa có ảnh nên tải chi tiết trước
+  const preparedReport = await reportsAPI.getReportDetail(report)
+  // Một ảnh lỗi thì dừng: người dùng không nhìn thấy biên bản nên sẽ không biết file bị thiếu ảnh
+  if (preparedReport.evidencePhotos) {
+    preparedReport.evidencePhotos = await Promise.all(
+      preparedReport.evidencePhotos.map(async (p) =>
+        p.id ? { ...p, url: await workScheduleAPI.fetchEvidenceBase64(p.id, false) } : p
+      )
     )
-    preparedReport.evidencePhotos = updatedPhotos
   }
 
   const container = document.createElement('div')

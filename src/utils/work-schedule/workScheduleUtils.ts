@@ -232,7 +232,6 @@ export function mapWorkOrdersToScheduleCases(
       assigneeName,
       status,
       notes: raw.note || title,
-      materialsNote: raw.materials_note || undefined,
       workOrderId,
       poleIds: raw.pole_ids || undefined,
       lampStatePoleIds: raw.lamp_state_pole_ids || undefined,

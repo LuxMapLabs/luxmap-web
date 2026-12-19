@@ -167,7 +167,12 @@ const CabinetLegendIcon: React.FC<CabinetLegendIconProps> = ({
   )
 }
 
-export const GisMapLegend: React.FC = () => {
+interface GisMapLegendProps {
+  /** Chỉ chú giải màu "Đèn mờ" khi bản đồ đang có cột như vậy */
+  hasDimPoles: boolean
+}
+
+export const GisMapLegend: React.FC<GisMapLegendProps> = ({ hasDimPoles }) => {
   // Màn hình hẹp thu gọn sẵn để không che bản đồ
   const [isExpanded, setIsExpanded] = useState(
     () => typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 768px)').matches
@@ -210,7 +215,7 @@ export const GisMapLegend: React.FC = () => {
 
       <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
         <SectionTitle>Cột đèn</SectionTitle>
-        {LEGEND_POLES.map((item) => (
+        {LEGEND_POLES.filter((item) => item.status !== 'dim' || hasDimPoles).map((item) => (
           <div key={item.status} className="flex items-center gap-2">
             <PoleLegendIcon status={item.status} size={14} />
             <span className="font-medium text-slate-700">{item.label}</span>

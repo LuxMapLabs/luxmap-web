@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import {
   X,
   Camera,
-  Wrench,
   Maximize2,
   CheckCircle2,
   AlertTriangle,
@@ -50,7 +49,8 @@ import { StatusBadge } from '../../../components/StatusBadge'
 import { SurveyReportView } from './SurveyReportView'
 import { RejectPolePhotoModal } from './RejectPolePhotoModal'
 import type { SurveyPoleConflict } from '../../../utils/work-schedule/surveyPreview'
-import { FixtureChangesPanel } from './FixtureChangesPanel'
+import { MaterialsLine } from './MaterialsLine'
+import { RepairReportView } from './RepairReport'
 
 interface FieldReportDetailModalProps {
   isOpen: boolean
@@ -293,6 +293,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
 
   if (!isOpen || !caseItem || !phase) return null
 
+  const isSinglePage = phase.phaseType === 'survey' || phase.phaseType === 'repair'
+
   const report = phase.report
 
   // Trích xuất dữ liệu báo cáo thực tế từ workOrderDetail nếu khớp lệnh
@@ -359,7 +361,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
         ? 'Tem nhãn bộ đèn mới'
         : 'Hiện trường'
     }`,
-    desc: `Thời điểm ghi nhận: ${ev.captured_at ? new Date(ev.captured_at).toLocaleString('vi-VN') : ev.uploaded_at || 'Đã ghi nhận'}`,
+    time: ev.captured_at ? new Date(ev.captured_at).toLocaleString('vi-VN') : ev.uploaded_at || '-',
     tag:
       ev.kind === 'before'
         ? 'Trước sửa'
@@ -370,16 +372,14 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
         : 'Hiện trường',
   }))
 
-  // Phiếu sửa chữa / kiểm tra: nhóm ảnh theo cột (thứ tự khai báo bộ đèn, sự cố, rồi cột của phiếu),
+  // Phiếu kiểm tra: nhóm ảnh theo cột (thứ tự sự cố, rồi cột của phiếu),
   // ảnh không gắn cột (ảnh cũ, ảnh chụp chung cho cả phiếu) để nhóm "Chưa gắn cột" cuối cùng
   // Ảnh tải lên trước lần trả phiếu gần nhất (RFW-3) gom riêng vào nhóm "Lần nộp trước" ở cuối
-  const fixtureChanges = (isTargetDetail && workOrderDetail?.fixture_changes) || []
   const photoRounds = splitPhotosByRound(displayPhotos, isTargetDetail ? workOrderDetail?.last_returned_at : null)
   const polePhotoGroups =
-    phase.phaseType === 'repair' || phase.phaseType === 'inspection'
+    phase.phaseType === 'inspection'
       ? [
           ...groupPhotosByPole(photoRounds.current, [
-            ...fixtureChanges.map((c) => c.pole_id),
             ...detailFaults.map((f) => f.pole_id),
             ...poles.map((p) => p.pole_id),
           ]).map((g) => ({ ...g, label: g.poleId ? `Cột ${code(g.poleId)}` : 'Chưa gắn cột' })),
@@ -432,7 +432,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                 </span>
                 <span className="text-slate-300">•</span>
                 <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-                  Báo Cáo Hiện Trường Thực Địa: {phase.name}
+                  {phase.phaseType === 'repair' ? 'Báo cáo sửa chữa' : `Báo Cáo Hiện Trường Thực Địa: ${phase.name}`}
                 </h2>
               </div>
               <p className="text-xs text-slate-500 font-medium line-clamp-1 mt-0.5">
@@ -456,8 +456,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
           </button>
         </div>
 
-        {/* Navigation Tabs (báo cáo khảo sát và bảo dưỡng chỉ có một trang nên không có tab) */}
-        {phase.phaseType !== 'survey' && phase.phaseType !== 'maintenance' && (
+        {/* Navigation Tabs (báo cáo khảo sát, sửa chữa và bảo dưỡng chỉ có một trang nên không có tab) */}
+        {!isSinglePage && phase.phaseType !== 'maintenance' && (
         <div className="px-6 border-b border-slate-200 bg-white flex items-center gap-2 shrink-0">
           {phase.phaseType === 'pole_gps_update' ? (
             <button
@@ -487,9 +487,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
               >
                 <Camera className="w-4 h-4" />
                 <span>
-                  {phase.phaseType === 'repair'
-                    ? `Ảnh Trước & Sau Sửa Chữa (${displayPhotos.length})`
-                    : phase.phaseType === 'inspection'
+                  {phase.phaseType === 'inspection'
                     ? `Ảnh Hiện Trường & Đo Đạc (${displayPhotos.length})`
                     : `Ảnh Chụp Bằng Chứng (${displayPhotos.length})`}
                 </span>
@@ -507,8 +505,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                 <FileText className="w-4 h-4" />
                 <span>
                   {phase.phaseType === 'inspection'
-                    ? 'Chẩn Đoán Lỗi & Đề Xuất Vật Tư'
-                    : 'Nghiệm Thu Kỹ Thuật & Vật Tư'}
+                    ? 'Kết Quả Kiểm Tra'
+                    : 'Nghiệm Thu Kỹ Thuật'}
                 </span>
               </button>
             </>
@@ -1012,8 +1010,22 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
             />
           )}
 
+          {/* BÁO CÁO SỬA CHỮA: một trang, mỗi cột một thẻ gồm kết quả, bộ đèn và ảnh */}
+          {phase.phaseType === 'repair' && (
+            <RepairReportView
+              note={effectiveReportNote}
+              detail={isTargetDetail ? workOrderDetail : null}
+              photos={photoRounds}
+              isVerified={phase.status === 'ended' || (isTargetDetail && workOrderDetail?.wo_status === 'verified')}
+              isUnavailable={isLoadingFieldReport || Boolean(fieldReportError)}
+              materialsPlanned={effectiveSuggestedMaterials}
+              materialsUsed={effectiveUsedMaterials}
+              onZoom={(photo) => setZoomImage({ evidenceId: photo.evidenceId, src: photo.src })}
+            />
+          )}
+
           {/* TAB 1: ẢNH CHỤP BẰNG CHỨNG HIỆN TRƯỜNG */}
-          {phase.phaseType !== 'survey' && activeTab === 'photos' && (
+          {!isSinglePage && activeTab === 'photos' && (
             <div className="flex flex-col gap-4 animate-in fade-in duration-150">
               {/* Ảnh Before/After/Observation của phiếu Kiểm tra / Sửa chữa / Bảo dưỡng */}
               {displayPhotos.length > 0 ? (
@@ -1057,7 +1069,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                           {photo.title}
                         </h4>
                         <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">
-                          {photo.desc}
+                          Thời điểm ghi nhận: {photo.time}
                         </p>
                       </div>
                     </div>
@@ -1071,7 +1083,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                   <Camera className="w-8 h-8 text-slate-400" />
                   <span className="text-xs font-bold text-slate-700">Chưa có ảnh bằng chứng được tải lên</span>
                   <span className="text-[11px] text-slate-500">
-                    Kỹ sư hiện trường chưa đính kèm ảnh trước / sau tác nghiệp cho lệnh này.
+                    Kỹ sư hiện trường chưa đính kèm ảnh cho phiếu này.
                   </span>
                 </div>
               )}
@@ -1079,15 +1091,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
           )}
 
           {/* TAB 2: KẾT QUẢ & ĐÁNH GIÁ KỸ THUẬT */}
-          {phase.phaseType !== 'survey' && activeTab === 'ai' && (
+          {!isSinglePage && activeTab === 'ai' && (
             <div className="flex flex-col gap-4 animate-in fade-in duration-150">
-              {phase.phaseType === 'repair' && isTargetDetail && (
-                <FixtureChangesPanel
-                  items={fixtureChanges}
-                  status={workOrderDetail?.wo_status}
-                  poleCode={code}
-                />
-              )}
               {/* Thẻ danh sách cột đèn, sự cố hoặc Mạch & Node IoT kỹ sư hiện trường ghi nhận */}
               <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col gap-3">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
@@ -1102,15 +1107,10 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                         <Cpu className="w-4 h-4 text-indigo-600" />
                         Danh Sách Mạch (Feeder) &amp; Node IoT Ghi Nhận Từ Kỹ Sư Hiện Trường
                       </>
-                    ) : phase.phaseType === 'inspection' ? (
+                    ) : (
                       <>
                         <FileText className="w-4 h-4 text-blue-600" />
                         Kết Quả Kiểm Tra Từng Sự Cố Từ Kỹ Sư Hiện Trường ({detailFaults.length || abnormalPoles.length})
-                      </>
-                    ) : (
-                      <>
-                        <Wrench className="w-4 h-4 text-emerald-600" />
-                        Danh Sách Sự Cố &amp; Cột Đèn Thực Hiện Sửa Chữa ({detailFaults.length || abnormalPoles.length})
                       </>
                     )}
                   </h4>
@@ -1128,32 +1128,12 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                     }
                   />
                 ) : detailFaults.length > 0 ? (
-                  /* Phiếu Kiểm tra / Sửa chữa có danh sách sự cố từ Backend (cả cột đèn lẫn Tủ/Node IoT) */
+                  /* Phiếu Kiểm tra có danh sách sự cố từ Backend (cả cột đèn lẫn Tủ/Node IoT) */
                   <div className="flex flex-col gap-2">
                     {detailFaults.map((f, idx) => {
                       const outcome = f.inspection_outcome
-                      const isVerifiedPhase =
-                        phase.status === 'ended' ||
-                        phase.rawStatus === 'verified' ||
-                        f.fault_status === 'resolved' ||
-                        f.fault_status === 'verified'
                       const outcomeBadge =
-                        phase.phaseType === 'repair'
-                          ? fixtureChanges.some((c) => c.pole_id === f.pole_id && c.action === 'not_fixed')
-                            ? {
-                                label: 'Chưa sửa được (sự cố vẫn mở)',
-                                cls: 'bg-rose-100 text-rose-800 border-rose-200',
-                              }
-                            : isVerifiedPhase
-                            ? {
-                                label: '✓ Đã khắc phục',
-                                cls: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-                              }
-                            : {
-                                label: 'Đã sửa chữa (Chờ duyệt)',
-                                cls: 'bg-blue-100 text-blue-800 border-blue-200',
-                              }
-                          : outcome === 'fault_present'
+                        outcome === 'fault_present'
                           ? {
                               label: 'Xác nhận có sự cố',
                               cls: 'bg-rose-100 text-rose-800 border-rose-200',
@@ -1285,10 +1265,9 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                 <ReportNoteText note={effectiveReportNote} className="text-xs text-slate-800 leading-relaxed font-medium bg-slate-50 p-3 rounded-xl border border-slate-200 whitespace-pre-line" />
               </div>
 
-              {/* Thẻ tổng hợp theo đúng nghiệp vụ từng giai đoạn (Kiểm tra vs Sửa chữa) */}
-              {phase.phaseType === 'inspection' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Thẻ 1: Tổng hợp Kết quả Kiểm tra Sự cố */}
+              {phase.phaseType === 'inspection' && (
+                <>
+                  {/* Tổng hợp Kết quả Kiểm tra Sự cố */}
                   <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col gap-2">
                     <span className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />
@@ -1322,61 +1301,15 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                       )
                     })()}
                   </div>
-
-                  {/* Thẻ 2: Vật tư / Thiết bị Quản lý chỉ định mang theo */}
-                  <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col gap-2">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
-                      <Wrench className="w-3.5 h-3.5 text-amber-600" />
-                      Vật tư / Thiết bị Quản lý chỉ định mang theo
-                    </span>
-                    <div className="text-xs font-bold text-slate-800 leading-relaxed bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                      {effectiveSuggestedMaterials || 'Quản lý không ghi chú vật tư chỉ định'}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Thẻ 1: Vật tư / Thiết bị Quản lý chỉ định mang theo (materials_note) */}
-                  <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col gap-2">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
-                      <Wrench className="w-3.5 h-3.5 text-amber-600" />
-                      Vật tư / Thiết bị Quản lý chỉ định mang theo
-                    </span>
-                    <div className="text-xs font-bold text-slate-800 leading-relaxed bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                      {effectiveSuggestedMaterials || 'Quản lý không ghi chú vật tư chỉ định'}
-                    </div>
-                    <p className="text-[11px] text-slate-400">
-                      Danh mục vật tư được Quản lý ghi chú khi phân công phiếu sửa chữa.
-                    </p>
-                  </div>
-
-                  {/* Thẻ 2: Vật tư Kỹ sư thực tế đã thay tại hiện trường (materials_used) */}
-                  <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col gap-2">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
-                      <Wrench className="w-3.5 h-3.5 text-emerald-600" />
-                      {phase.phaseType === 'maintenance'
-                        ? 'Vật tư Kỹ sư đã sử dụng khi bảo dưỡng'
-                        : 'Vật tư phụ đã thay (ngoài bộ đèn)'}
-                    </span>
-                    <div className="text-xs font-bold text-emerald-950 leading-relaxed bg-emerald-50/70 p-2.5 rounded-xl border border-emerald-200">
-                      {effectiveUsedMaterials ||
-                        (phase.phaseType === 'maintenance'
-                          ? 'Kỹ sư không ghi nhận vật tư sử dụng'
-                          : 'Kỹ sư không ghi nhận vật tư thay thế')}
-                    </div>
-                    <p className="text-[11px] text-slate-400">
-                      Báo cáo vật tư thực tế do Kỹ sư hiện trường nhập khi hoàn tất{' '}
-                      {phase.phaseType === 'maintenance' ? 'bảo dưỡng' : 'sửa chữa'}.
-                      {phase.phaseType === 'repair' && isTargetDetail && ' Bộ đèn thay mới xem ở mục "Khai báo bộ đèn theo cột" phía trên.'}
-                    </p>
-                  </div>
-                </div>
+                </>
               )}
+              <MaterialsLine planned={effectiveSuggestedMaterials} used={effectiveUsedMaterials} />
             </div>
           )}
         </div>
 
-        {/* Modal Footer */}
+        {/* Modal Footer (báo cáo sửa chữa đóng bằng nút X) */}
+        {phase.phaseType !== 'repair' && (
         <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-slate-600 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -1394,6 +1327,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
             Đóng Báo Cáo
           </button>
         </div>
+        )}
       </div>
 
       {/* Popup Xem GIS: kéo cột / điểm uốn để chỉnh tạm tuyến trước khi Duyệt */}

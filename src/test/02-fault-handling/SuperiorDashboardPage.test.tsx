@@ -70,6 +70,7 @@ describe('SuperiorDashboardPage', () => {
             { fault_id: 'F2', fault_status: 'resolved' },
           ] as never,
           fixtureStatusRows: null,
+          faultyPoles: null,
           iotSummary: null,
           iotServers: null,
           segmentFeederMap: null,
@@ -93,6 +94,7 @@ describe('SuperiorDashboardPage', () => {
             { fault_id: 'F3', fault_status: 'confirmed', fault_type: 'current_anomaly' },
           ] as never,
           fixtureStatusRows: null,
+          faultyPoles: null,
           iotSummary: null,
           iotServers: null,
           segmentFeederMap: null,
@@ -101,6 +103,6 @@ describe('SuperiorDashboardPage', () => {
       )
     })
     const rows = within(screen.getByRole('region', { name: 'Theo loại' })).getAllByRole('listitem')
-    expect(rows.map((r) => r.textContent)).toEqual(['Đèn mất sáng1', 'Đèn sáng yếu0', 'Mạch điện2', 'Thiết bị IoT0'])
+    expect(rows.map((r) => r.textContent)).toEqual(['Đèn mất sáng1', 'Mạch điện2', 'Thiết bị IoT0'])
   })
 })

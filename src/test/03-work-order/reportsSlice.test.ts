@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import reducer, {
   openReportRequest,
   openReportDetailSuccess,
+  openReportDetailFailure,
   closeReport,
   fetchReportsFailure,
 } from '../../feature/reports/reportsSlice'
@@ -27,6 +28,14 @@ describe('reportsSlice', () => {
     let state = reducer(undefined, openReportRequest(item('WO-1')))
     state = reducer(state, openReportDetailSuccess(item('WO-1', { reviewNote: 'ok' })))
     expect(state.selectedReport?.reviewNote).toBe('ok')
+  })
+
+  it('chi tiết lỗi thì giữ bản tóm tắt; lỗi muộn của báo cáo khác bị bỏ qua', () => {
+    const opened = reducer(undefined, openReportRequest(item('WO-1')))
+    expect(opened.detailStatus).toBe('loading')
+    expect(reducer(opened, openReportDetailFailure('WO-9')).detailStatus).toBe('loading')
+    const failed = reducer(opened, openReportDetailFailure('WO-1'))
+    expect(failed).toMatchObject({ detailStatus: 'failed', selectedReport: { workOrderId: 'WO-1' } })
   })
 
   it('tải thất bại thì xoá danh sách cũ và bật cờ lỗi', () => {

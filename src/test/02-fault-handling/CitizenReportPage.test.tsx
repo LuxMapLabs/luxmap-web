@@ -289,7 +289,7 @@ describe('CitizenReportPage End-to-End Test Suite (TASK-CITIZEN-QR-END-TO-END)',
   // TẦNG 4: PAGE HAPPY PATH - FORM FLOW & INTERACTION
   // ==========================================
   describe('4. Happy Path - CitizenReportPage Interaction Flow', () => {
-    it('Instant Render: hiển thị ngay giao diện form và 4 danh mục hiện trạng sự cố', () => {
+    it('Instant Render: hiển thị ngay giao diện form và các danh mục hiện trạng sự cố', () => {
       renderWithProviders(<CitizenReportPage />, {
         store: createTestStore({
           autoResolvePole: mockPublicQr,
@@ -300,9 +300,9 @@ describe('CitizenReportPage End-to-End Test Suite (TASK-CITIZEN-QR-END-TO-END)',
       expect(screen.getByText('Đường Tỉnh Lộ 8 (Đoạn Cầu Tân Quy)')).toBeInTheDocument()
       expect(screen.getByText('Xã Tân Thạnh Đông')).toBeInTheDocument()
 
-      // 4 danh mục hiện trạng sự cố
+      // Danh mục hiện trạng sự cố, không còn lựa chọn sáng yếu
       expect(screen.getByText('Đèn tắt hoàn toàn / Mất chiếu sáng')).toBeInTheDocument()
-      expect(screen.getByText('Đèn sáng yếu / Chập chờn')).toBeInTheDocument()
+      expect(screen.queryByText(/sáng yếu/i)).not.toBeInTheDocument()
       expect(screen.getByText('Cột đèn nghiêng / Nguy cơ gãy đổ')).toBeInTheDocument()
       expect(screen.getByText('Hở dây điện / Sự cố nguy hiểm khác')).toBeInTheDocument()
     })
