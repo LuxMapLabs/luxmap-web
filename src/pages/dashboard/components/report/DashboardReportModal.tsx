@@ -7,6 +7,9 @@ import type { AppDispatch, RootState } from '../../../../redux/store'
 import type { SegmentListItem } from '../../../../types/assets/segments'
 import { Modal } from '../../../../components/Modal'
 import { Button } from '../../../../components/Button'
+import { DatePicker } from '../../../../components/DatePicker'
+import { tonightVN } from '../../../../utils/dashboard/citizenScreening'
+import { getLocalTodayYmd } from '../../../../utils/work-schedule/scheduleRules'
 import {
   resetReportEmail,
   sendReportEmailRequest,
@@ -18,6 +21,7 @@ import {
   downloadBlob,
   renderBlocksToPdfBlob,
 } from '../../../../utils/dashboard/dashboardReportPdf'
+import { REPORT_PRESETS, type ReportPeriodChoice, type ReportPreset } from '../../../../utils/dashboard/reportPeriod'
 import { DashboardReportTemplate, REPORT_PAGE_WIDTH_PX, type DashboardReportData } from './DashboardReportTemplate'
 
 export const REPORT_NOTE_MAX_LENGTH = 1000
@@ -32,11 +36,18 @@ interface DashboardReportModalProps {
   segments: SegmentListItem[]
   /** Đổi tuyến báo cáo; dùng chung bộ lọc tuyến của dashboard */
   onSegmentChange: (segmentId: string) => void
+  periodChoice: ReportPeriodChoice
+  onPeriodChange: (choice: ReportPeriodChoice) => void
   /** Số liệu của tuyến vừa chọn chưa tải xong */
   dataLoading?: boolean
 }
 
 type ReportAction = 'download' | ReportEmailTarget
+
+const ymdToDate = (ymd: string): Date | null => {
+  const [y, m, d] = ymd.split('-').map(Number)
+  return y && m && d ? new Date(y, m - 1, d) : null
+}
 
 const RECIPIENT_OPTIONS: { value: ReportEmailTarget; label: string; hint: string }[] = [
   { value: 'superiors', label: 'Cấp trên của xã', hint: 'Mọi tài khoản cấp trên phụ trách xã' },
@@ -68,6 +79,8 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
   segmentId,
   segments,
   onSegmentChange,
+  periodChoice,
+  onPeriodChange,
   dataLoading = false,
 }) => {
   const dispatch = useDispatch<AppDispatch>()
@@ -84,7 +97,7 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
   const reportData: DashboardReportData = exportedAt ? { ...data, generatedAt: exportedAt } : data
 
   const busy = rendering !== null || reportEmailSending !== null
-  const actionsDisabled = busy || dataLoading
+  const actionsDisabled = busy || dataLoading || !data.period
   const activeAction: ReportAction | null = rendering ?? reportEmailSending
   const sendingEmail = activeAction === 'self' || activeAction === 'superiors'
 
@@ -105,6 +118,11 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
 
   const handleSegmentChange = (value: string) => {
     onSegmentChange(value)
+    dispatch(resetReportEmail())
+  }
+
+  const handlePeriodChange = (choice: ReportPeriodChoice) => {
+    onPeriodChange(choice)
     dispatch(resetReportEmail())
   }
 
@@ -184,6 +202,64 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
                   'Dashboard cũng lọc theo tuyến này.'
                 )}
               </p>
+            </div>
+
+            <div>
+              <label htmlFor="dashboard-report-period" className="mb-1 block text-xs font-semibold text-slate-700">
+                Kỳ báo cáo
+              </label>
+              <select
+                id="dashboard-report-period"
+                value={periodChoice.preset}
+                disabled={busy}
+                onChange={(e) =>
+                  handlePeriodChange({
+                    // Chuyển sang tùy chọn thì điền sẵn kỳ đang xem
+                    ...(data.period ?? { from: periodChoice.from, to: periodChoice.to }),
+                    preset: e.target.value as ReportPreset,
+                  })
+                }
+                className="w-full cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 disabled:cursor-not-allowed disabled:bg-slate-50"
+              >
+                {REPORT_PRESETS.map((preset) => (
+                  <option key={preset.value} value={preset.value}>
+                    {preset.label}
+                  </option>
+                ))}
+              </select>
+              {periodChoice.preset === 'custom' && (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <DatePicker
+                    id="dashboard-report-from"
+                    label="Từ ngày"
+                    value={ymdToDate(periodChoice.from)}
+                    maxDate={ymdToDate(periodChoice.to || tonightVN(data.generatedAt))}
+                    onChange={(date) =>
+                      handlePeriodChange({ ...periodChoice, from: date ? getLocalTodayYmd(date) : '' })
+                    }
+                    compact
+                    fullWidth
+                    clearable={false}
+                  />
+                  <DatePicker
+                    id="dashboard-report-to"
+                    label="Đến ngày"
+                    value={ymdToDate(periodChoice.to)}
+                    minDate={ymdToDate(periodChoice.from)}
+                    maxDate={ymdToDate(tonightVN(data.generatedAt))}
+                    onChange={(date) => handlePeriodChange({ ...periodChoice, to: date ? getLocalTodayYmd(date) : '' })}
+                    compact
+                    fullWidth
+                    clearable={false}
+                    align="right"
+                  />
+                </div>
+              )}
+              {!data.period && (
+                <p role="alert" className="mt-1 text-[11px] text-rose-600">
+                  Chọn đủ hai ngày, từ ngày không sau đến ngày và không quá hôm nay.
+                </p>
+              )}
             </div>
 
             <Button

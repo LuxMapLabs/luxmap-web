@@ -9,6 +9,7 @@ import {
   fetchDashboardIotRequest,
   fetchCitizenScreeningRequest,
   fetchRepairSlaRequest,
+  fetchReportPeriodRequest,
   fetchOpenRepairsRequest,
   fetchUnknownPolesRequest,
   fetchDashboardMaintenanceRequest,
@@ -39,6 +40,12 @@ import {
   URGENT_FAULTS_IN_REPORT,
   type DashboardReportData,
 } from './components/report/DashboardReportTemplate'
+import {
+  DEFAULT_PERIOD_CHOICE,
+  resolveReportPeriod,
+  summarizePeriodFaults,
+  type ReportPeriodChoice,
+} from '../../utils/dashboard/reportPeriod'
 import { defaultSourceOf, sourceOf } from '../../utils/dashboard/citizenScreening'
 import { buildUnknownPoleRows } from '../../utils/dashboard/unknownPoles'
 import { longStalePartLabels, missingPartLabels, stalePartLabels } from '../../utils/dashboard/dashboardParts'
@@ -84,6 +91,7 @@ export const ManagerDashboardPage: React.FC = () => {
     repairSlaScope,
     repairSlaError,
     openRepairs,
+    reportPeriod,
     unknownPoles,
     maintenance,
     parts,
@@ -565,13 +573,39 @@ export const ManagerDashboardPage: React.FC = () => {
     [openUnknownSegmentId, unlocatedPoles, unknownPoles.locatedPoleIds, unknownPoles.busyPoleIds]
   )
 
-  // Số liệu cho báo cáo PDF: lấy đúng các số dashboard đang hiển thị theo tuyến đang lọc
+  // Kỳ báo cáo chỉ áp cho PDF, không đổi số trên dashboard
+  const [periodChoice, setPeriodChoice] = useState<ReportPeriodChoice>(DEFAULT_PERIOD_CHOICE)
+  const period = useMemo(
+    () => (reportOpenedAt ? resolveReportPeriod(periodChoice, reportOpenedAt) : null),
+    [periodChoice, reportOpenedAt]
+  )
+  const periodSegmentId = selectedSegment === 'all' ? null : selectedSegment
+  useEffect(() => {
+    if (period) dispatch(fetchReportPeriodRequest({ ...period, segmentId: periodSegmentId }))
+  }, [dispatch, period, periodSegmentId])
+  // Số của kỳ khác hoặc tuyến khác thì không dùng
+  const periodData =
+    period &&
+    reportPeriod.request?.from === period.from &&
+    reportPeriod.request.to === period.to &&
+    reportPeriod.request.segmentId === periodSegmentId
+      ? reportPeriod.data
+      : null
+
+  // Số liệu cho báo cáo PDF: lấy đúng các số dashboard đang hiển thị theo tuyến đang lọc, phần theo kỳ tải riêng
   const reportData: DashboardReportData = useMemo(() => {
     const iotCounts = { total: filteredIotSummary.length, normal: 0, anomaly: 0, stale: 0, nodata: 0 }
     filteredIotSummary.forEach((node) => {
       iotCounts[classifyNodeGroup(node)] += 1
     })
-    const screening = citizenScreeningScope === selectedSegment ? citizenScreening : null
+    const screening = periodData?.screening ?? null
+    const periodFaults =
+      periodData?.faults?.filter(
+        (f) =>
+          selectedSegment === 'all' ||
+          f.segment_id === selectedSegment ||
+          (Boolean(f.feeder_id) && Boolean(selectedSegmentFeeders?.has(f.feeder_id as string)))
+      ) ?? null
     const segments =
       selectedSegment === 'all' ? dynamicSegments : dynamicSegments.filter((s) => s.id === selectedSegment)
 
@@ -581,6 +615,8 @@ export const ManagerDashboardPage: React.FC = () => {
         selectedSegment === 'all' ? 'Tất cả các tuyến' : segmentNameMap[selectedSegment] || selectedSegment,
       preparedBy: currentUser?.full_name || currentUser?.username || '',
       generatedAt: reportOpenedAt ?? new Date(0),
+      period,
+      periodFaults: periodFaults && summarizePeriodFaults(periodFaults),
       missing: {
         lighting: !parts.segments.isLoaded || !parts.fixtures.isLoaded,
         faults: !parts.faults.isLoaded,
@@ -615,7 +651,7 @@ export const ManagerDashboardPage: React.FC = () => {
       maintenance: maintenanceKpis.isLoaded
         ? { overdue: maintenanceKpis.overdue, soon: maintenanceKpis.soon, isWholeCommune: selectedSegment !== 'all' }
         : null,
-      repairSla: repairSlaSummary,
+      repairSla: periodData?.repair ? summarizeRepairSla(periodData.repair) : null,
       overdueRepairs: openRepairs.error
         ? null
         : { total: overdueRepairs.length, rows: overdueRepairs.slice(0, OVERDUE_REPAIRS_IN_REPORT) },
@@ -632,8 +668,9 @@ export const ManagerDashboardPage: React.FC = () => {
     }
   }, [
     filteredIotSummary,
-    citizenScreening,
-    citizenScreeningScope,
+    period,
+    periodData,
+    selectedSegmentFeeders,
     selectedSegment,
     currentUser,
     segmentNameMap,
@@ -648,7 +685,6 @@ export const ManagerDashboardPage: React.FC = () => {
     unlocatedPoleSegments,
     polesCapped,
     maintenanceKpis,
-    repairSlaSummary,
     openRepairs.error,
     overdueRepairs,
     warrantyKpis,
@@ -856,10 +892,11 @@ export const ManagerDashboardPage: React.FC = () => {
         segmentId={selectedSegment === 'all' ? null : selectedSegment}
         segments={segmentsList}
         onSegmentChange={setSelectedSegment}
+        periodChoice={periodChoice}
+        onPeriodChange={setPeriodChoice}
         dataLoading={
           loading ||
-          (citizenScreeningLoading && !citizenScreening) ||
-          (!currentRepairSla && !repairSlaError) ||
+          (period !== null && !periodData) ||
           openRepairs.isLoading ||
           (!maintenance.isLoaded && !maintenance.error)
         }

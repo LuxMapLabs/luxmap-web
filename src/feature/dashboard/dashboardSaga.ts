@@ -71,7 +71,10 @@ import {
   sendReportEmailRequest,
   sendReportEmailSuccess,
   sendReportEmailFailure,
+  fetchReportPeriodRequest,
+  fetchReportPeriodSuccess,
 } from './dashboardSlice'
+import { faultNight } from '../../utils/dashboard/reportPeriod'
 
 async function fetchIotSummarySafe(): Promise<IotDiagnosticSummaryItem[] | null> {
   try {
@@ -307,6 +310,41 @@ function* handleFetchUnknownPoles(action: ReturnType<typeof fetchUnknownPolesReq
   }
 }
 
+/**
+ * Sự cố phát hiện trong kỳ. Backend chưa lọc theo ngày nên đọc từ mới tới cũ, gặp sự cố trước đầu kỳ thì dừng.
+ * Lỗi ở bất kỳ trang nào cũng trả `null`, không trả danh sách thiếu.
+ */
+export async function loadPeriodFaults(from: string, to: string): Promise<FaultItem[] | null> {
+  const faults: FaultItem[] = []
+  for (let page = 1; ; page++) {
+    const items = await fetchFaultsListOrNull({
+      sort: '-detected_at',
+      data_source: ALL_FAULT_DATA_SOURCES,
+      page,
+      page_size: ASSET_PAGE_SIZE,
+    })
+    if (!items) return null
+    faults.push(...items.filter((f) => faultNight(f) >= from && faultNight(f) <= to))
+    const oldest = items[items.length - 1]
+    if (items.length < ASSET_PAGE_SIZE || (oldest && faultNight(oldest) < from)) return faults
+  }
+}
+
+function* handleFetchReportPeriod(action: ReturnType<typeof fetchReportPeriodRequest>) {
+  const { from, to, segmentId } = action.payload
+  const query = { from, to, segment_id: segmentId ?? undefined }
+  const [repair, screening, faults]: [
+    RepairTimelinessStatistics | null,
+    CitizenScreeningStatistics | null,
+    FaultItem[] | null
+  ] = yield all([
+    call(fetchRepairTimelinessOrNull, query),
+    call(fetchCitizenScreeningStatistics, query),
+    call(loadPeriodFaults, from, to),
+  ])
+  yield put(fetchReportPeriodSuccess({ repair, screening, faults }))
+}
+
 type MaintenanceStateSlice = { dashboard: { maintenance: DashboardMaintenance } }
 
 /** Tên tủ chỉ để hiển thị: tải lỗi thì dùng tên của lần trước, bảng vẫn hiện (kèm mã tủ nếu chưa có tên) */
@@ -463,5 +501,6 @@ export default function* dashboardSaga() {
     ],
     handleMaintenanceChanged
   )
+  yield takeLatest(fetchReportPeriodRequest.type, handleFetchReportPeriod)
   yield takeLeading(sendReportEmailRequest.type, handleSendReportEmail)
 }

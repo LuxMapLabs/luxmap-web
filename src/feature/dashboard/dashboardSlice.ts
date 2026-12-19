@@ -16,6 +16,21 @@ import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyLis
 
 export type ReportEmailTarget = 'superiors' | 'self'
 
+export interface ReportPeriodRequest {
+  from: string
+  to: string
+  /** Tuyến đang lọc; `null` = toàn địa bàn */
+  segmentId: string | null
+}
+
+/** Số liệu theo kỳ của báo cáo PDF. Phần nào tải lỗi thì `null`. */
+export interface ReportPeriodData {
+  repair: RepairTimelinessStatistics | null
+  screening: CitizenScreeningStatistics | null
+  /** Sự cố phát hiện trong kỳ, mọi tuyến */
+  faults: FaultItem[] | null
+}
+
 export interface SendReportEmailPayload {
   file: Blob
   fileName: string
@@ -105,6 +120,8 @@ export interface DashboardState {
   openRepairs: { items: WorkOrderItem[]; isLoading: boolean; error: boolean }
   unknownPoles: DashboardUnknownPoles
   maintenance: DashboardMaintenance
+  /** `request` là kỳ đang tải hoặc đã tải xong; `data` null khi chưa tải xong */
+  reportPeriod: { request: ReportPeriodRequest | null; data: ReportPeriodData | null }
   /** Đích đang gửi báo cáo PDF qua email; null khi không gửi */
   reportEmailSending: ReportEmailTarget | null
   /** Kết quả lần gửi gần nhất (từng người nhận); xoá khi gửi lại hoặc đóng hộp thoại */
@@ -152,6 +169,7 @@ const initialState: DashboardState = {
   openRepairs: { items: [], isLoading: false, error: false },
   unknownPoles: { segmentId: null, locatedPoleIds: [], busyPoleIds: [], isLoading: false, error: false },
   maintenance: { items: [], unknownCounts: null, cabinetNames: {}, orderStatuses: {}, isLoaded: false, isLoading: false, error: null },
+  reportPeriod: { request: null, data: null },
   reportEmailSending: null,
   reportEmailResult: null,
   reportEmailError: null,
@@ -323,6 +341,12 @@ const dashboardSlice = createSlice({
     },
     /** Hạn bảo dưỡng của một tủ / node vừa đổi ở trang khác: saga tải lại nếu Dashboard đã từng mở */
     dashboardMaintenanceChanged: () => {},
+    fetchReportPeriodRequest: (state, action: PayloadAction<ReportPeriodRequest>) => {
+      state.reportPeriod = { request: action.payload, data: null }
+    },
+    fetchReportPeriodSuccess: (state, action: PayloadAction<ReportPeriodData>) => {
+      state.reportPeriod.data = action.payload
+    },
     sendReportEmailRequest: (state, action: PayloadAction<SendReportEmailPayload>) => {
       state.reportEmailSending = action.payload.target
       state.reportEmailResult = null
@@ -364,6 +388,8 @@ export const {
   fetchDashboardMaintenanceSuccess,
   fetchDashboardMaintenanceFailure,
   dashboardMaintenanceChanged,
+  fetchReportPeriodRequest,
+  fetchReportPeriodSuccess,
   sendReportEmailRequest,
   sendReportEmailSuccess,
   sendReportEmailFailure,
