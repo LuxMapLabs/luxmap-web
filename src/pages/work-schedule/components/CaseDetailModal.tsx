@@ -1696,8 +1696,9 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                         </div>
                       )}
 
-                    {/* Ảnh bằng chứng (ca khảo sát đã tóm tắt ở trên) */}
-                    {currentPhase.phaseType === 'survey' ? null : previewEvidence.length > 0 ? (
+                    {/* Ảnh bằng chứng: ca khảo sát đã tóm tắt ở trên, ca bảo dưỡng chỉ xem trong báo cáo hiện trường */}
+                    {currentPhase.phaseType === 'survey' ||
+                    (currentPhase.phaseType === 'maintenance' && previewEvidence.length > 0) ? null : previewEvidence.length > 0 ? (
                       <div className="grid grid-cols-3 gap-2 select-none">
                         {/* Quá 3 ảnh: hiện 2 ảnh đầu và ô "+N ảnh" mở báo cáo hiện trường (xem đủ, gom theo cột) */}
                         {previewEvidence.slice(0, previewEvidence.length > 3 ? 2 : 3).map((ev, idx) => {
