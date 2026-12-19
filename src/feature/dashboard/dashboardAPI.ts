@@ -108,14 +108,14 @@ export async function fetchRepairTimelinessOrNull(
   }
 }
 
-/** Một trang phiếu sửa chữa chưa xong (backend không lọc được theo hạn, nên phiếu quá hạn lọc ở giao diện) */
-export async function fetchOpenRepairOrders(params: {
+/** Một trang phiếu chưa xong, mọi loại (backend không lọc được theo hạn, nên phiếu quá hạn lọc ở giao diện) */
+export async function fetchOpenWorkOrders(params: {
   segment_id?: string
   page?: number
   page_size?: number
 }): Promise<WorkOrderItemPagedResult> {
   const res = await apiClient.get<WorkOrderItemPagedResult>('/work-orders', {
-    params: { task_kind: 'repair', wo_status: 'open,assigned,in_progress', ...params },
+    params: { wo_status: 'open,assigned,in_progress', ...params },
   })
   return res.data
 }

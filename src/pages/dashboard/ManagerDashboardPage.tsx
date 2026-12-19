@@ -9,7 +9,7 @@ import {
   fetchDashboardIotRequest,
   fetchCitizenScreeningRequest,
   fetchRepairSlaRequest,
-  fetchOpenRepairsRequest,
+  fetchOpenOrdersRequest,
   fetchUnknownPolesRequest,
   fetchDashboardMaintenanceRequest,
 } from '../../feature/dashboard/dashboardSlice'
@@ -36,7 +36,7 @@ import { OpsCard } from '../../components/ops/OpsCard'
 import { OpsTabs } from '../../components/ops/OpsTabs'
 import { FaultsTableCard } from './components/FaultsTableCard'
 import { UrgentFaultsCard } from './components/UrgentFaultsCard'
-import { OverdueRepairsModal } from './components/OverdueRepairsModal'
+import { OverdueOrdersModal } from './components/OverdueOrdersModal'
 import { DataIssueBanner } from './components/DataIssueBanner'
 import { FaultDetailModal } from './components/FaultDetailModal'
 import { IotDiagnosticsCard } from './components/IotDiagnosticsCard'
@@ -45,7 +45,8 @@ import { CitizenScreeningCard } from './components/CitizenScreeningCard'
 import { DashboardReportDialog } from './components/report/DashboardReportDialog'
 import { MAX_POLES_PER_GPS_ORDER, buildUnknownPoleRows } from '../../utils/dashboard/unknownPoles'
 import { longStalePartLabels, missingPartLabels } from '../../utils/dashboard/dashboardParts'
-import { listOverdueRepairs, summarizeRepairSla } from '../../utils/dashboard/repairSla'
+import { summarizeRepairSla } from '../../utils/dashboard/repairSla'
+import { listOverdueOrders } from '../../utils/dashboard/overdueOrders'
 import { workOrderPath } from '../../utils/assets/maintenanceWorkOrder'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 import { MAINTENANCE_SOON_DAYS, countMaintenanceDue } from '../../utils/dashboard/maintenanceList'
@@ -79,8 +80,7 @@ export const ManagerDashboardPage: React.FC = () => {
     citizenScreeningLoading,
     repairSla,
     repairSlaScope,
-    repairSlaError,
-    openRepairs,
+    openOrders,
     unknownPoles,
     maintenance,
     parts,
@@ -260,19 +260,23 @@ export const ManagerDashboardPage: React.FC = () => {
     }
   }, [dispatch, selectedSegment])
 
-  // Phiếu sửa chữa đúng hạn: tải theo tuyến đang lọc và khi quay lại tab (số liệu 30 đêm đổi chậm, không làm mới theo nhịp)
+  // Phiếu sửa chữa đúng hạn và phiếu chưa xong: tải theo tuyến đang lọc và khi quay lại tab (không làm mới theo nhịp)
   const loadRepairSla = useCallback(() => {
     dispatch(fetchRepairSlaRequest(selectedSegment === 'all' ? null : selectedSegment))
   }, [dispatch, selectedSegment])
+  const loadOverdueOrders = useCallback(() => {
+    loadRepairSla()
+    dispatch(fetchOpenOrdersRequest(selectedSegment === 'all' ? null : selectedSegment))
+  }, [dispatch, loadRepairSla, selectedSegment])
 
   useEffect(() => {
-    loadRepairSla()
+    loadOverdueOrders()
     const onVisible = () => {
-      if (document.visibilityState === 'visible') loadRepairSla()
+      if (document.visibilityState === 'visible') loadOverdueOrders()
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [loadRepairSla])
+  }, [loadOverdueOrders])
 
   const currentRepairSla = repairSlaScope === selectedSegment ? repairSla : null
   const repairSlaSummary = useMemo(
@@ -280,21 +284,10 @@ export const ManagerDashboardPage: React.FC = () => {
     [currentRepairSla]
   )
 
-  // Hộp thoại phiếu sửa chữa quá hạn: tải lại cả thẻ KPI lẫn danh sách để hai số luôn khớp nhau
   const [isOverdueOpen, setIsOverdueOpen] = useState(false)
-  const loadOverdueRepairs = useCallback(() => {
-    loadRepairSla()
-    dispatch(fetchOpenRepairsRequest(selectedSegment === 'all' ? null : selectedSegment))
-  }, [dispatch, loadRepairSla, selectedSegment])
-  // Không gửi `to` thì backend trả `to` = đêm nay, chính là mốc nó dùng để tính quá hạn
-  const overdueRepairs = useMemo(
-    () =>
-      listOverdueRepairs(
-        openRepairs.items,
-        currentRepairSla?.to ?? getLocalTodayYmd(),
-        selectedSegment === 'all' ? null : selectedSegment
-      ),
-    [openRepairs.items, currentRepairSla?.to, selectedSegment]
+  const overdueOrders = useMemo(
+    () => listOverdueOrders(openOrders.items, selectedSegment === 'all' ? null : selectedSegment),
+    [openOrders.items, selectedSegment]
   )
 
   const isMaintenanceLoadingRef = useRef(false)
@@ -474,13 +467,18 @@ export const ManagerDashboardPage: React.FC = () => {
           onRetry={() => dispatch(fetchDashboardDataRequest())}
         />
 
-        {/* 2. Dải 4 Thẻ KPI (Click để cuộn xuống bảng tương ứng; thẻ sửa chữa mở danh sách phiếu quá hạn) */}
+        {/* 2. Dải 4 Thẻ KPI (Click để cuộn xuống bảng tương ứng; thẻ phiếu quá hạn mở danh sách) */}
         <DashboardKpiCards
           openFaultKpis={openFaultKpis}
           faultsPart={parts.faults}
           warrantyPart={parts.warranty}
           repairSla={repairSlaSummary}
-          repairSlaError={repairSlaError}
+          overdueKpis={
+            openOrders.isLoaded && openOrders.scope === selectedSegment
+              ? { overdue: overdueOrders.length, open: openOrders.items.length }
+              : null
+          }
+          overdueError={openOrders.error}
           maintenanceKpis={maintenanceKpis}
           isSegmentFiltered={selectedSegment !== 'all'}
           warrantyKpis={{
@@ -491,7 +489,7 @@ export const ManagerDashboardPage: React.FC = () => {
           onClickPendingFaults={() => handleScrollToFaults('all')}
           onClickRepairSla={() => {
             setIsOverdueOpen(true)
-            loadOverdueRepairs()
+            loadOverdueOrders()
           }}
           onClickMaintenance={handleScrollToMaintenance}
           onClickWarranty={handleScrollToWarranty}
@@ -617,17 +615,17 @@ export const ManagerDashboardPage: React.FC = () => {
         onNavigateToCreateSchedule={handleCreateSchedule}
       />
 
-      {/* Phiếu sửa chữa quá hạn: bấm một phiếu thì mở đúng phiếu đó trên trang Lịch làm việc */}
-      <OverdueRepairsModal
+      {/* Phiếu quá hạn: bấm một phiếu thì mở đúng phiếu đó trên trang Lịch làm việc */}
+      <OverdueOrdersModal
         isOpen={isOverdueOpen}
         onClose={() => setIsOverdueOpen(false)}
         sla={repairSlaSummary}
-        rows={overdueRepairs}
-        loading={openRepairs.isLoading}
-        error={openRepairs.error}
+        rows={overdueOrders}
+        loading={openOrders.isLoading}
+        error={openOrders.error}
         scopeName={selectedSegment === 'all' ? 'tất cả tuyến' : segmentNameMap[selectedSegment] || selectedSegment}
         segmentNameMap={segmentNameMap}
-        onRetry={loadOverdueRepairs}
+        onRetry={loadOverdueOrders}
         onOpenOrder={(workOrderId) => navigate(workOrderPath(workOrderId))}
       />
 

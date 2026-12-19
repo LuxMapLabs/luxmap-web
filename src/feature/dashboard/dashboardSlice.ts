@@ -75,7 +75,7 @@ export interface DashboardReportScope {
   isLoading: boolean
   repairSla: RepairTimelinessStatistics | null
   /** Phiếu sửa chữa chưa xong; null khi tải lỗi */
-  openRepairs: WorkOrderItem[] | null
+  openOrders: WorkOrderItem[] | null
 }
 
 /** Các phần số liệu tải riêng; phần nào lỗi thì giữ số cũ của phần đó */
@@ -129,7 +129,7 @@ export interface DashboardState {
   /** Lần tải gần nhất bị lỗi */
   repairSlaError: boolean
   /** Phiếu sửa chữa chưa xong của phạm vi đang lọc, tải khi mở hộp thoại "Sửa chữa đúng hạn" */
-  openRepairs: { items: WorkOrderItem[]; isLoading: boolean; error: boolean }
+  openOrders: { scope: string | null; items: WorkOrderItem[]; isLoaded: boolean; isLoading: boolean; error: boolean }
   reportScope: DashboardReportScope
   unknownPoles: DashboardUnknownPoles
   maintenance: DashboardMaintenance
@@ -179,8 +179,8 @@ const initialState: DashboardState = {
   repairSla: null,
   repairSlaScope: null,
   repairSlaError: false,
-  openRepairs: { items: [], isLoading: false, error: false },
-  reportScope: { scope: null, isLoading: false, repairSla: null, openRepairs: null },
+  openOrders: { scope: null, items: [], isLoaded: false, isLoading: false, error: false },
+  reportScope: { scope: null, isLoading: false, repairSla: null, openOrders: null },
   unknownPoles: { segmentId: null, locatedPoleIds: [], unlocatedPoleIds: [], busyPoleIds: [], isLoading: false, error: false },
   maintenance: { items: [], unknownCounts: null, cabinetNames: {}, orderStatuses: {}, isLoaded: false, isLoading: false, error: null },
   reportPeriod: { request: null, data: null },
@@ -310,22 +310,31 @@ const dashboardSlice = createSlice({
       state.repairSlaError = action.payload === null
     },
     /** payload: segment_id đang lọc, `null` = toàn địa bàn */
-    fetchOpenRepairsRequest: (state, _action: PayloadAction<string | null>) => {
-      state.openRepairs = { items: [], isLoading: true, error: false }
+    fetchOpenOrdersRequest: (state, action: PayloadAction<string | null>) => {
+      const scope = action.payload ?? 'all'
+      const same = state.openOrders.scope === scope
+      state.openOrders = {
+        scope,
+        items: same ? state.openOrders.items : [],
+        isLoaded: same && state.openOrders.isLoaded,
+        isLoading: true,
+        error: false,
+      }
     },
-    fetchOpenRepairsSuccess: (state, action: PayloadAction<WorkOrderItem[]>) => {
-      state.openRepairs = { items: action.payload, isLoading: false, error: false }
+    fetchOpenOrdersSuccess: (state, action: PayloadAction<WorkOrderItem[]>) => {
+      state.openOrders = { ...state.openOrders, items: action.payload, isLoaded: true, isLoading: false }
     },
-    fetchOpenRepairsFailure: (state) => {
-      state.openRepairs = { items: [], isLoading: false, error: true }
+    /** Giữ danh sách cũ của cùng phạm vi để thẻ KPI không mất số khi một lần làm mới bị lỗi */
+    fetchOpenOrdersFailure: (state) => {
+      state.openOrders = { ...state.openOrders, isLoading: false, error: true }
     },
     /** payload: segment_id của báo cáo, `null` = toàn địa bàn */
     fetchReportScopeRequest: (state, action: PayloadAction<string | null>) => {
-      state.reportScope = { scope: action.payload ?? 'all', isLoading: true, repairSla: null, openRepairs: null }
+      state.reportScope = { scope: action.payload ?? 'all', isLoading: true, repairSla: null, openOrders: null }
     },
     fetchReportScopeSuccess: (
       state,
-      action: PayloadAction<Pick<DashboardReportScope, 'repairSla' | 'openRepairs'>>
+      action: PayloadAction<Pick<DashboardReportScope, 'repairSla' | 'openOrders'>>
     ) => {
       state.reportScope = { ...state.reportScope, ...action.payload, isLoading: false }
     },
@@ -403,9 +412,9 @@ export const {
   fetchCitizenScreeningSuccess,
   fetchRepairSlaRequest,
   fetchRepairSlaSuccess,
-  fetchOpenRepairsRequest,
-  fetchOpenRepairsSuccess,
-  fetchOpenRepairsFailure,
+  fetchOpenOrdersRequest,
+  fetchOpenOrdersSuccess,
+  fetchOpenOrdersFailure,
   fetchReportScopeRequest,
   fetchReportScopeSuccess,
   fetchUnknownPolesRequest,
