@@ -12,21 +12,27 @@ import { daysUntilDue, maintenanceDueLabel, maintenanceProgress } from '../../..
 import { getLocalTodayYmd } from '../../../utils/work-schedule/scheduleRules'
 import { TablePager } from './TableCardControls'
 
-/** Tiến độ phiếu bảo dưỡng đang giữ thiết bị; bấm để mở phiếu ở Lịch làm việc */
-export const MaintenanceProgressBadge: React.FC<{ workOrderId: string }> = ({ workOrderId }) => {
+/** Tiến độ phiếu bảo dưỡng đang giữ thiết bị; bấm để mở phiếu ngay trên Tổng quan */
+export const MaintenanceProgressBadge: React.FC<{ workOrderId: string; onOpen: (workOrderId: string) => void }> = ({
+  workOrderId,
+  onOpen,
+}) => {
   const status = useSelector((state: RootState) => state.dashboard.maintenance.orderStatuses[workOrderId])
   const progress = maintenanceProgress(status)
   return (
-    <Link
-      to={workOrderPath(workOrderId)}
+    <button
+      type="button"
       // Nằm trong hàng bấm được: chỉ mở phiếu, không mở thêm popup
-      onClick={(e) => e.stopPropagation()}
-      title="Mở phiếu ở Lịch làm việc"
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold hover:underline ${progress.className}`}
+      onClick={(e) => {
+        e.stopPropagation()
+        onOpen(workOrderId)
+      }}
+      title="Mở phiếu"
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold hover:underline cursor-pointer ${progress.className}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${progress.dotClass}`} />
       {progress.label} ({workOrderId})
-    </Link>
+    </button>
   )
 }
 
@@ -54,10 +60,17 @@ interface MaintenanceLatestModalProps {
   /** Tên tủ đang gắn node; null với tủ điện */
   cabinetLabel: string | null
   onClose: () => void
+  onOpenOrder: (workOrderId: string) => void
 }
 
 /** Toàn bộ lịch sử bảo dưỡng của một tủ / node (chỉ xem), mới nhất đứng đầu, chia trang */
-export const MaintenanceLatestModal: React.FC<MaintenanceLatestModalProps> = ({ item, label, cabinetLabel, onClose }) => {
+export const MaintenanceLatestModal: React.FC<MaintenanceLatestModalProps> = ({
+  item,
+  label,
+  cabinetLabel,
+  onClose,
+  onOpenOrder,
+}) => {
   const dispatch = useDispatch()
   const history = useSelector((state: RootState) => state.assets.maintenanceHistory)
   const assetKind = item.asset_kind === 'iot_node' ? 'iot_node' : 'cabinet'
@@ -89,7 +102,7 @@ export const MaintenanceLatestModal: React.FC<MaintenanceLatestModalProps> = ({ 
             </div>
           </div>
           {item.active_maintenance_work_order_id && (
-            <MaintenanceProgressBadge workOrderId={item.active_maintenance_work_order_id} />
+            <MaintenanceProgressBadge workOrderId={item.active_maintenance_work_order_id} onOpen={onOpenOrder} />
           )}
         </div>
 

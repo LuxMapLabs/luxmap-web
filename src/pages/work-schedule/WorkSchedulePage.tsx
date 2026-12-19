@@ -42,7 +42,12 @@ import {
   segmentLabelFromIds,
 } from '../../utils/work-schedule/workScheduleUtils'
 
-export const WorkSchedulePage: React.FC = () => {
+interface WorkSchedulePageProps {
+  /** Mở đúng một phiếu ngay trên trang khác (Tổng quan): chỉ hiện các popup, không hiện lịch */
+  embeddedOrder?: { workOrderId: string; onClose: () => void }
+}
+
+export const WorkSchedulePage: React.FC<WorkSchedulePageProps> = ({ embeddedOrder }) => {
   const dispatch = useDispatch()
   const {
     cases,
@@ -236,11 +241,16 @@ export const WorkSchedulePage: React.FC = () => {
 
   // Đến từ thông báo (?work_order=<id>): nhảy tới đúng tháng, mở đúng sự vụ và làm nổi bật thẻ trên lịch
   const [searchParams, setSearchParams] = useSearchParams()
-  const targetWoId = searchParams.get(NOTIFICATION_TARGET_PARAMS.workOrder)
+  const [embeddedTarget, setEmbeddedTarget] = useState(embeddedOrder?.workOrderId ?? null)
+  const targetWoId = embeddedOrder ? embeddedTarget : searchParams.get(NOTIFICATION_TARGET_PARAMS.workOrder)
   const [highlightedWoId, setHighlightedWoId] = useState<string | null>(null)
   const sawLoadingRef = useRef(false)
 
   const clearTargetParam = () => {
+    if (embeddedOrder) {
+      setEmbeddedTarget(null)
+      return
+    }
     const next = new URLSearchParams(searchParams)
     next.delete(NOTIFICATION_TARGET_PARAMS.workOrder)
     setSearchParams(next, { replace: true })
@@ -253,6 +263,7 @@ export const WorkSchedulePage: React.FC = () => {
     if (!targetWoId || !detailError || requestedWoIdRef.current !== targetWoId) return
     toast.error(`Không mở được phiếu: ${detailError}`)
     clearTargetParam()
+    embeddedOrder?.onClose()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetWoId, detailError])
 
@@ -307,9 +318,27 @@ export const WorkSchedulePage: React.FC = () => {
       }
       toast.info('Không tìm thấy lệnh công tác này trên lịch.')
       clearTargetParam()
+      embeddedOrder?.onClose()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetWoId, workOrderDetail?.work_order_id, cases, isLoadingWorkOrders])
+
+  // Mở nhúng: bỏ sự vụ còn sót trong store lúc vào và lúc rời, popup sự vụ đóng thì báo trang chứa
+  const isEmbedded = Boolean(embeddedOrder)
+  useEffect(() => {
+    if (!isEmbedded) return
+    dispatch(closeCaseDetail())
+    return () => {
+      dispatch(closeCaseDetail())
+    }
+  }, [isEmbedded, dispatch])
+
+  const openedEmbeddedRef = useRef(false)
+  useEffect(() => {
+    if (!embeddedOrder) return
+    if (selectedCaseCode && !targetWoId) openedEmbeddedRef.current = true
+    else if (!selectedCaseCode && openedEmbeddedRef.current) embeddedOrder.onClose()
+  }, [embeddedOrder, selectedCaseCode, targetWoId])
 
   // Xử lý tạo mới sự vụ: từ ô lịch (lấy ngày của ô đó) hoặc từ nút Header (tự chọn ngày)
   const handleOpenCreateManual = (dateStr?: string) => {
@@ -647,8 +676,20 @@ export const WorkSchedulePage: React.FC = () => {
   }
 
   return (
-    <div className="h-full w-full overflow-y-auto custom-scrollbar bg-transparent select-none">
-      {/* Vùng nội dung toàn trang: Tự do giãn nở và cuộn mượt mà */}
+    <div
+      className={
+        embeddedOrder ? 'contents' : 'h-full w-full overflow-y-auto custom-scrollbar bg-transparent select-none'
+      }
+    >
+      {embeddedOrder && targetWoId && (
+        <div role="status" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40">
+          <span className="rounded-2xl bg-white px-4 py-3 text-xs font-bold text-slate-700 shadow-xl">
+            Đang mở phiếu {targetWoId}…
+          </span>
+        </div>
+      )}
+      {!embeddedOrder && (
+      /* Vùng nội dung toàn trang: Tự do giãn nở và cuộn mượt mà */
       <div className="px-1 pb-4 flex flex-col gap-4">
         {/* Filter Bar */}
         <div className="shrink-0">
@@ -684,6 +725,7 @@ export const WorkSchedulePage: React.FC = () => {
           onOpenRecurringSurveyModal={() => setIsRecurringSurveyOpen(true)}
         />
       </div>
+      )}
 
       {/* ============================================================== */}
       {/* CÁC MODAL NGHIỆP VỤ CỦA QUẢN LÝ */}
@@ -691,7 +733,7 @@ export const WorkSchedulePage: React.FC = () => {
 
       {/* Modal 1: Chi tiết sự vụ & Stepper 4 bước */}
       <CaseDetailModal
-        isOpen={Boolean(selectedCaseCode)}
+        isOpen={Boolean(selectedCaseCode) && !(embeddedOrder && targetWoId)}
         caseItem={selectedCase}
         viewingPhaseIndex={viewingPhaseIndex}
         assignees={assignees}
