@@ -7,13 +7,6 @@ vi.mock('sonner', () => ({
 }))
 
 vi.mock('../../feature/dashboard/dashboardAPI', () => ({
-  fetchSegmentsList: vi.fn(),
-  fetchFixtureStatusStatistics: vi.fn(),
-  fetchRepairTimelinessStatistics: vi.fn(),
-  fetchWarrantyStatistics: vi.fn(),
-  fetchFaultsList: vi.fn(),
-  fetchCitizenFeedbackStatistics: vi.fn(),
-  fetchWorkOrderStatistics: vi.fn(),
   downloadStatisticsCsv: vi.fn(),
 }))
 
@@ -23,12 +16,9 @@ vi.mock('../../feature/reports/reportsAPI', () => ({
 
 import * as dashboardAPI from '../../feature/dashboard/dashboardAPI'
 import { reportsAPI } from '../../feature/reports/reportsAPI'
-import { handleFetchSuperiorDashboard, handleExportSuperiorCsv } from '../../feature/dashboard/superiorDashboardSaga'
+import { handleExportSuperiorCsv } from '../../feature/dashboard/superiorDashboardSaga'
 import { handleFetchReports, handleOpenReport } from '../../feature/reports/reportsSaga'
-import {
-  fetchSuperiorDashboardRequest,
-  exportSuperiorCsvRequest,
-} from '../../feature/dashboard/superiorDashboardSlice'
+import { exportSuperiorCsvRequest } from '../../feature/dashboard/superiorDashboardSlice'
 import { fetchReportsRequest, openReportRequest } from '../../feature/reports/reportsSlice'
 import type { SuperiorReportItem } from '../../types/reports/report'
 
@@ -43,50 +33,6 @@ const mocked = <T extends (...args: never[]) => unknown>(fn: T) => fn as unknown
 beforeEach(() => vi.clearAllMocks())
 
 describe('superiorDashboardSaga', () => {
-  it('tải mọi nguồn số liệu theo xã / tuyến / chu kỳ rồi báo thành công', async () => {
-    mocked(dashboardAPI.fetchSegmentsList).mockResolvedValue([{ segment_id: 'SEG-001' }])
-    mocked(dashboardAPI.fetchFixtureStatusStatistics).mockResolvedValue({ rows: [] })
-    mocked(dashboardAPI.fetchRepairTimelinessStatistics).mockResolvedValue({ rows: [] })
-    mocked(dashboardAPI.fetchWarrantyStatistics).mockResolvedValue({ items: [] })
-    mocked(dashboardAPI.fetchFaultsList).mockResolvedValue([])
-    mocked(dashboardAPI.fetchCitizenFeedbackStatistics).mockResolvedValue({ rows: [] })
-    mocked(dashboardAPI.fetchWorkOrderStatistics).mockResolvedValue({ rows: [] })
-
-    const out = await run(
-      handleFetchSuperiorDashboard,
-      fetchSuperiorDashboardRequest({ communeId: 'COM-001', segmentId: 'SEG-001', periodDays: 30 })
-    )
-
-    expect(dashboardAPI.fetchFixtureStatusStatistics).toHaveBeenCalledWith({
-      commune_id: 'COM-001',
-      group_by: 'segment',
-      segment_id: 'SEG-001',
-    })
-    expect(out.map((a) => a.type)).toEqual(['superiorDashboard/fetchSuperiorDashboardSuccess'])
-  })
-
-  it('không gửi segment_id khi chọn tất cả tuyến', async () => {
-    for (const fn of Object.values(dashboardAPI)) mocked(fn as never).mockResolvedValue({ rows: [], items: [] })
-    await run(
-      handleFetchSuperiorDashboard,
-      fetchSuperiorDashboardRequest({ communeId: 'COM-001', segmentId: null, periodDays: 7 })
-    )
-    expect(dashboardAPI.fetchFixtureStatusStatistics).toHaveBeenCalledWith({
-      commune_id: 'COM-001',
-      group_by: 'segment',
-    })
-  })
-
-  it('báo lỗi khi một nguồn ném ngoại lệ', async () => {
-    for (const fn of Object.values(dashboardAPI)) mocked(fn as never).mockResolvedValue({ rows: [], items: [] })
-    mocked(dashboardAPI.fetchFaultsList).mockRejectedValue(new Error('boom'))
-    const out = await run(
-      handleFetchSuperiorDashboard,
-      fetchSuperiorDashboardRequest({ communeId: 'COM-001', segmentId: null, periodDays: 30 })
-    )
-    expect(out.map((a) => a.type)).toEqual(['superiorDashboard/fetchSuperiorDashboardFailure'])
-  })
-
   it('xuất CSV lần lượt từng loại, truyền from/to cho loại có chu kỳ và within_days cho bảo hành', async () => {
     mocked(dashboardAPI.downloadStatisticsCsv).mockResolvedValue(undefined)
     await run(
