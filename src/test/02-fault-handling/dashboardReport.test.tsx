@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore, type Action } from '@reduxjs/toolkit'
 import { runSaga } from 'redux-saga'
@@ -379,12 +379,17 @@ describe('DashboardReportModal', () => {
     expect(captured.textContent).toContain('15:05 05/12/2026')
   })
 
-  it('chọn tuyến báo cáo đổi bộ lọc tuyến của dashboard', () => {
+  it('ô chọn tuyến: mở danh sách có số cột, chọn thì báo tuyến mới cho báo cáo', () => {
     const onSegmentChange = vi.fn()
     renderModal({ onSegmentChange })
     expect(screen.getByLabelText('Tuyến báo cáo')).toHaveValue('SEG-001')
-    fireEvent.change(screen.getByLabelText('Tuyến báo cáo'), { target: { value: 'all' } })
-    expect(onSegmentChange).toHaveBeenCalledWith('all')
+    expect(screen.getByText('Chỉ áp dụng cho báo cáo này, dashboard giữ nguyên.')).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('Tuyến A'))
+    const option = within(screen.getByRole('listbox')).getByRole('option', { name: /Tuyến B/ })
+    expect(option).toHaveTextContent('0 cột')
+    fireEvent.click(option)
+    expect(onSegmentChange).toHaveBeenCalledWith('SEG-002')
+    expect(screen.queryByText('Phạm vi báo cáo')).not.toBeInTheDocument()
   })
 
   it('khoá tải và gửi khi số liệu tuyến vừa chọn chưa tải xong', () => {

@@ -1,4 +1,4 @@
-import { call, put, takeLatest } from 'redux-saga/effects'
+import { all, call, put, takeLatest } from 'redux-saga/effects'
 import type { PayloadAction } from '@reduxjs/toolkit'
 import { toast } from 'sonner'
 import { qrCodeAPI, type QrCodeListQuery } from './qrCodeAPI'
@@ -24,6 +24,9 @@ import type {
   QrCodeItem,
   QrCodeItemPagedResult,
 } from '../../types/qr-codes/qr-codes'
+
+/** Số cột lấy mã QR cùng lúc: phiếu 200 cột gọi lần lượt từng cột thì chờ quá lâu */
+const QR_BATCH_SIZE = 8
 
 /**
  * Worker: Tra cứu mã QR active của một cột đèn
@@ -118,31 +121,32 @@ function* handleFetchQrCodes(action: PayloadAction<QrCodeListQuery | undefined>)
 /**
  * Worker: Đảm bảo các cột đèn được chọn đều có mã QR active (nếu chưa có thì tự động cấp mới)
  */
+function* ensureOnePoleQr(poleId: string) {
+  const listRes: QrCodeItemPagedResult = yield call(qrCodeAPI.getQrCodes, {
+    pole_id: poleId,
+    active: true,
+    page: 1,
+    page_size: 1,
+  })
+  const active = listRes.items?.[0]
+  if (active?.url) return active
+  const issued: QrCodeItem = yield call(qrCodeAPI.issueQrCode, { pole_id: poleId })
+  return issued?.url ? issued : null
+}
+
 function* handleEnsurePoleQrCodes(
   action: PayloadAction<{ batchId: string; poleIds: string[] }>
 ) {
   const { batchId, poleIds } = action.payload
   try {
     const itemsByPoleId: Record<string, QrCodeItem> = {}
-    for (const poleId of poleIds) {
-      if (!poleId) continue
-      const listRes: QrCodeItemPagedResult = yield call(qrCodeAPI.getQrCodes, {
-        pole_id: poleId,
-        active: true,
-        page: 1,
-        page_size: 1,
+    const ids = [...new Set(poleIds.filter(Boolean))]
+    for (let i = 0; i < ids.length; i += QR_BATCH_SIZE) {
+      const batch = ids.slice(i, i + QR_BATCH_SIZE)
+      const items: (QrCodeItem | null)[] = yield all(batch.map((poleId) => call(ensureOnePoleQr, poleId)))
+      items.forEach((item, index) => {
+        if (item) itemsByPoleId[batch[index]] = item
       })
-
-      if (listRes.items && listRes.items.length > 0 && listRes.items[0]?.url) {
-        itemsByPoleId[poleId] = listRes.items[0]
-      } else {
-        const issued: QrCodeItem = yield call(qrCodeAPI.issueQrCode, {
-          pole_id: poleId,
-        })
-        if (issued && issued.url) {
-          itemsByPoleId[poleId] = issued
-        }
-      }
     }
 
     yield put(

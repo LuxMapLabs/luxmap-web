@@ -239,14 +239,14 @@ export async function fetchDashboardPoles(): Promise<PoleListItem[] | null> {
  * Lấy danh sách toàn bộ các cột chưa có tọa độ GPS (missing_location=true)
  * GET /api/v1/assets/poles?missing_location=true. Trả `null` khi lỗi
  */
-export async function fetchDashboardUnlocatedPoles(): Promise<PoleListItemPagedResult | null> {
+export async function fetchDashboardUnlocatedPoles(page = 1): Promise<PoleListItemPagedResult | null> {
   try {
     const res = await apiClient.get<PoleListItemPagedResult>('/assets/poles', {
-      params: { page: 1, page_size: 200, missing_location: true },
+      params: { page, page_size: 200, missing_location: true },
     })
     return (
       res.data || {
-        page: 1,
+        page,
         page_size: 200,
         total: 0,
         items: [],

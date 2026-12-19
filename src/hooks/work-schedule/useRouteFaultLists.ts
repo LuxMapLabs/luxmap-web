@@ -82,6 +82,26 @@ export function useRouteFaultLists(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lists, segmentKey, routeKey, isCandidate])
 
+  // Sự cố của tuyến đã nằm trong phiếu khác: không chọn được nữa. Chờ lượt tải của lần mở này,
+  // danh sách còn lưu từ lần mở trước có thể đã cũ
+  const hasReloadedRef = useRef(false)
+  useEffect(() => {
+    if (isLoading) hasReloadedRef.current = true
+  }, [isLoading])
+  const getTakenFaultIds = useCallback(
+    (faultIds: string[]) => {
+      if (isLoading || !hasReloadedRef.current) return []
+      const taken = new Set(
+        segmentIds.flatMap((id) =>
+          (lists[routeKey(id)]?.faults || []).filter((f) => f.work_order_id).map((f) => f.fault_id)
+        )
+      )
+      return faultIds.filter((id) => taken.has(id))
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lists, segmentKey, routeKey, isLoading]
+  )
+
   // Cho gợi ý tuyến gần: sự cố cả xã, bổ sung sự cố của các tuyến đã chọn (đủ mốc đo dù trang cả xã bị cắt)
   const nearbyCandidates = useMemo(() => {
     const ids = new Set(routeFaults.map((f) => f.fault_id))
@@ -91,5 +111,5 @@ export function useRouteFaultLists(
     return [...routeFaults, ...commune]
   }, [lists, communeKey, routeFaults, isCandidate])
 
-  return { routeFaults, nearbyCandidates, isLoading, error, refresh }
+  return { routeFaults, nearbyCandidates, isLoading, error, refresh, getTakenFaultIds }
 }

@@ -46,6 +46,7 @@ vi.mock('../../feature/faults/faultAPI', () => {
 })
 vi.mock('../../components/LocationPickerMap', () => ({ LocationPickerMap: () => null }))
 // Lịch sử lỗi phần cứng có test riêng (HardwareFaultHistory.test.tsx)
+vi.mock('../../pages/iot-bridge/components/IotInspectionReports', () => ({ IotInspectionReports: () => null }))
 vi.mock('../../pages/iot-bridge/components/HardwareFaultHistory', () => ({ HardwareFaultHistory: () => null }))
 
 vi.mock('../../pages/iot-bridge/components/NodeCoverageMap', () => ({

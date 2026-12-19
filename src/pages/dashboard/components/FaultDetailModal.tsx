@@ -15,6 +15,8 @@ import {
 } from '../../../feature/faults/faultSlice'
 import { getFaultProgressInfo } from './FaultsTableCard'
 import { iotAnomalyLabel } from '../../../constants/iot'
+import { currentInspectionReport, inspectionDiagnosisLabel, isWaitingForAdminCheck } from '../../../utils/iot/inspectionReport'
+import { formatDateTimeVN } from '../../../utils/citizen-report/citizenReviewFormat'
 import { formatFaultNoteLines } from '../../../utils/faults/faultNote'
 import { adminReportLabel, canCompleteAdminReport, canReportFaultToAdmin, isAdminHandledFault } from '../../../utils/faults/adminReport'
 import { FaultCitizenPhotos } from './FaultCitizenPhotos'
@@ -133,6 +135,7 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
   const isCurrentAnomaly = faultTypeStr === 'current_anomaly'
   const isIotHardware = faultTypeStr === 'iot_hardware_fault'
   // Lỗi phần cứng / mất kết nối IoT: Quản lý báo Admin thay vì tạo lịch kiểm tra / sửa chữa
+  const inspection = currentInspectionReport(fault.inspection_reports)
   const canReportToAdmin = !readOnly && canReportFaultToAdmin(fault)
   const canComplete = canCompleteReport && canCompleteAdminReport(fault)
   const submitComplete = () => {
@@ -357,6 +360,26 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* Kết luận kiểm tra lỗi điện IoT gần nhất còn hiệu lực */}
+          {inspection && (
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 space-y-0.5">
+              <div>
+                Kỹ sư kết luận:{' '}
+                <strong className="text-slate-900">{inspectionDiagnosisLabel(inspection.diagnosis)}</strong>
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Phiếu <span className="font-mono">{inspection.work_order_id || '-'}</span> ·{' '}
+                {formatDateTimeVN(inspection.reported_at)}
+              </div>
+              {isWaitingForAdminCheck(inspection) && (
+                <div className="text-[11px] font-semibold text-amber-800">Đã báo Admin, đang chờ kiểm tra thiết bị.</div>
+              )}
+              {inspection.status === 'completed' && (
+                <div className="text-[11px] font-semibold text-emerald-700">Admin đã xử lý thiết bị.</div>
+              )}
             </div>
           )}
 

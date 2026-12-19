@@ -1,5 +1,6 @@
 import axios, { AxiosRequestConfig, AxiosError } from 'axios'
 import tokenStorage from '../utils/tokenStorage'
+import { loginUrlFrom } from '../utils/auth/loginRedirect'
 
 const RAW_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5141').trim().replace(/\/+$/, '')
 export const API_BASE_URL = RAW_URL.endsWith('/api/v1') ? RAW_URL : `${RAW_URL}/api/v1`
@@ -114,7 +115,7 @@ apiClient.interceptors.response.use(
         tokenStorage.clearAll()
         // Chỉ redirect nếu không ở trang login
         if (!window.location.pathname.includes('/login')) {
-          window.location.href = '/login'
+          window.location.href = loginUrlFrom(window.location.pathname + window.location.search)
         }
         return Promise.reject(refreshError)
       } finally {

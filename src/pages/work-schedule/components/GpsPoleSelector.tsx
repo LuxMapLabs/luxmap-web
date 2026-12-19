@@ -64,12 +64,6 @@ export const GpsPoleSelector: React.FC<GpsPoleSelectorProps> = ({
   const [isDropdownOpen, setIsDropdownOpen] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
 
-  useEffect(() => {
-    if (poles.length === 0 && !isLoadingAssets && !loadAssetsError) {
-      dispatch(fetchAssetsRequest())
-    }
-  }, [dispatch, poles.length, isLoadingAssets, loadAssetsError])
-
   // Tải danh sách các cột đang nằm trong phiếu pole_gps_update chưa đóng qua Redux-Saga
   useEffect(() => {
     if (!segmentId) {

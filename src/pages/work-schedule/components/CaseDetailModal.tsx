@@ -42,6 +42,7 @@ import { pickCurrentPoleEvidence } from '../../../utils/work-schedule/currentRou
 import { useWaitUntilIdle } from '../../../hooks/work-schedule/useWaitUntilIdle'
 import { FAULT_TYPE_LABELS_VN } from '../../../utils/citizen-report/citizenReviewFormat'
 import { iotAnomalyLabel } from '../../../constants/iot'
+import { IotInspectionConclusion } from '../../../components/IotInspectionConclusion'
 import { FieldReportDetailModal } from './FieldReportDetailModal'
 import { EditScheduleModal } from './EditScheduleModal'
 import { CancelScheduleModal } from './CancelScheduleModal'
@@ -169,8 +170,8 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const editedGpsByWorkOrder = useSelector((state: RootState) => state.workSchedule.editedGpsByWorkOrder)
   const editedRouteByWorkOrder = useSelector((state: RootState) => state.workSchedule.editedRouteByWorkOrder)
 
-  // Trạng thái cục bộ khi duyệt kiểm tra
-  const [isInspectionApprovedLocal, setIsInspectionApprovedLocal] = useState(false)
+  // Đã bấm duyệt kiểm tra, dữ liệu phiếu mới chưa tải về
+  const [isInspectionVerifyRequested, setIsInspectionVerifyRequested] = useState(false)
 
   // State mở modal Duyệt báo cáo khảo sát (POST /verify)
   const [isSurveyVerifyModalOpen, setIsSurveyVerifyModalOpen] = useState(false)
@@ -182,6 +183,13 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   // Popup xác nhận duyệt phiếu sửa chữa (tóm tắt bộ đèn sẽ thay, cột chưa sửa được, lỗi theo cột)
   const [isRepairVerifyOpen, setIsRepairVerifyOpen] = useState(false)
   const isSubmitting = useSelector((state: RootState) => state.workSchedule.isSubmitting)
+  const actionError = useSelector((state: RootState) => state.workSchedule.actionError)
+  // Chỉ coi là đã duyệt khi máy chủ báo xong; bị lỗi thì trả lại nút để duyệt tiếp
+  const isApprovingInspection = isInspectionVerifyRequested && isSubmitting
+  const isInspectionApproved = isInspectionVerifyRequested && !isSubmitting && !actionError
+  useEffect(() => {
+    if (!isSubmitting && actionError) setIsInspectionVerifyRequested(false)
+  }, [isSubmitting, actionError])
   const verifyFixtureIssue = useSelector((state: RootState) => state.workSchedule.verifyFixtureIssue)
   useEffect(() => {
     if (!isOpen) setIsRepairVerifyOpen(false)
@@ -245,7 +253,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const waitUntilConflictResolved = useWaitUntilIdle(isResolvingConflict)
 
   useEffect(() => {
-    setIsInspectionApprovedLocal(false)
+    setIsInspectionVerifyRequested(false)
     if (caseItem) {
       const currentP = caseItem.phases[viewingPhaseIndex]
       const matNote =
@@ -392,7 +400,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
       : undefined) || currentPhase?.returnReason
 
   // Kiểm tra bước hiện tại đã được duyệt hay chưa
-  const isCurrentlyApproved = isInspectionApprovedLocal && currentPhase?.phaseType === 'inspection'
+  const isCurrentlyApproved = isInspectionApproved && currentPhase?.phaseType === 'inspection'
 
   // Kiểm tra cảnh báo quá hạn
   const overdueInfo = getPhaseOverdueInfo(
@@ -1385,12 +1393,12 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                         {g.observed_lamp_state === 'on' ? (
                                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[10px]">
                                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                            Đèn sáng
+                                            Bình thường
                                           </span>
                                         ) : g.observed_lamp_state === 'off' ? (
                                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 font-bold text-[10px]">
                                             <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                                            Đèn tắt
+                                            Có sự cố
                                           </span>
                                         ) : isLampEligible ? (
                                           <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 font-semibold text-[10px]">
@@ -1411,12 +1419,12 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                       {r.observed_lamp_state === 'off' ? (
                                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 font-bold text-[10px]">
                                           <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                                          Đèn tắt
+                                          Có sự cố
                                         </span>
                                       ) : r.observed_lamp_state === 'on' ? (
                                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[10px]">
                                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                          Đèn sáng
+                                          Bình thường
                                         </span>
                                       ) : null}
                                     </div>
@@ -1431,7 +1439,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                 <span>
                                   {currentPhase.status === 'ended' ? (
                                     <>
-                                      <strong>Đã ghi nhận {lampOffPoleIds.length} cột Đèn tắt (</strong>
+                                      <strong>Đã ghi nhận {lampOffPoleIds.length} cột có sự cố (</strong>
                                       <strong className="font-mono">
                                         {lampOffPoleIds.map((id) => code(id)).join(', ')}
                                       </strong>
@@ -1440,11 +1448,11 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                     </>
                                   ) : (
                                     <>
-                                      <strong>Phát hiện {lampOffPoleIds.length} cột Đèn tắt (</strong>
+                                      <strong>Phát hiện {lampOffPoleIds.length} cột có sự cố (</strong>
                                       <strong className="font-mono">
                                         {lampOffPoleIds.map((id) => code(id)).join(', ')}
                                       </strong>
-                                      <strong>):</strong> Khi bấm <strong>Duyệt &amp; Import GIS</strong>, cột có thể chuyển sang đèn tắt trên Bản đồ GIS và sinh sự cố{' '}
+                                      <strong>):</strong> Khi bấm <strong>Duyệt &amp; Import GIS</strong>, cột có thể chuyển sang trạng thái có sự cố trên Bản đồ GIS và sinh sự cố{' '}
                                       <strong>Mất sáng (Đã xác nhận)</strong> chờ phân lịch sửa chữa. Bỏ qua cột đã có quan sát mới hơn
                                       hoặc đã có sự cố Mất sáng đang mở.
                                     </>
@@ -1664,6 +1672,10 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                         GPS: {f.location.lat.toFixed(6)}, {f.location.lng.toFixed(6)}
                                       </div>
                                     )}
+                                    <IotInspectionConclusion
+                                      reports={workOrderDetail.inspection_reports}
+                                      faultId={f.fault_id}
+                                    />
                                   </div>
                                   <span
                                     className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${outcomeBadge.cls}`}
@@ -1951,7 +1963,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                           }`}
                           title={
                             hasAnyFaultPoles
-                              ? 'Tạo lịch sửa chữa ngay cho các cột khảo sát thấy tắt / mờ (kế thừa mã sự vụ)'
+                              ? 'Tạo lịch sửa chữa ngay cho các cột khảo sát thấy có sự cố (kế thừa mã sự vụ)'
                               : noFaultPolesTitle
                           }
                         >
@@ -2007,15 +2019,16 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
               {/* Giai đoạn 2: Kiểm tra */}
               {currentPhase.phaseType === 'inspection' && (
                 <>
-                  {isActivePhase && hasReport && !isCurrentPhaseVerified && !isInspectionApprovedLocal && (
+                  {isActivePhase && hasReport && !isCurrentPhaseVerified && !isInspectionApproved && (
                     <>
                       <button
                         type="button"
+                        disabled={isSubmitting}
                         onClick={() => {
                           setReturnReason('')
                           setIsReturnModalOpen(true)
                         }}
-                        className="flex items-center gap-1 px-3.5 py-2 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition cursor-pointer active:scale-95"
+                        className="flex items-center gap-1 px-3.5 py-2 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Yêu cầu kỹ sư hiện trường đo lại hoặc bổ sung báo cáo kiểm tra"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
@@ -2023,20 +2036,21 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       </button>
                       <button
                         type="button"
+                        disabled={isSubmitting}
                         onClick={() => {
                           onEndNormally(caseItem.code, 'Quản lý đã nghiệm thu đạt báo cáo kiểm tra.')
-                          setIsInspectionApprovedLocal(true)
+                          setIsInspectionVerifyRequested(true)
                         }}
-                        className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95"
+                        className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Duyệt báo cáo kiểm tra và xác nhận sự cố"
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>Duyệt báo cáo kiểm tra</span>
+                        <span>{isApprovingInspection ? 'Đang duyệt...' : 'Duyệt báo cáo kiểm tra'}</span>
                       </button>
                     </>
                   )}
 
-                  {(isInspectionApprovedLocal || canSpawnRepairFromInspection) &&
+                  {(isInspectionApproved || canSpawnRepairFromInspection) &&
                     (() => {
                       const detailFaults =
                         isCurrentPhaseDetail && workOrderDetail?.faults
@@ -2370,7 +2384,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       )}
                       {surveyBlockers.inconclusive.length > 0 && (
                         <span>
-                          Kỹ sư chưa chốt sáng/tắt: {codesOf(surveyBlockers.inconclusive)} (từ chối cột hoặc yêu cầu làm lại)
+                          Kỹ sư chưa chốt trạng thái đèn: {codesOf(surveyBlockers.inconclusive)} (từ chối cột hoặc yêu cầu làm lại)
                         </span>
                       )}
                       <button
@@ -2392,7 +2406,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                   <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
                   <span>
                     Còn <strong>{pendingPhotoCount} ảnh/video</strong> chưa quyết. Duyệt sẽ xác nhận tất cả và tạo sự cố{' '}
-                    <strong>Đã xác nhận</strong> cho các cột tắt/mờ. Cột nhận sai phải <strong>Từ chối</strong> trước khi duyệt.
+                    <strong>Đã xác nhận</strong> cho các cột có sự cố. Cột nhận sai phải <strong>Từ chối</strong> trước khi duyệt.
                   </span>
                 </div>
               )

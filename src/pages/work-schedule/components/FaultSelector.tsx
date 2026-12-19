@@ -1,5 +1,6 @@
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React, { useState, useEffect, useMemo } from 'react'
+import { toast } from 'sonner'
 import {
   Wrench,
   AlertTriangle,
@@ -15,6 +16,7 @@ import { useRouteFaultLists } from '../../../hooks/work-schedule/useRouteFaultLi
 import { severityLabel } from '../../../utils/citizen-report/citizenReviewFormat'
 import { MANUAL_ORDER_POLE_WARN, isRepairCandidate } from '../../../utils/work-schedule/nearbySegments'
 import { NearbySegmentPicker } from './NearbySegmentPicker'
+import { UnlistedSelectionNotice } from './UnlistedSelectionNotice'
 
 interface FaultSelectorProps {
   /** Tuyến của phiếu, tuyến chính đứng đầu */
@@ -64,6 +66,7 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
     isLoading,
     error,
     refresh: fetchFaults,
+    getTakenFaultIds,
   } = useRouteFaultLists(FAULT_LIST_KEY, 'confirmed,in_progress', segmentIds, isRepairCandidate)
 
   const segmentId = segmentIds[0] || ''
@@ -75,6 +78,16 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
     }
     prevSegmentIdRef.current = segmentId
   }, [segmentId])
+
+  // Sự cố chọn sẵn vừa vào phiếu khác: bỏ ra, giữ lại thì máy chủ từ chối cả phiếu
+  useEffect(() => {
+    const taken = getTakenFaultIds(selectedFaultIds)
+    if (taken.length === 0) return
+    onChange(selectedFaultIds.filter((id) => !taken.includes(id)))
+    toast.info(`Đã bỏ ${taken.length} sự cố vừa được đưa vào phiếu khác.`)
+  }, [getTakenFaultIds, selectedFaultIds, onChange])
+  const listedIds = new Set(faults.map((f) => f.fault_id))
+  const unlistedIds = isLoading || error ? [] : selectedFaultIds.filter((id) => !listedIds.has(id))
 
   const handleAddSegment = (id: string) => onSegmentIdsChange([...segmentIds, id])
 
@@ -221,6 +234,14 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
             Hiện không còn sự cố nào tồn đọng cần giao việc.
           </span>
         </div>
+      )}
+
+      {/* Sự cố đang chọn nhưng không có trong danh sách: không có thẻ để bấm bỏ chọn */}
+      {unlistedIds.length > 0 && (
+        <UnlistedSelectionNotice
+          text={`${unlistedIds.length} sự cố đang chọn không có trong danh sách này.`}
+          onClear={() => onChange(selectedFaultIds.filter((id) => listedIds.has(id)))}
+        />
       )}
 
       {/* Ô tìm kiếm khi có nhiều sự cố */}

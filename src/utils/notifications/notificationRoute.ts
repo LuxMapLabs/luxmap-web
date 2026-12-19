@@ -5,11 +5,15 @@ export const NOTIFICATION_TARGET_PARAMS = {
   citizenReport: 'report',
   workOrder: 'work_order',
   fault: 'fault',
+  /** Tên do backend đặt trong link email gửi Admin */
+  inspectionReport: 'inspection_report',
+  inspectionWorkOrder: 'inspection_work_order',
 } as const
 
 /**
  * Trả về đường dẫn đích của một thông báo.
  * - citizen_report / work_order: mở đúng trang và làm nổi bật đúng mục.
+ *   Admin (kỹ sư báo IoT đo sai): mở tab IoT với các báo cáo của phiếu đó.
  * - fault: mở dashboard, cuộn tới đúng dòng trong "Tổng hợp sự cố vận hành" và làm nổi bật.
  *   Admin (Manager báo lỗi phần cứng IoT): mở tab IoT và tự bật chi tiết sự cố.
  * - survey_sweep: hiện chưa có trang chi tiết riêng nên chuyển tới trang liên quan nhất.
@@ -23,6 +27,10 @@ export const getNotificationRoute = (
     case 'citizen_report':
       return id ? `/citizen-reports?${NOTIFICATION_TARGET_PARAMS.citizenReport}=${id}` : '/citizen-reports'
     case 'work_order':
+      // Admin không vào được trang lịch làm việc
+      if (options?.admin) {
+        return id ? `/admin/iot-bridge?${NOTIFICATION_TARGET_PARAMS.inspectionWorkOrder}=${id}` : '/admin/iot-bridge'
+      }
       return id ? `/work-schedule?${NOTIFICATION_TARGET_PARAMS.workOrder}=${id}` : '/work-schedule'
     case 'fault':
       if (options?.admin) {

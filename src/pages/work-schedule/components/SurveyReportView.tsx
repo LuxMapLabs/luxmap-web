@@ -16,10 +16,10 @@ import { ReportNoteText } from './ReportNoteText'
 import LuxVerdictBadge from './LuxVerdictBadge'
 
 const GROUP_STYLES: Record<SurveyCardGroup, { title: string; chip: string; chipClass: string }> = {
-  off: { title: 'Đèn tắt', chip: 'Tắt', chipClass: 'bg-rose-100 text-rose-800' },
-  dim: { title: 'Đèn mờ', chip: 'Mờ', chipClass: 'bg-orange-100 text-orange-900' },
+  off: { title: 'Có sự cố', chip: 'Có sự cố', chipClass: 'bg-rose-100 text-rose-800' },
+  dim: { title: 'Sự cố đèn mờ', chip: 'Sự cố đèn mờ', chipClass: 'bg-orange-100 text-orange-900' },
   unclear: { title: 'Chưa rõ', chip: 'Chưa rõ', chipClass: 'bg-amber-100 text-amber-900' },
-  on: { title: 'Đèn sáng', chip: 'Sáng', chipClass: 'bg-emerald-100 text-emerald-800' },
+  on: { title: 'Bình thường', chip: 'Bình thường', chipClass: 'bg-emerald-100 text-emerald-800' },
   rejected: { title: 'Đã từ chối', chip: 'Bị từ chối', chipClass: 'bg-slate-200 text-slate-700' },
 }
 
@@ -30,7 +30,7 @@ const VIDEO_REASON_LABELS: Record<string, string> = {
   INCONSISTENT: 'Đèn chập chờn giữa các khung hình',
 }
 
-const stateLabel = (state?: string | null) => (state === 'off' ? 'Tắt' : state === 'on' ? 'Sáng' : 'Chưa rõ')
+const stateLabel = (state?: string | null) => (state === 'off' ? 'Có sự cố' : state === 'on' ? 'Bình thường' : 'Chưa rõ')
 
 const aiLabel = (photo: PolePhotoItem) =>
   photo.ai_status === 'unavailable'
@@ -43,8 +43,8 @@ function videoFramesLabel(photo: PolePhotoItem): string | null {
   const video = photo.video
   if (typeof video?.sampled_frames !== 'number') return null
   const parts = [
-    video.on_frames ? `${video.on_frames} sáng` : '',
-    video.off_frames ? `${video.off_frames} tắt` : '',
+    video.on_frames ? `${video.on_frames} bình thường` : '',
+    video.off_frames ? `${video.off_frames} có sự cố` : '',
     video.daylight_frames ? `${video.daylight_frames} quá sáng` : '',
   ].filter(Boolean)
   return `AI xem ${video.sampled_frames} khung hình: ${parts.join(', ') || 'không rõ'}`
@@ -85,7 +85,7 @@ interface SurveyReportViewProps {
   onZoom: (photo: PolePhotoItem) => void
 }
 
-/** Báo cáo khảo sát trên một trang: mỗi cột một thẻ (ảnh hoặc video), cột tắt lên trước, cột bỏ qua ở cuối. */
+/** Báo cáo khảo sát trên một trang: mỗi cột một thẻ (ảnh hoặc video), cột có sự cố lên trước, cột bỏ qua ở cuối. */
 export const SurveyReportView: React.FC<SurveyReportViewProps> = ({
   workOrderId,
   photos,

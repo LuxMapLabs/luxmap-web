@@ -75,6 +75,7 @@ export interface FaultItem {
     iot_anomaly_code?: string | null
     recovered_at?: string | null
     admin_report?: FaultAdminReportState
+    inspection_reports?: InspectionReportReference[]
     lamp_code?: string | null
 }
 
@@ -88,6 +89,14 @@ export interface FaultItemPagedResult {
 export interface FaultLocation {
     lat?: number
     lng?: number
+}
+
+export interface InspectionReportReference {
+    report_id?: string | null
+    work_order_id?: string | null
+    diagnosis?: string | null
+    status?: string | null
+    reported_at?: string | null
 }
 
 export interface PatchFaultRequest {
@@ -143,6 +152,7 @@ export interface ReportedFault {
     iot_anomaly_code?: string | null
     recovered_at?: string | null
     admin_report?: FaultAdminReportState
+    inspection_reports?: InspectionReportReference[]
     lamp_code?: string | null
     client_op_id: string | null
 }
