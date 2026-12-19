@@ -10,6 +10,7 @@ import { MAINTENANCE_SOON_DAYS } from '../../../../utils/dashboard/maintenanceLi
 import type { RepairSlaSummary } from '../../../../utils/dashboard/repairSla'
 import { TASK_KIND_LABELS_VN, type OverdueOrder } from '../../../../utils/dashboard/overdueOrders'
 import { formatYmdToVi } from '../../../../utils/work-schedule/scheduleRules'
+import type { PeriodFaultSummary, ReportPeriod } from '../../../../utils/dashboard/reportPeriod'
 
 export interface DashboardReportSegmentRow {
   id: string
@@ -28,6 +29,10 @@ export interface DashboardReportData {
   scopeLabel: string
   preparedBy: string
   generatedAt: Date
+  /** Kỳ báo cáo; null khi khoảng tùy chọn chưa hợp lệ */
+  period: ReportPeriod | null
+  /** Sự cố phát hiện trong kỳ; null khi chưa tải được */
+  periodFaults: PeriodFaultSummary | null
   /** Phần chưa từng tải được: in dấu gạch và ghi rõ, không in số 0 */
   missing: { lighting: boolean; faults: boolean; unlocated: boolean; iot: boolean; warranty: boolean }
   /** Phần đang dùng số cũ vì lượt làm mới gần nhất bị lỗi */
@@ -51,7 +56,7 @@ export interface DashboardReportData {
   unlocatedPolesCapped: boolean
   /** Tủ, node không gắn theo tuyến nên luôn là số toàn xã; null khi chưa tải được */
   maintenance: { overdue: number; soon: number; isWholeCommune: boolean } | null
-  /** Phiếu đã xong trong 30 đêm gần nhất; null khi chưa tải được */
+  /** Phiếu đã xong trong kỳ; null khi chưa tải được */
   repairSla: RepairSlaSummary | null
   /** Phiếu quá hạn, trễ lâu nhất trước; null khi chưa tải được */
   overdueOrders: { total: number; rows: OverdueOrder[] } | null
@@ -275,6 +280,10 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
     const code = usePoleCode()
     const { lighting, faults, warranty, iot, citizen, maintenance, repairSla, overdueOrders } = data
     const source = citizen?.source ?? null
+    const { periodFaults } = data
+    const periodText = data.period
+      ? `${formatNightOf(data.period.from)} đến ${formatNightOf(data.period.to)}`
+      : '-'
 
     // Tuyến trùng tên thì ghi thêm mã để người đọc phân biệt được
     const duplicated = new Set(
@@ -318,6 +327,7 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
             {[
               ['Địa bàn', data.communeName || '-'],
               ['Phạm vi', data.scopeLabel],
+              ['Kỳ báo cáo', periodText],
               ['Người lập', data.preparedBy || '-'],
             ].map(([label, value]) => (
               <div key={label} style={{ display: 'flex', gap: 5 }}>
@@ -326,6 +336,11 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
               </div>
             ))}
           </div>
+
+          <p style={{ fontSize: 10, color: C.muted, margin: '-6px 0 12px' }}>
+            Sự cố phát hiện, phiếu sửa chữa đã xong và báo cáo QR tính theo kỳ báo cáo. Các số còn lại là số tại thời
+            điểm xuất.
+          </p>
 
           <div style={{ display: 'flex', background: C.soft, borderRadius: 10, padding: '14px 18px', gap: 20 }}>
             <div style={{ width: 180, borderRight: `1px solid ${C.unknown}` }}>
@@ -498,6 +513,29 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
               ]}
             />
           </div>
+          <div style={{ display: 'flex', gap: 24, marginTop: 16 }}>
+            <StatList
+              title="Sự cố phát hiện trong kỳ"
+              missing={!periodFaults}
+              rows={[
+                { label: 'Tổng', value: periodFaults?.total, strong: true },
+                { label: 'Mất sáng', value: periodFaults?.lampOut },
+                { label: 'Sáng yếu', value: periodFaults?.lampDim },
+              ]}
+            />
+            <StatList
+              title="Trạng thái hiện tại của các sự cố đó"
+              missing={!periodFaults}
+              rows={[
+                { label: 'Chờ xác nhận', value: periodFaults?.detected },
+                { label: 'Đã xác nhận', value: periodFaults?.confirmed },
+                { label: 'Đang sửa', value: periodFaults?.inProgress },
+                { label: 'Đã xử lý', value: periodFaults?.done },
+                { label: 'Bị bác', value: periodFaults?.rejected },
+              ]}
+            />
+          </div>
+          {!periodFaults && <Empty>Chưa tải được sự cố trong kỳ tại thời điểm xuất.</Empty>}
           {!maintenance && <Empty>Chưa tải được số liệu bảo dưỡng tại thời điểm xuất.</Empty>}
         </div>
 
@@ -599,8 +637,8 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
             {!repairSla
               ? 'Chưa tải được tỷ lệ đúng hạn tại thời điểm xuất.'
               : repairSla.completed === 0
-                ? 'Chưa có phiếu sửa chữa nào hoàn thành trong 30 đêm gần nhất.'
-                : `Phiếu sửa chữa đã xong trong 30 đêm gần nhất: ${repairSla.onTime} đúng hạn, ${repairSla.late} trễ hạn, ${repairSla.noDueDate} không gắn hạn. Tỷ lệ đúng hạn: ${pct(repairSla.onTime, repairSla.onTime + repairSla.late)}.`}
+                ? 'Chưa có phiếu sửa chữa nào hoàn thành trong kỳ báo cáo.'
+                : `Phiếu sửa chữa đã xong trong kỳ báo cáo: ${repairSla.onTime} đúng hạn, ${repairSla.late} trễ hạn, ${repairSla.noDueDate} không gắn hạn. Tỷ lệ đúng hạn: ${pct(repairSla.onTime, repairSla.onTime + repairSla.late)}.`}
           </p>
         </div>
 
