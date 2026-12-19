@@ -67,8 +67,8 @@ const baseData = (over: Partial<DashboardReportData> = {}): DashboardReportData 
   unlocatedPoleCount: 3,
   unlocatedPolesCapped: false,
   maintenance: { overdue: 2, soon: 1, isWholeCommune: false },
-  repairSla: { completed: 8, onTime: 6, late: 1, noDueDate: 1, openOverdue: 2, onTimeRate: 6 / 7 },
-  overdueRepairs: { total: 0, rows: [] },
+  repairSla: { completed: 8, onTime: 6, late: 1, noDueDate: 1, onTimeRate: 6 / 7 },
+  overdueOrders: { total: 0, rows: [] },
   warranty: { total: 5, expired: 2, expiring: 3 },
   iot: { total: 4, normal: 2, anomaly: 1, stale: 1, nodata: 0 },
   citizen: null,
@@ -203,14 +203,14 @@ describe('DashboardReportTemplate', () => {
         lateDays: 103,
       },
       { order: { work_order_id: 'WO-0010', title: 'Sửa dây', due_date: '2026-12-01', assigned_to: null }, lateDays: 4 },
-    ] as unknown as NonNullable<DashboardReportData['overdueRepairs']>['rows']
+    ] as unknown as NonNullable<DashboardReportData['overdueOrders']>['rows']
     renderTemplate({
-      overdueRepairs: { total: 12, rows },
+      overdueOrders: { total: 12, rows },
       maintenance: { overdue: 2, soon: 1, isWholeCommune: true },
       unlocatedPoleCount: 200,
       unlocatedPolesCapped: true,
     })
-    expect(screen.getByText(/5\. Phiếu sửa chữa quá hạn/)).toHaveTextContent('(2 phiếu trễ lâu nhất / 12)')
+    expect(screen.getByText(/5\. Phiếu quá hạn/)).toHaveTextContent('(2 phiếu trễ lâu nhất / 12)')
     const row = screen.getByText('Thay bóng 3 cột').closest('tr')
     expect(row).toHaveTextContent('Tuyến A - Tỉnh Lộ 8')
     expect(row).toHaveTextContent('Kỹ sư B')
@@ -219,7 +219,7 @@ describe('DashboardReportTemplate', () => {
     expect(screen.getByText('Sửa dây').closest('tr')).toHaveTextContent('Chưa giao')
     expect(screen.getByText(/Tỷ lệ đúng hạn: 85.7%/)).toBeInTheDocument()
 
-    expect(screen.getByText('12 phiếu sửa chữa quá hạn, trễ lâu nhất 103 ngày.')).toBeInTheDocument()
+    expect(screen.getByText('12 phiếu quá hạn, trễ lâu nhất 103 ngày.')).toBeInTheDocument()
     expect(screen.getByText('2 tủ điện, node IoT quá hạn bảo dưỡng (tính toàn xã).')).toBeInTheDocument()
     expect(screen.getByText('Ít nhất 200 cột chưa có tọa độ GPS.')).toBeInTheDocument()
     expect(screen.getByText('Bảo dưỡng tủ điện, node IoT (toàn xã)')).toBeInTheDocument()
@@ -244,11 +244,11 @@ describe('DashboardReportTemplate', () => {
   })
 
   it('phiếu quá hạn và bảo dưỡng tải lỗi thì ghi rõ, không hiện số 0', () => {
-    renderTemplate({ overdueRepairs: null, repairSla: null, maintenance: null })
+    renderTemplate({ overdueOrders: null, repairSla: null, maintenance: null })
     expect(screen.getByText('Chưa tải được danh sách phiếu quá hạn tại thời điểm xuất.')).toBeInTheDocument()
     expect(screen.getByText('Chưa tải được tỷ lệ đúng hạn tại thời điểm xuất.')).toBeInTheDocument()
     expect(screen.getByText('Chưa tải được số liệu bảo dưỡng tại thời điểm xuất.')).toBeInTheDocument()
-    expect(screen.queryByText('Không có phiếu sửa chữa nào quá hạn.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Không có phiếu nào quá hạn.')).not.toBeInTheDocument()
   })
 })
 

@@ -12,7 +12,7 @@ import {
   fetchOpenMaintenanceOrders,
   fetchCitizenScreeningStatistics,
   fetchRepairTimelinessOrNull,
-  fetchOpenRepairOrders,
+  fetchOpenWorkOrders,
   sendDashboardReportEmail,
 } from './dashboardAPI'
 import assetAPI from '../assets/assetAPI'
@@ -56,9 +56,9 @@ import {
   fetchCitizenScreeningSuccess,
   fetchRepairSlaRequest,
   fetchRepairSlaSuccess,
-  fetchOpenRepairsRequest,
-  fetchOpenRepairsSuccess,
-  fetchOpenRepairsFailure,
+  fetchOpenOrdersRequest,
+  fetchOpenOrdersSuccess,
+  fetchOpenOrdersFailure,
   fetchReportScopeRequest,
   fetchReportScopeSuccess,
   fetchUnknownPolesRequest,
@@ -275,22 +275,22 @@ function* handleFetchRepairSla(action: ReturnType<typeof fetchRepairSlaRequest>)
 /** Số liệu theo tuyến của báo cáo PDF, tách khỏi số liệu dashboard đang hiển thị; phần nào lỗi thì `null` */
 function* handleFetchReportScope(action: ReturnType<typeof fetchReportScopeRequest>) {
   const segment_id = action.payload ?? undefined
-  const [citizenScreening, repairSla, openRepairs]: [
+  const [citizenScreening, repairSla, openOrders]: [
     CitizenScreeningStatistics | null,
     RepairTimelinessStatistics | null,
     WorkOrderItem[] | null
   ] = yield all([
     call(fetchCitizenScreeningStatistics, { ...screeningWindow(new Date()), segment_id }),
     call(fetchRepairTimelinessOrNull, { segment_id }),
-    call(loadOpenRepairsOrNull, segment_id),
+    call(loadOpenOrdersOrNull, segment_id),
   ])
-  yield put(fetchReportScopeSuccess({ citizenScreening, repairSla, openRepairs }))
+  yield put(fetchReportScopeSuccess({ citizenScreening, repairSla, openOrders }))
 }
 
-function* loadOpenRepairsOrNull(segment_id: string | undefined) {
+function* loadOpenOrdersOrNull(segment_id: string | undefined) {
   try {
     const orders: WorkOrderItem[] = yield* fetchAllPages<WorkOrderItem>(({ page, page_size }) =>
-      fetchOpenRepairOrders({ segment_id, page, page_size })
+      fetchOpenWorkOrders({ segment_id, page, page_size })
     )
     return orders
   } catch {
@@ -298,14 +298,14 @@ function* loadOpenRepairsOrNull(segment_id: string | undefined) {
   }
 }
 
-function* handleFetchOpenRepairs(action: ReturnType<typeof fetchOpenRepairsRequest>) {
+function* handleFetchOpenOrders(action: ReturnType<typeof fetchOpenOrdersRequest>) {
   try {
     const orders: WorkOrderItem[] = yield* fetchAllPages<WorkOrderItem>(({ page, page_size }) =>
-      fetchOpenRepairOrders({ segment_id: action.payload ?? undefined, page, page_size })
+      fetchOpenWorkOrders({ segment_id: action.payload ?? undefined, page, page_size })
     )
-    yield put(fetchOpenRepairsSuccess(orders))
+    yield put(fetchOpenOrdersSuccess(orders))
   } catch {
-    yield put(fetchOpenRepairsFailure())
+    yield put(fetchOpenOrdersFailure())
   }
 }
 
@@ -495,7 +495,7 @@ export default function* dashboardSaga() {
   yield takeLeading(fetchDashboardIotRequest.type, handleFetchDashboardIot)
   yield takeLatest(fetchCitizenScreeningRequest.type, handleFetchCitizenScreening)
   yield takeLatest(fetchRepairSlaRequest.type, handleFetchRepairSla)
-  yield takeLatest(fetchOpenRepairsRequest.type, handleFetchOpenRepairs)
+  yield takeLatest(fetchOpenOrdersRequest.type, handleFetchOpenOrders)
   yield takeLatest(fetchReportScopeRequest.type, handleFetchReportScope)
   yield takeLatest(fetchUnknownPolesRequest.type, handleFetchUnknownPoles)
   yield takeLatest(fetchDashboardMaintenanceRequest.type, handleFetchDashboardMaintenance)

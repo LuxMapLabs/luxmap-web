@@ -27,7 +27,7 @@ vi.mock('../../feature/dashboard/dashboardAPI', () => ({
   fetchOpenMaintenanceOrders: async () => ({ total: 0, items: [] }),
   fetchCitizenScreeningStatistics: vi.fn(),
   fetchRepairTimelinessOrNull: vi.fn(),
-  fetchOpenRepairOrders: vi.fn(),
+  fetchOpenWorkOrders: vi.fn(),
 }))
 vi.mock('../../feature/iot/iotAPI', () => ({
   default: { getDiagnosticsSummary: vi.fn(), getServers: vi.fn() },
@@ -170,7 +170,7 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     api.fetchDashboardUnlocatedPoles.mockResolvedValue({ page: 1, page_size: 200, total: 0, items: [] })
     api.fetchBusyGpsPoleIds.mockResolvedValue([])
     api.fetchRepairTimelinessOrNull.mockResolvedValue(null)
-    api.fetchOpenRepairOrders.mockReset().mockResolvedValue({ total: 0, items: [] })
+    api.fetchOpenWorkOrders.mockReset().mockResolvedValue({ total: 0, items: [] })
     api.fetchCitizenScreeningStatistics.mockReset().mockResolvedValue(screeningStats('not_analyzed'))
     iot.getDiagnosticsSummary.mockResolvedValue({ page: 1, page_size: 200, total: 0, items: [] })
     iot.getServers.mockResolvedValue([])
@@ -550,7 +550,7 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     expect(screen.queryByTestId('schedule-state')).toBeNull()
   })
 
-  it('thẻ "Phiếu sửa chữa quá hạn" mở danh sách phiếu quá hạn, tải lỗi thì tải lại được, bấm phiếu thì mở đúng phiếu trên lịch', async () => {
+  it('thẻ "Phiếu quá hạn" mở danh sách phiếu quá hạn, tải lỗi thì tải lại được, bấm phiếu thì mở đúng phiếu trên lịch', async () => {
     api.fetchRepairTimelinessOrNull.mockResolvedValue({
       from: '2026-11-03', to: '2026-12-02', as_of: '2026-12-02T10:00:00Z', group_by: [],
       rows: [{
@@ -561,7 +561,7 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
       work_order_id, due_date, scheduled_date, title: `Sửa ${work_order_id}`, segment_id: 'seg-1', wo_status: 'assigned',
       assigned_to: 'u1', assigned_to_name: 'Kỹ sư A',
     })
-    api.fetchOpenRepairOrders.mockRejectedValueOnce(new Error('500')).mockResolvedValue({
+    api.fetchOpenWorkOrders.mockRejectedValueOnce(new Error('500')).mockRejectedValueOnce(new Error('500')).mockResolvedValue({
       total: 3,
       items: [
         order('WO-1', '2026-12-01', '2026-12-01'),
@@ -571,9 +571,9 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     } as never)
     renderDashboard()
     await tick(0)
-    expect(api.fetchOpenRepairOrders).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /Phiếu quá hạn/ })).toHaveTextContent('Không tải được')
 
-    fireEvent.click(screen.getByRole('button', { name: /Phiếu sửa chữa quá hạn/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Phiếu quá hạn/ }))
     await tick(0)
     fireEvent.click(screen.getByRole('button', { name: 'Tải lại phiếu' }))
     await tick(0)
@@ -645,10 +645,10 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
       }],
     })
     let finishOrders = (_: unknown) => {}
-    api.fetchOpenRepairOrders.mockReturnValueOnce(new Promise((resolve) => { finishOrders = resolve }) as never)
     const { store } = renderDashboard()
     await tick(0)
 
+    api.fetchOpenWorkOrders.mockReturnValueOnce(new Promise((resolve) => { finishOrders = resolve }) as never)
     fireEvent.click(screen.getByRole('button', { name: /Xuất báo cáo/ }))
     await tick(0)
     expect(screen.getByRole('button', { name: 'Tải PDF' })).toBeDisabled()
@@ -671,8 +671,8 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
 
     fireEvent.change(screen.getByLabelText('Tuyến báo cáo'), { target: { value: 'seg-2' } })
     await tick(0)
-    expect(api.fetchOpenRepairOrders).toHaveBeenLastCalledWith(expect.objectContaining({ segment_id: 'seg-2' }))
-    expect(report.getByText('Không có phiếu sửa chữa nào quá hạn.')).toBeInTheDocument()
+    expect(api.fetchOpenWorkOrders).toHaveBeenLastCalledWith(expect.objectContaining({ segment_id: 'seg-2' }))
+    expect(report.getByText('Không có phiếu nào quá hạn.')).toBeInTheDocument()
     expect(value('Đang mở')).toHaveTextContent('0')
     // Dashboard phía sau vẫn ở "Tất cả các tuyến" với số liệu cũ
     expect(screen.getByTitle('Lọc theo tuyến đường')).toHaveTextContent('Tất cả các tuyến')

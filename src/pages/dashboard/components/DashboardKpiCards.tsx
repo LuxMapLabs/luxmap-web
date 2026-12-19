@@ -19,7 +19,9 @@ interface DashboardKpiCardsProps {
   warrantyPart: DashboardPartState
   /** Phiếu sửa chữa đúng hạn trong 30 đêm gần nhất; null khi đang tải hoặc tải lỗi */
   repairSla: RepairSlaSummary | null
-  repairSlaError: boolean
+  /** Phiếu chưa xong mọi loại và số trong đó đã quá hạn; null khi chưa tải được */
+  overdueKpis: { overdue: number; open: number } | null
+  overdueError: boolean
   /** Tủ điện, IoT node quá hạn hoặc đến hạn bảo dưỡng trong MAINTENANCE_SOON_DAYS ngày (cả xã) */
   maintenanceKpis: {
     overdue: number
@@ -117,7 +119,8 @@ export const DashboardKpiCards: React.FC<DashboardKpiCardsProps> = ({
   faultsPart,
   warrantyPart,
   repairSla,
-  repairSlaError,
+  overdueKpis,
+  overdueError,
   maintenanceKpis,
   isSegmentFiltered = false,
   warrantyKpis,
@@ -135,15 +138,14 @@ export const DashboardKpiCards: React.FC<DashboardKpiCardsProps> = ({
     ? `${maintenanceKpis.overdue} quá hạn${isSegmentFiltered ? ' · toàn xã' : ''}`
     : 'Đang tải'
   const onTimeRate = repairSla?.onTimeRate ?? null
-  const openOverdue = repairSla?.openOverdue ?? 0
-  const repairHint = !repairSla
-    ? repairSlaError
+  const overdue = overdueKpis?.overdue ?? 0
+  const overdueHint = !overdueKpis
+    ? overdueError
       ? 'Không tải được'
       : 'Đang tải'
     : onTimeRate === null
-      ? 'chưa có phiếu đã xong'
-      : `phiếu đã xong: ${Math.round(onTimeRate * 100)}% đúng hạn`
-  const repairTotal = openOverdue + (repairSla?.late ?? 0) + (repairSla?.onTime ?? 0)
+      ? `trên ${overdueKpis.open} phiếu chưa xong`
+      : `sửa chữa đúng hạn: ${Math.round(onTimeRate * 100)}%`
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
       <KpiCard
@@ -171,21 +173,23 @@ export const DashboardKpiCards: React.FC<DashboardKpiCardsProps> = ({
       <KpiCard
         index={1}
         icon={Timer}
-        label="Phiếu sửa chữa quá hạn"
-        value={openOverdue}
-        display={repairSla ? undefined : '-'}
-        hint={repairHint}
-        tone={openOverdue > 0 ? 'bad' : 'ok'}
+        label="Phiếu quá hạn"
+        value={overdue}
+        display={overdueKpis ? undefined : '-'}
+        hint={overdueHint}
+        tone={overdue > 0 ? 'bad' : 'ok'}
         parts={[
-          { pct: pctOf(openOverdue, repairTotal), color: '#e5484d' },
-          { pct: pctOf(repairSla?.late ?? 0, repairTotal), color: '#f5a524' },
-          { pct: pctOf(repairSla?.onTime ?? 0, repairTotal), color: '#12a37f' },
+          { pct: pctOf(overdue, overdueKpis?.open ?? 0), color: '#e5484d' },
+          { pct: pctOf((overdueKpis?.open ?? 0) - overdue, overdueKpis?.open ?? 0), color: '#12a37f' },
         ]}
-        title={
-          repairSla
-            ? `Đang quá hạn ${openOverdue} · Đã xong trong 30 đêm gần nhất: ${repairSla.onTime} đúng hạn, ${repairSla.late} trễ hạn, ${repairSla.noDueDate} không gắn hạn. Bấm để xem các phiếu quá hạn`
-            : 'Bấm để xem các phiếu quá hạn'
-        }
+        title={[
+          overdueKpis && `Đang quá hạn ${overdue} trên ${overdueKpis.open} phiếu chưa xong (mọi loại).`,
+          repairSla &&
+            `Phiếu sửa chữa đã xong trong 30 đêm gần nhất: ${repairSla.onTime} đúng hạn, ${repairSla.late} trễ hạn, ${repairSla.noDueDate} không gắn hạn.`,
+          'Bấm để xem các phiếu quá hạn',
+        ]
+          .filter(Boolean)
+          .join(' ')}
         onClick={onClickRepairSla}
       />
       <KpiCard

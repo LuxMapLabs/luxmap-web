@@ -2,15 +2,16 @@ import React from 'react'
 import { AlertCircle, CheckCircle2, ChevronRight, RefreshCw } from 'lucide-react'
 import { Modal } from '../../../components/Modal'
 import { WO_STATUS_LABELS_VN } from '../../../constants/enums'
-import type { OverdueRepair, RepairSlaSummary } from '../../../utils/dashboard/repairSla'
+import type { RepairSlaSummary } from '../../../utils/dashboard/repairSla'
+import { TASK_KIND_LABELS_VN, type OverdueOrder } from '../../../utils/dashboard/overdueOrders'
 import { formatYmdToVi } from '../../../utils/work-schedule/scheduleRules'
 
-interface OverdueRepairsModalProps {
+interface OverdueOrdersModalProps {
   isOpen: boolean
   onClose: () => void
   /** Tóm tắt 30 đêm gần nhất; null khi đang tải hoặc tải lỗi */
   sla: RepairSlaSummary | null
-  rows: OverdueRepair[]
+  rows: OverdueOrder[]
   loading: boolean
   error: boolean
   scopeName: string
@@ -40,7 +41,7 @@ const Figure: React.FC<{ label: string; value: string | number; unit?: string; h
   </div>
 )
 
-export const OverdueRepairsModal: React.FC<OverdueRepairsModalProps> = ({
+export const OverdueOrdersModal: React.FC<OverdueOrdersModalProps> = ({
   isOpen,
   onClose,
   sla,
@@ -55,7 +56,7 @@ export const OverdueRepairsModal: React.FC<OverdueRepairsModalProps> = ({
   const onTimeRate = sla?.onTimeRate ?? null
   const isReady = !loading && !error
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Phiếu sửa chữa quá hạn" maxWidth="2xl">
+    <Modal isOpen={isOpen} onClose={onClose} title="Phiếu quá hạn" maxWidth="2xl">
       {/* Số tổng hợp đứng yên, chỉ danh sách bên dưới cuộn */}
       <div className="sticky -top-4 z-10 -mx-5 -mt-4 border-b border-slate-100 bg-white px-5 pb-3 pt-4">
         <div className="grid grid-cols-1 divide-y divide-slate-200 rounded-2xl bg-slate-50 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
@@ -72,7 +73,7 @@ export const OverdueRepairsModal: React.FC<OverdueRepairsModalProps> = ({
             unit="ngày"
           />
           <Figure
-            label="Đúng hạn trong 30 đêm gần nhất"
+            label="Sửa chữa đúng hạn, 30 đêm gần nhất"
             value={onTimeRate === null ? '-' : `${Math.round(onTimeRate * 100)}%`}
             hint={sla ? `${sla.onTime} đúng hạn · ${sla.late} trễ · ${sla.noDueDate} không gắn hạn` : undefined}
             className={onTimeRate === null ? undefined : 'text-emerald-600'}
@@ -102,7 +103,7 @@ export const OverdueRepairsModal: React.FC<OverdueRepairsModalProps> = ({
       ) : rows.length === 0 ? (
         <div className="flex flex-col items-center gap-2 py-10 text-center">
           <CheckCircle2 className="h-7 w-7 text-emerald-500" />
-          <p className="font-semibold text-slate-700">Không có phiếu sửa chữa nào quá hạn</p>
+          <p className="font-semibold text-slate-700">Không có phiếu nào quá hạn</p>
         </div>
       ) : (
         <ul className="-mx-2 divide-y divide-slate-100">
@@ -110,7 +111,7 @@ export const OverdueRepairsModal: React.FC<OverdueRepairsModalProps> = ({
             const id = order.work_order_id as string
             const segmentName = order.segment_id ? segmentNameMap[order.segment_id] || order.segment_id : ''
             const title = order.title || segmentName || id
-            const dueText = `Hạn ${formatYmdToVi(order.due_date ?? undefined)}`
+            const dueText = `Hạn ${formatYmdToVi((order.due_date || order.scheduled_date) ?? undefined)}`
             return (
               <li key={id}>
                 <button
@@ -132,7 +133,7 @@ export const OverdueRepairsModal: React.FC<OverdueRepairsModalProps> = ({
                         {title}
                       </span>
                       <span className="mt-0.5 block truncate text-slate-500">
-                        {[segmentName, order.assigned_to_name].filter(Boolean).join(' · ') || '-'}
+                        {[TASK_KIND_LABELS_VN[order.task_kind ?? ''], segmentName, order.assigned_to_name].filter(Boolean).join(' · ') || '-'}
                       </span>
                     </span>
                     <span className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 sm:flex-col sm:items-end">
