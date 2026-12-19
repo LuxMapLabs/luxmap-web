@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import type { AppDispatch, RootState } from '../../../../redux/store'
-import { fetchReportScopeRequest } from '../../../../feature/dashboard/dashboardSlice'
+import { fetchReportPeriodRequest, fetchReportScopeRequest } from '../../../../feature/dashboard/dashboardSlice'
 import { useSegmentDashboardData } from '../../../../hooks/dashboard/useSegmentDashboardData'
 import { defaultSourceOf, sourceOf } from '../../../../utils/dashboard/citizenScreening'
 import { classifyNodeGroup, countFaultTypes } from '../../../../utils/dashboard/dashboardDisplay'
@@ -10,6 +10,12 @@ import { countMaintenanceDue } from '../../../../utils/dashboard/maintenanceList
 import { listOverdueRepairs, summarizeRepairSla } from '../../../../utils/dashboard/repairSla'
 import { isOpenFault } from '../../../../utils/faults/adminReport'
 import { getLocalTodayYmd } from '../../../../utils/work-schedule/scheduleRules'
+import {
+  DEFAULT_PERIOD_CHOICE,
+  resolveReportPeriod,
+  summarizePeriodFaults,
+  type ReportPeriodChoice,
+} from '../../../../utils/dashboard/reportPeriod'
 import { DashboardReportModal } from './DashboardReportModal'
 import {
   OVERDUE_REPAIRS_IN_REPORT,
@@ -29,9 +35,17 @@ export const DashboardReportDialog: React.FC<DashboardReportDialogProps> = ({ op
   const dispatch = useDispatch<AppDispatch>()
   const [segment, setSegment] = useState(initialSegment)
   const currentUser = useSelector((state: RootState) => state.auth.user)
-  const { segmentsList, unlocatedPoleSegments, polesCapped, maintenance, parts, reportScope, loading } = useSelector(
-    (state: RootState) => state.dashboard
-  )
+  const {
+    segmentsList,
+    segmentFeederMap,
+    unlocatedPoleSegments,
+    polesCapped,
+    maintenance,
+    parts,
+    reportScope,
+    reportPeriod,
+    loading,
+  } = useSelector((state: RootState) => state.dashboard)
   const {
     segmentNameMap,
     dynamicSegments,
@@ -47,6 +61,22 @@ export const DashboardReportDialog: React.FC<DashboardReportDialogProps> = ({ op
   useEffect(() => {
     dispatch(fetchReportScopeRequest(segment === 'all' ? null : segment))
   }, [dispatch, segment])
+
+  // Kỳ báo cáo chỉ áp cho PDF, không đổi số trên dashboard
+  const [periodChoice, setPeriodChoice] = useState<ReportPeriodChoice>(DEFAULT_PERIOD_CHOICE)
+  const period = useMemo(() => resolveReportPeriod(periodChoice, openedAt), [periodChoice, openedAt])
+  const periodSegmentId = segment === 'all' ? null : segment
+  useEffect(() => {
+    if (period) dispatch(fetchReportPeriodRequest({ ...period, segmentId: periodSegmentId }))
+  }, [dispatch, period, periodSegmentId])
+  // Số của kỳ khác hoặc tuyến khác thì không dùng
+  const periodData =
+    period &&
+    reportPeriod.request?.from === period.from &&
+    reportPeriod.request.to === period.to &&
+    reportPeriod.request.segmentId === periodSegmentId
+      ? reportPeriod.data
+      : null
 
   const maintenanceKpis = useMemo(
     () => ({ ...countMaintenanceDue(maintenance.items, getLocalTodayYmd()), isLoaded: maintenance.isLoaded }),
@@ -69,7 +99,15 @@ export const DashboardReportDialog: React.FC<DashboardReportDialogProps> = ({ op
     filteredIotSummary.forEach((node) => {
       iotCounts[classifyNodeGroup(node)] += 1
     })
-    const screening = reportScope.citizenScreening
+    const screening = periodData?.screening ?? null
+    const feeders = segment === 'all' ? null : segmentFeederMap[segment]
+    const periodFaults =
+      periodData?.faults?.filter(
+        (f) =>
+          segment === 'all' ||
+          f.segment_id === segment ||
+          (Boolean(f.feeder_id) && Boolean(feeders?.includes(f.feeder_id as string)))
+      ) ?? null
     const segments =
       segment === 'all' ? dynamicSegments : dynamicSegments.filter((s) => s.id === segment)
 
@@ -79,6 +117,8 @@ export const DashboardReportDialog: React.FC<DashboardReportDialogProps> = ({ op
         segment === 'all' ? 'Tất cả các tuyến' : segmentNameMap[segment] || segment,
       preparedBy: currentUser?.full_name || currentUser?.username || '',
       generatedAt: openedAt,
+      period,
+      periodFaults: periodFaults && summarizePeriodFaults(periodFaults),
       missing: {
         lighting: !parts.segments.isLoaded || !parts.fixtures.isLoaded,
         faults: !parts.faults.isLoaded,
@@ -113,7 +153,7 @@ export const DashboardReportDialog: React.FC<DashboardReportDialogProps> = ({ op
       maintenance: maintenanceKpis.isLoaded
         ? { overdue: maintenanceKpis.overdue, soon: maintenanceKpis.soon, isWholeCommune: segment !== 'all' }
         : null,
-      repairSla: reportScope.repairSla ? summarizeRepairSla(reportScope.repairSla) : null,
+      repairSla: periodData?.repair ? summarizeRepairSla(periodData.repair) : null,
       overdueRepairs: overdueRepairs === null
         ? null
         : { total: overdueRepairs.length, rows: overdueRepairs.slice(0, OVERDUE_REPAIRS_IN_REPORT) },
@@ -130,7 +170,9 @@ export const DashboardReportDialog: React.FC<DashboardReportDialogProps> = ({ op
     }
   }, [
     filteredIotSummary,
-    reportScope,
+    period,
+    periodData,
+    segmentFeederMap,
     segment,
     currentUser,
     segmentNameMap,
@@ -158,9 +200,12 @@ export const DashboardReportDialog: React.FC<DashboardReportDialogProps> = ({ op
       segmentId={segment === 'all' ? null : segment}
       segments={segmentsList}
       onSegmentChange={setSegment}
+      periodChoice={periodChoice}
+      onPeriodChange={setPeriodChoice}
       dataLoading={
         loading ||
         reportScope.isLoading ||
+        (period !== null && !periodData) ||
         reportScope.scope !== segment ||
         (!maintenance.isLoaded && !maintenance.error)
       }
