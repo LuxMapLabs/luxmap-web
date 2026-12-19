@@ -1,24 +1,14 @@
-import { all, call, put, takeLatest, takeLeading } from 'redux-saga/effects'
+import { call, put, takeLatest, takeLeading } from 'redux-saga/effects'
 import type { PayloadAction } from '@reduxjs/toolkit'
 import { toast } from 'sonner'
-import {
-  fetchSegmentsList,
-  fetchFixtureStatusStatistics,
-  fetchRepairTimelinessStatistics,
-  fetchWarrantyStatistics,
-  fetchFaultsList,
-  fetchCitizenFeedbackStatistics,
-  fetchWorkOrderStatistics,
-  downloadStatisticsCsv,
-} from './dashboardAPI'
+import { downloadStatisticsCsv, fetchWorkOrderStatisticsOrNull } from './dashboardAPI'
+import { screeningWindow } from '../../utils/dashboard/citizenScreening'
+import type { WorkOrderStatusStatistics } from '../../types/statistics/work-orders'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 import {
-  fetchSuperiorDashboardRequest,
-  fetchSuperiorDashboardSuccess,
-  fetchSuperiorDashboardFailure,
   exportSuperiorCsvRequest,
-  type SuperiorDashboardData,
-  type SuperiorDashboardRequest,
+  fetchSuperiorWorkOrdersRequest,
+  fetchSuperiorWorkOrdersSuccess,
   type SuperiorCsvExportRequest,
   type StatisticsCsvType,
 } from './superiorDashboardSlice'
@@ -33,60 +23,14 @@ function periodRange(periodDays: number): { from: string; to: string } {
   return { from: toDateOnly(fromDate), to: toDateOnly(today) }
 }
 
-/** Tải đồng thời mọi nguồn số liệu của dashboard Cấp giám sát */
-export function* handleFetchSuperiorDashboard(action: PayloadAction<SuperiorDashboardRequest>) {
-  const { communeId, segmentId, periodDays } = action.payload
-  try {
-    const { from, to } = periodRange(periodDays)
-    const segmentParam = segmentId ? { segment_id: segmentId } : {}
-
-    const [
-      segments,
-      fixtureStats,
-      slaStats,
-      warrantyData,
-      faults,
-      citizenFeedbackStats,
-      workOrderStats,
-    ]: [
-      SuperiorDashboardData['segments'],
-      SuperiorDashboardData['fixtureStats'],
-      SuperiorDashboardData['slaStats'],
-      SuperiorDashboardData['warrantyData'],
-      SuperiorDashboardData['faults'],
-      SuperiorDashboardData['citizenFeedbackStats'],
-      SuperiorDashboardData['workOrderStats'],
-    ] = yield all([
-      call(fetchSegmentsList),
-      call(fetchFixtureStatusStatistics, { commune_id: communeId, group_by: 'segment', ...segmentParam }),
-      call(fetchRepairTimelinessStatistics, { commune_id: communeId, ...segmentParam, from, to }),
-      call(fetchWarrantyStatistics, {
-        commune_id: communeId,
-        within_days: WARRANTY_EXPIRING_WITHIN_DAYS,
-        status: 'active,expiring,expired,unknown',
-        page_size: 200,
-      }),
-      call(fetchFaultsList, { sort: '-detected_at', page_size: 100 }),
-      call(fetchCitizenFeedbackStatistics, { commune_id: communeId, ...segmentParam, from, to, group_by: 'segment' }),
-      call(fetchWorkOrderStatistics, { commune_id: communeId, ...segmentParam, from, to, group_by: 'task_kind' }),
-    ])
-
-    yield put(
-      fetchSuperiorDashboardSuccess({
-        segments,
-        fixtureStats,
-        slaStats,
-        warrantyData,
-        faults,
-        citizenFeedbackStats,
-        workOrderStats,
-      })
-    )
-  } catch (error) {
-    console.error('[SuperiorDashboard] Load failed:', error)
-    yield put(fetchSuperiorDashboardFailure('Có lỗi xảy ra khi đồng bộ số liệu'))
-    toast.error('Có lỗi xảy ra khi đồng bộ số liệu')
-  }
+/** Phiếu công tác theo loại trong 30 đêm gần nhất, cùng kỳ với các số còn lại */
+export function* handleFetchSuperiorWorkOrders(action: ReturnType<typeof fetchSuperiorWorkOrdersRequest>) {
+  const stats: WorkOrderStatusStatistics | null = yield call(fetchWorkOrderStatisticsOrNull, {
+    ...screeningWindow(new Date()),
+    segment_id: action.payload ?? undefined,
+    group_by: 'task_kind',
+  })
+  yield put(fetchSuperiorWorkOrdersSuccess(stats))
 }
 
 /** Tải lần lượt các báo cáo CSV đã chọn (mỗi báo cáo một file) */
@@ -125,6 +69,6 @@ export function* handleExportSuperiorCsv(action: PayloadAction<SuperiorCsvExport
 }
 
 export default function* superiorDashboardSaga() {
-  yield takeLatest(fetchSuperiorDashboardRequest.type, handleFetchSuperiorDashboard)
+  yield takeLatest(fetchSuperiorWorkOrdersRequest.type, handleFetchSuperiorWorkOrders)
   yield takeLeading(exportSuperiorCsvRequest.type, handleExportSuperiorCsv)
 }

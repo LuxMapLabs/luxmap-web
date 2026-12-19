@@ -1,515 +1,287 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
-import { useSelector, useDispatch } from 'react-redux'
-import type { RootState } from '../../redux/rootReducer'
-import { fetchDashboardDataRequest } from '../../feature/dashboard/dashboardSlice'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { useDispatch, useSelector } from 'react-redux'
+import type { AppDispatch, RootState } from '../../redux/store'
 import {
-  fetchSuperiorDashboardRequest,
-  exportSuperiorCsvRequest,
-} from '../../feature/dashboard/superiorDashboardSlice'
-
+  fetchCitizenScreeningRequest,
+  fetchDashboardDataRequest,
+  fetchRepairSlaRequest,
+} from '../../feature/dashboard/dashboardSlice'
+import { exportSuperiorCsvRequest, fetchSuperiorWorkOrdersRequest } from '../../feature/dashboard/superiorDashboardSlice'
+import { useSegmentDashboardData } from '../../hooks/dashboard/useSegmentDashboardData'
+import { defaultSourceOf, sourceOf } from '../../utils/dashboard/citizenScreening'
+import { classifyNodeGroup } from '../../utils/dashboard/dashboardDisplay'
+import { isOpenFault } from '../../utils/faults/adminReport'
+import type { FaultType, TaskKind } from '../../types/common/enums'
+import { longStalePartLabels, missingPartLabels } from '../../utils/dashboard/dashboardParts'
+import { summarizeRepairSla } from '../../utils/dashboard/repairSla'
+import { DataIssueBanner } from '../dashboard/components/DataIssueBanner'
 import { SuperiorToolbar, type SuperiorCsvExportType } from './components/SuperiorToolbar'
-import { SuperiorKpiGrid, type SuperiorKpiData } from './components/SuperiorKpiGrid'
-import { SuperiorMainCharts, type FixtureBarItem, type SlaBreakdownData } from './components/SuperiorMainCharts'
-import {
-  SuperiorSubCharts,
-  type FaultChannelData,
-  type WarrantyChartData,
-  type WorkOrderChartData,
-  type DetailTab,
-} from './components/SuperiorSubCharts'
-import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
+import { SuperiorKpiGrid, type SuperiorKpi } from './components/SuperiorKpiGrid'
+import { SuperiorOverview, type WorkOrderRow } from './components/SuperiorOverview'
 
+/** Cùng kỳ 30 đêm với dashboard Quản lý để hai bên ra cùng một số */
+const PERIOD_DAYS = 30
+
+const COLORS = { blue: '#8FB8DA', indigo: '#A6B4F0', green: '#7CCBA2', amber: '#F2C46B', rose: '#EE8B8B', slate: '#CBD5E1' }
+
+/** Tách sự cố mạch điện khỏi sự cố đèn và thiết bị, để cấp trên thấy lỗi nằm ở đâu */
+const FAULT_GROUPS: { label: string; color: string; types: FaultType[] }[] = [
+  { label: 'Đèn mất sáng', color: COLORS.rose, types: ['lamp_out'] },
+  { label: 'Đèn sáng yếu', color: COLORS.amber, types: ['lamp_dim', 'runtime_decline'] },
+  { label: 'Mạch điện', color: COLORS.blue, types: ['segment_outage', 'voltage_anomaly', 'current_anomaly'] },
+  { label: 'Thiết bị IoT', color: COLORS.indigo, types: ['node_offline', 'iot_hardware_fault'] },
+]
+
+const TASK_KINDS: [TaskKind, string][] = [
+  ['survey', 'Khảo sát'],
+  ['inspection', 'Kiểm tra'],
+  ['repair', 'Sửa chữa'],
+  ['maintenance', 'Bảo dưỡng'],
+]
+
+/**
+ * Tổng quan cho Cấp giám sát: chỉ xem, không có thao tác.
+ * Dùng chung dữ liệu và cách tính với dashboard Quản lý; chi tiết nằm ở bên Quản lý.
+ */
 export const SuperiorDashboardPage: React.FC = () => {
-  const dispatch = useDispatch()
-  const { user } = useSelector((state: RootState) => state.auth)
-  const reduxDashboard = useSelector((state: RootState) => state.dashboard)
-
-  // Thông tin địa bàn Xã của Superior
-  const primaryCommune = user?.communes?.[0]
-  const communeId = user?.commune_ids?.[0] || primaryCommune?.commune_id || ''
-  const communeName = primaryCommune?.name || ''
-  const communeCode = primaryCommune?.commune_id || ''
-
-  // State bộ lọc
-  const [selectedSegmentId, setSelectedSegmentId] = useState<string>('all')
-  const [selectedPeriodDays, setSelectedPeriodDays] = useState<7 | 30 | 90>(30)
-  const [detailTab, setDetailTab] = useState<DetailTab>('faults')
-
-  // Dữ liệu từ APIs Backend: tải qua Saga, lưu ở store superiorDashboard
+  const dispatch = useDispatch<AppDispatch>()
+  const user = useSelector((state: RootState) => state.auth.user)
   const {
-    segments,
-    fixtureStats,
-    slaStats,
-    warrantyData,
-    faults,
-    citizenFeedbackStats,
-    workOrderStats,
+    segmentsList,
+    parts,
     loading,
-    refreshing,
-  } = useSelector((state: RootState) => state.superiorDashboard)
+    repairSla,
+    repairSlaScope,
+    citizenScreening,
+    citizenScreeningScope,
+  } = useSelector((state: RootState) => state.dashboard)
 
-  const [isFullscreen, setIsFullscreen] = useState<boolean>(false)
+  const [segment, setSegment] = useState('all')
+  const {
+    dynamicSegments,
+    fixtureKpis,
+    warrantyKpis,
+    openFaultKpis,
+    segmentFaults,
+    filteredIotSummary,
+    unlocatedPoleCount,
+  } =
+    useSegmentDashboardData(segment)
+  const workOrders = useSelector((state: RootState) => state.superiorDashboard.workOrders)
 
-  // Toggle Presentation / Fullscreen Mode
-  const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {})
-    } else {
-      if (document.exitFullscreen) {
-        document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {})
-      }
-    }
+  const load = useCallback(() => {
+    const segmentId = segment === 'all' ? null : segment
+    dispatch(fetchRepairSlaRequest(segmentId))
+    dispatch(fetchCitizenScreeningRequest(segmentId))
+    dispatch(fetchSuperiorWorkOrdersRequest(segmentId))
+  }, [dispatch, segment])
+  const loadCommune = useCallback(() => dispatch(fetchDashboardDataRequest()), [dispatch])
+  useEffect(() => {
+    loadCommune()
+  }, [loadCommune])
+  useEffect(() => load(), [load])
+  const refresh = () => {
+    loadCommune()
+    load()
   }
 
-  // Lắng nghe phím Esc để đồng bộ lại state isFullscreen
-  useEffect(() => {
-    const handleFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement))
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {})
+    } else {
+      document.exitFullscreen?.().catch(() => {})
     }
-    document.addEventListener('fullscreenchange', handleFsChange)
-    return () => document.removeEventListener('fullscreenchange', handleFsChange)
+  }
+  useEffect(() => {
+    const sync = () => setIsFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', sync)
+    return () => document.removeEventListener('fullscreenchange', sync)
   }, [])
 
-  // Tải dữ liệu Redux Saga (đồng bộ chung với Manager Dashboard)
-  useEffect(() => {
-    dispatch(fetchDashboardDataRequest())
-  }, [dispatch])
-
-  // Yêu cầu Saga tải toàn bộ số liệu theo xã / tuyến / chu kỳ đang chọn
-  const loadDashboardData = useCallback(
-    (isSilent = false) => {
-      dispatch(
-        fetchSuperiorDashboardRequest({
-          communeId,
-          segmentId: selectedSegmentId !== 'all' ? selectedSegmentId : null,
-          periodDays: selectedPeriodDays,
-          silent: isSilent,
-        })
-      )
-    },
-    [dispatch, communeId, selectedPeriodDays, selectedSegmentId]
-  )
-
-  useEffect(() => {
-    loadDashboardData()
-  }, [loadDashboardData])
-
-  // Tải lần lượt các báo cáo CSV đã chọn (Saga xử lý từng file và báo tiến độ)
+  const commune = user?.communes?.[0]
   const handleExportCsv = (types: SuperiorCsvExportType[]) => {
     dispatch(
       exportSuperiorCsvRequest({
         types,
-        communeId,
-        communeCode,
-        segmentId: selectedSegmentId !== 'all' ? selectedSegmentId : null,
-        periodDays: selectedPeriodDays,
+        communeId: user?.commune_ids?.[0] || commune?.commune_id || '',
+        communeCode: commune?.commune_id || '',
+        segmentId: segment === 'all' ? null : segment,
+        periodDays: PERIOD_DAYS,
       })
     )
   }
 
-  // Nguồn dữ liệu hợp nhất giữa local fetch và Redux store (đảm bảo khớp 100% với Manager Dashboard)
-  const effectiveSegments = useMemo(() => {
-    if (segments.length > 0) return segments
-    if (reduxDashboard?.segmentsList?.length > 0) return reduxDashboard.segmentsList
-    return []
-  }, [segments, reduxDashboard?.segmentsList])
+  const repair = useMemo(
+    () => (repairSla && repairSlaScope === segment ? summarizeRepairSla(repairSla) : null),
+    [repairSla, repairSlaScope, segment]
+  )
 
-  const segmentNameMap = useMemo(() => {
-    const map: Record<string, string> = {}
-    effectiveSegments.forEach((s) => {
-      if (s.segment_id) {
-        map[s.segment_id] = s.segment_name || s.segment_id
-      }
-    })
-    return map
-  }, [effectiveSegments])
+  const warranty = parts.warranty.isLoaded ? warrantyKpis : null
+  const lightingLoaded = parts.segments.isLoaded && parts.fixtures.isLoaded
+  const faultsLoaded = parts.faults.isLoaded
+  // Lọc IoT theo tuyến cần biết tuyến có những mạch nào
+  const iotLoaded = parts.iot.isLoaded && (segment === 'all' || parts.feeders.isLoaded)
 
-  const effectiveFaults = useMemo(() => {
-    if (faults.length > 0) return faults
-    if (reduxDashboard?.faultsList?.length > 0) return reduxDashboard.faultsList
-    return []
-  }, [faults, reduxDashboard?.faultsList])
+  const openFaults = segmentFaults.filter(isOpenFault)
+  const byTypes = (types: FaultType[]) => openFaults.filter((f) => f.fault_type && types.includes(f.fault_type)).length
+  const bySource = (channel: string) => openFaults.filter((f) => f.source_channel === channel).length
+  const iotCount = (group: string) => filteredIotSummary.filter((n) => classifyNodeGroup(n) === group).length
+  const screening = citizenScreeningScope === segment ? citizenScreening : null
+  const citizen = screening ? sourceOf(screening, defaultSourceOf(screening)) : null
 
-  const effectiveWarrantyItems = useMemo(() => {
-    if (warrantyData?.items && warrantyData.items.length > 0) return warrantyData.items
-    if (reduxDashboard?.warrantyList?.items && reduxDashboard.warrantyList.items.length > 0) {
-      return reduxDashboard.warrantyList.items
-    }
-    return []
-  }, [warrantyData, reduxDashboard?.warrantyList?.items])
+  const workRows: WorkOrderRow[] | null =
+    workOrders.scope === segment && workOrders.stats
+      ? TASK_KINDS.map(([kind, label]) => {
+          const rows = workOrders.stats!.rows.filter((r) => r.task_kind === kind)
+          const total = (key: 'open' | 'assigned' | 'in_progress' | 'done' | 'verified') =>
+            rows.reduce((acc, r) => acc + r[key], 0)
+          return {
+            label,
+            parts: [
+              { label: 'Chờ giao', value: total('open'), color: COLORS.slate },
+              { label: 'Đã giao', value: total('assigned'), color: COLORS.blue },
+              { label: 'Đang làm', value: total('in_progress'), color: COLORS.amber },
+              { label: 'Chờ nghiệm thu', value: total('done'), color: COLORS.indigo },
+              { label: 'Đã nghiệm thu', value: total('verified'), color: COLORS.green },
+            ],
+          }
+        })
+      : null
 
-  // Lọc danh sách tuyến theo bộ lọc dropdown Tuyến đường
-  const displaySegments = useMemo(() => {
-    if (selectedSegmentId === 'all') return effectiveSegments
-    return effectiveSegments.filter((s) => s.segment_id === selectedSegmentId)
-  }, [effectiveSegments, selectedSegmentId])
-
-  // Lọc danh sách sự cố theo bộ lọc dropdown Tuyến đường
-  const filteredFaults = useMemo(() => {
-    if (selectedSegmentId === 'all') return effectiveFaults
-    return effectiveFaults.filter((f) => f.segment_id === selectedSegmentId)
-  }, [effectiveFaults, selectedSegmentId])
-
-  const totalPolesCount = useMemo(() => {
-    return effectiveSegments.reduce((sum, s) => sum + (s.pole_count || 0), 0)
-  }, [effectiveSegments])
-
-  // --- HIỆN TRẠNG BÓNG THEO TỪNG TUYẾN: lấy thẳng từ statistics/fixture-status (group_by=segment) ---
-  // Cột chưa được quét phủ tính là "chưa rõ", không tự coi là đạt chuẩn.
-  const segmentChartData: FixtureBarItem[] = useMemo(() => {
-    if (!displaySegments.length) return []
-    const rows = fixtureStats?.rows ?? []
-
-    return displaySegments.map((seg) => {
-      const segId = seg.segment_id || ''
-      const segRows = rows.filter((r) => r.segment_id === segId)
-      const name = seg.segment_name || segId
-
-      return {
-        id: segId,
-        name,
-        normal: segRows.reduce((acc, r) => acc + r.normal, 0),
-        dim: segRows.reduce((acc, r) => acc + r.dim, 0),
-        out: segRows.reduce((acc, r) => acc + r.out, 0),
-        unknown: segRows.reduce((acc, r) => acc + r.unknown, 0),
-      }
-    })
-  }, [displaySegments, fixtureStats])
-
-  // --- TÍNH TOÁN DỮ LIỆU BỘ CHỈ SỐ KPI VĨ MÔ DỰA TRÊN DỮ LIỆU THỰC TẾ ---
-  const kpiData: SuperiorKpiData = useMemo(() => {
-    // 1. Tình trạng chiếu sáng
-    // Tổng toàn xã (kể cả cột chưa gán tuyến) lấy từ API; normal + dim + out + unknown = pole_count
-    const statRows = fixtureStats?.rows ?? []
-    const normal = statRows.reduce((acc, r) => acc + r.normal, 0)
-    const dim = statRows.reduce((acc, r) => acc + r.dim, 0)
-    const out = statRows.reduce((acc, r) => acc + r.out, 0)
-    const unknown = statRows.reduce((acc, r) => acc + r.unknown, 0)
-    const total = statRows.reduce((acc, r) => acc + r.pole_count, 0)
-    const normalPct = total > 0 ? (normal / total) * 100 : 0
-
-    // 2. Dữ liệu từ SLA repair timeliness
-    const slaRow = slaStats?.rows?.[0]
-    const slaCompleted = slaRow?.completed ?? 0
-    const slaRate = slaCompleted > 0 && slaRow?.on_time_rate != null ? slaRow.on_time_rate * 100 : 0
-    const slaOnTime = slaRow?.on_time ?? 0
-    const slaLate = slaRow?.late ?? 0
-    const slaOverdue = slaRow?.open_overdue ?? 0
-
-    // 3. Dữ liệu từ danh sách sự cố
-    const openFaults = filteredFaults.filter(
-      (f) => f.fault_status !== 'verified' && f.fault_status !== 'rejected'
-    )
-    const criticalFaults = openFaults.filter((f) => String(f.severity).toLowerCase() === 'critical')
-
-    const inRepairFaults = openFaults.filter(
-      (f) => f.fault_status === 'in_progress' || f.fault_status === 'resolved'
-    )
-
-    // Chia theo việc đã có phiếu hay chưa, không theo detected / confirmed: sự cố khảo sát sinh ra đã confirmed
-    // mà vẫn cần giao phiếu (WSR-4), sự cố QR confirmed có thể còn chờ kiểm tra (WSR-2)
-    const isAwaitingWork = (f: (typeof openFaults)[number]) =>
-      f.fault_status === 'detected' || f.fault_status === 'confirmed'
-
-    const waitingRepairFaults = openFaults.filter((f) => isAwaitingWork(f) && Boolean(f.work_order_id))
-
-    const unassignedFaults = openFaults.filter((f) => isAwaitingWork(f) && !f.work_order_id)
-
-    // 4. Dữ liệu từ Warranty
-    const filteredWItems =
-      selectedSegmentId === 'all'
-        ? effectiveWarrantyItems
-        : effectiveWarrantyItems.filter((w) => w.segment_id === selectedSegmentId)
-
-    const expiredItems = filteredWItems.filter(
-      (w) => w.warranty_status === 'expired' || (w.days_remaining != null && w.days_remaining < 0)
-    )
-    const expiringItems = filteredWItems.filter(
-      (w) => w.warranty_status === 'expiring' || (w.days_remaining != null && w.days_remaining >= 0 && w.days_remaining <= WARRANTY_EXPIRING_WITHIN_DAYS)
-    )
-    const activeItems = filteredWItems.filter(
-      (w) => w.warranty_status === 'active' || (w.days_remaining != null && w.days_remaining > WARRANTY_EXPIRING_WITHIN_DAYS)
-    )
-    const alertCount = expiredItems.length + expiringItems.length
-
-    return {
-      normalPct,
-      normalCount: normal,
-      totalPoles: total,
-      dimCount: dim,
-      outCount: out,
-      unknownCount: unknown,
-
-      slaRate,
-      slaOnTimeCount: slaOnTime,
-      slaTotalFinished: slaCompleted,
-      slaLateCount: slaLate,
-      slaOverdueCount: slaOverdue,
-
-      openFaultsCount: openFaults.length,
-      criticalFaultsCount: criticalFaults.length,
-      inRepairFaultsCount: inRepairFaults.length,
-      waitingRepairFaultsCount: waitingRepairFaults.length,
-      detectedFaultsCount: unassignedFaults.length,
-
-      warrantyAlertCount: alertCount,
-      warrantyExpiredCount: expiredItems.length,
-      warrantyExpiringCount: expiringItems.length,
-      warrantyActiveCount: activeItems.length,
-    }
-  }, [fixtureStats, selectedSegmentId, slaStats, filteredFaults, effectiveWarrantyItems])
-
-  // Hiện trạng bóng theo nguồn dữ liệu: lấy thẳng từ statistics/fixture-status
-  const dataSourceChartData: FixtureBarItem[] = useMemo(() => {
-    const labels: Record<string, string> = {
-      field: 'Hiện trường',
-      public_imagery: 'Ảnh công khai',
-      simulated: 'Giả lập',
-      calibration_rig: 'Thiết bị hiệu chuẩn',
-    }
-    const bySource = new Map<string, FixtureBarItem>()
-    for (const row of fixtureStats?.rows ?? []) {
-      const id = String(row.data_source)
-      const name = labels[id] ?? id
-      const item = bySource.get(id) ?? { id, name, normal: 0, dim: 0, out: 0, unknown: 0 }
-      item.normal += row.normal
-      item.dim += row.dim
-      item.out += row.out
-      item.unknown += row.unknown
-      bySource.set(id, item)
-    }
-    return [...bySource.values()]
-  }, [fixtureStats])
-
-  const slaBreakdown: SlaBreakdownData = useMemo(() => {
-    const r = slaStats?.rows?.[0]
-    const completed = r?.completed ?? 0
-    return {
-      onTimeRate: completed > 0 && r?.on_time_rate != null ? r.on_time_rate * 100 : 0,
-      completed,
-      onTime: r?.on_time ?? 0,
-      late: r?.late ?? 0,
-      noDueDate: r?.no_due_date ?? 0,
-      openOverdue: r?.open_overdue ?? 0,
-    }
-  }, [slaStats])
-
-  // --- TÍNH TOÁN DỮ LIỆU BIỂU ĐỒ PHÂN TÍCH CHUYÊN SÂU (HÀNG 4) ---
-  const subFaultData: FaultChannelData = useMemo(() => {
-    const aiCount = filteredFaults.filter((f) => String(f.source_channel).includes('field_survey') || String(f.source_channel).includes('ai')).length
-    const iotCount = filteredFaults.filter((f) => String(f.source_channel).includes('iot') || String(f.source_channel).includes('telemetry')).length
-    const qrCount = filteredFaults.filter((f) => String(f.source_channel).includes('citizen')).length
-    const manualCount = filteredFaults.filter((f) => String(f.source_channel).includes('field_report') || String(f.source_channel).includes('manual')).length
-    const total = (aiCount + iotCount + qrCount + manualCount) || 1 // tránh chia cho 0, các tỷ lệ vẫn ra 0%
-
-    return {
-      channelData: [
-        { name: 'Camera AI Quét', value: aiCount, color: '#8FB8DA' },
-        { name: 'Node IoT / Tủ', value: iotCount, color: '#A6B4F0' },
-        { name: 'Dân quét mã QR', value: qrCount, color: '#7CCBA2' },
-        { name: 'Kỹ sư hiện trường', value: manualCount, color: '#F2C46B' },
-      ],
-      typeData: [
-        { name: 'Mất sáng hoàn toàn', value: filteredFaults.filter((f) => String(f.fault_type).includes('out')).length, color: '#EE8B8B' },
-        { name: 'Sáng yếu / Suy giảm', value: filteredFaults.filter((f) => String(f.fault_type).includes('dim')).length, color: '#F2C46B' },
-        { name: 'Mất điện / Mất pha', value: filteredFaults.filter((f) => String(f.fault_type).includes('outage')).length, color: '#E27474' },
-        { name: 'Mất tín hiệu kết nối', value: filteredFaults.filter((f) => String(f.fault_type).includes('offline')).length, color: '#64748b' },
-      ],
-      aiPct: Math.round((aiCount / total) * 100),
-      iotPct: Math.round((iotCount / total) * 100),
-      citizenPct: Math.round((qrCount / total) * 100),
-    }
-  }, [filteredFaults])
-
-  const subWarrantyData: WarrantyChartData = useMemo(() => {
-    const filteredWItems =
-      selectedSegmentId === 'all'
-        ? effectiveWarrantyItems
-        : effectiveWarrantyItems.filter((w) => w.segment_id === selectedSegmentId)
-
-    const expired = filteredWItems.filter(
-      (w) => w.warranty_status === 'expired' || (w.days_remaining != null && w.days_remaining < 0)
-    ).length
-    const expiring = filteredWItems.filter(
-      (w) => w.warranty_status === 'expiring' || (w.days_remaining != null && w.days_remaining >= 0 && w.days_remaining <= WARRANTY_EXPIRING_WITHIN_DAYS)
-    ).length
-    const active = filteredWItems.filter(
-      (w) => w.warranty_status === 'active' || (w.days_remaining != null && w.days_remaining > WARRANTY_EXPIRING_WITHIN_DAYS)
-    ).length
-    const unknown = Math.max(0, kpiData.totalPoles - active - expiring - expired)
-
-    const fixtureTypeCounts = new Map<string, number>()
-    for (const w of filteredWItems) {
-      const key = String(w.fixture_type || '-')
-      fixtureTypeCounts.set(key, (fixtureTypeCounts.get(key) ?? 0) + 1)
-    }
-    const typeColors = ['#8FB8DA', '#A6B4F0', '#7CCBA2', '#F2C46B', '#cbd5e1']
-
-    return {
-      statusData: [
-        { name: 'Còn hạn (>90 ngày)', value: active, color: '#7CCBA2' },
-        { name: `Sắp hết (≤${WARRANTY_EXPIRING_WITHIN_DAYS} ngày)`, value: expiring, color: '#F2C46B' },
-        { name: 'Đã hết bảo hành', value: expired, color: '#EE8B8B' },
-        { name: 'Chưa rõ / Chưa lắp', value: unknown, color: '#cbd5e1' },
-      ],
-      fixtureTypeData: [...fixtureTypeCounts.entries()].map(([name, value], i) => ({
-        name,
-        value,
-        color: typeColors[i % typeColors.length],
-      })),
-      activeCount: active,
-      expiringCount: expiring,
-      expiredCount: expired,
-    }
-  }, [selectedSegmentId, kpiData.totalPoles, effectiveWarrantyItems])
-
-  // --- KẾT NỐI DỮ LIỆU THỰC TẾ TỪ statistics/work-orders & statistics/citizen-feedback ---
-  const subWorkOrderData: WorkOrderChartData = useMemo(() => {
-    // 1. Dữ liệu lệnh công tác theo phân loại thực tế từ Backend (workOrderStats)
-    const woRows = workOrderStats?.rows || []
-    const repairRow = woRows.find((r) => String(r.task_kind).toLowerCase() === 'repair')
-    const inspectionRow = woRows.find((r) => String(r.task_kind).toLowerCase() === 'inspection')
-    const surveyRow = woRows.find((r) => String(r.task_kind).toLowerCase() === 'survey')
-    // Lọc theo tuyến thì backend không tính phiếu bảo dưỡng (phiếu không có tuyến) nên cột này về 0
-    const maintenanceRow = woRows.find((r) => String(r.task_kind).toLowerCase() === 'maintenance')
-
-    const woByKindData = [
-      {
-        kind: 'Sửa chữa',
-        completed: (repairRow?.done || 0) + (repairRow?.verified || 0),
-        inProgress: (repairRow?.in_progress || 0) + (repairRow?.assigned || 0),
-        pending: (repairRow?.open || 0),
-      },
-      {
-        kind: 'Kiểm tra',
-        completed: (inspectionRow?.done || 0) + (inspectionRow?.verified || 0),
-        inProgress: (inspectionRow?.in_progress || 0) + (inspectionRow?.assigned || 0),
-        pending: (inspectionRow?.open || 0),
-      },
-      {
-        kind: 'Khảo sát',
-        completed: (surveyRow?.done || 0) + (surveyRow?.verified || 0),
-        inProgress: (surveyRow?.in_progress || 0) + (surveyRow?.assigned || 0),
-        pending: (surveyRow?.open || 0),
-      },
-      {
-        kind: 'Bảo dưỡng',
-        completed: (maintenanceRow?.done || 0) + (maintenanceRow?.verified || 0),
-        inProgress: (maintenanceRow?.in_progress || 0) + (maintenanceRow?.assigned || 0),
-        pending: (maintenanceRow?.open || 0),
-      },
-    ]
-
-    const totalAccepted = woByKindData.reduce((sum, item) => sum + item.completed, 0)
-    const totalExecuting = woByKindData.reduce((sum, item) => sum + item.inProgress, 0)
-
-    // 2. Dữ liệu phản ánh người dân từ Backend (citizenFeedbackStats)
-    const feedbackRows = citizenFeedbackStats?.rows || []
-    let citizenBySegmentData = feedbackRows.map((r) => {
-      const segName = r.segment_id ? (segmentNameMap[r.segment_id] || r.segment_id) : 'Toàn địa bàn'
-      return {
-        id: r.segment_id || '',
-        segment: segName.length > 15 ? segName.substring(0, 14) + '...' : segName,
-        confirmed: r.accepted || 0,
-        merged: r.merged || 0,
-        rejected: r.rejected || 0,
-      }
-    })
-
-    if (selectedSegmentId !== 'all') {
-      citizenBySegmentData = citizenBySegmentData.filter((c) => c.id === selectedSegmentId)
-    }
-
-    // Tỷ lệ giải quyết phản ánh người dân thực tế
-    let citizenResolutionRate: number | null = null
-    if (feedbackRows.length > 0) {
-      const totalFeedback = feedbackRows.reduce((sum, r) => sum + (r.total || 0), 0)
-      const resolvedFeedback = feedbackRows.reduce((sum, r) => sum + (r.accepted + r.merged + r.rejected || 0), 0)
-      if (totalFeedback > 0) {
-        citizenResolutionRate = Number(((resolvedFeedback / totalFeedback) * 100).toFixed(1))
-      }
-    }
-
-    return {
-      woByKindData,
-      citizenBySegmentData,
-      totalAccepted,
-      totalExecuting,
-      citizenResolutionRate,
-    }
-  }, [
-    workOrderStats,
-    citizenFeedbackStats,
-    selectedSegmentId,
-    segmentNameMap,
-  ])
-
-  // --- CÁC HÀM XỬ LÝ ONCLICK TỪ KPI CARD CUỘN TỚI BIỂU ĐỒ TƯƠNG ỨNG ---
-  const handleScrollToLighting = () => {
-    document.getElementById('superior-lighting-chart')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }
-
-  const handleScrollToSla = () => {
-    document.getElementById('superior-sla-chart')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }
-
-  const scrollToDetail = (tab: DetailTab) => {
-    setDetailTab(tab)
-    document.getElementById('superior-detail-chart')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }
-
-  const handleScrollToFaults = () => scrollToDetail('faults')
-
-  const handleScrollToWarranty = () => scrollToDetail('warranty')
+  const kpis: SuperiorKpi[] = [
+    {
+      label: 'Cột sáng bình thường',
+      value:
+        lightingLoaded && fixtureKpis.totalPoles > 0
+          ? `${Math.round((fixtureKpis.totalNormal / fixtureKpis.totalPoles) * 100)}%`
+          : null,
+      note: lightingLoaded ? `${fixtureKpis.totalNormal} trên ${fixtureKpis.totalPoles} cột` : 'Chưa có số liệu',
+    },
+    {
+      label: 'Sự cố đang mở',
+      value: faultsLoaded ? String(openFaultKpis.total) : null,
+      note: faultsLoaded ? `${openFaultKpis.unassigned} chưa phân lịch` : 'Chưa có số liệu',
+    },
+    {
+      label: 'Sửa chữa đúng hạn (30 đêm)',
+      value: repair?.onTimeRate != null ? `${Math.round(repair.onTimeRate * 100)}%` : null,
+      note: repair ? `${repair.completed} phiếu đã xong, ${repair.openOverdue} phiếu đang quá hạn` : 'Chưa có số liệu',
+    },
+    // Hạn bảo dưỡng tủ, node không có ở đây: backend chỉ cho Quản lý đọc
+    {
+      label: 'Bóng đèn cần theo dõi bảo hành',
+      value: warranty ? String(warranty.expiredCount + warranty.expiringCount) : null,
+      note: warranty
+        ? `${warranty.expiredCount} đã hết hạn, ${warranty.expiringCount} sắp hết hạn`
+        : 'Chưa có số liệu',
+    },
+  ]
 
   return (
-    <div
-      className="w-full h-full min-h-0 flex-1 flex flex-col overflow-y-auto text-slate-800 custom-scrollbar select-none"
-    >
-      <div className="pt-3 pb-6 pr-1 space-y-4 flex flex-col">
-        {/* TẦNG 1: EXECUTIVE FILTER & EXPORT TOOLBAR */}
+    <div className="w-full h-full min-h-0 flex-1 flex flex-col overflow-y-auto text-slate-800 custom-scrollbar">
+      <div className="pt-3 pb-6 pr-1 space-y-4">
         <SuperiorToolbar
-          communeName={communeName}
-          communeCode={communeCode}
-          totalPolesCount={totalPolesCount}
-          segments={effectiveSegments}
-          selectedSegmentId={selectedSegmentId}
-          onSelectSegment={setSelectedSegmentId}
-          selectedPeriodDays={selectedPeriodDays}
-          onChangePeriod={setSelectedPeriodDays}
+          totalPolesCount={segmentsList.reduce((sum, s) => sum + (s.pole_count || 0), 0)}
+          segments={segmentsList}
+          selectedSegmentId={segment}
+          onSelectSegment={setSegment}
           onExportCsv={handleExportCsv}
-          onRefresh={() => loadDashboardData(true)}
-          isRefreshing={refreshing}
+          onRefresh={refresh}
+          isRefreshing={loading}
           isFullscreen={isFullscreen}
           onToggleFullscreen={toggleFullscreen}
         />
 
-        {/* TẦNG 2: 4 THẺ CHỈ SỐ VĨ MÔ CỦA XÃ (KPI CARDS - HỖ TRỢ ONCLICK CUỘN TỚI CHART) */}
-        <SuperiorKpiGrid
-          data={kpiData}
+        <DataIssueBanner
+          missing={missingPartLabels(parts)}
+          stale={longStalePartLabels(parts)}
           loading={loading}
-          isSegmentFiltered={selectedSegmentId !== 'all'}
-          onClickLighting={handleScrollToLighting}
-          onClickSla={handleScrollToSla}
-          onClickFaults={handleScrollToFaults}
-          onClickWarranty={handleScrollToWarranty}
+          onRetry={refresh}
         />
 
-        {/* TẦNG 3: HÀNG BIỂU ĐỒ CHÍNH (7 CỘT : 5 CỘT) */}
-        <SuperiorMainCharts
-          segmentChartData={segmentChartData}
-          dataSourceChartData={dataSourceChartData}
-          slaData={slaBreakdown}
-          communeName={communeName}
-        />
+        <SuperiorKpiGrid items={kpis} />
 
-        {/* TẦNG 4: HÀNG 3 BIỂU ĐỒ PHÂN TÍCH CHUYÊN SÂU */}
-        <SuperiorSubCharts
-          faultData={subFaultData}
-          warrantyData={subWarrantyData}
-          workOrderData={subWorkOrderData}
-          activeTab={detailTab}
-          onChangeTab={setDetailTab}
+        <SuperiorOverview
+          lighting={{
+            parts: lightingLoaded
+              ? [
+                  { label: 'Bình thường', value: fixtureKpis.totalNormal, color: COLORS.green },
+                  { label: 'Sáng yếu', value: fixtureKpis.totalDim, color: COLORS.amber },
+                  { label: 'Mất sáng', value: fixtureKpis.totalOut, color: COLORS.rose },
+                  { label: 'Chưa quét', value: fixtureKpis.totalUnknown, color: COLORS.slate },
+                ]
+              : null,
+            note: parts.unlocated.isLoaded ? `${unlocatedPoleCount} cột chưa có tọa độ GPS` : undefined,
+          }}
+          segments={lightingLoaded ? dynamicSegments.filter((s) => segment === 'all' || s.id === segment) : null}
+          faultStatus={{
+            parts: faultsLoaded
+              ? [
+                  { label: 'Chờ xác nhận', value: openFaultKpis.detected, color: COLORS.rose },
+                  { label: 'Đã xác nhận', value: openFaultKpis.confirmed, color: COLORS.amber },
+                  { label: 'Đang sửa', value: openFaultKpis.inProgress, color: COLORS.blue },
+                ]
+              : null,
+          }}
+          faultType={{
+            parts: faultsLoaded
+              ? FAULT_GROUPS.map((g) => ({ label: g.label, color: g.color, value: byTypes(g.types) }))
+              : null,
+            note: 'Sự cố đang mở',
+          }}
+          faultSource={{
+            parts: faultsLoaded
+              ? [
+                  { label: 'Khảo sát AI', value: bySource('cv'), color: COLORS.blue },
+                  { label: 'Thiết bị IoT', value: bySource('iot'), color: COLORS.indigo },
+                  { label: 'Hiện trường', value: bySource('field_report'), color: COLORS.green },
+                ]
+              : null,
+            note: 'Sự cố đang mở',
+          }}
+          repair={{
+            parts: repair
+              ? [
+                  { label: 'Đúng hạn', value: repair.onTime, color: COLORS.green },
+                  { label: 'Trễ hạn', value: repair.late, color: COLORS.amber },
+                  { label: 'Đang quá hạn', value: repair.openOverdue, color: COLORS.rose },
+                  { label: 'Không gắn hạn', value: repair.noDueDate, color: COLORS.slate },
+                ]
+              : null,
+            note: 'Phiếu xong trong 30 đêm và phiếu đang quá hạn',
+          }}
+          workOrders={workRows}
+          warranty={{
+            parts: warranty
+              ? [
+                  { label: 'Đã hết hạn', value: warranty.expiredCount, color: COLORS.rose },
+                  { label: 'Sắp hết hạn', value: warranty.expiringCount, color: COLORS.amber },
+                ]
+              : null,
+            note: 'Chỉ tính bóng đã hết hoặc sắp hết hạn',
+          }}
+          iot={{
+            parts: iotLoaded
+              ? [
+                  { label: 'Bình thường', value: iotCount('normal'), color: COLORS.green },
+                  { label: 'Cảnh báo', value: iotCount('anomaly'), color: COLORS.rose },
+                  { label: 'Quá hạn tín hiệu', value: iotCount('stale'), color: COLORS.amber },
+                  { label: 'Chưa có dữ liệu', value: iotCount('nodata'), color: COLORS.slate },
+                ]
+              : null,
+          }}
+          citizen={{
+            parts: screening
+              ? [
+                  { label: 'Chờ duyệt', value: citizen?.by_status.pending ?? 0, color: COLORS.amber },
+                  { label: 'Đã duyệt', value: citizen?.by_status.accepted ?? 0, color: COLORS.green },
+                  { label: 'Gộp sự cố cũ', value: citizen?.by_status.merged ?? 0, color: COLORS.blue },
+                  { label: 'Từ chối', value: citizen?.by_status.rejected ?? 0, color: COLORS.slate },
+                ]
+              : null,
+            note: 'Gửi qua mã QR trong 30 đêm gần nhất',
+          }}
         />
       </div>
     </div>
