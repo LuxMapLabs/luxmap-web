@@ -30,8 +30,7 @@ import { ConfirmModal, IotBridgeModal, secondaryButtonClass } from './components
 import { RowActions, type RowActionMenuItem } from '../assets/components/common/RowActions'
 import { IotNodeDetailModal } from '../assets/components/iot/components/IotNodeDetailModal'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
-import { HardwareFaultHistory } from './components/HardwareFaultHistory'
-import { IotInspectionReports } from './components/IotInspectionReports'
+import { IotDeviceFaults } from './components/IotDeviceFaults'
 import { AdminFaultDetailModal } from '../../components/AdminFaultDetailModal'
 import { NOTIFICATION_TARGET_PARAMS } from '../../utils/notifications/notificationRoute'
 
@@ -290,8 +289,11 @@ export const IotBridgeAdminPage: React.FC = () => {
       <div className="glass-slab w-full max-w-[1600px] mx-auto p-5 md:p-6 space-y-6">
         {/* Việc chờ Admin: thiết bị kỹ sư báo đo sai, sự cố Quản lý báo */}
         <div className="flex flex-wrap justify-end gap-2">
-          <IotInspectionReports communeName={communeName} />
-          <HardwareFaultHistory onSelectFault={setViewingFaultId} detailOpen={Boolean(viewingFaultId)} />
+          <IotDeviceFaults
+            communeName={communeName}
+            onSelectFault={setViewingFaultId}
+            detailOpen={Boolean(viewingFaultId)}
+          />
         </div>
 
         {/* Khối Server IoT */}

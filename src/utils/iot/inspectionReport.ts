@@ -22,3 +22,14 @@ export function currentInspectionReport<T extends IotInspectionReportItem | Insp
     .filter((r) => r.status !== 'superseded')
     .sort((a, b) => String(b.reported_at ?? '').localeCompare(String(a.reported_at ?? '')))[0]
 }
+
+/** "Node … · Server … · Mạch … · Tủ …", thiếu hết thì '-' */
+export const inspectionDeviceText = (r: IotInspectionReportItem): string =>
+  [
+    r.node_id && `Node ${r.node_id}`,
+    r.server_id && `Server ${r.server_id}`,
+    r.feeder_id && `Mạch ${r.feeder_id}`,
+    r.cabinet_id && `Tủ ${r.cabinet_id}`,
+  ]
+    .filter(Boolean)
+    .join(' · ') || '-'
