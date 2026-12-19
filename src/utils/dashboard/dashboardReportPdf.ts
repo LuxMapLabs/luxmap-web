@@ -36,6 +36,10 @@ export async function renderBlocksToPdfBlob(container: HTMLElement): Promise<Blo
         useCORS: true,
         logging: false,
         backgroundColor: '#ffffff',
+        // html2canvas sao chép cả trang cho mỗi khối. Chỉ giữ <head> (style), khối đang chụp và các thẻ bọc nó,
+        // nếu không mỗi khối đều sao chép lại toàn bộ dashboard phía sau.
+        ignoreElements: (element) =>
+          !element.contains(block) && !block.contains(element) && !document.head.contains(element),
       })
       if (canvas.width === 0 || canvas.height === 0) continue
 
