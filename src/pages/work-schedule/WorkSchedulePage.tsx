@@ -1,12 +1,9 @@
 import React, { useCallback, useState, useEffect, useRef } from 'react'
 import { shallowEqual, useDispatch, useSelector } from 'react-redux'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { RootState } from '../../redux/rootReducer'
 import { useWaitUntilIdle } from '../../hooks/work-schedule/useWaitUntilIdle'
-import type { TaskKind } from '../../types/common/enums'
-import type { FaultItem } from '../../types/faults/faults'
-import type { CreateWorkOrderRequest, MaintenanceTarget } from '../../types/workorders/orders'
 import {
   setCurrentMonth,
   setFilterPhase,
@@ -16,7 +13,6 @@ import {
   setViewingPhaseIndex,
   fetchWorkOrdersRequest,
   fetchAssigneesRequest,
-  createWorkOrderRequest,
   patchWorkOrderRequest,
   followUpWorkOrderRequest,
   verifyWorkOrderRequest,
@@ -29,9 +25,7 @@ import {
   fetchRecurringSchedulesRequest,
   fetchUnassignedFaultsCountRequest,
   approveCancellationReassignRequest,
-  setInspectionRequiredFaultIds,
 } from '../../feature/work-schedule/workScheduleSlice'
-import { Modal } from '../../components/Modal'
 
 /** Chu kỳ tự làm mới trang Lịch làm việc khi tab đang mở */
 const WORK_SCHEDULE_AUTO_REFRESH_MS = 30_000
@@ -39,14 +33,10 @@ import { ScheduleFilterBar } from './components/ScheduleFilterBar'
 import { CalendarGrid } from './components/CalendarGrid'
 import { CaseDetailModal } from './components/CaseDetailModal'
 import { CreateNextPhaseModal } from './components/CreateNextPhaseModal'
-import { CreateManualModal } from './components/CreateManualModal'
+import { CreateScheduleDialog } from './components/CreateScheduleDialog'
 import { AutoDispatchModal } from './components/AutoDispatchModal'
 import { RecurringSurveyModal } from './components/RecurringSurveyModal'
 import { NOTIFICATION_TARGET_PARAMS } from '../../utils/notifications/notificationRoute'
-import { extractSegmentId } from '../../utils/work-schedule/poleUtils'
-import { summarizeLabels } from '../../utils/work-schedule/dispatchNote'
-import { usePoleCode } from '../../hooks/assets/usePoleCode'
-import { useAssetCodes } from '../../hooks/assets/useAssetCodes'
 import {
   formatSegmentDisplay,
   segmentLabelFromIds,
@@ -54,13 +44,6 @@ import {
 
 export const WorkSchedulePage: React.FC = () => {
   const dispatch = useDispatch()
-  // Hiệu ứng mở popup từ trang khác chạy một lần: dùng bản mới nhất của hàm đổi mã cột, không đưa vào dependency
-  const poleCode = usePoleCode()
-  const poleCodeRef = useRef(poleCode)
-  poleCodeRef.current = poleCode
-  const assetCodes = useAssetCodes()
-  const assetCodesRef = useRef(assetCodes)
-  assetCodesRef.current = assetCodes
   const {
     cases,
     currentMonth,
@@ -74,7 +57,6 @@ export const WorkSchedulePage: React.FC = () => {
     segmentNames,
     isLoadingWorkOrders,
     isSubmitting,
-    actionError,
   } = useSelector(
     // Chỉ lấy đúng các trường trang dùng: dữ liệu riêng của các popup (báo cáo, xem trước, phân lịch...)
     // cũng nằm trong slice này, lấy cả slice thì mỗi lần popup tải dữ liệu cả trang Lịch sẽ render lại.
@@ -91,7 +73,6 @@ export const WorkSchedulePage: React.FC = () => {
       segmentNames: state.workSchedule.segmentNames,
       isLoadingWorkOrders: state.workSchedule.isLoadingWorkOrders,
       isSubmitting: state.workSchedule.isSubmitting,
-      actionError: state.workSchedule.actionError,
     }),
     shallowEqual
   )
@@ -122,8 +103,6 @@ export const WorkSchedulePage: React.FC = () => {
     if (activeCommuneId) dispatch(fetchAssigneesRequest(activeCommuneId))
   }, [dispatch, loadMonthOrders, activeCommuneId])
 
-  const location = useLocation()
-
   const getTodayStr = () => {
     const d = new Date()
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -131,30 +110,12 @@ export const WorkSchedulePage: React.FC = () => {
 
   // Modals state
   const [isCreateManualOpen, setIsCreateManualOpen] = useState(false)
-  const pendingCreateCloseRef = useRef(false)
-
-  useEffect(() => {
-    if (pendingCreateCloseRef.current && !isSubmitting) {
-      pendingCreateCloseRef.current = false
-      // Lỗi thì giữ form cùng dữ liệu điền sẵn; xoá prefill lúc form còn mở sẽ đưa form về mặc định
-      if (!actionError) {
-        setIsCreateManualOpen(false)
-        setPrefillContext(null)
-      }
-    }
-  }, [isSubmitting, actionError])
   const [isAutoDispatchOpen, setIsAutoDispatchOpen] = useState(false)
   const [isRecurringSurveyOpen, setIsRecurringSurveyOpen] = useState(false)
   const unassignedFaultsCount = useSelector((state: RootState) => state.workSchedule.unassignedFaultsCount)
   const [manualDefaultDate, setManualDefaultDate] = useState(getTodayStr)
   const [isDateLockedFromCell, setIsDateLockedFromCell] = useState(false)
   const recurringSchedules = useSelector((state: RootState) => state.workSchedule.recurringSchedules)
-  // WSR-2: tạo phiếu sửa bị 409 INSPECTION_REQUIRED → gợi ý tạo phiếu kiểm tra cho đúng các sự cố đó
-  const inspectionRequiredFaultIds = useSelector(
-    (state: RootState) => state.workSchedule.inspectionRequiredFaultIds
-  )
-  const dashboardFaults = useSelector((state: RootState) => state.dashboard.faultsList)
-  const lastCreateSegmentIdRef = useRef<string | undefined>(undefined)
   const isReassigning = useSelector((state: RootState) => state.workSchedule.isReassigning)
   const waitUntilReassigned = useWaitUntilIdle(isReassigning)
 
@@ -193,141 +154,6 @@ export const WorkSchedulePage: React.FC = () => {
     loadUnassignedFaults()
     loadRecurringSchedules()
   }
-
-  // Context điền sẵn dữ liệu khi chuyển từ Dashboard sang tạo lịch
-  const [prefillContext, setPrefillContext] = useState<{
-    initialPhase?: TaskKind
-    initialSegmentId?: string
-    initialPoleIds?: string[]
-    initialFaultIds?: string[]
-    initialTitle?: string
-    initialNotes?: string
-    initialIotTarget?: {
-      cabinetId?: string | null
-      nodeId?: string | null
-      feederId?: string | null
-      faultId?: string | null
-      anomalyCode?: string | null
-    }
-    initialMaintenanceTargets?: MaintenanceTarget[]
-  } | null>(null)
-
-  // Nhận diện điều hướng từ Bảng Giám Sát Sự Cố Dashboard (Hàng Chưa Phân Lịch hoặc Cột Chưa Có GPS)
-  useEffect(() => {
-    const rawState = location.state as
-      | {
-          openCreateModal?: boolean
-          initialTaskKind?: TaskKind
-          prefillTitle?: string
-          prefillMaintenanceTargets?: MaintenanceTarget[]
-          prefillFault?: FaultItem
-          prefillSegmentId?: string
-          prefillPoleId?: string
-          prefillPoleIds?: string[]
-          prefillFaultId?: string
-          prefillFaultIds?: string[]
-          prefillNote?: string
-        }
-      | null
-      | undefined
-
-    if (rawState?.openCreateModal) {
-      if (rawState.initialTaskKind === 'maintenance') {
-        setPrefillContext({
-          initialPhase: 'maintenance',
-          initialTitle: rawState.prefillTitle,
-          initialMaintenanceTargets: rawState.prefillMaintenanceTargets,
-        })
-      } else if (rawState.initialTaskKind === 'pole_gps_update') {
-        const segmentId = rawState.prefillSegmentId
-        const poleIds =
-          Array.isArray(rawState.prefillPoleIds) && rawState.prefillPoleIds.length > 0
-            ? rawState.prefillPoleIds
-            : rawState.prefillPoleId
-            ? [rawState.prefillPoleId]
-            : []
-
-        setPrefillContext({
-          initialPhase: 'pole_gps_update',
-          initialSegmentId: segmentId,
-          initialPoleIds: poleIds,
-          initialFaultIds: [],
-        })
-      } else {
-        const fault = rawState.prefillFault
-        const poleId = rawState.prefillPoleId || fault?.pole_id
-        const faultId = rawState.prefillFaultId || fault?.fault_id
-        const faultIds: string[] =
-          Array.isArray(rawState.prefillFaultIds) && rawState.prefillFaultIds.length > 0
-            ? rawState.prefillFaultIds
-            : faultId
-            ? [faultId]
-            : []
-        const segmentId = rawState.prefillSegmentId || fault?.segment_id || undefined
-        const note = rawState.prefillNote || fault?.note || fault?.review_note || ''
-        const isIotFault =
-          !poleId && !segmentId && Boolean(fault?.origin_node_id || fault?.cabinet_id || fault?.feeder_id)
-
-        const iotParts = [
-          fault?.cabinet_id && `Tủ ${assetCodesRef.current.cabinetCode(fault.cabinet_id)}`,
-          fault?.origin_node_id && `Node ${fault.origin_node_id}`,
-          fault?.feeder_id && `Mạch ${assetCodesRef.current.feederCode(fault.feeder_id)}`,
-        ]
-          .filter(Boolean)
-          .join(' · ')
-
-        // Ưu tiên loại phiếu nơi gọi đã chọn; không có thì suy từ sự cố (QR chưa kiểm tra thì kiểm tra trước).
-        // Sự cố "Đang xử lý" không còn phiếu nào giữ là cột kỹ sư khai "Chưa sửa được" ở phiếu sửa chữa trước (RFC-2)
-        const leftOverRepair = fault?.fault_status === 'in_progress' && !fault.work_order_id
-        const targetPhase: TaskKind =
-          rawState.initialTaskKind === 'repair' || rawState.initialTaskKind === 'inspection'
-            ? rawState.initialTaskKind
-            : (fault?.fault_status === 'confirmed' && !fault.needs_inspection) || leftOverRepair
-            ? 'repair'
-            : 'inspection'
-        const actionLabel = targetPhase === 'repair' ? 'Sửa chữa' : 'Kiểm tra'
-
-        const suggestedTitle = poleId
-          ? `${actionLabel} sự cố mất sáng - Cột ${poleCodeRef.current(poleId)}`
-          : isIotFault
-          ? `${actionLabel} sự cố IoT - ${iotParts || fault?.origin_node_id}`
-          : `${actionLabel} sự cố hiện trường ${segmentId ? `(${segmentId})` : ''}`
-
-        // Sự cố IoT: tên lỗi tóm tắt thay cho fault.note (nhật ký phục hồi / tái phát của backend)
-        const iotNote = rawState.prefillNote || (fault ? summarizeLabels([fault]) : '')
-        const prefillNotes = isIotFault
-          ? `[Sự cố IoT${iotParts ? ` - ${iotParts}` : ''}]: ${iotNote || `${actionLabel} thiết bị và tủ điện theo tọa độ GPS đính kèm.`}`
-          : note
-          ? `[Khảo sát hiện trường ghi nhận]: ${note}`
-          : undefined
-
-        setPrefillContext({
-          initialPhase: targetPhase,
-          initialSegmentId: segmentId,
-          initialPoleIds: poleId ? [poleId] : [],
-          initialFaultIds: faultIds,
-          initialTitle: suggestedTitle,
-          initialNotes: prefillNotes,
-          initialIotTarget: isIotFault
-            ? {
-                cabinetId: fault?.cabinet_id,
-                nodeId: fault?.origin_node_id,
-                feederId: fault?.feeder_id,
-                faultId,
-                anomalyCode: fault?.iot_anomaly_code,
-              }
-            : undefined,
-        })
-      }
-
-      setManualDefaultDate(getTodayStr())
-      setIsDateLockedFromCell(false)
-      setIsCreateManualOpen(true)
-
-      // Dọn sạch state để tránh việc người dùng F5 lại tự động mở lại modal
-      window.history.replaceState({}, document.title)
-    }
-  }, [location.state])
 
   const [isNextPhaseModalOpen, setIsNextPhaseModalOpen] = useState(false)
   const [targetNextPhaseType, setTargetNextPhaseType] = useState<'inspection' | 'repair'>('inspection')
@@ -483,77 +309,6 @@ export const WorkSchedulePage: React.FC = () => {
     setIsCreateManualOpen(true)
   }
 
-  const handleCreateNewCaseSubmit = (payload: {
-    title: string
-    segment: string
-    segmentIds?: string[]
-    initPhase: TaskKind
-    assigneeId: string
-    assigneeName: string
-    date: string
-    notes?: string
-    materialsNote?: string
-    poleIds?: string[]
-    faultIds?: string[]
-    qrPdfRawFiles?: File[]
-    maintenanceTargets?: MaintenanceTarget[]
-  }) => {
-    // 1. Trích xuất mã tuyến đường từ chuỗi segment
-    const segmentId = extractSegmentId(payload.segment)
-    lastCreateSegmentIdRef.current = segmentId || undefined
-
-    if (
-      (payload.initPhase === 'pole_gps_update' || payload.initPhase === 'survey') &&
-      !segmentId
-    ) {
-      toast.error('Không xác định được mã tuyến đường hợp lệ.')
-      return
-    }
-
-    const backendPayload: CreateWorkOrderRequest = {
-      task_kind: payload.initPhase,
-      title: payload.title?.trim() || 'Lệnh công tác mới',
-      scheduled_date: payload.date,
-      due_date: payload.date,
-      assigned_to: payload.assigneeId || undefined,
-      note: payload.notes?.trim() || undefined,
-      materials_note: payload.materialsNote?.trim() || undefined,
-    }
-
-    if (payload.initPhase === 'pole_gps_update') {
-      backendPayload.segment_id = segmentId
-      backendPayload.pole_ids = payload.poleIds || []
-    } else if (payload.initPhase === 'survey') {
-      // Backend Survey: Yêu cầu commune_id và segment_ids[]
-      backendPayload.commune_id = activeCommuneId
-      backendPayload.segment_ids = [...new Set([segmentId, ...(payload.segmentIds || [])])]
-    } else if (payload.initPhase === 'inspection') {
-      // Backend Inspection: Nếu có fault_ids từ các cột đã chọn thì gửi fault_ids, nếu không có thì gửi segment_id
-      if (payload.faultIds && payload.faultIds.length > 0) {
-        backendPayload.fault_ids = payload.faultIds
-      } else if (segmentId) {
-        backendPayload.segment_id = segmentId
-      } else {
-        toast.error('Vui lòng chọn tuyến đường hoặc sự cố cần kiểm tra.')
-        return
-      }
-    } else if (payload.initPhase === 'repair') {
-      // Backend Repair: Yêu cầu fault_ids[] của các sự cố đã xác nhận
-      backendPayload.fault_ids = payload.faultIds || []
-    } else if (payload.initPhase === 'maintenance') {
-      // Backend tự suy xã từ tài sản; gửi kèm tuyến, cột, sự cố hay commune_id sẽ bị từ chối
-      backendPayload.asset_targets = payload.maintenanceTargets || []
-    }
-
-    pendingCreateCloseRef.current = true
-    dispatch(
-      createWorkOrderRequest({
-        request: backendPayload,
-        attachmentFiles: payload.initPhase === 'pole_gps_update' ? payload.qrPdfRawFiles : undefined,
-      })
-    )
-  }
-
   // Phân giải tên tuyến đường đầy đủ cho sự vụ (kể cả khi bước 1 là Khảo sát lưu ở segment_ids[])
   const resolveCaseSegmentDisplay = (
     targetCase: typeof selectedCase,
@@ -628,28 +383,6 @@ export const WorkSchedulePage: React.FC = () => {
   }
 
   // Mở form tạo phiếu kiểm tra, điền sẵn đúng các sự cố server báo cần kiểm tra (409 INSPECTION_REQUIRED)
-  const handleCreateInspectionForRequired = () => {
-    const faultIds = inspectionRequiredFaultIds
-    const requiredFaults = dashboardFaults.filter((f) => f.fault_id && faultIds.includes(f.fault_id))
-    const poleIds = Array.from(
-      new Set(requiredFaults.map((f) => f.pole_id).filter((id): id is string => Boolean(id)))
-    )
-    const segmentId =
-      lastCreateSegmentIdRef.current ||
-      requiredFaults.find((f) => f.segment_id)?.segment_id ||
-      undefined
-
-    setPrefillContext({
-      initialPhase: 'inspection',
-      initialSegmentId: segmentId,
-      initialPoleIds: poleIds,
-      initialFaultIds: faultIds,
-      initialTitle: 'Kiểm tra sự cố từ báo cáo người dân',
-    })
-    dispatch(setInspectionRequiredFaultIds([]))
-    setIsCreateManualOpen(true)
-  }
-
   const handleNextPhaseSubmit = (payload: any) => {
     const currentPhase =
       selectedCase?.phases[viewingPhaseIndex] ||
@@ -1003,73 +736,13 @@ export const WorkSchedulePage: React.FC = () => {
         onSubmit={handleNextPhaseSubmit}
       />
 
-      {/* Modal 3: Tạo sự vụ mới từ đầu (hỗ trợ tự động điền thông tin từ Dashboard) */}
-      <CreateManualModal
+      {/* Modal 3: Tạo sự vụ mới từ đầu */}
+      <CreateScheduleDialog
         isOpen={isCreateManualOpen}
         defaultDate={manualDefaultDate}
         isDateLocked={isDateLockedFromCell}
-        assignees={assignees}
-        initialPhase={prefillContext?.initialPhase}
-        initialSegmentId={prefillContext?.initialSegmentId}
-        initialPoleIds={prefillContext?.initialPoleIds}
-        initialFaultIds={prefillContext?.initialFaultIds}
-        initialTitle={prefillContext?.initialTitle}
-        initialNotes={prefillContext?.initialNotes}
-        initialIotTarget={prefillContext?.initialIotTarget}
-        initialMaintenanceTargets={prefillContext?.initialMaintenanceTargets}
-        onClose={() => {
-          setIsCreateManualOpen(false)
-          setPrefillContext(null)
-        }}
-        onSubmit={(payload) => {
-          handleCreateNewCaseSubmit(payload)
-        }}
+        onClose={() => setIsCreateManualOpen(false)}
       />
-
-      {/* WSR-2: phiếu sửa bị chặn vì sự cố QR chưa kiểm tra → gợi ý tạo phiếu kiểm tra cho đúng các sự cố đó */}
-      <Modal
-        isOpen={inspectionRequiredFaultIds.length > 0}
-        onClose={() => dispatch(setInspectionRequiredFaultIds([]))}
-        title="Sự cố cần kiểm tra trước"
-        maxWidth="md"
-        footer={
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => dispatch(setInspectionRequiredFaultIds([]))}
-              className="px-3.5 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition cursor-pointer"
-            >
-              Để sau
-            </button>
-            <button
-              type="button"
-              onClick={handleCreateInspectionForRequired}
-              className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95"
-            >
-              Tạo phiếu kiểm tra
-            </button>
-          </div>
-        }
-      >
-        <p className="text-xs text-slate-700 leading-relaxed">
-          Sự cố từ báo cáo người dân cần kiểm tra trước khi sửa chữa. Tạo phiếu kiểm tra cho{' '}
-          <strong>{inspectionRequiredFaultIds.length} sự cố</strong> này; khi kỹ sư xác nhận có lỗi và phiếu được nghiệm
-          thu thì mới tạo được phiếu sửa chữa.
-        </p>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {inspectionRequiredFaultIds.map((faultId) => {
-            const poleId = dashboardFaults.find((f) => f.fault_id === faultId)?.pole_id
-            return (
-              <span
-                key={faultId}
-                className="px-2 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[11px] font-mono font-bold text-blue-800"
-              >
-                {poleId ? poleCode(poleId) : faultId}
-              </span>
-            )
-          })}
-        </div>
-      </Modal>
 
       {/* Modal 4: Phân lịch kiểm tra tự động thông minh (Clustering, <= 8 cột, cân bằng ca) */}
       <AutoDispatchModal

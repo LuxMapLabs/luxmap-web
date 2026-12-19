@@ -295,7 +295,7 @@ export function extractApiErrorMessage(err: unknown, fallbackMessage: string): s
       return 'Còn video báo cáo hiện trường chưa được mở xem. Vui lòng bấm "Xem Báo Cáo Hiện Trường Thực Địa" và phát video trước khi duyệt nghiệm thu.'
     }
     if (code === 'POLE_PHOTO_INCONCLUSIVE') {
-      return 'Còn báo cáo cột đèn chưa được Kỹ sư hiện trường chốt trạng thái (Đèn sáng / Đèn tắt). Vui lòng bấm "Yêu cầu làm lại" để Kỹ sư cập nhật kết luận.'
+      return 'Còn báo cáo cột đèn chưa được Kỹ sư hiện trường chốt trạng thái đèn (Bình thường / Có sự cố). Vui lòng bấm "Yêu cầu làm lại" để Kỹ sư cập nhật kết luận.'
     }
     if (
       code === 'POLE_PHOTOS_UNDECIDED' ||
@@ -1472,7 +1472,7 @@ function* handleDecidePolePhoto(
       toast.error('Vui lòng phát xem clip video của cột này trước khi bấm Xác nhận.')
     } else if (code === 'POLE_PHOTO_INCONCLUSIVE') {
       toast.error(
-        'Ảnh chưa được Kỹ sư chốt trạng thái (Sáng/Tắt). Vui lòng Yêu cầu làm lại hoặc bấm Từ chối nếu ảnh không dùng.'
+        'Ảnh chưa được Kỹ sư chốt trạng thái đèn (Bình thường / Có sự cố). Vui lòng Yêu cầu làm lại hoặc bấm Từ chối nếu ảnh không dùng.'
       )
     } else {
       toast.error('Không thể cập nhật quyết định cho báo cáo cột đèn này.')

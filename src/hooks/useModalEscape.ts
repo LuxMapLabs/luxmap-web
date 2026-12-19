@@ -11,7 +11,7 @@ const getZIndex = (el: Element): number => {
 // Tìm lớp phủ nằm trên cùng (z-index cao nhất, cùng z-index thì phần tử thêm sau cùng)
 const findTopOverlay = (): HTMLElement | null => {
   const overlays = Array.from(document.querySelectorAll<HTMLElement>('div.fixed.inset-0')).filter(
-    (el) => getZIndex(el) >= 50 && !el.classList.contains('ui-closing') && el.dataset.escSelf === undefined
+    (el) => getZIndex(el) >= 50 && !el.classList.contains('ui-closing')
   )
   let top: HTMLElement | null = null
   let topZ = -1
@@ -22,7 +22,8 @@ const findTopOverlay = (): HTMLElement | null => {
       topZ = z
     }
   })
-  return top
+  // Lớp trên cùng tự xử lý Esc thì không đóng lớp nằm dưới nó
+  return top && (top as HTMLElement).dataset.escSelf === undefined ? top : null
 }
 
 const findCloseControl = (overlay: HTMLElement): HTMLElement | null => {
@@ -34,7 +35,7 @@ const findCloseControl = (overlay: HTMLElement): HTMLElement | null => {
 
 /**
  * Cho phép phím Esc đóng modal đứng trên cùng ở mọi trang.
- * Modal/Drawer dùng chung đã tự xử lý Esc nên được đánh dấu data-esc-self để bỏ qua.
+ * Modal/Drawer dùng chung đã tự xử lý Esc nên được đánh dấu data-esc-self: khi chúng nằm trên cùng thì hook này không làm gì.
  */
 export const useModalEscape = (): void => {
   useEffect(() => {

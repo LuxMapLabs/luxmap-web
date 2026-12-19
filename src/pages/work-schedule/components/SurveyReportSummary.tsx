@@ -59,9 +59,9 @@ export const SurveyReportSummary: React.FC<SurveyReportSummaryProps> = ({
   }
 
   const counts = [
-    `${off.length} đèn tắt`,
-    dim.length > 0 && `${dim.length} đèn mờ`,
-    `${on.length} đèn sáng`,
+    `${off.length} có sự cố`,
+    dim.length > 0 && `${dim.length} sự cố đèn mờ`,
+    `${on.length} bình thường`,
     unclear.length > 0 && `${unclear.length} chưa rõ`,
     rejected.length > 0 && `${rejected.length} bị từ chối`,
     report.skipped.length > 0 && `${report.skipped.length} bỏ qua`,
@@ -76,12 +76,12 @@ export const SurveyReportSummary: React.FC<SurveyReportSummaryProps> = ({
       <span>{counts.join(' · ')}</span>
       {off.length > 0 && (
         <span>
-          Đèn tắt: <strong className="text-rose-700">{codes(off)}</strong>
+          Có sự cố: <strong className="text-rose-700">{codes(off)}</strong>
         </span>
       )}
       {dim.length > 0 && (
         <span>
-          Đèn mờ: <strong className="text-orange-800">{codes(dim)}</strong>
+          Sự cố đèn mờ: <strong className="text-orange-800">{codes(dim)}</strong>
         </span>
       )}
       {conflicts.length > 0 && (

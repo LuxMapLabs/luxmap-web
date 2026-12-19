@@ -7,6 +7,7 @@ import { WorkSchedulePage } from '../../pages/work-schedule/WorkSchedulePage'
 import { createWorkOrderRequest } from '../../feature/work-schedule/workScheduleSlice'
 import rootReducer from '../../redux/rootReducer'
 import { CreateManualModal } from '../../pages/work-schedule/components/CreateManualModal'
+import type { WorkOrderAssignee } from '../../types/workorders/orders'
 import type { SegmentListItem } from '../../types/assets/segments'
 import type { PoleListItem } from '../../types/assets/poles'
 
@@ -32,7 +33,7 @@ const setup = (data = segments) => {
   })
   const onSubmit = vi.fn()
   render(<Provider store={store}>
-    <CreateManualModal isOpen assignees={[]} onClose={vi.fn()} onSubmit={onSubmit} />
+    <CreateManualModal isOpen assignees={[{ user_id: 'U-1', full_name: 'Kỹ sư A' } as WorkOrderAssignee]} onClose={vi.fn()} onSubmit={onSubmit} />
   </Provider>)
   return onSubmit
 }
@@ -96,6 +97,10 @@ describe('Khảo sát nhiều tuyến', () => {
         ...initial,
         auth: { ...initial.auth, user: { user_id: 'USR-1', role: 'MaintenanceEngineer', commune_ids: ['COM-1'] } },
         assets: { ...initial.assets, segments, poles, assetsLoaded: true },
+        workSchedule: {
+          ...initial.workSchedule,
+          assignees: [{ user_id: 'U-1', full_name: 'Kỹ sư A' } as WorkOrderAssignee],
+        },
       },
     })
     const dispatch = vi.spyOn(store, 'dispatch')

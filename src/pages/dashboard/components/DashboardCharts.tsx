@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
 import { Link } from 'react-router-dom'
-import { ChevronDown } from 'lucide-react'
+import { CalendarPlus, ChevronDown, Loader2 } from 'lucide-react'
 import { OpsCard } from '../../../components/ops/OpsCard'
 
 interface BarChartItem {
@@ -26,11 +26,10 @@ interface LightingStatusCardProps {
   selectedSegment: string
   segmentNameMap: Record<string, string>
   totalPoles: number
-  /** Tuyến đang mở danh sách cột chưa quét; null = đang đóng hết */
-  openUnknownSegmentId: string | null
-  onToggleUnknown: (segmentId: string) => void
-  /** Nội dung danh sách của tuyến đang mở */
-  unknownPanel: React.ReactNode
+  /** Tuyến đang tải cột chưa quét để mở form tạo lịch */
+  loadingUnknownSegmentId: string | null
+  onScheduleUnknown: (segmentId: string) => void
+  onScheduleFaults: (segmentId: string, faultType: 'lamp_out' | 'lamp_dim') => void
   /** Cột thiếu GPS chưa gán tuyến: backend không cho lập phiếu GPS, phải gán tuyến trước */
   unassignedUnlocatedCount: number
 }
@@ -42,6 +41,33 @@ const SEGMENT_PARTS: { key: 'normal' | 'dim' | 'out' | 'unknown'; label: string;
   { key: 'unknown', label: 'Chưa quét', color: '#cbd5e1' },
 ]
 
+const CHIP_TONES = {
+  out: 'border-red-200 bg-red-50 text-red-700 hover:border-red-400 hover:bg-red-100',
+  dim: 'border-amber-200 bg-amber-50 text-amber-800 hover:border-amber-400 hover:bg-amber-100',
+  unknown: 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-400 hover:bg-slate-100',
+}
+
+/** Số cột cần xử lý của một tuyến, bấm để tạo lịch cho các cột đó */
+const ScheduleChip: React.FC<{
+  tone: keyof typeof CHIP_TONES
+  title: string
+  loading?: boolean
+  onClick: () => void
+  children: React.ReactNode
+}> = ({ tone, title, loading = false, onClick, children }) => (
+  <button
+    type="button"
+    title={title}
+    disabled={loading}
+    aria-busy={loading}
+    onClick={onClick}
+    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-semibold transition-colors cursor-pointer disabled:cursor-wait disabled:opacity-70 ${CHIP_TONES[tone]}`}
+  >
+    {children}
+    {loading ? <Loader2 className="h-3 w-3 animate-spin" /> : <CalendarPlus className="h-3 w-3" />}
+  </button>
+)
+
 /** Số tuyến hiện sẵn; nhiều hơn thì bấm "Xem thêm" để thẻ không dài theo số tuyến */
 const VISIBLE_SEGMENTS = 8
 
@@ -52,9 +78,9 @@ export const LightingStatusCard: React.FC<LightingStatusCardProps> = ({
   selectedSegment,
   segmentNameMap,
   totalPoles,
-  openUnknownSegmentId,
-  onToggleUnknown,
-  unknownPanel,
+  loadingUnknownSegmentId,
+  onScheduleUnknown,
+  onScheduleFaults,
   unassignedUnlocatedCount,
 }) => {
   const hasData = totalPoles > 0
@@ -139,33 +165,43 @@ export const LightingStatusCard: React.FC<LightingStatusCardProps> = ({
             <ul className="space-y-4">
               {(showAll ? sortedSegments : sortedSegments.slice(0, VISIBLE_SEGMENTS)).map((seg, idx) => {
                 const total = seg.normal + seg.dim + seg.out + seg.unknown
-                const isUnknownOpen = seg.unknown > 0 && openUnknownSegmentId === seg.id
                 return (
                   <li key={seg.id} className="group cursor-default">
-                    <div className="flex items-baseline justify-between gap-3 mb-1.5">
+                    <div className="flex items-center justify-between gap-3 mb-1.5">
                       <span className="text-sm font-semibold text-slate-800 truncate transition-colors group-hover:text-teal-700">
                         {seg.fullName}
                       </span>
-                      <span className="text-xs text-slate-500 tabular-nums shrink-0">
-                        {total} cột
-                        {seg.out > 0 && <span className="text-red-600 font-semibold"> · {seg.out} mất sáng</span>}
-                        {seg.dim > 0 && <span className="text-amber-600 font-semibold"> · {seg.dim} sáng yếu</span>}
-                        {seg.unknown > 0 && (
-                          <>
-                            {' · '}
-                            <button
-                              type="button"
-                              aria-expanded={isUnknownOpen}
-                              title="Xem các cột chưa quét và tạo lịch cập nhật"
-                              onClick={() => onToggleUnknown(seg.id)}
-                              className="inline-flex items-center gap-0.5 rounded-full border border-dashed border-slate-300 px-2 py-0.5 font-semibold text-slate-600 transition-colors hover:border-teal-500 hover:text-teal-700 cursor-pointer"
-                            >
-                              {seg.unknown} chưa quét
-                              <ChevronDown className={`h-3 w-3 transition-transform ${isUnknownOpen ? 'rotate-180' : ''}`} />
-                            </button>
-                          </>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 text-xs text-slate-500 tabular-nums">
+                        <span className="mr-0.5 shrink-0">{total} cột</span>
+                        {seg.out > 0 && (
+                          <ScheduleChip
+                            tone="out"
+                            title="Tạo lịch cho các sự cố mất sáng chưa có phiếu"
+                            onClick={() => onScheduleFaults(seg.id, 'lamp_out')}
+                          >
+                            {seg.out} mất sáng
+                          </ScheduleChip>
                         )}
-                      </span>
+                        {seg.dim > 0 && (
+                          <ScheduleChip
+                            tone="dim"
+                            title="Tạo lịch cho các sự cố sáng yếu chưa có phiếu"
+                            onClick={() => onScheduleFaults(seg.id, 'lamp_dim')}
+                          >
+                            {seg.dim} sáng yếu
+                          </ScheduleChip>
+                        )}
+                        {seg.unknown > 0 && (
+                          <ScheduleChip
+                            tone="unknown"
+                            title="Tạo lịch cập nhật cho các cột chưa quét"
+                            loading={loadingUnknownSegmentId === seg.id}
+                            onClick={() => onScheduleUnknown(seg.id)}
+                          >
+                            {seg.unknown} chưa quét
+                          </ScheduleChip>
+                        )}
+                      </div>
                     </div>
                     <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[#eaeff4] transition-all duration-200 group-hover:h-3.5">
                       {SEGMENT_PARTS.map((part) => {
@@ -185,7 +221,6 @@ export const LightingStatusCard: React.FC<LightingStatusCardProps> = ({
                         )
                       })}
                     </div>
-                    {isUnknownOpen && unknownPanel}
                   </li>
                 )
               })}

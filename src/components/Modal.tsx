@@ -22,7 +22,10 @@ export const Modal: React.FC<ModalProps> = ({
 }) => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) onClose()
+      if (e.key !== 'Escape' || !isOpen) return
+      // Báo cho useModalEscape biết phím này đã có popup nhận, không đóng thêm popup bên dưới
+      e.preventDefault()
+      onClose()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)

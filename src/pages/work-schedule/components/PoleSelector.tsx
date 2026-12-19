@@ -1,6 +1,7 @@
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React, { useState, useMemo, useEffect } from 'react'
 import { useSelector } from 'react-redux'
+import { toast } from 'sonner'
 import {
   Search,
   CheckSquare,
@@ -18,6 +19,7 @@ import { useRouteFaultLists } from '../../../hooks/work-schedule/useRouteFaultLi
 import type { RootState } from '../../../redux/rootReducer'
 import { MANUAL_ORDER_POLE_WARN, isInspectionCandidate } from '../../../utils/work-schedule/nearbySegments'
 import { NearbySegmentPicker } from './NearbySegmentPicker'
+import { UnlistedSelectionNotice } from './UnlistedSelectionNotice'
 
 const POLE_FAULT_LIST_KEY = 'manual-pole-selector'
 
@@ -29,6 +31,8 @@ interface PoleSelectorProps {
   segmentName: (segmentId: string) => string
   onSegmentIdsChange: (segmentIds: string[]) => void
   selectedPoleIds: string[]
+  /** Sự cố đang chọn, để bỏ ra khi sự cố đó vừa vào phiếu khác */
+  selectedFaultIds?: string[]
   onChange: (poleIds: string[], faultIds?: string[]) => void
   taskKindName?: string // 'Kiểm tra' hoặc 'Sửa chữa'
   allowEmpty?: boolean
@@ -49,6 +53,7 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
   segmentName,
   onSegmentIdsChange,
   selectedPoleIds,
+  selectedFaultIds,
   onChange,
   taskKindName = 'Kiểm tra',
   allowEmpty = false,
@@ -64,6 +69,9 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
     routeFaults: faults,
     nearbyCandidates,
     isLoading,
+    error,
+    refresh,
+    getTakenFaultIds,
   } = useRouteFaultLists(POLE_FAULT_LIST_KEY, 'detected,confirmed', segmentIds, isInspectionCandidate)
 
   const segmentId = segmentIds[0] || ''
@@ -113,13 +121,41 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
     return [...byPole.values()]
   }, [faults, segmentId, segmentName, storePoles, code])
 
+  // Sự cố chọn sẵn vừa vào phiếu khác: bỏ ra cùng cột của nó, giữ lại thì máy chủ từ chối cả phiếu
+  useEffect(() => {
+    if (!selectedFaultIds) return
+    const taken = getTakenFaultIds(selectedFaultIds)
+    if (taken.length === 0) return
+    const faultIds = selectedFaultIds.filter((id) => !taken.includes(id))
+    onChange(
+      selectedPoleIds.filter((pid) => (poleFaultMap[pid] || []).some((id) => faultIds.includes(id))),
+      faultIds
+    )
+    toast.info(`Đã bỏ ${taken.length} sự cố vừa được đưa vào phiếu khác.`)
+  }, [getTakenFaultIds, selectedFaultIds, selectedPoleIds, poleFaultMap, onChange])
+  // Sự cố của cả tuyến (mất điện cả tuyến) không gắn cột nào: chọn thẳng sự cố, không qua cột
+  const segmentFaults = faults.filter((f) => !f.pole_id && f.fault_id)
+  const selectedSegmentFaultIds = segmentFaults
+    .map((f) => f.fault_id as string)
+    .filter((id) => selectedFaultIds?.includes(id))
+
+  const listedPoleIds = new Set(poles.map((p) => p.poleId))
+  const listedFaultIds = new Set(faults.map((f) => f.fault_id))
+  const isListReady = !isLoading && !error
+  const unlistedPoleIds = isListReady ? selectedPoleIds.filter((id) => !listedPoleIds.has(id)) : []
+  const unlistedFaultIds = isListReady ? (selectedFaultIds ?? []).filter((id) => !listedFaultIds.has(id)) : []
+
   const handleAddSegment = (id: string) => onSegmentIdsChange([...segmentIds, id])
 
   // Bỏ tuyến thì bỏ luôn các cột đã chọn trên tuyến đó
   const handleRemoveSegment = (id: string) => {
     onSegmentIdsChange(segmentIds.filter((s) => s !== id))
     const dropped = new Set(poles.filter((p) => p.segmentId === id).map((p) => p.poleId))
-    emitChange(selectedPoleIds.filter((pid) => !dropped.has(pid)))
+    const droppedFaults = new Set(segmentFaults.filter((f) => f.segment_id === id).map((f) => f.fault_id))
+    emitChange(
+      selectedPoleIds.filter((pid) => !dropped.has(pid)),
+      selectedSegmentFaultIds.filter((fid) => !droppedFaults.has(fid))
+    )
   }
 
   // Lọc theo từ khóa tìm kiếm
@@ -140,10 +176,10 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
     return filteredPoles.slice(0, visibleCount)
   }, [filteredPoles, visibleCount])
 
-  // Helper kích hoạt onChange với cả poleIds và faultIds tương ứng
-  const emitChange = (newPoleIds: string[]) => {
+  // Helper kích hoạt onChange với cả poleIds và faultIds tương ứng; sự cố cả tuyến đang chọn thì giữ nguyên
+  const emitChange = (newPoleIds: string[], segmentFaultIds = selectedSegmentFaultIds) => {
     const correspondingFaultIds = Array.from(
-      new Set(newPoleIds.flatMap((pid) => poleFaultMap[pid] || []))
+      new Set([...segmentFaultIds, ...newPoleIds.flatMap((pid) => poleFaultMap[pid] || [])])
     )
     onChange(newPoleIds, correspondingFaultIds)
   }
@@ -156,6 +192,14 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
       emitChange([...selectedPoleIds, poleId])
     }
   }
+
+  const handleToggleSegmentFault = (faultId: string) =>
+    emitChange(
+      selectedPoleIds,
+      selectedSegmentFaultIds.includes(faultId)
+        ? selectedSegmentFaultIds.filter((id) => id !== faultId)
+        : [...selectedSegmentFaultIds, faultId]
+    )
 
   // Chọn tất cả cột đang hiển thị
   const handleSelectAll = () => {
@@ -182,7 +226,11 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
             {allowEmpty ? `Cột đèn trọng tâm cần ${taskKindName} (Tùy chọn):` : `Chỉ định cột đèn cần ${taskKindName} (*):`}
           </label>
           <span className="text-[11px] font-bold text-blue-700 bg-blue-100/90 px-2 py-0.5 rounded-full ml-1">
-            {poles.length === 0
+            {error
+              ? 'Chưa tải được sự cố'
+              : poles.length === 0 && segmentFaults.length > 0
+              ? `Đã chọn ${selectedSegmentFaultIds.length} / ${segmentFaults.length} sự cố cả tuyến`
+              : poles.length === 0
               ? 'Không có sự cố tồn đọng'
               : allowEmpty && selectedPoleIds.length === 0
               ? 'Kiểm tra toàn tuyến'
@@ -234,8 +282,72 @@ export const PoleSelector: React.FC<PoleSelectorProps> = ({
         </div>
       )}
 
+      {/* Trạng thái Lỗi */}
+      {!isLoading && error && (
+        <div className="flex items-center justify-between p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-blue-600 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={refresh}
+            className="text-[11px] font-bold text-amber-900 underline hover:no-underline cursor-pointer"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+
+      {/* Cột đang chọn nhưng không có trong danh sách: không có thẻ để bấm bỏ chọn */}
+      {unlistedPoleIds.length > 0 && (
+        <UnlistedSelectionNotice
+          text={`${unlistedPoleIds.length} cột đang chọn không có trong danh sách này.`}
+          onClear={() => emitChange(selectedPoleIds.filter((id) => listedPoleIds.has(id)))}
+        />
+      )}
+
+      {unlistedPoleIds.length === 0 && unlistedFaultIds.length > 0 && (
+        <UnlistedSelectionNotice
+          text={`${unlistedFaultIds.length} sự cố đang chọn không có trong danh sách này.`}
+          onClear={() => emitChange(selectedPoleIds)}
+        />
+      )}
+
+      {/* Sự cố của cả tuyến: không có cột để chọn nên có thẻ riêng */}
+      {!isLoading &&
+        segmentFaults.map((f) => {
+          const faultId = f.fault_id as string
+          const isSelected = selectedSegmentFaultIds.includes(faultId)
+          return (
+            <button
+              key={faultId}
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => handleToggleSegmentFault(faultId)}
+              className={`flex items-center gap-2 rounded-xl border p-2.5 text-left text-xs transition-all duration-150 cursor-pointer ${
+                isSelected
+                  ? 'bg-blue-50/80 border-blue-500 text-blue-950 ring-1 ring-blue-500 shadow-2xs'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300'
+              }`}
+            >
+              {isSelected ? (
+                <CheckSquare className="w-4 h-4 shrink-0 text-blue-600 fill-blue-50" />
+              ) : (
+                <Square className="w-4 h-4 shrink-0 text-blue-600" />
+              )}
+              <span className="min-w-0">
+                <span className="block truncate font-bold text-slate-900">{faultTypeText(f.fault_type)}</span>
+                <span className="block truncate text-[11px] text-slate-500">
+                  {segmentName(f.segment_id || segmentId)} · sự cố của cả tuyến, không gắn cột
+                </span>
+              </span>
+            </button>
+          )
+        })}
+
       {/* Tuyến đường không có sự cố nào tồn đọng chưa giao việc */}
-      {!isLoading && poles.length === 0 && (
+      {!isLoading && !error && faults.length === 0 && (
         <div className="py-4 px-3 text-center rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-800 flex flex-col items-center gap-1.5 animate-in fade-in duration-200">
           <CheckCircle2 className="w-5 h-5 text-blue-600" />
           <span className="font-extrabold text-emerald-950 text-xs">

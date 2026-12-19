@@ -1385,12 +1385,12 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                         {g.observed_lamp_state === 'on' ? (
                                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[10px]">
                                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                            Đèn sáng
+                                            Bình thường
                                           </span>
                                         ) : g.observed_lamp_state === 'off' ? (
                                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 font-bold text-[10px]">
                                             <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                                            Đèn tắt
+                                            Có sự cố
                                           </span>
                                         ) : isLampEligible ? (
                                           <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 font-semibold text-[10px]">
@@ -1411,12 +1411,12 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                       {r.observed_lamp_state === 'off' ? (
                                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 font-bold text-[10px]">
                                           <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                                          Đèn tắt
+                                          Có sự cố
                                         </span>
                                       ) : r.observed_lamp_state === 'on' ? (
                                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[10px]">
                                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                          Đèn sáng
+                                          Bình thường
                                         </span>
                                       ) : null}
                                     </div>
@@ -1431,7 +1431,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                 <span>
                                   {currentPhase.status === 'ended' ? (
                                     <>
-                                      <strong>Đã ghi nhận {lampOffPoleIds.length} cột Đèn tắt (</strong>
+                                      <strong>Đã ghi nhận {lampOffPoleIds.length} cột có sự cố (</strong>
                                       <strong className="font-mono">
                                         {lampOffPoleIds.map((id) => code(id)).join(', ')}
                                       </strong>
@@ -1440,11 +1440,11 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                     </>
                                   ) : (
                                     <>
-                                      <strong>Phát hiện {lampOffPoleIds.length} cột Đèn tắt (</strong>
+                                      <strong>Phát hiện {lampOffPoleIds.length} cột có sự cố (</strong>
                                       <strong className="font-mono">
                                         {lampOffPoleIds.map((id) => code(id)).join(', ')}
                                       </strong>
-                                      <strong>):</strong> Khi bấm <strong>Duyệt &amp; Import GIS</strong>, cột có thể chuyển sang đèn tắt trên Bản đồ GIS và sinh sự cố{' '}
+                                      <strong>):</strong> Khi bấm <strong>Duyệt &amp; Import GIS</strong>, cột có thể chuyển sang trạng thái có sự cố trên Bản đồ GIS và sinh sự cố{' '}
                                       <strong>Mất sáng (Đã xác nhận)</strong> chờ phân lịch sửa chữa. Bỏ qua cột đã có quan sát mới hơn
                                       hoặc đã có sự cố Mất sáng đang mở.
                                     </>
@@ -1951,7 +1951,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                           }`}
                           title={
                             hasAnyFaultPoles
-                              ? 'Tạo lịch sửa chữa ngay cho các cột khảo sát thấy tắt / mờ (kế thừa mã sự vụ)'
+                              ? 'Tạo lịch sửa chữa ngay cho các cột khảo sát thấy có sự cố (kế thừa mã sự vụ)'
                               : noFaultPolesTitle
                           }
                         >
@@ -2370,7 +2370,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       )}
                       {surveyBlockers.inconclusive.length > 0 && (
                         <span>
-                          Kỹ sư chưa chốt sáng/tắt: {codesOf(surveyBlockers.inconclusive)} (từ chối cột hoặc yêu cầu làm lại)
+                          Kỹ sư chưa chốt trạng thái đèn: {codesOf(surveyBlockers.inconclusive)} (từ chối cột hoặc yêu cầu làm lại)
                         </span>
                       )}
                       <button
@@ -2392,7 +2392,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                   <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
                   <span>
                     Còn <strong>{pendingPhotoCount} ảnh/video</strong> chưa quyết. Duyệt sẽ xác nhận tất cả và tạo sự cố{' '}
-                    <strong>Đã xác nhận</strong> cho các cột tắt/mờ. Cột nhận sai phải <strong>Từ chối</strong> trước khi duyệt.
+                    <strong>Đã xác nhận</strong> cho các cột có sự cố. Cột nhận sai phải <strong>Từ chối</strong> trước khi duyệt.
                   </span>
                 </div>
               )
