@@ -71,6 +71,8 @@ export interface SegmentRouteMapProps {
   onMoveVertex?: (index: number, coord: [number, number]) => void
   onInsertVertex?: (index: number, coord: [number, number]) => void
   onRemoveVertex?: (index: number) => void
+  /** Chỉ xem: không vẽ chấm ở các đỉnh tuyến, còn đường và nhãn đầu / cuối tuyến */
+  hideVertices?: boolean
 }
 
 const MIN_EDGE_FOR_MIDPOINT_M = 6
@@ -308,6 +310,7 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
   onMoveVertex,
   onInsertVertex,
   onRemoveVertex,
+  hideVertices = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
@@ -437,7 +440,7 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
       const markers: maplibregl.Marker[] = []
 
       coords.forEach((pt, idx) => {
-        if (!isValidCoord(pt) || (isEditing && locked.has(idx))) return
+        if (hideVertices || !isValidCoord(pt) || (isEditing && locked.has(idx))) return
         const el = createVertexMarkerElement(
           idx === 0,
           idx === coords.length - 1,
@@ -500,7 +503,7 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
       }
       vertexMarkersRef.current = markers
     },
-    [drawLine]
+    [drawLine, hideVertices]
   )
 
   // Vẽ lại đường, các mốc đỉnh và hai nhãn đầu/cuối theo lộ trình mới
