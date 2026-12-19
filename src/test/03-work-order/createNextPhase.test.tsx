@@ -140,6 +140,30 @@ describe('Duyệt phiếu kiểm tra rồi tạo lịch sửa chữa', () => {
     expect(screen.queryByRole('button', APPROVE)).toBeNull()
   })
 
+  // FAULT-2: kỹ sư xác nhận có lỗi nhưng do thiết bị IoT đo sai, Admin xử lý
+  const measured = { ...fault, fault_id: 'FAULT-2', origin_node_id: 'NODE-2' }
+  const inspection_reports = [
+    { fault_id: 'FAULT-1', diagnosis: 'circuit_fault', status: 'reported', reported_at: '2026-12-19T08:00:00Z' },
+    { fault_id: 'FAULT-2', diagnosis: 'iot_measurement_fault', status: 'reported', reported_at: '2026-12-19T08:00:00Z' },
+  ]
+
+  it('chỉ có lỗi IoT đo sai: không cho tạo lịch sửa chữa, ghi rõ Admin xử lý', async () => {
+    order = { ...verified, fault_ids: ['FAULT-2'], faults: [measured], inspection_reports }
+    openOrder()
+    const button = await screen.findByRole('button', { name: 'Không có sự cố cần sửa chữa' })
+    expect(button).toBeDisabled()
+    expect(button.title).toContain('IoT đo sai: Admin xử lý')
+  })
+
+  it('vừa có lỗi mạch vừa có IoT đo sai: form sửa chữa chỉ gồm thiết bị lỗi mạch', async () => {
+    order = { ...verified, fault_ids: ['FAULT-1', 'FAULT-2'], faults: [fault, measured], inspection_reports }
+    openOrder()
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo lịch sửa chữa' }))
+    const form = noteBox().closest('form')
+    expect(form).toHaveTextContent('NODE-1')
+    expect(form).not.toHaveTextContent('NODE-2')
+  })
+
   it('máy chủ từ chối thì giữ form và ghi chú, gửi lại được thì mới đóng', async () => {
     openOrder()
     fireEvent.click(await screen.findByRole('button', { name: 'Tạo lịch sửa chữa' }))

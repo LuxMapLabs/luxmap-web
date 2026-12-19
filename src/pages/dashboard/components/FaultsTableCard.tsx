@@ -7,7 +7,7 @@ import { OpsSelect } from '../../../components/ops/OpsSelect'
 import { OpsTabs } from '../../../components/ops/OpsTabs'
 import type { FaultItem } from '../../../types/faults/faults'
 import { iotAnomalyLabel } from '../../../constants/iot'
-import { adminReportLabel, isAdminHandledFault } from '../../../utils/faults/adminReport'
+import { adminHandoffStatus, adminReportLabel, isAdminHandledFault } from '../../../utils/faults/adminReport'
 
 /** Nhãn nguồn dữ liệu không phải thực địa, để sự cố testbed / mô phỏng không lẫn với sự cố thật trên bảng */
 const NON_FIELD_SOURCE_BADGES: Record<string, string> = {
@@ -67,7 +67,7 @@ export function getFaultProgressInfo(fault: FaultItem): {
   }
 
   // Admin hoàn thành thì BE chuyển sự cố sang resolved: ghi rõ Admin đã xử lý, không phải chờ duyệt nghiệm thu
-  if (status === 'resolved' && fault.admin_report?.status === 'completed') {
+  if (status === 'resolved' && adminHandoffStatus(fault) === 'completed') {
     return {
       key: 'all',
       label: adminReportLabel(fault),
@@ -97,10 +97,10 @@ export function getFaultProgressInfo(fault: FaultItem): {
     }
   }
 
-  // Lỗi phần cứng / mất kết nối IoT do Admin sửa: không lên lịch, lọc riêng theo tiến độ báo Admin
+  // Sự cố do Admin sửa: không lên lịch, lọc riêng theo tiến độ báo Admin
   if (isAdminHandledFault(fault) && !woId && (status === 'detected' || status === 'confirmed')) {
     return {
-      key: fault.admin_report?.status === 'reported' ? 'admin_reported' : 'admin_not_reported',
+      key: adminHandoffStatus(fault) === 'reported' ? 'admin_reported' : 'admin_not_reported',
       label: adminReportLabel(fault),
       bgClass: 'bg-sky-50',
       textClass: 'text-sky-700',

@@ -119,6 +119,10 @@ export const ManagerDashboardPage: React.FC = () => {
   const poleCode = usePoleCode()
   const { cabinetCode, feederCode } = useAssetCodes()
   const [selectedFault, setSelectedFault] = useState<FaultItem | null>(null)
+  // Modal đang mở theo bản mới nhất sau mỗi lần tải lại; sự cố rời khỏi danh sách thì giữ bản lúc mở
+  const openedFault = selectedFault
+    ? faultsList.find((f) => f.fault_id === selectedFault.fault_id) ?? selectedFault
+    : null
   // Thời điểm mở hộp thoại xuất báo cáo; null = đang đóng
   const [reportOpenedAt, setReportOpenedAt] = useState<Date | null>(null)
 
@@ -147,7 +151,7 @@ export const ManagerDashboardPage: React.FC = () => {
 
   // Mở form tạo phiếu ngay trên Dashboard (hỗ trợ cả sự cố cột/tuyến lẫn tự động gom các sự cố IoT chưa phân lịch của cùng Node)
   const handleCreateSchedule = (fault: FaultItem) => {
-    // Lỗi phần cứng / mất kết nối IoT do Admin sửa: mở chi tiết để Quản lý bấm "Liên hệ Admin", không tạo lịch
+    // Sự cố do Admin sửa: mở chi tiết để xem tiến độ hoặc bấm "Liên hệ Admin", không tạo lịch
     if (
       isAdminHandledFault(fault) ||
       (!fault.pole_id && !fault.segment_id && !fault.origin_node_id && !fault.feeder_id)
@@ -685,7 +689,7 @@ export const ManagerDashboardPage: React.FC = () => {
 
       {/* Modal xem chi tiết sự cố */}
       <FaultDetailModal
-        fault={selectedFault}
+        fault={openedFault}
         onClose={() => setSelectedFault(null)}
         segmentNameMap={segmentNameMap}
         onNavigateToCreateSchedule={handleCreateSchedule}

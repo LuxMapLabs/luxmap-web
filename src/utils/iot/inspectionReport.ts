@@ -1,5 +1,6 @@
 import type { IotInspectionReportItem } from '../../types/iot/inspection-reports'
 import type { InspectionReportReference } from '../../types/faults/faults'
+import type { WorkOrderFaultDetail } from '../../types/workorders/orders'
 
 /** Kết luận của kỹ sư khi kiểm tra lỗi điện IoT (BE: diagnosis) */
 const INSPECTION_DIAGNOSIS_LABELS: Record<string, string> = {
@@ -22,3 +23,14 @@ export function currentInspectionReport<T extends IotInspectionReportItem | Insp
     .filter((r) => r.status !== 'superseded')
     .sort((a, b) => String(b.reported_at ?? '').localeCompare(String(a.reported_at ?? '')))[0]
 }
+
+/** Sự cố của phiếu kiểm tra cần sửa chữa: kỹ sư xác nhận có lỗi và không kết luận IoT đo sai (phần đó Admin xử lý) */
+export const repairableInspectionFaults = (
+  faults: WorkOrderFaultDetail[],
+  reports: IotInspectionReportItem[] | undefined
+): WorkOrderFaultDetail[] =>
+  faults.filter(
+    (f) =>
+      f.inspection_outcome === 'fault_present' &&
+      currentInspectionReport(reports?.filter((r) => r.fault_id === f.fault_id))?.diagnosis !== 'iot_measurement_fault'
+  )

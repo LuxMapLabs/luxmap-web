@@ -3,13 +3,14 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithSagaStore } from '../utils/sagaStore'
 import faultReducer from '../../feature/faults/faultSlice'
 import faultSaga from '../../feature/faults/faultSaga'
+import { fetchDashboardDataRequest } from '../../feature/dashboard/dashboardSlice'
 import faultAPI from '../../feature/faults/faultAPI'
 import { FaultDetailModal } from '../../pages/dashboard/components/FaultDetailModal'
 import { getFaultProgressInfo } from '../../pages/dashboard/components/FaultsTableCard'
 import type { FaultItem } from '../../types/faults/faults'
 
 vi.mock('../../feature/faults/faultAPI', () => {
-  const mocked = { reportToAdmin: vi.fn(), completeAdminReport: vi.fn() }
+  const mocked = { reportToAdmin: vi.fn(), completeAdminReport: vi.fn(), patchFault: vi.fn() }
   return { default: mocked, faultAPI: mocked }
 })
 
@@ -38,6 +39,16 @@ const offlineFault: FaultItem = {
   iot_anomaly_code: 'telemetry_stale',
   admin_report: { status: 'not_reported' },
 }
+
+/** Lỗi điện mà kỹ sư kiểm tra kết luận IoT đo sai */
+const measurementFault = (status: string): FaultItem => ({
+  ...baseFault,
+  fault_type: 'current_anomaly',
+  iot_anomaly_code: 'current_drop',
+  inspection_reports: [
+    { work_order_id: 'WO-1', diagnosis: 'iot_measurement_fault', status, reported_at: '2026-12-18T10:00:00Z' },
+  ],
+})
 
 const renderAdminModal = (fault: FaultItem) =>
   renderWithSagaStore(
@@ -153,6 +164,61 @@ describe('FaultDetailModal — Liên hệ Admin cho lỗi phần cứng IoT', ()
   })
 })
 
+describe('FaultDetailModal — kỹ sư kết luận IoT đo sai', () => {
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+  })
+
+  it('đang chờ Admin: không tạo lịch, không "Liên hệ Admin", không từ chối', () => {
+    renderModal({ ...measurementFault('reported'), allowed_actions: ['confirm', 'set_severity', 'edit_note'] })
+    expect(screen.queryByRole('button', { name: /Tạo lịch/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Liên hệ Admin/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Từ chối sự cố/ })).toBeNull()
+  })
+
+  it.each([
+    ['phiếu bị trả lại', 'superseded'],
+    ['Admin đã xử lý mà sự cố vẫn mở (dữ liệu cũ)', 'completed'],
+  ])('%s: tạo lịch kiểm tra lại được', (_name, status) => {
+    renderModal(measurementFault(status))
+    expect(screen.queryByRole('button', { name: /Liên hệ Admin/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /Tạo lịch kiểm tra ngay/ })).toBeTruthy()
+  })
+
+  it('từ chối khi vừa chuyển Admin: báo rõ lý do và tải lại dữ liệu', async () => {
+    api.patchFault.mockRejectedValue({
+      response: { status: 409, data: { error: { code: 'FAULT_REPORTED_TO_ADMIN' } } },
+    })
+    const dispatched: string[] = []
+    renderWithSagaStore(
+      <FaultDetailModal
+        fault={{ ...baseFault, iot_anomaly_code: 'current_drop', allowed_actions: ['reject'] }}
+        onClose={() => {}}
+        segmentNameMap={{}}
+      />,
+      {
+        role: 'manager',
+        reducers: {
+          faults: faultReducer,
+          log: (state = null, action: { type: string }) => {
+            dispatched.push(action.type)
+            return state
+          },
+        },
+        sagas: [faultSaga],
+      }
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Từ chối sự cố/ }))
+    fireEvent.change(screen.getByPlaceholderText(/AI nhận nhầm/), { target: { value: 'Nhầm' } })
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận từ chối/ }))
+
+    expect(await screen.findByText(/đã chuyển cho Admin xử lý/)).toBeTruthy()
+    await waitFor(() => expect(dispatched).toContain(fetchDashboardDataRequest.type))
+  })
+})
+
 describe('FaultDetailModal — Admin hoàn thành sự cố đã báo', () => {
   afterEach(() => {
     cleanup()
@@ -216,6 +282,34 @@ describe('getFaultProgressInfo — lỗi phần cứng IoT', () => {
     expect(getFaultProgressInfo({ ...offlineFault, admin_report: { status: 'reported' } }).label).toBe(
       'Đã báo Admin, chờ xử lý'
     )
+  })
+
+  it.each([
+    ['reported', 'detected', undefined, 'Đã báo Admin, chờ xử lý', 'admin_reported'],
+    ['reported', 'detected', 'WO-1', 'Đã phân lịch kiểm tra (WO-1)', 'waiting_repair'],
+    ['completed', 'resolved', 'WO-1', 'Admin đã xử lý', 'all'],
+    ['completed', 'detected', undefined, 'Chưa phân lịch kiểm tra', 'unassigned'],
+    ['superseded', 'detected', undefined, 'Chưa phân lịch kiểm tra', 'unassigned'],
+  ])('kỹ sư kết luận IoT đo sai: báo cáo %s, sự cố %s, phiếu %s', (status, faultStatus, workOrderId, label, key) => {
+    const info = getFaultProgressInfo({
+      ...measurementFault(status),
+      fault_status: faultStatus as FaultItem['fault_status'],
+      work_order_id: workOrderId,
+    })
+    expect(info.label).toBe(label)
+    expect(info.key).toBe(key)
+  })
+
+  it('kiểm tra lại ra lỗi mạch thật: theo kết luận mới nhất, vẫn phân lịch sửa chữa', () => {
+    const info = getFaultProgressInfo({
+      ...measurementFault('reported'),
+      fault_status: 'confirmed',
+      inspection_reports: [
+        ...(measurementFault('reported').inspection_reports ?? []),
+        { work_order_id: 'WO-2', diagnosis: 'circuit_fault', status: 'reported', reported_at: '2026-12-19T10:00:00Z' },
+      ],
+    })
+    expect(info.key).toBe('unassigned')
   })
 
   it('lỗi điện giữ nhãn cũ', () => {
