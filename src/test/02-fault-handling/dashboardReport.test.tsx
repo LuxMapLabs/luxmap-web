@@ -10,6 +10,7 @@ vi.mock('sonner', () => ({
 
 vi.mock('../../feature/dashboard/dashboardAPI', () => ({
   sendDashboardReportEmail: vi.fn(),
+  fetchFaultsListOrNull: vi.fn(),
 }))
 
 vi.mock('../../utils/dashboard/dashboardReportPdf', async (importOriginal) => ({
@@ -27,7 +28,9 @@ import dashboardReducer, {
   sendReportEmailFailure,
 } from '../../feature/dashboard/dashboardSlice'
 import assetReducer, { fetchPoleCodesSuccess } from '../../feature/assets/assetSlice'
-import { handleSendReportEmail, reportEmailErrorMessage } from '../../feature/dashboard/dashboardSaga'
+import { handleSendReportEmail, loadPeriodFaults, reportEmailErrorMessage } from '../../feature/dashboard/dashboardSaga'
+import { resolveReportPeriod, summarizePeriodFaults } from '../../utils/dashboard/reportPeriod'
+import type { FaultItem } from '../../types/faults/faults'
 import { dashboardReportFileName } from '../../utils/dashboard/dashboardReportPdf'
 import {
   DashboardReportTemplate,
@@ -46,6 +49,8 @@ const baseData = (over: Partial<DashboardReportData> = {}): DashboardReportData 
   scopeLabel: 'Tất cả các tuyến',
   preparedBy: 'Nguyễn Văn Quản Lý',
   generatedAt: new Date('2026-12-05T07:30:00Z'),
+  period: { from: '2026-11-06', to: '2026-12-05' },
+  periodFaults: summarizePeriodFaults([]),
   missing: { lighting: false, faults: false, unlocated: false, iot: false, warranty: false },
   staleLabels: [],
   lighting: { totalPoles: 40, normal: 30, dim: 4, out: 2, unknown: 4 },
@@ -67,8 +72,8 @@ const baseData = (over: Partial<DashboardReportData> = {}): DashboardReportData 
   unlocatedPoleCount: 3,
   unlocatedPolesCapped: false,
   maintenance: { overdue: 2, soon: 1, isWholeCommune: false },
-  repairSla: { completed: 8, onTime: 6, late: 1, noDueDate: 1, openOverdue: 2, onTimeRate: 6 / 7 },
-  overdueRepairs: { total: 0, rows: [] },
+  repairSla: { completed: 8, onTime: 6, late: 1, noDueDate: 1, onTimeRate: 6 / 7 },
+  overdueOrders: { total: 0, rows: [] },
   warranty: { total: 5, expired: 2, expiring: 3 },
   iot: { total: 4, normal: 2, anomaly: 1, stale: 1, nodata: 0 },
   citizen: null,
@@ -224,14 +229,14 @@ describe('DashboardReportTemplate', () => {
         lateDays: 103,
       },
       { order: { work_order_id: 'WO-0010', title: 'Sửa dây', due_date: '2026-12-01', assigned_to: null }, lateDays: 4 },
-    ] as unknown as NonNullable<DashboardReportData['overdueRepairs']>['rows']
+    ] as unknown as NonNullable<DashboardReportData['overdueOrders']>['rows']
     renderTemplate({
-      overdueRepairs: { total: 12, rows },
+      overdueOrders: { total: 12, rows },
       maintenance: { overdue: 2, soon: 1, isWholeCommune: true },
       unlocatedPoleCount: 200,
       unlocatedPolesCapped: true,
     })
-    expect(screen.getByText(/5\. Phiếu sửa chữa quá hạn/)).toHaveTextContent('(2 phiếu trễ lâu nhất / 12)')
+    expect(screen.getByText(/5\. Phiếu quá hạn/)).toHaveTextContent('(2 phiếu trễ lâu nhất / 12)')
     const row = screen.getByText('Thay bóng 3 cột').closest('tr')
     expect(row).toHaveTextContent('Tuyến A - Tỉnh Lộ 8')
     expect(row).toHaveTextContent('Kỹ sư B')
@@ -240,7 +245,7 @@ describe('DashboardReportTemplate', () => {
     expect(screen.getByText('Sửa dây').closest('tr')).toHaveTextContent('Chưa giao')
     expect(screen.getByText(/Tỷ lệ đúng hạn: 85.7%/)).toBeInTheDocument()
 
-    expect(screen.getByText('12 phiếu sửa chữa quá hạn, trễ lâu nhất 103 ngày.')).toBeInTheDocument()
+    expect(screen.getByText('12 phiếu quá hạn, trễ lâu nhất 103 ngày.')).toBeInTheDocument()
     expect(screen.getByText('2 tủ điện, node IoT quá hạn bảo dưỡng (tính toàn xã).')).toBeInTheDocument()
     expect(screen.getByText('Ít nhất 200 cột chưa có tọa độ GPS.')).toBeInTheDocument()
     expect(screen.getByText('Bảo dưỡng tủ điện, node IoT (toàn xã)')).toBeInTheDocument()
@@ -265,11 +270,11 @@ describe('DashboardReportTemplate', () => {
   })
 
   it('phiếu quá hạn và bảo dưỡng tải lỗi thì ghi rõ, không hiện số 0', () => {
-    renderTemplate({ overdueRepairs: null, repairSla: null, maintenance: null })
+    renderTemplate({ overdueOrders: null, repairSla: null, maintenance: null })
     expect(screen.getByText('Chưa tải được danh sách phiếu quá hạn tại thời điểm xuất.')).toBeInTheDocument()
     expect(screen.getByText('Chưa tải được tỷ lệ đúng hạn tại thời điểm xuất.')).toBeInTheDocument()
     expect(screen.getByText('Chưa tải được số liệu bảo dưỡng tại thời điểm xuất.')).toBeInTheDocument()
-    expect(screen.queryByText('Không có phiếu sửa chữa nào quá hạn.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Không có phiếu nào quá hạn.')).not.toBeInTheDocument()
   })
 })
 
@@ -362,14 +367,23 @@ describe('DashboardReportModal', () => {
     updated_at: null,
   })
 
-  const renderModal = (props: { onSegmentChange?: (id: string) => void; dataLoading?: boolean } = {}) => {
+  const renderModal = (
+    props: {
+      onSegmentChange?: (id: string) => void
+      dataLoading?: boolean
+      data?: Partial<DashboardReportData>
+      onPeriodChange?: () => void
+    } = {}
+  ) => {
     const store = makeStore()
     render(
       <Provider store={store}>
         <DashboardReportModal
           isOpen
           onClose={vi.fn()}
-          data={baseData()}
+          data={baseData(props.data)}
+          periodChoice={{ preset: props.data?.period === null ? 'custom' : 'last30', from: '', to: '' }}
+          onPeriodChange={props.onPeriodChange ?? vi.fn()}
           communeId="COM-001"
           segmentId="SEG-001"
           segments={[segment('SEG-001', 'Tuyến A'), segment('SEG-002', 'Tuyến B')]}
@@ -476,5 +490,67 @@ describe('DashboardReportModal', () => {
     )
     expect(await screen.findByText('Đã gửi 1 thư, 1 thư chưa gửi được')).toBeInTheDocument()
     expect(screen.getByText('Lê B')).toBeInTheDocument()
+  })
+
+  it('khoảng ngày chưa hợp lệ thì không tải hay gửi được', () => {
+    renderModal({ data: { period: null } })
+    expect(screen.getByRole('button', { name: /Tải PDF/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Gửi email/ })).toBeDisabled()
+    expect(screen.getByLabelText('Từ ngày')).toBeInTheDocument()
+  })
+})
+
+describe('kỳ báo cáo', () => {
+  // 08:00 UTC thứ Bảy 19/12/2026 = 15:00 giờ Việt Nam
+  const now = new Date('2026-12-19T08:00:00Z')
+  const period = (preset: Parameters<typeof resolveReportPeriod>[0]['preset'], from = '', to = '') =>
+    resolveReportPeriod({ preset, from, to }, now)
+
+  it('tính đúng tuần, tháng và 30 đêm; tuần bắt đầu thứ Hai', () => {
+    expect(period('thisWeek')).toEqual({ from: '2026-12-14', to: '2026-12-19' })
+    expect(period('lastWeek')).toEqual({ from: '2026-12-07', to: '2026-12-13' })
+    expect(period('thisMonth')).toEqual({ from: '2026-12-01', to: '2026-12-19' })
+    expect(period('lastMonth')).toEqual({ from: '2026-11-01', to: '2026-11-30' })
+    expect(period('last30')).toEqual({ from: '2026-11-20', to: '2026-12-19' })
+  })
+
+  it('tùy chọn: thiếu ngày, ngược thứ tự hoặc quá đêm nay thì không hợp lệ', () => {
+    expect(period('custom', '2026-12-01', '2026-12-05')).toEqual({ from: '2026-12-01', to: '2026-12-05' })
+    expect(period('custom', '2026-12-01')).toBeNull()
+    expect(period('custom', '2026-12-06', '2026-12-05')).toBeNull()
+    expect(period('custom', '2026-12-01', '2026-12-20')).toBeNull()
+  })
+
+  it('đọc sự cố từng trang tới khi qua đầu kỳ, chỉ giữ sự cố trong kỳ', async () => {
+    const fault = (detected_at: string) => ({ detected_at }) as FaultItem
+    const full = Array.from({ length: 200 }, () => fault('2026-12-10T13:00:00Z'))
+    mocked(dashboardAPI.fetchFaultsListOrNull)
+      .mockResolvedValueOnce(full)
+      .mockResolvedValueOnce([fault('2026-12-08T13:00:00Z'), fault('2026-12-01T13:00:00Z')])
+    const faults = await loadPeriodFaults('2026-12-07', '2026-12-13')
+    expect(faults).toHaveLength(201)
+    expect(dashboardAPI.fetchFaultsListOrNull).toHaveBeenCalledTimes(2)
+  })
+
+  it('một trang lỗi thì trả null, không trả danh sách thiếu', async () => {
+    mocked(dashboardAPI.fetchFaultsListOrNull).mockResolvedValueOnce(null)
+    expect(await loadPeriodFaults('2026-12-07', '2026-12-13')).toBeNull()
+  })
+
+  it('PDF ghi kỳ báo cáo và số sự cố phát hiện trong kỳ', () => {
+    const { container } = render(
+      <Provider store={makeStore()}>
+        <DashboardReportTemplate
+          data={baseData({
+            periodFaults: summarizePeriodFaults([
+              { fault_type: 'lamp_out', fault_status: 'verified' } as FaultItem,
+            ]),
+          })}
+        />
+      </Provider>
+    )
+    expect(container.textContent).toContain('06/11/2026 đến 05/12/2026')
+    expect(container.textContent).toContain('Sự cố phát hiện trong kỳTổng1')
+    expect(container.textContent).toContain('Đã xử lý1')
   })
 })

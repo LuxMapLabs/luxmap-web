@@ -35,10 +35,15 @@ interface MaintenanceTableCardProps {
   /** Dashboard đang lọc theo tuyến: bảng này vẫn hiện toàn địa bàn */
   isSegmentFiltered: boolean
   onCreate: (prefill: MaintenancePrefill) => void
+  onOpenOrder: (workOrderId: string) => void
 }
 
 /** Tab "Bảo dưỡng tủ, node" của Dashboard: tủ điện và IoT node quá hạn, sắp đến hạn hoặc đang có phiếu bảo dưỡng */
-export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSegmentFiltered, onCreate }) => {
+export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({
+  isSegmentFiltered,
+  onCreate,
+  onOpenOrder,
+}) => {
   const dispatch = useDispatch()
   const { items, unknownCounts, cabinetNames, isLoaded, isLoading, error } = useSelector(
     (state: RootState) => state.dashboard.maintenance
@@ -66,6 +71,11 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
     [items, filterKind, query, today, cabinetName, soonDays]
   )
   const view = paginate(filtered, page)
+  // Đóng popup lịch sử rồi mới mở phiếu, không chồng hai popup
+  const openOrder = (workOrderId: string) => {
+    setOpened(null)
+    onOpenOrder(workOrderId)
+  }
   const reload = () => dispatch(fetchDashboardMaintenanceRequest())
 
   // Chưa tải được lần nào thì không có gì để hiện; lỗi ở lần làm mới sau vẫn giữ bảng cũ kèm cảnh báo
@@ -222,7 +232,7 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
                     </td>
                     <td className="py-3 px-6 max-md:col-span-2">
                       {item.active_maintenance_work_order_id ? (
-                        <MaintenanceProgressBadge workOrderId={item.active_maintenance_work_order_id} />
+                        <MaintenanceProgressBadge workOrderId={item.active_maintenance_work_order_id} onOpen={openOrder} />
                       ) : (
                         <button
                           type="button"
@@ -267,6 +277,7 @@ export const MaintenanceTableCard: React.FC<MaintenanceTableCardProps> = ({ isSe
           label={labelOf(openedItem)}
           cabinetLabel={openedItem.asset_kind === 'iot_node' ? cabinetName(openedItem.cabinet_id) : null}
           onClose={() => setOpened(null)}
+          onOpenOrder={openOrder}
         />
       )}
     </>

@@ -2,7 +2,6 @@ import { apiClient } from '../../config/apiClient'
 import type { FixtureStatusStatistics } from '../../types/statistics/fixture-status'
 import type { RepairTimelinessStatistics } from '../../types/statistics/repair-timeliness'
 import type { WarrantyList, WarrantyItem } from '../../types/statistics/warranty'
-import type { CitizenFeedbackStatistics } from '../../types/statistics/citizen-feedback'
 import type { CitizenScreeningStatistics } from '../../types/statistics/citizen-screening'
 import type { WorkOrderStatusStatistics } from '../../types/statistics/work-orders'
 import type { FaultItem, FaultItemPagedResult } from '../../types/faults/faults'
@@ -39,15 +38,6 @@ export async function fetchSegmentsListOrNull(communeId?: string): Promise<Segme
   }
 }
 
-/**
- * 1. Thống kê tình trạng bóng đèn (Normal / Dim / Out / Unknown)
- * GET /api/v1/statistics/fixture-status
- */
-export async function fetchFixtureStatusStatistics(params: FixtureStatusParams): Promise<FixtureStatusStatistics> {
-  const stats = await fetchFixtureStatusOrNull(params)
-  return stats ?? { as_of: new Date().toISOString(), group_by: ['data_source', 'segment'], rows: [] }
-}
-
 type FixtureStatusParams = {
   commune_id?: string
   segment_id?: string
@@ -71,15 +61,6 @@ export async function fetchFixtureStatusOrNull(params: FixtureStatusParams): Pro
   }
 }
 
-/**
- * 2. Thống kê độ kịp thời sửa chữa đêm & phiếu quá hạn
- * GET /api/v1/statistics/repair-timeliness
- */
-export async function fetchRepairTimelinessStatistics(params: RepairTimelinessParams): Promise<RepairTimelinessStatistics> {
-  const stats = await fetchRepairTimelinessOrNull(params)
-  return stats ?? { from: '', to: '', as_of: new Date().toISOString(), group_by: [], rows: [] }
-}
-
 type RepairTimelinessParams = {
   commune_id?: string
   segment_id?: string
@@ -88,7 +69,7 @@ type RepairTimelinessParams = {
   group_by?: string
 }
 
-/** Như `fetchRepairTimelinessStatistics` nhưng trả `null` khi lỗi, để giao diện phân biệt "lỗi" với "chưa có phiếu" */
+/** Trả `null` khi lỗi, để giao diện phân biệt "lỗi" với "chưa có phiếu" */
 export async function fetchRepairTimelinessOrNull(
   params: RepairTimelinessParams
 ): Promise<RepairTimelinessStatistics | null> {
@@ -108,14 +89,14 @@ export async function fetchRepairTimelinessOrNull(
   }
 }
 
-/** Một trang phiếu sửa chữa chưa xong (backend không lọc được theo hạn, nên phiếu quá hạn lọc ở giao diện) */
-export async function fetchOpenRepairOrders(params: {
+/** Một trang phiếu chưa xong, mọi loại (backend không lọc được theo hạn, nên phiếu quá hạn lọc ở giao diện) */
+export async function fetchOpenWorkOrders(params: {
   segment_id?: string
   page?: number
   page_size?: number
 }): Promise<WorkOrderItemPagedResult> {
   const res = await apiClient.get<WorkOrderItemPagedResult>('/work-orders', {
-    params: { task_kind: 'repair', wo_status: 'open,assigned,in_progress', ...params },
+    params: { wo_status: 'open,assigned,in_progress', ...params },
   })
   return res.data
 }
@@ -299,38 +280,6 @@ export async function fetchBusyGpsPoleIds(): Promise<string[] | null> {
 }
 
 /**
- * 5. Thống kê phản ánh người dân (Citizen Feedback)
- * GET /api/v1/statistics/citizen-feedback
- */
-export async function fetchCitizenFeedbackStatistics(params: {
-  commune_id?: string
-  segment_id?: string
-  data_source?: string
-  from?: string
-  to?: string
-  group_by?: string
-}): Promise<CitizenFeedbackStatistics> {
-  try {
-    const cleanParams: Record<string, any> = {}
-    if (params.commune_id) cleanParams.commune_id = params.commune_id
-    if (params.segment_id) cleanParams.segment_id = params.segment_id
-    if (params.data_source) cleanParams.data_source = params.data_source
-    if (params.from) cleanParams.from = params.from
-    if (params.to) cleanParams.to = params.to
-    if (params.group_by) cleanParams.group_by = params.group_by
-
-    const res = await apiClient.get<CitizenFeedbackStatistics>('/statistics/citizen-feedback', { params: cleanParams })
-    if (res.data && res.data.rows) {
-      return res.data
-    }
-    return { as_of: new Date().toISOString(), group_by: [], rows: [] }
-  } catch (error) {
-    console.warn('[DashboardAPI] Fetch citizen feedback failed:', error)
-    return { as_of: new Date().toISOString(), group_by: [], rows: [] }
-  }
-}
-
-/**
  * 5b. CV ON/OFF sàng lọc báo cáo QR của người dân (drift ST-14)
  * GET /api/v1/statistics/citizen-screening — chỉ đọc gợi ý đã lưu, không chạy model.
  * Trả `null` khi lỗi để khối dashboard báo "không tải được" thay vì hiện toàn số 0.
@@ -358,29 +307,18 @@ export async function fetchCitizenScreeningStatistics(params: {
  * 6. Thống kê phiếu công việc (Work Orders) theo phân loại và trạng thái
  * GET /api/v1/statistics/work-orders
  */
-export async function fetchWorkOrderStatistics(params: {
-  commune_id?: string
+export async function fetchWorkOrderStatisticsOrNull(params: {
   segment_id?: string
   from?: string
   to?: string
   group_by?: string
-}): Promise<WorkOrderStatusStatistics> {
+}): Promise<WorkOrderStatusStatistics | null> {
   try {
-    const cleanParams: Record<string, any> = {}
-    if (params.commune_id) cleanParams.commune_id = params.commune_id
-    if (params.segment_id) cleanParams.segment_id = params.segment_id
-    if (params.from) cleanParams.from = params.from
-    if (params.to) cleanParams.to = params.to
-    if (params.group_by) cleanParams.group_by = params.group_by
-
-    const res = await apiClient.get<WorkOrderStatusStatistics>('/statistics/work-orders', { params: cleanParams })
-    if (res.data && res.data.rows) {
-      return res.data
-    }
-    return { as_of: new Date().toISOString(), group_by: [], rows: [] }
+    const res = await apiClient.get<WorkOrderStatusStatistics>('/statistics/work-orders', { params })
+    return res.data?.rows ? res.data : null
   } catch (error) {
     console.warn('[DashboardAPI] Fetch work orders statistics failed:', error)
-    return { as_of: new Date().toISOString(), group_by: [], rows: [] }
+    return null
   }
 }
 

@@ -334,7 +334,7 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
       {/* Bám mép trên, không căn giữa: cảnh báo hiện / ẩn khi đang kéo cột làm popup đổi chiều cao,
           căn giữa thì cả bản đồ bị đẩy lên xuống dưới con trỏ */}
       <div
-        className="fixed inset-0 z-70 flex items-start justify-center p-3 sm:p-5 sm:pt-[4vh] bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-150"
+        className="fixed inset-0 z-70 flex items-start justify-center p-3 sm:p-5 sm:pt-[4vh] animate-in fade-in duration-150"
         onClick={requestClose}
       >
         <div
@@ -409,6 +409,7 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
                   height="350px"
                   coordinates={mapCoords}
                   poles={mapPoles}
+                  hideVertices={!canEdit}
                   communeId={communeId}
                   editablePoleIds={editablePoleIds}
                   invalidPoleIds={invalidPoleIds}
@@ -478,10 +479,12 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
                   <span className="w-3.5 h-3.5 rounded-full bg-slate-200/30 border-[3px] border-slate-200 ring-1 ring-slate-900" />
                   Cột tuyến khác trong {NEIGHBOR_RADIUS_M} m ({neighborPoles.length})
                 </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3 h-3 rounded-full bg-white border-2 border-sky-600" />
-                  Điểm uốn
-                </span>
+                {canEdit && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-3 h-3 rounded-full bg-white border-2 border-sky-600" />
+                    Điểm uốn
+                  </span>
+                )}
               </div>
             )}
 

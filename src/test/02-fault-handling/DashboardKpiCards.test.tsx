@@ -32,8 +32,9 @@ describe('isOpenFault', () => {
 
 const baseProps = {
   openFaultKpis: { total: 32, detected: 19, confirmed: 8, inProgress: 5, unassigned: 7 },
-  repairSla: { completed: 8, onTime: 6, late: 1, noDueDate: 1, openOverdue: 6, onTimeRate: 6 / 7 },
-  repairSlaError: false,
+  repairSla: { completed: 8, onTime: 6, late: 1, noDueDate: 1, onTimeRate: 6 / 7 },
+  overdueKpis: { overdue: 6, open: 10 },
+  overdueError: false,
   faultsPart: { isLoaded: true, failedCount: 0 },
   warrantyPart: { isLoaded: true, failedCount: 0 },
   maintenanceKpis: { overdue: 2, soon: 3, isLoaded: true },
@@ -65,28 +66,27 @@ describe('DashboardKpiCards', () => {
     expect(onClickMaintenance).toHaveBeenCalledOnce()
   })
 
-  it('thẻ phiếu sửa chữa quá hạn: kèm tỷ lệ đúng hạn của phiếu đã xong, bấm thì gọi onClickRepairSla', () => {
+  it('thẻ phiếu quá hạn: đếm mọi loại, kèm tỷ lệ sửa chữa đúng hạn, bấm thì gọi onClickRepairSla', () => {
     const onClickRepairSla = vi.fn()
     render(<DashboardKpiCards {...baseProps} onClickRepairSla={onClickRepairSla} />)
-    expect(screen.getByText('Phiếu sửa chữa quá hạn')).toBeTruthy()
-    expect(screen.getByText('phiếu đã xong: 86% đúng hạn')).toBeTruthy()
-    fireEvent.click(screen.getByTitle(/6 đúng hạn, 1 trễ hạn, 1 không gắn hạn/))
+    expect(screen.getByText('Phiếu quá hạn')).toBeTruthy()
+    expect(screen.getByText('sửa chữa đúng hạn: 86%')).toBeTruthy()
+    fireEvent.click(screen.getByTitle(/Đang quá hạn 6 trên 10 phiếu chưa xong.*6 đúng hạn, 1 trễ hạn, 1 không gắn hạn/))
     expect(onClickRepairSla).toHaveBeenCalledOnce()
   })
 
   it.each([
     [false, 'Đang tải'],
     [true, 'Không tải được'],
-  ])('thẻ sửa chữa chưa có số liệu thì hiện "-" và lý do (lỗi: %s)', (repairSlaError, hint) => {
-    render(<DashboardKpiCards {...baseProps} repairSla={null} repairSlaError={repairSlaError} />)
+  ])('thẻ phiếu quá hạn chưa có số liệu thì hiện "-" và lý do (lỗi: %s)', (overdueError, hint) => {
+    render(<DashboardKpiCards {...baseProps} overdueKpis={null} overdueError={overdueError} />)
     expect(screen.getByText('-')).toBeTruthy()
     expect(screen.getByText(hint)).toBeTruthy()
   })
 
-  it('không còn phiếu quá hạn thì thẻ sửa chữa hiện 0 màu xanh', () => {
-    const repairSla = { completed: 0, onTime: 0, late: 0, noDueDate: 0, openOverdue: 0, onTimeRate: null }
-    render(<DashboardKpiCards {...baseProps} repairSla={repairSla} />)
-    const hint = screen.getByText('chưa có phiếu đã xong')
+  it('không còn phiếu quá hạn thì thẻ hiện 0 màu xanh', () => {
+    render(<DashboardKpiCards {...baseProps} repairSla={null} overdueKpis={{ overdue: 0, open: 3 }} />)
+    const hint = screen.getByText('trên 3 phiếu chưa xong')
     expect(hint.previousElementSibling).toHaveTextContent('0')
     expect(hint.previousElementSibling).toHaveClass('text-emerald-600')
   })

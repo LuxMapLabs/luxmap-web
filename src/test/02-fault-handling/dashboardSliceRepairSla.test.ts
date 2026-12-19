@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import reducer, { fetchRepairSlaRequest, fetchRepairSlaSuccess } from '../../feature/dashboard/dashboardSlice'
 import type { RepairTimelinessRow, RepairTimelinessStatistics } from '../../types/statistics/repair-timeliness'
 import type { WorkOrderItem } from '../../types/workorders/orders'
-import { listOverdueRepairs, summarizeRepairSla } from '../../utils/dashboard/repairSla'
+import { summarizeRepairSla } from '../../utils/dashboard/repairSla'
+import { listOverdueOrders } from '../../utils/dashboard/overdueOrders'
 
 const row = (over: Partial<RepairTimelinessRow> = {}): RepairTimelinessRow => ({
   commune_id: null,
@@ -67,7 +68,7 @@ describe('summarizeRepairSla', () => {
         row({ completed: 3, on_time: 2, late: 1, open_overdue: 0 }),
       ])
     )
-    expect(sla).toEqual({ completed: 8, onTime: 6, late: 1, noDueDate: 1, openOverdue: 1, onTimeRate: 6 / 7 })
+    expect(sla).toEqual({ completed: 8, onTime: 6, late: 1, noDueDate: 1, onTimeRate: 6 / 7 })
   })
 
   it('chưa có phiếu gắn hạn nào hoàn thành thì tỷ lệ là null', () => {
@@ -76,23 +77,24 @@ describe('summarizeRepairSla', () => {
   })
 })
 
-describe('listOverdueRepairs', () => {
-  const order = (work_order_id: string, due_date: string | null, segment_id: string | null = 'seg-1') =>
-    ({ work_order_id, due_date, segment_id }) as WorkOrderItem
+describe('listOverdueOrders', () => {
+  const order = (work_order_id: string, due_date: string | null, rest: Partial<WorkOrderItem> = {}) =>
+    ({ work_order_id, due_date, segment_id: 'seg-1', wo_status: 'assigned', ...rest }) as WorkOrderItem
   const orders = [
     order('WO-1', '2026-12-17'),
     order('WO-2', '2026-12-18'),
-    order('WO-3', null),
-    order('WO-4', '2026-12-01', 'seg-2'),
+    order('WO-3', null, { task_kind: 'repair', scheduled_date: '2026-12-16' }),
+    order('WO-4', '2026-12-01', { task_kind: 'survey', segment_id: 'seg-2' }),
+    order('WO-5', '2026-12-01', { cancellation_request_status: 'pending' }),
   ]
   const ids = (segmentId: string | null) =>
-    listOverdueRepairs(orders, '2026-12-18', segmentId).map((r) => [r.order.work_order_id, r.lateDays])
+    listOverdueOrders(orders, segmentId, '2026-12-18').map((r) => [r.order.work_order_id, r.lateDays])
 
-  it('chỉ lấy phiếu có hạn trước đêm nay, trễ lâu nhất trước', () => {
-    expect(ids(null)).toEqual([['WO-4', 17], ['WO-1', 1]])
+  it('mọi loại phiếu, trống hạn thì lấy ngày trên lịch, bỏ phiếu chờ duyệt hủy, trễ lâu nhất trước', () => {
+    expect(ids(null)).toEqual([['WO-4', 17], ['WO-3', 2], ['WO-1', 1]])
   })
 
   it('đang lọc tuyến thì chỉ lấy phiếu của tuyến đó', () => {
-    expect(ids('seg-1')).toEqual([['WO-1', 1]])
+    expect(ids('seg-1')).toEqual([['WO-3', 2], ['WO-1', 1]])
   })
 })

@@ -450,7 +450,9 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 flex flex-col max-h-[92dvh] md:max-h-[92vh] overflow-hidden">
+      <div
+        className={`bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 flex flex-col max-h-[92dvh] md:max-h-[92vh] overflow-hidden ${isFieldReportModalOpen ? 'invisible' : ''}`}
+      >
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/70 shrink-0">
           <div className="flex items-center gap-2.5">
@@ -1681,8 +1683,9 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                         </div>
                       )}
 
-                    {/* Ảnh bằng chứng (ca khảo sát đã tóm tắt ở trên) */}
-                    {currentPhase.phaseType === 'survey' ? null : previewEvidence.length > 0 ? (
+                    {/* Ảnh bằng chứng: ca khảo sát đã tóm tắt ở trên, ca bảo dưỡng chỉ xem trong báo cáo hiện trường */}
+                    {currentPhase.phaseType === 'survey' ||
+                    (currentPhase.phaseType === 'maintenance' && previewEvidence.length > 0) ? null : previewEvidence.length > 0 ? (
                       <div className="grid grid-cols-3 gap-2 select-none">
                         {/* Quá 3 ảnh: hiện 2 ảnh đầu và ô "+N ảnh" mở báo cáo hiện trường (xem đủ, gom theo cột) */}
                         {previewEvidence.slice(0, previewEvidence.length > 3 ? 2 : 3).map((ev, idx) => {
@@ -1756,7 +1759,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                     })()}
 
                     {currentPhase.phaseType !== 'survey' && (
-                      <MaterialsLine planned={effectiveSuggestedMaterials} used={effectiveUsedMaterials} />
+                      <MaterialsLine planned={effectiveSuggestedMaterials} />
                     )}
                   </div>
                 ) : overdueInfo.isOverdue ? (
