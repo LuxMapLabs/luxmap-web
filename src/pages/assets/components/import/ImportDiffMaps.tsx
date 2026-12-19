@@ -12,6 +12,7 @@ import {
   getCabinetSvgString,
   poleSphereSvg,
 } from '../../../../utils/gis-map/markerUtils'
+import { escapeHtml } from '../../../../utils/escapeHtml'
 import { POLE_LAMP_UI } from '../../../../utils/gis-map/poleLampState'
 import type { LngLat } from '../../../../utils/assets/importPositions'
 import {
@@ -65,7 +66,7 @@ function poleElement(
   button.style.cssText = `display:block;position:relative;width:${size}px;height:${size}px;padding:0;border:0;background:none;cursor:pointer;`
   button.innerHTML = `
     <span style="position:absolute;inset:-4px;border-radius:9999px;background:${selected ? 'rgba(56,189,248,0.95)' : 'rgba(255,255,255,0.25)'};filter:blur(2.5px);"></span>
-    ${poleSphereSvg({ id: `import-${side}-${point.code}`, size, sphere })}
+    ${poleSphereSvg({ id: `import-${side}-${escapeHtml(point.code)}`, size, sphere })}
     <span style="position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;color:#fff;font:800 14px/1 sans-serif;text-shadow:0 1px 2px rgba(0,0,0,0.6);">${symbol}</span>`
   button.addEventListener('click', () => onSelect(assetKey('pole', point.code)))
   element.appendChild(button)

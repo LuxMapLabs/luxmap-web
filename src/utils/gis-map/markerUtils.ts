@@ -1,5 +1,6 @@
 import * as maplibregl from 'maplibre-gl'
 import type { PoleFeature } from '../../pages/gis-map/GisMapPage'
+import { escapeHtml } from '../escapeHtml'
 import { POLE_LAMP_UI, poleFeatureLampState } from './poleLampState'
 
 export function getCabinetSvgString({
@@ -233,7 +234,7 @@ export function createPoleMarkerElement({
     <div style="position: absolute; inset: ${isManagedBySelectedCabinet ? '-5px' : '-3px'}; border-radius: 9999px; background: ${glowCol}; filter: blur(${isManagedBySelectedCabinet ? '3.5px' : '2.5px'}); ${isPulsing ? 'animation: pulse 1.8s infinite;' : ''}; pointer-events: none;"></div>
 
     ${poleSphereSvg({
-      id: String(poleId),
+      id: escapeHtml(poleId),
       size,
       sphere: POLE_LAMP_UI[lamp].sphere,
       stroke: isManagedBySelectedCabinet ? '#ffffff' : undefined,
@@ -308,7 +309,7 @@ export function createCabinetMarkerElement({
     
     <!-- 3D Cabinet SVG Body -->
     <div style="position: relative; z-index: 2; pointer-events: none;">
-      ${getCabinetSvgString({ size, isFault: false, uid: cabId })}
+      ${getCabinetSvgString({ size, isFault: false, uid: escapeHtml(cabId) })}
     </div>
   `
   el.appendChild(markerWrap)

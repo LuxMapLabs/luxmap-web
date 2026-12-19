@@ -70,6 +70,7 @@ import {
   updatePolePhysicalDraft,
   type PolePhysicalDraft,
 } from '../../../../../utils/assets/polePhysical'
+import { escapeHtml } from '../../../../../utils/escapeHtml'
 import { PoleOwnershipSwitch, PolePhysicalFields } from './PolePhysicalFields'
 
 const POLE_REGISTER_FIELDS: AssetRegisterField[] = ['install_date', 'managing_unit']
@@ -774,7 +775,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
             .setLngLat(coords)
             .setHTML(
               `<div style="font-family: inherit; font-size: 11px; font-weight: 700; color: #0f172a; padding: 2px 4px; white-space: nowrap;">` +
-                `💡 Cột hiện hữu: <span style="color: #2563eb;">${code}</span>` +
+                `💡 Cột hiện hữu: <span style="color: #2563eb;">${escapeHtml(code)}</span>` +
                 `</div>`
             )
             .addTo(map)
@@ -964,7 +965,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
           ⚡
         </div>
         <div style="position: absolute; top: 17px; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, 0.92); color: #ffffff; padding: 1.5px 6px; border-radius: 5px; font-size: 9.5px; font-weight: 700; white-space: nowrap; border: 1px solid rgba(255,255,255,0.25); box-shadow: 0 2px 4px rgba(0,0,0,0.5); z-index: 1;">
-          ${currentCabinet.cabinet_name || currentCabinet.external_ref || 'Tủ'}
+          ${escapeHtml(currentCabinet.cabinet_name || currentCabinet.external_ref || 'Tủ')}
         </div>
       `
       const marker = new maplibregl.Marker({

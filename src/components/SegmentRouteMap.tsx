@@ -13,6 +13,7 @@ import {
   getCommuneBboxInfo,
 } from '../utils/gis-map/mapUtils'
 import type { CommuneBbox } from '../types/admin/communes'
+import { escapeHtml } from '../utils/escapeHtml'
 import { calculateDistanceMeters } from '../utils/gis-map/routeUtils'
 import { ZoomIn, ZoomOut, Maximize2 } from 'lucide-react'
 
@@ -247,7 +248,7 @@ const createDraggablePoleMarkerElement = (label: string, tone: PinTone, isEditab
       white-space: nowrap;
       transform: translateY(-2px);
     ">
-      <span class="draggable-pole-text">${badgePrefix}${label}</span>
+      <span class="draggable-pole-text">${badgePrefix}${escapeHtml(label)}</span>
     </div>
     <div class="draggable-pole-arrow" style="
       width: 0;
