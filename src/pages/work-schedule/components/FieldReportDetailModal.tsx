@@ -408,8 +408,10 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
       : []
 
   return (
-    <div className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200 flex flex-col max-h-[94dvh] md:max-h-[94vh] overflow-hidden">
+    <div className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-200">
+      <div
+        className={`bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-200 flex flex-col max-h-[94dvh] md:max-h-[94vh] overflow-hidden ${isGisPreviewOpen ? 'invisible' : ''}`}
+      >
         {/* Header Modal */}
         <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/90 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
