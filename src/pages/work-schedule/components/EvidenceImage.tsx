@@ -76,6 +76,25 @@ export const EvidenceImage: React.FC<EvidenceImageProps> = ({
   // Trường hợp tải qua API có evidenceId
   if (evidenceId) {
     if (isLoading) {
+      // Ảnh gốc nặng vài MB: hiện ngay ảnh thu nhỏ (phóng to theo khung) trong lúc chờ
+      if (preferOriginal) {
+        return (
+          <div className="relative">
+            <EvidenceImage
+              evidenceId={evidenceId}
+              alt={alt}
+              className="w-[min(90vw,48rem)] min-h-40 max-h-[85vh] rounded-2xl object-contain"
+            />
+            <span
+              role="status"
+              className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-900/80 px-3 py-1 text-[11px] font-semibold text-white"
+            >
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              Đang tải ảnh rõ nét...
+            </span>
+          </div>
+        )
+      }
       return (
         <div className={`flex flex-col items-center justify-center bg-slate-900/40 text-slate-400 animate-pulse ${className}`}>
           <Loader2 className="w-5 h-5 animate-spin text-blue-500 mb-1" />
