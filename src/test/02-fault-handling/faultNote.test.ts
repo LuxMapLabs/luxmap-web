@@ -11,9 +11,9 @@ describe('formatFaultNoteLines', () => {
     ].join('\n')
     const lines = formatFaultNoteLines(note, (id) => (id === 'FDR-014' ? 'FDR-CAB-TL8-A' : id))
     expect(lines).toEqual([
-      'IoT NODE-040, mạch FDR-CAB-TL8-A: “Mẫu điện quá hạn (giây)”.',
+      'IoT NODE-040, mạch FDR-CAB-TL8-A: “Mất tín hiệu đo điện”.',
       `Thiết bị đã tự phục hồi lúc ${formatDateTimeVN('2026-12-12T08:35:38Z')}.`,
-      `Tái phát lỗi “Mẫu điện quá hạn (giây)” lúc ${formatDateTimeVN('2026-12-12T08:43:08Z')}.`,
+      `Tái phát lỗi “Mất tín hiệu đo điện” lúc ${formatDateTimeVN('2026-12-12T08:43:08Z')}.`,
     ])
     expect(lines.join(' ')).not.toMatch(/\d{4}-\d{2}-\d{2}T/)
   })

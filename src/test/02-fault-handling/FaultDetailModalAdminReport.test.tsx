@@ -68,6 +68,17 @@ describe('FaultDetailModal — Liên hệ Admin cho lỗi phần cứng IoT', ()
     expect(screen.queryByRole('button', { name: /Tạo lịch/ })).toBeNull()
   })
 
+  it('lỗi điện đã kiểm tra: hiện kết luận gần nhất còn hiệu lực, bỏ bản của phiếu đã trả lại', () => {
+    const reports = [
+      { work_order_id: 'WO-1', diagnosis: 'circuit_fault', status: 'superseded', reported_at: '2026-12-18T09:00:00Z' },
+      { work_order_id: 'WO-1', diagnosis: 'iot_measurement_fault', status: 'reported', reported_at: '2026-12-18T10:00:00Z' },
+    ]
+    renderModal({ ...baseFault, iot_anomaly_code: 'current_drop', inspection_reports: reports })
+    expect(screen.getByText('IoT đo sai')).toBeTruthy()
+    expect(screen.getByText('Đã báo Admin, đang chờ kiểm tra thiết bị.')).toBeTruthy()
+    expect(screen.queryByText('Lỗi mạch điện thật')).toBeNull()
+  })
+
   it('lỗi điện: giữ nút tạo lịch như cũ, không có "Liên hệ Admin"', () => {
     renderModal({ ...baseFault, fault_type: 'voltage_anomaly', iot_anomaly_code: 'voltage_low' })
     expect(screen.queryByRole('button', { name: /Liên hệ Admin/ })).toBeNull()

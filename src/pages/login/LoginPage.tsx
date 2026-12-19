@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { AlertCircle, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react'
 import { loginRequest, googleLoginRequest } from '../../feature/auth/authSlice'
@@ -13,6 +13,7 @@ import {
 } from '../../components/AuthPageShell'
 import type { RootState } from '../../redux/rootReducer'
 import tokenStorage from '../../utils/tokenStorage'
+import { pathAfterLogin, requestedPath } from '../../utils/auth/loginRedirect'
 
 const INPUT_CLASS =
   'h-full w-full min-w-0 bg-transparent pl-2.5 text-[15px] text-slate-800 outline-none placeholder:text-slate-400 disabled:opacity-50'
@@ -28,14 +29,17 @@ export const LoginPage: React.FC = () => {
 
   const dispatch = useDispatch()
   const navigate = useNavigate()
+  const location = useLocation()
 
-  const { loading, error, isAuthenticated } = useSelector((state: RootState) => state.auth)
+  const { loading, error, isAuthenticated, user } = useSelector((state: RootState) => state.auth)
 
   useEffect(() => {
     if (isAuthenticated) {
       toast.success('Đăng nhập thành công! Chào mừng bạn trở lại.')
-      navigate('/')
+      navigate(pathAfterLogin(requestedPath(location), user?.role), { replace: true })
     }
+    // Chỉ chạy lúc vừa đăng nhập: đổi trang làm location đổi theo, không được chạy lại
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated, navigate])
 
   const handleSubmit = (e: React.FormEvent) => {

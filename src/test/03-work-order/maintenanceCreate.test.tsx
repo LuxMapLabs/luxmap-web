@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { configureStore } from '@reduxjs/toolkit'
 import createSagaMiddleware from 'redux-saga'
@@ -8,6 +9,8 @@ import rootReducer, { type RootState } from '../../redux/rootReducer'
 import assetSaga from '../../feature/assets/assetSaga'
 import workScheduleSaga from '../../feature/work-schedule/workScheduleSaga'
 import { WorkSchedulePage } from '../../pages/work-schedule/WorkSchedulePage'
+import { CreateScheduleDialog } from '../../pages/work-schedule/components/CreateScheduleDialog'
+import type { CreateSchedulePrefill } from '../../utils/work-schedule/createSchedule'
 import { maintenancePickBlock } from '../../utils/assets/maintenanceWorkOrder'
 import type { MaintenanceDueItem } from '../../types/assets/maintenance-due'
 
@@ -33,7 +36,13 @@ const otherCommune: MaintenanceDueItem = { ...cabA, asset_id: 'CAB-900', commune
 
 let dueItems: MaintenanceDueItem[] = []
 
-const renderPage = (state?: unknown) => {
+const DialogHost = ({ prefill }: { prefill: CreateSchedulePrefill }) => {
+  const [isOpen, setIsOpen] = useState(true)
+  return <CreateScheduleDialog isOpen={isOpen} prefill={prefill} onClose={() => setIsOpen(false)} />
+}
+
+/** Có `prefill` thì chỉ dựng form tạo phiếu (như Dashboard mở), không thì dựng cả trang Lịch */
+const renderPage = (prefill?: CreateSchedulePrefill) => {
   const saga = createSagaMiddleware()
   const base = rootReducer(undefined, { type: '@@init' })
   const store = configureStore({
@@ -51,19 +60,18 @@ const renderPage = (state?: unknown) => {
   saga.run(workScheduleSaga)
   render(
     <Provider store={store}>
-      <MemoryRouter initialEntries={[{ pathname: '/work-schedule', state }]}>
-        <WorkSchedulePage />
+      <MemoryRouter initialEntries={['/work-schedule']}>
+        {prefill ? <DialogHost prefill={prefill} /> : <WorkSchedulePage />}
       </MemoryRouter>
     </Provider>
   )
   return store
 }
 
-const prefill = {
-  openCreateModal: true,
-  initialTaskKind: 'maintenance',
-  prefillTitle: 'Bảo dưỡng 2 tài sản',
-  prefillMaintenanceTargets: [
+const prefill: CreateSchedulePrefill = {
+  initialPhase: 'maintenance',
+  initialTitle: 'Bảo dưỡng 2 tài sản',
+  initialMaintenanceTargets: [
     { asset_kind: 'cabinet', asset_id: 'CAB-001' },
     { asset_kind: 'iot_node', asset_id: 'NODE-007' },
   ],
@@ -109,7 +117,7 @@ describe('maintenancePickBlock', () => {
   })
 })
 
-describe('Tạo phiếu bảo dưỡng từ Lịch làm việc', () => {
+describe('Tạo phiếu bảo dưỡng và xem phiếu trên Lịch làm việc', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     dueItems = [cabA, node, busy, otherCommune]
@@ -132,7 +140,7 @@ describe('Tạo phiếu bảo dưỡng từ Lịch làm việc', () => {
     http.post.mockResolvedValue({ data: { work_order_id: 'WO-0200' } })
   })
 
-  it('mở từ tab Bảo dưỡng: điền sẵn và gửi đúng body BE cho phép', async () => {
+  it('mở với dữ liệu điền sẵn: gửi đúng body BE cho phép', async () => {
     renderPage(prefill)
     await waitFor(() => expect(submitButton().disabled).toBe(false))
     // Bảo dưỡng không có ô vật tư mang theo (BE không bắt buộc materials_note)
@@ -146,7 +154,7 @@ describe('Tạo phiếu bảo dưỡng từ Lịch làm việc', () => {
       task_kind: 'maintenance',
       title: 'Bảo dưỡng 2 tài sản',
       assigned_to: 'USR-004',
-      asset_targets: prefill.prefillMaintenanceTargets,
+      asset_targets: prefill.initialMaintenanceTargets,
     })
     // BE từ chối các khoá này với phiếu bảo dưỡng, kể cả khi rỗng
     for (const key of ['commune_id', 'segment_id', 'segment_ids', 'pole_ids', 'fault_ids']) {
@@ -199,7 +207,7 @@ describe('Tạo phiếu bảo dưỡng từ Lịch làm việc', () => {
   })
 
   it('khoá dòng đang có phiếu và dòng khác xã, kỹ sư theo xã của tài sản', async () => {
-    renderPage({ openCreateModal: true, initialTaskKind: 'maintenance' })
+    renderPage({ initialPhase: 'maintenance' })
     const box = async (name: string) => (await screen.findByRole('checkbox', { name })) as HTMLInputElement
 
     expect((await box('Chọn CAB-002')).disabled).toBe(true)

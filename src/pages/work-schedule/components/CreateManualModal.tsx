@@ -72,6 +72,10 @@ interface CreateManualModalProps {
   initialNotes?: string
   initialIotTarget?: IotWorkOrderTarget
   initialMaintenanceTargets?: MaintenanceTarget[]
+  /** Đổi giá trị thì các bộ chọn sự cố tải lại danh sách (máy chủ vừa từ chối phiếu), giữ nguyên nội dung đã nhập */
+  reloadKey?: number
+  /** Tải lại danh sách kỹ sư khi lỗi; phiếu bảo dưỡng tự tải theo xã của tài sản */
+  onRetryAssignees?: () => void
   onClose: () => void
   onSubmit: (payload: {
     title: string
@@ -120,6 +124,8 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
   initialNotes,
   initialIotTarget,
   initialMaintenanceTargets,
+  reloadKey = 0,
+  onRetryAssignees,
   onClose,
   onSubmit,
 }) => {
@@ -137,6 +143,13 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
   const segmentNames = useSelector((state: RootState) => state.workSchedule.segmentNames)
   // Form chỉ đóng khi máy chủ báo xong: khoá nút trong lúc gửi để bấm hai lần không tạo hai phiếu
   const isSubmitting = useSelector((state: RootState) => state.workSchedule.isSubmitting)
+  const isLoadingAssignees = useSelector((state: RootState) => state.workSchedule.isLoadingAssignees)
+  const assigneesError = useSelector((state: RootState) => state.workSchedule.assigneesError)
+  // Đóng form lúc đang tạo tem QR thì không được gửi phiếu nữa
+  const openSessionRef = React.useRef(0)
+  useEffect(() => {
+    openSessionRef.current += 1
+  }, [isOpen])
 
   const [initPhase, setInitPhase] = useState<TaskKind>(initialPhase || 'survey')
   const [targetMode, setTargetMode] = useState<'segment' | 'iot_cabinet'>('segment')
@@ -197,6 +210,10 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
     lat: pole.location?.lat ?? null,
     lng: pole.location?.lng ?? null,
   })), [storePoles])
+  const handlePoleSelection = useCallback((poleIds: string[], faultIds?: string[]) => {
+    setSelectedPoleIds(poleIds)
+    if (faultIds) setSelectedFaultIds(faultIds)
+  }, [])
   const handleRouteSegmentIdsChange = useCallback((ids: string[]) => setExtraSegmentIds(ids.slice(1)), [])
 
   // Tải danh sách tuyến đường & cột từ Redux Saga khi mở modal
@@ -379,9 +396,10 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
 
   // Điều kiện vô hiệu hóa nút "+ Tạo sự vụ":
   // - Sửa chữa: Bắt buộc phải chọn ít nhất 01 sự cố
-  // - Kiểm tra: Bắt buộc phải chọn ít nhất 01 cột có sự cố
+  // - Kiểm tra: Bắt buộc phải chọn ít nhất 01 cột có sự cố, hoặc 01 sự cố của cả tuyến (không gắn cột)
   // - Cập nhật vị trí cột: Bắt buộc chọn tuyến và ít nhất 01 cột (tem QR tự tạo khi bấm Tạo sự vụ)
   // - Khảo sát: Cho phép tạo bình thường vì đi rà quét tìm lỗi mới trên toàn tuyến
+  // - Mọi loại phiếu: phải có kỹ sư phụ trách, danh sách kỹ sư chưa tải xong thì chưa cho tạo
   // - Bảo dưỡng: Không cần tuyến, bắt buộc có tài sản và kỹ sư thuộc xã của tài sản
   const isPrefilledIotTarget = Boolean(
     initialIotTarget && selectedFaultIds.length > 0 && selectedPoleIds.length === 0
@@ -427,10 +445,11 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
     isSubmitting ||
     isGeneratingQrPdf ||
     (!isIotCabinetFault && !isMaintenance && !segment) ||
-    (isMaintenance && (selectedTargets.length === 0 || !engineers.some((a) => a.user_id === assigneeId))) ||
+    !engineers.some((a) => a.user_id === assigneeId) ||
+    (isMaintenance && selectedTargets.length === 0) ||
     (isManualIotMode && selectedFaultIds.length === 0) ||
     (initPhase === 'repair' && selectedFaultIds.length === 0) ||
-    (initPhase === 'inspection' && !isIotCabinetFault && selectedPoleIds.length === 0) ||
+    (initPhase === 'inspection' && !isIotCabinetFault && !hasSelection) ||
     (initPhase === 'pole_gps_update' && (selectedPoleIds.length === 0 || isLoadingAssets))
 
   if (!isOpen) return null
@@ -456,7 +475,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
       return
     }
 
-    if (initPhase === 'inspection' && !isIotCabinetFault && selectedPoleIds.length === 0) {
+    if (initPhase === 'inspection' && !isIotCabinetFault && !hasSelection) {
       toast.warning('Vui lòng chọn ít nhất 01 cột có sự cố cần kiểm tra trên tuyến này!')
       return
     }
@@ -467,8 +486,9 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
         toast.warning('Vui lòng chọn ít nhất 01 cột cần cập nhật vị trí GPS!')
         return
       }
+      const session = openSessionRef.current
       qrLabelsPdf = await getQrLabelsPdf()
-      if (!qrLabelsPdf) return
+      if (!qrLabelsPdf || session !== openSessionRef.current) return
     }
 
     const selectedAssignee = engineers.find((a) => a.user_id === assigneeId)
@@ -869,15 +889,14 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                 {/* 2. Với Kiểm tra: Chọn cột đèn có sự cố trên tuyến */}
                 {initPhase === 'inspection' && (
                   <PoleSelector
+                    key={reloadKey}
                     segmentIds={routeSegmentIds}
                     allowedSegmentIds={sameCommuneSegmentIds}
                     segmentName={segmentName}
                     onSegmentIdsChange={handleRouteSegmentIdsChange}
                     selectedPoleIds={selectedPoleIds}
-                    onChange={(poleIds, faultIds) => {
-                      setSelectedPoleIds(poleIds)
-                      if (faultIds) setSelectedFaultIds(faultIds)
-                    }}
+                    selectedFaultIds={selectedFaultIds}
+                    onChange={handlePoleSelection}
                     taskKindName="Kiểm tra"
                     allowEmpty={false}
                   />
@@ -886,14 +905,13 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                 {/* 3. Với Sửa chữa: Chọn trực tiếp các sự cố đã xác nhận cần sửa */}
                 {initPhase === 'repair' && (
                   <FaultSelector
+                    key={reloadKey}
                     segmentIds={routeSegmentIds}
                     allowedSegmentIds={sameCommuneSegmentIds}
                     segmentName={segmentName}
                     onSegmentIdsChange={handleRouteSegmentIdsChange}
                     selectedFaultIds={selectedFaultIds}
-                    onChange={(faultIds) => {
-                      setSelectedFaultIds(faultIds)
-                    }}
+                    onChange={setSelectedFaultIds}
                   />
                 )}
               </>
@@ -928,7 +946,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                           label:
                             isMaintenance && selectedTargets.length === 0
                               ? 'Chọn tài sản trước để lấy kỹ sư của xã'
-                              : isLoadingPerformers
+                              : isLoadingPerformers || (!isMaintenance && isLoadingAssignees)
                                 ? 'Đang tải danh sách kỹ sư...'
                                 : 'Chưa có kỹ sư thuộc địa bàn này',
                         },
@@ -942,6 +960,16 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                       }))
                 }
               />
+              {!isMaintenance && assigneesError && engineers.length === 0 && (
+                <p role="alert" className="text-[11px] font-semibold text-rose-600">
+                  {assigneesError}{' '}
+                  {onRetryAssignees && (
+                    <button type="button" onClick={onRetryAssignees} className="underline cursor-pointer">
+                      Tải lại
+                    </button>
+                  )}
+                </p>
+              )}
               {performersError && maintenanceCommuneId && (
                 <p role="alert" className="text-[11px] font-semibold text-rose-600">
                   {performersError}{' '}

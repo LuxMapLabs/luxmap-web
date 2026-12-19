@@ -3,6 +3,9 @@ import { CheckCircle2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { JobStatusItem, StorageSummary } from '../../../types/admin/system'
 import type { NotificationItem } from '../../../types/notifications/notifications'
+import type { IotInspectionReportItem } from '../../../types/iot/inspection-reports'
+import { iotAnomalyLabel } from '../../../constants/iot'
+import { NOTIFICATION_TARGET_PARAMS } from '../../../utils/notifications/notificationRoute'
 
 interface IncidentBannerProps {
   jobs: JobStatusItem[]
@@ -11,6 +14,9 @@ interface IncidentBannerProps {
   /** Thông báo sự cố chưa đọc (Manager báo lỗi phần cứng IoT) */
   faultNotifications?: NotificationItem[]
   onSelectFault?: (notification: NotificationItem) => void
+  /** Báo cáo "IoT đo sai" đang chờ Admin xử lý */
+  inspectionReports?: IotInspectionReportItem[]
+  inspectionReportsError?: string | null
 }
 
 interface AttentionItem {
@@ -29,6 +35,8 @@ export const IncidentBanner: React.FC<IncidentBannerProps> = ({
   onSelectJob,
   faultNotifications = [],
   onSelectFault,
+  inspectionReports = [],
+  inspectionReportsError,
 }) => {
   const items: AttentionItem[] = []
 
@@ -41,6 +49,25 @@ export const IncidentBanner: React.FC<IncidentBannerProps> = ({
       notification: n,
     })
   })
+
+  inspectionReports.forEach((r) => {
+    items.push({
+      key: `inspection-${r.report_id}`,
+      tone: 'danger',
+      title: `IoT đo sai: ${iotAnomalyLabel(r.anomaly_code)}`,
+      detail: [r.node_id && `Node ${r.node_id}`, r.diagnosis_note].filter(Boolean).join(' · ') || '-',
+      to: `/admin/iot-bridge?${NOTIFICATION_TARGET_PARAMS.inspectionReport}=${encodeURIComponent(r.report_id ?? '')}`,
+    })
+  })
+
+  if (inspectionReportsError) {
+    items.push({
+      key: 'inspection-error',
+      tone: 'warning',
+      title: 'Chưa tải được báo cáo IoT đo sai',
+      detail: inspectionReportsError,
+    })
+  }
 
   if (storage?.disk?.low) {
     items.push({

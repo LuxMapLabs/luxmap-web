@@ -425,7 +425,7 @@ export const workScheduleAPI = {
     const blockers = surveyApprovalBlockers(items, managerId)
     const reasons = [
       blockers.video.length > 0 && `${blockers.video.length} video chưa mở xem`,
-      blockers.inconclusive.length > 0 && `${blockers.inconclusive.length} cột kỹ sư chưa chốt sáng/tắt`,
+      blockers.inconclusive.length > 0 && `${blockers.inconclusive.length} cột kỹ sư chưa chốt trạng thái đèn`,
     ].filter(Boolean)
     if (reasons.length > 0) {
       throw new SurveyNotReadyError(

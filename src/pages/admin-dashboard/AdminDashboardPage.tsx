@@ -9,6 +9,7 @@ import {
   fetchNotificationsRequest,
   markNotificationReadRequest,
 } from '../../feature/notifications/notificationsSlice'
+import { fetchInspectionReportsRequest } from '../../feature/iot/inspectionReportSlice'
 import { AdminFaultDetailModal } from '../../components/AdminFaultDetailModal'
 import type { NotificationItem } from '../../types/notifications/notifications'
 import { IncidentBanner } from './components/IncidentBanner'
@@ -21,6 +22,7 @@ import { SurveyPipelineCard } from './components/SurveyPipelineCard'
 import { JobDetailModal } from './components/JobDetailModal'
 import { formatFullDateTime } from '../../utils/admin-dashboard/formatters'
 import { getIncidentCount, getUnreadFaultNotifications } from '../../utils/admin-dashboard/incidents'
+import { isWaitingForAdminCheck } from '../../utils/iot/inspectionReport'
 import { enterDelay } from '../../utils/admin-dashboard/motion'
 
 export const AdminDashboardPage: React.FC = () => {
@@ -31,6 +33,7 @@ export const AdminDashboardPage: React.FC = () => {
   const { users } = useSelector((state: RootState) => state.adminUsers)
   const { communes } = useSelector((state: RootState) => state.adminCommunes)
   const notificationItems = useSelector((state: RootState) => state.notifications.items)
+  const inspectionList = useSelector((state: RootState) => state.inspectionReports.list)
 
   // Giữ tên job, không giữ bản sao: làm mới số liệu thì popup cũng đổi theo
   const [selectedJobName, setSelectedJobName] = useState<string | null>(null)
@@ -41,6 +44,7 @@ export const AdminDashboardPage: React.FC = () => {
     dispatch(fetchUsersRequest({ page: 1, page_size: 100 }))
     dispatch(fetchCommunesRequest())
     dispatch(fetchNotificationsRequest())
+    dispatch(fetchInspectionReportsRequest())
   }
 
   useEffect(() => {
@@ -50,7 +54,13 @@ export const AdminDashboardPage: React.FC = () => {
   const jobs = status?.jobs || []
   const selectedJob = jobs.find((j) => j.name === selectedJobName) ?? null
   const faultNotifications = getUnreadFaultNotifications(notificationItems)
-  const incidentCount = getIncidentCount(jobs, status?.storage, faultNotifications.length)
+  const waitingInspectionReports = inspectionList.items.filter(isWaitingForAdminCheck)
+  const incidentCount = getIncidentCount(
+    jobs,
+    status?.storage,
+    faultNotifications.length,
+    waitingInspectionReports.length + (inspectionList.error ? 1 : 0)
+  )
 
   // Xem sự cố được báo: đánh dấu thông báo đã đọc rồi mở chi tiết (chỉ xem)
   const handleSelectFault = (n: NotificationItem) => {
@@ -142,6 +152,8 @@ export const AdminDashboardPage: React.FC = () => {
                 onSelectJob={(job) => setSelectedJobName(job.name ?? null)}
                 faultNotifications={faultNotifications}
                 onSelectFault={handleSelectFault}
+                inspectionReports={waitingInspectionReports}
+                inspectionReportsError={inspectionList.error}
               />
             </div>
           </div>

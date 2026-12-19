@@ -59,6 +59,8 @@ import {
   fetchOpenRepairsRequest,
   fetchOpenRepairsSuccess,
   fetchOpenRepairsFailure,
+  fetchReportScopeRequest,
+  fetchReportScopeSuccess,
   fetchUnknownPolesRequest,
   fetchUnknownPolesSuccess,
   fetchUnknownPolesFailure,
@@ -273,6 +275,27 @@ function* handleFetchRepairSla(action: ReturnType<typeof fetchRepairSlaRequest>)
   yield put(fetchRepairSlaSuccess(stats))
 }
 
+/** Số liệu theo tuyến của báo cáo PDF, tách khỏi số liệu dashboard đang hiển thị; phần nào lỗi thì `null` */
+function* handleFetchReportScope(action: ReturnType<typeof fetchReportScopeRequest>) {
+  const segment_id = action.payload ?? undefined
+  const [repairSla, openRepairs]: [RepairTimelinessStatistics | null, WorkOrderItem[] | null] = yield all([
+    call(fetchRepairTimelinessOrNull, { segment_id }),
+    call(loadOpenRepairsOrNull, segment_id),
+  ])
+  yield put(fetchReportScopeSuccess({ repairSla, openRepairs }))
+}
+
+function* loadOpenRepairsOrNull(segment_id: string | undefined) {
+  try {
+    const orders: WorkOrderItem[] = yield* fetchAllPages<WorkOrderItem>(({ page, page_size }) =>
+      fetchOpenRepairOrders({ segment_id, page, page_size })
+    )
+    return orders
+  } catch {
+    return null
+  }
+}
+
 function* handleFetchOpenRepairs(action: ReturnType<typeof fetchOpenRepairsRequest>) {
   try {
     const orders: WorkOrderItem[] = yield* fetchAllPages<WorkOrderItem>(({ page, page_size }) =>
@@ -287,10 +310,26 @@ function* handleFetchOpenRepairs(action: ReturnType<typeof fetchOpenRepairsReque
 // bbox là tham số bắt buộc của /map/poles; đã lọc theo tuyến nên lấy khung ôm trọn Việt Nam
 const VIETNAM_BBOX = '102,8,118,24'
 
+/**
+ * Cột thiếu GPS của một tuyến. Backend không lọc được theo tuyến nên phải đọc hết các trang của xã:
+ * chỉ đọc trang đầu thì tuyến có cột nằm ở trang sau sẽ bị coi là không còn cột nào.
+ */
+async function loadUnlocatedPoleIds(segmentId: string): Promise<string[]> {
+  const ids: string[] = []
+  for (let page = 1, seen = 0; ; page++) {
+    const res = await fetchDashboardUnlocatedPoles(page)
+    if (!res) throw new Error('unlocated poles')
+    const items = res.items || []
+    ids.push(...items.filter((p) => p.segment_id === segmentId && p.pole_id).map((p) => p.pole_id as string))
+    seen += items.length
+    if (items.length < ASSET_PAGE_SIZE || seen >= (res.total ?? 0)) return ids
+  }
+}
+
 /** Cột đã có GPS nhưng chưa có trạng thái đèn trên một tuyến, kèm các cột đang nằm trong phiếu cập nhật vị trí */
 function* handleFetchUnknownPoles(action: ReturnType<typeof fetchUnknownPolesRequest>) {
   try {
-    const [res, busyPoleIds]: [PolePropertiesFeatureCollection, string[] | null] = yield all([
+    const [res, busyPoleIds, unlocatedPoleIds]: [PolePropertiesFeatureCollection, string[] | null, string[]] = yield all([
       call(mapAPI.getPoles, {
         bbox: VIETNAM_BBOX,
         segment_id: action.payload,
@@ -298,13 +337,14 @@ function* handleFetchUnknownPoles(action: ReturnType<typeof fetchUnknownPolesReq
         data_source: ALL_FAULT_DATA_SOURCES,
       }),
       call(fetchBusyGpsPoleIds),
+      call(loadUnlocatedPoleIds, action.payload),
     ])
     // Không biết cột nào đang có phiếu thì báo lỗi để thử lại, không cho chọn nhầm
     if (!busyPoleIds) throw new Error('busy poles')
     const locatedPoleIds = (res.features || [])
       .map((f) => f.properties?.pole_id)
       .filter((id): id is string => Boolean(id))
-    yield put(fetchUnknownPolesSuccess({ locatedPoleIds, busyPoleIds }))
+    yield put(fetchUnknownPolesSuccess({ locatedPoleIds, unlocatedPoleIds, busyPoleIds }))
   } catch {
     yield put(fetchUnknownPolesFailure())
   }
@@ -489,6 +529,7 @@ export default function* dashboardSaga() {
   yield takeLatest(fetchCitizenScreeningRequest.type, handleFetchCitizenScreening)
   yield takeLatest(fetchRepairSlaRequest.type, handleFetchRepairSla)
   yield takeLatest(fetchOpenRepairsRequest.type, handleFetchOpenRepairs)
+  yield takeLatest(fetchReportScopeRequest.type, handleFetchReportScope)
   yield takeLatest(fetchUnknownPolesRequest.type, handleFetchUnknownPoles)
   yield takeLatest(fetchDashboardMaintenanceRequest.type, handleFetchDashboardMaintenance)
   yield takeLatest(

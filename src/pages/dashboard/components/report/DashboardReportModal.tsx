@@ -2,11 +2,12 @@ import React, { useEffect, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { toast } from 'sonner'
-import { CheckCircle2, Download, Loader2, Send, XCircle } from 'lucide-react'
+import { CalendarRange, CheckCircle2, Download, Loader2, Route, Send, XCircle } from 'lucide-react'
 import type { AppDispatch, RootState } from '../../../../redux/store'
 import type { SegmentListItem } from '../../../../types/assets/segments'
 import { Modal } from '../../../../components/Modal'
 import { Button } from '../../../../components/Button'
+import { OpsSelect } from '../../../../components/ops/OpsSelect'
 import { DatePicker } from '../../../../components/DatePicker'
 import { tonightVN } from '../../../../utils/dashboard/citizenScreening'
 import { getLocalTodayYmd } from '../../../../utils/work-schedule/scheduleRules'
@@ -31,10 +32,10 @@ interface DashboardReportModalProps {
   onClose: () => void
   data: DashboardReportData
   communeId: string
-  /** Tuyến đang lọc; `null` = toàn địa bàn */
+  /** Tuyến của báo cáo; `null` = toàn địa bàn */
   segmentId: string | null
   segments: SegmentListItem[]
-  /** Đổi tuyến báo cáo; dùng chung bộ lọc tuyến của dashboard */
+  /** Đổi tuyến báo cáo, không đổi bộ lọc tuyến của dashboard */
   onSegmentChange: (segmentId: string) => void
   periodChoice: ReportPeriodChoice
   onPeriodChange: (choice: ReportPeriodChoice) => void
@@ -110,6 +111,17 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
     onClose()
   }
 
+  const segmentOptions = [
+    { value: 'all', label: 'Tất cả các tuyến', subLabel: 'Tổng hợp toàn địa bàn' },
+    ...segments
+      .filter((seg) => Boolean(seg.segment_id))
+      .map((seg) => ({
+        value: seg.segment_id as string,
+        label: seg.segment_name || (seg.segment_id as string),
+        badge: seg.pole_count != null ? `${seg.pole_count} cột` : undefined,
+      })),
+  ]
+
   const handleTargetChange = (value: ReportEmailTarget) => {
     if (value === target) return
     setTarget(value)
@@ -142,7 +154,7 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
         return
       }
       if (blob.size > MAX_REPORT_PDF_BYTES) {
-        toast.error('File báo cáo vượt quá 5 MB. Hãy lọc theo một tuyến rồi xuất lại.')
+        toast.error('File báo cáo vượt quá 5 MB. Hãy chọn một tuyến rồi xuất lại.')
         return
       }
       dispatch(sendReportEmailRequest({ file: blob, fileName, target: action, segmentId, note }))
@@ -172,34 +184,32 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
           </section>
 
           {/* Thao tác */}
-          <aside className="flex min-h-0 flex-col gap-3 lg:overflow-y-auto">
+          <aside className="flex min-h-0 flex-col gap-3 lg:overflow-y-auto lg:p-0.5">
             <div>
               <label htmlFor="dashboard-report-segment" className="mb-1 block text-xs font-semibold text-slate-700">
                 Tuyến báo cáo
               </label>
-              <select
+              <OpsSelect
                 id="dashboard-report-segment"
+                ariaLabel="Tuyến báo cáo"
                 value={segmentId ?? 'all'}
                 disabled={busy}
-                onChange={(e) => handleSegmentChange(e.target.value)}
-                className="w-full cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 disabled:cursor-not-allowed disabled:bg-slate-50"
-              >
-                <option value="all">Tất cả các tuyến</option>
-                {segments
-                  .filter((seg) => Boolean(seg.segment_id))
-                  .map((seg) => (
-                    <option key={seg.segment_id} value={seg.segment_id as string}>
-                      {seg.segment_name || seg.segment_id}
-                    </option>
-                  ))}
-              </select>
+                onChange={handleSegmentChange}
+                icon={<Route className="h-3.5 w-3.5" />}
+                headerLabel="Phạm vi báo cáo"
+                headerBadge={`${segmentOptions.length - 1} tuyến`}
+                className="w-full"
+                triggerClassName="w-full min-h-[42px]"
+                popoverClassName="w-full"
+                options={segmentOptions}
+              />
               <p className="mt-1 text-[11px] text-slate-500">
                 {dataLoading ? (
                   <span className="inline-flex items-center gap-1">
                     <Loader2 className="w-3 h-3 animate-spin" /> Đang tải số liệu tuyến…
                   </span>
                 ) : (
-                  'Dashboard cũng lọc theo tuyến này.'
+                  'Chỉ áp dụng cho báo cáo này, dashboard giữ nguyên.'
                 )}
               </p>
             </div>
@@ -208,25 +218,26 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
               <label htmlFor="dashboard-report-period" className="mb-1 block text-xs font-semibold text-slate-700">
                 Kỳ báo cáo
               </label>
-              <select
+              <OpsSelect
                 id="dashboard-report-period"
+                ariaLabel="Kỳ báo cáo"
                 value={periodChoice.preset}
                 disabled={busy}
-                onChange={(e) =>
+                onChange={(preset) =>
                   handlePeriodChange({
                     // Chuyển sang tùy chọn thì điền sẵn kỳ đang xem
                     ...(data.period ?? { from: periodChoice.from, to: periodChoice.to }),
-                    preset: e.target.value as ReportPreset,
+                    preset: preset as ReportPreset,
                   })
                 }
-                className="w-full cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 disabled:cursor-not-allowed disabled:bg-slate-50"
-              >
-                {REPORT_PRESETS.map((preset) => (
-                  <option key={preset.value} value={preset.value}>
-                    {preset.label}
-                  </option>
-                ))}
-              </select>
+                icon={<CalendarRange className="h-3.5 w-3.5" />}
+                headerLabel="Khoảng thời gian"
+                hideOptionIcons
+                className="w-full"
+                triggerClassName="w-full min-h-[42px]"
+                popoverClassName="w-full"
+                options={REPORT_PRESETS.map((preset) => ({ value: preset.value, label: preset.label }))}
+              />
               {periodChoice.preset === 'custom' && (
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <DatePicker

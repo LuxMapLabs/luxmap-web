@@ -231,7 +231,7 @@ export const HardwareFaultHistory: React.FC<HardwareFaultHistoryProps> = ({
   )
 
   return (
-    <div className="flex justify-end">
+    <>
       <button
         type="button"
         onClick={open}
@@ -252,7 +252,7 @@ export const HardwareFaultHistory: React.FC<HardwareFaultHistoryProps> = ({
           {list}
         </IotBridgeModal>
       )}
-    </div>
+    </>
   )
 }
 

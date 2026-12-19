@@ -167,13 +167,23 @@ describe('SurveyReportView', () => {
     expect(screen.getByText('Không tiếp cận được')).toBeInTheDocument()
   })
 
-  it('cột tắt lên trước cột sáng', () => {
+  it('cột có sự cố lên trước cột bình thường, ghi chú của kỹ sư giữ nguyên chữ', () => {
     render(view())
+    expect(screen.getByRole('heading', { name: 'Có sự cố (2)' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Bình thường (1)' })).toBeInTheDocument()
+    expect(screen.getByText('Chốt lại ở bước kiểm tra: Không rõ → Tắt')).toBeInTheDocument()
     expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual([
       'Cột LB-0002',
       'Cột LB-0003',
       'Cột LB-0001',
     ])
+  })
+
+  it('đèn sáng nhưng lux bị xếp mờ thì ghi là sự cố đèn mờ, không phải bình thường', () => {
+    render(view([photo(1, { cv_state: 'on', final_cv_state: 'on', lux_value: 4, lux_classified_as: 'dim', lux_baseline_ratio: 0.4 })]))
+    expect(screen.getByRole('heading', { name: 'Sự cố đèn mờ (1)' })).toBeInTheDocument()
+    expect(screen.getByText('1 sự cố đèn mờ')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /Bình thường/ })).toBeNull()
   })
 
   it('cột quay video phải xem video rồi mới xác nhận được', () => {
@@ -226,7 +236,7 @@ describe('SurveyReportSummary', () => {
         onRetry={vi.fn()}
       />
     )
-    expect(screen.getByText('2 đèn tắt · 1 đèn sáng · 1 bỏ qua · 3 ảnh/video chưa duyệt')).toBeInTheDocument()
+    expect(screen.getByText('2 có sự cố · 1 bình thường · 1 bỏ qua · 3 ảnh/video chưa duyệt')).toBeInTheDocument()
     expect(screen.getByText('LB-0002, LB-0003')).toBeInTheDocument()
     expect(screen.getByText('1 cột đang ở phiếu khác (LB-0003). Vẫn duyệt báo cáo được.')).toBeInTheDocument()
     expect(screen.queryByRole('button')).toBeNull()

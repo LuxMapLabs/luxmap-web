@@ -55,15 +55,27 @@ export interface DashboardMaintenance {
   error: string | null
 }
 
-/** Cột chưa quét của tuyến đang mở trong thẻ "Tình trạng chiếu sáng" (cột thiếu GPS nằm ở `unlocatedPoles`) */
+/** Cột chưa quét của tuyến vừa bấm trong thẻ "Tình trạng chiếu sáng" */
 export interface DashboardUnknownPoles {
   segmentId: string | null
   /** Cột đã có GPS nhưng chưa có trạng thái đèn */
   locatedPoleIds: string[]
+  /** Cột chưa có GPS, kể cả cột đang có phiếu */
+  unlocatedPoleIds: string[]
   /** Cột đang nằm trong phiếu cập nhật vị trí chưa đóng (mọi tuyến) */
   busyPoleIds: string[]
   isLoading: boolean
   error: boolean
+}
+
+/** Số liệu theo tuyến của báo cáo PDF: tách riêng để chọn tuyến trong báo cáo không làm đổi dashboard */
+export interface DashboardReportScope {
+  /** `all` hoặc segment_id; null khi chưa yêu cầu lần nào */
+  scope: string | null
+  isLoading: boolean
+  repairSla: RepairTimelinessStatistics | null
+  /** Phiếu sửa chữa chưa xong; null khi tải lỗi */
+  openRepairs: WorkOrderItem[] | null
 }
 
 /** Các phần số liệu tải riêng; phần nào lỗi thì giữ số cũ của phần đó */
@@ -118,6 +130,7 @@ export interface DashboardState {
   repairSlaError: boolean
   /** Phiếu sửa chữa chưa xong của phạm vi đang lọc, tải khi mở hộp thoại "Sửa chữa đúng hạn" */
   openRepairs: { items: WorkOrderItem[]; isLoading: boolean; error: boolean }
+  reportScope: DashboardReportScope
   unknownPoles: DashboardUnknownPoles
   maintenance: DashboardMaintenance
   /** `request` là kỳ đang tải hoặc đã tải xong; `data` null khi chưa tải xong */
@@ -167,7 +180,8 @@ const initialState: DashboardState = {
   repairSlaScope: null,
   repairSlaError: false,
   openRepairs: { items: [], isLoading: false, error: false },
-  unknownPoles: { segmentId: null, locatedPoleIds: [], busyPoleIds: [], isLoading: false, error: false },
+  reportScope: { scope: null, isLoading: false, repairSla: null, openRepairs: null },
+  unknownPoles: { segmentId: null, locatedPoleIds: [], unlocatedPoleIds: [], busyPoleIds: [], isLoading: false, error: false },
   maintenance: { items: [], unknownCounts: null, cabinetNames: {}, orderStatuses: {}, isLoaded: false, isLoading: false, error: null },
   reportPeriod: { request: null, data: null },
   reportEmailSending: null,
@@ -305,11 +319,22 @@ const dashboardSlice = createSlice({
     fetchOpenRepairsFailure: (state) => {
       state.openRepairs = { items: [], isLoading: false, error: true }
     },
-    /** payload: segment_id của tuyến vừa mở danh sách */
+    /** payload: segment_id của báo cáo, `null` = toàn địa bàn */
+    fetchReportScopeRequest: (state, action: PayloadAction<string | null>) => {
+      state.reportScope = { scope: action.payload ?? 'all', isLoading: true, repairSla: null, openRepairs: null }
+    },
+    fetchReportScopeSuccess: (
+      state,
+      action: PayloadAction<Pick<DashboardReportScope, 'repairSla' | 'openRepairs'>>
+    ) => {
+      state.reportScope = { ...state.reportScope, ...action.payload, isLoading: false }
+    },
+    /** payload: segment_id của tuyến vừa bấm "chưa quét" */
     fetchUnknownPolesRequest: (state, action: PayloadAction<string>) => {
       state.unknownPoles = {
         segmentId: action.payload,
         locatedPoleIds: [],
+        unlocatedPoleIds: [],
         busyPoleIds: [],
         isLoading: true,
         error: false,
@@ -317,7 +342,7 @@ const dashboardSlice = createSlice({
     },
     fetchUnknownPolesSuccess: (
       state,
-      action: PayloadAction<Pick<DashboardUnknownPoles, 'locatedPoleIds' | 'busyPoleIds'>>
+      action: PayloadAction<Pick<DashboardUnknownPoles, 'locatedPoleIds' | 'unlocatedPoleIds' | 'busyPoleIds'>>
     ) => {
       state.unknownPoles = { ...state.unknownPoles, ...action.payload, isLoading: false }
     },
@@ -381,6 +406,8 @@ export const {
   fetchOpenRepairsRequest,
   fetchOpenRepairsSuccess,
   fetchOpenRepairsFailure,
+  fetchReportScopeRequest,
+  fetchReportScopeSuccess,
   fetchUnknownPolesRequest,
   fetchUnknownPolesSuccess,
   fetchUnknownPolesFailure,

@@ -112,6 +112,8 @@ describe('Admin — thông báo lỗi phần cứng ở "Cần chú ý" và chu�
     const unread = getUnreadFaultNotifications(items)
     expect(unread.map((n) => n.notification_id)).toEqual(['NTF-1'])
     expect(getIncidentCount([], undefined, unread.length)).toBe(1)
+    // Cộng thêm báo cáo "IoT đo sai" đang chờ
+    expect(getIncidentCount([], undefined, unread.length, 2)).toBe(3)
   })
 
   it('"Cần chú ý" hiện thông báo và bấm Xem gọi đúng thông báo', () => {

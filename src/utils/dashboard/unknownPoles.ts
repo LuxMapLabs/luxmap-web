@@ -1,5 +1,3 @@
-import type { PoleListItem } from '../../types/assets/poles'
-
 /** Backend chặn phiếu `pole_gps_update` quá 200 cột (PG-2) */
 export const MAX_POLES_PER_GPS_ORDER = 200
 
@@ -15,17 +13,12 @@ export interface UnknownPoleRow {
  * Thứ tự: thiếu GPS, rồi có GPS nhưng chưa có trạng thái, cột đang có phiếu xuống cuối.
  */
 export function buildUnknownPoleRows(
-  segmentId: string,
-  unlocatedPoles: PoleListItem[],
+  unlocatedPoleIds: string[],
   locatedPoleIds: string[],
   busyPoleIds: string[]
 ): UnknownPoleRow[] {
   const busy = new Set(busyPoleIds)
-  const missing = unlocatedPoles
-    .filter((p) => p.segment_id === segmentId)
-    .map((p) => p.pole_id)
-    .filter((id): id is string => Boolean(id))
-  const missingSet = new Set(missing)
+  const missingSet = new Set(unlocatedPoleIds)
   const rows = [...missingSet, ...locatedPoleIds.filter((id) => !missingSet.has(id))].map((poleId) => ({
     poleId,
     missingGps: missingSet.has(poleId),

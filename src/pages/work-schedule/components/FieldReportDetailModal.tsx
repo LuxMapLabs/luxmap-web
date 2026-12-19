@@ -38,6 +38,7 @@ import { parseLineStringWkt } from '../../../utils/gis-map/routeUtils'
 import { movePoleNode } from '../../../utils/work-schedule/gpsReportRoute'
 import { pickCurrentPoleEvidence } from '../../../utils/work-schedule/currentRoundEvidence'
 import { groupPhotosBy, groupPhotosByPole, splitPhotosByRound } from '../../../utils/work-schedule/photoGroups'
+import { IotInspectionConclusion } from '../../../components/IotInspectionConclusion'
 import { GisPreviewPopup } from './GisPreviewPopup'
 import { EvidenceImage } from './EvidenceImage'
 import { ReportNoteText } from './ReportNoteText'
@@ -618,7 +619,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                           {phase.status === 'ended' ? (
                             <>
                               <strong>
-                                Đã ghi nhận {lampOffPoleIds.length} cột Đèn tắt (
+                                Đã ghi nhận {lampOffPoleIds.length} cột có sự cố (
                                 <span className="font-mono">
                                   {lampOffPoleIds.map((id) => code(id)).join(', ')}
                                 </span>
@@ -630,13 +631,13 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                           ) : (
                             <>
                               <strong>
-                                Phát hiện {lampOffPoleIds.length} cột Đèn tắt (
+                                Phát hiện {lampOffPoleIds.length} cột có sự cố (
                                 <span className="font-mono">
                                   {lampOffPoleIds.map((id) => code(id)).join(', ')}
                                 </span>
                                 ):
                               </strong>{' '}
-                              Khi Quản lý bấm <strong>Duyệt &amp; Import GIS</strong>, cột có thể chuyển sang đèn tắt trên Bản đồ GIS và sinh sự cố{' '}
+                              Khi Quản lý bấm <strong>Duyệt &amp; Import GIS</strong>, cột có thể chuyển sang trạng thái có sự cố trên Bản đồ GIS và sinh sự cố{' '}
                               <strong>Mất sáng (Đã xác nhận)</strong> chờ phân lịch sửa chữa. Bỏ qua cột đã có quan sát mới hơn
                               hoặc đã có sự cố Mất sáng đang mở.
                             </>
@@ -835,12 +836,12 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                               {g.observed_lamp_state === 'on' ? (
                                 <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
                                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                  Đèn sáng
+                                  Bình thường
                                 </span>
                               ) : g.observed_lamp_state === 'off' ? (
                                 <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200 text-[11px] font-bold">
                                   <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                                  Đèn tắt
+                                  Có sự cố
                                 </span>
                               ) : isLampEligible ? (
                                 <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-semibold">
@@ -953,12 +954,12 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                               {r.observed_lamp_state === 'off' ? (
                                 <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200 text-[11px] font-bold">
                                   <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                                  Đèn tắt
+                                  Có sự cố
                                 </span>
                               ) : r.observed_lamp_state === 'on' ? (
                                 <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
                                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                  Đèn sáng
+                                  Bình thường
                                 </span>
                               ) : (
                                 <span className="text-[11px] text-slate-400">-</span>
@@ -1219,6 +1220,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                                 GPS: {f.location.lat.toFixed(6)}, {f.location.lng.toFixed(6)}
                               </div>
                             )}
+                            <IotInspectionConclusion reports={workOrderDetail?.inspection_reports} faultId={f.fault_id} />
                           </div>
                           <span
                             className={`px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 ${outcomeBadge.cls}`}
