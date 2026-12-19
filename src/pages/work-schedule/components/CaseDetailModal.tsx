@@ -1696,8 +1696,9 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                         </div>
                       )}
 
-                    {/* Ảnh bằng chứng (ca khảo sát đã tóm tắt ở trên) */}
-                    {currentPhase.phaseType === 'survey' ? null : previewEvidence.length > 0 ? (
+                    {/* Ảnh bằng chứng: ca khảo sát đã tóm tắt ở trên, ca bảo dưỡng chỉ xem trong báo cáo hiện trường */}
+                    {currentPhase.phaseType === 'survey' ||
+                    (currentPhase.phaseType === 'maintenance' && previewEvidence.length > 0) ? null : previewEvidence.length > 0 ? (
                       <div className="grid grid-cols-3 gap-2 select-none">
                         {/* Quá 3 ảnh: hiện 2 ảnh đầu và ô "+N ảnh" mở báo cáo hiện trường (xem đủ, gom theo cột) */}
                         {previewEvidence.slice(0, previewEvidence.length > 3 ? 2 : 3).map((ev, idx) => {
@@ -1784,19 +1785,14 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                     )}
 
                     {/* Vật tư thực tế đã thay tại hiện trường (ở bước Sửa chữa: Báo cáo gốc từ Kỹ sư) */}
-                    {(currentPhase.phaseType === 'repair' || currentPhase.phaseType === 'maintenance') && (
+                    {currentPhase.phaseType === 'repair' && (
                       <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl flex flex-col gap-1 text-xs">
                         <span className="font-extrabold text-emerald-950 flex items-center gap-1.5">
                           <Wrench className="w-3.5 h-3.5 text-emerald-700" />
-                          {currentPhase.phaseType === 'maintenance'
-                            ? 'Vật tư Kỹ sư đã sử dụng khi bảo dưỡng:'
-                            : 'Vật tư Kỹ sư thực tế đã thay tại hiện trường:'}
+                          Vật tư Kỹ sư thực tế đã thay tại hiện trường:
                         </span>
                         <p className="text-slate-800 font-medium">
-                          {editedMaterialsNote ||
-                            (currentPhase.phaseType === 'maintenance'
-                              ? 'Kỹ sư không ghi nhận vật tư sử dụng'
-                              : 'Kỹ sư không ghi nhận vật tư thay thế')}
+                          {editedMaterialsNote || 'Kỹ sư không ghi nhận vật tư thay thế'}
                         </p>
                       </div>
                     )}

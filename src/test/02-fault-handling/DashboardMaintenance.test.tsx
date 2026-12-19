@@ -223,19 +223,25 @@ describe('Dashboard · tab Bảo dưỡng tủ, node', () => {
     expect(table.getByText('Quá hạn 5 ngày')).toBeTruthy()
     expect(table.getByText('Đến hạn hôm nay')).toBeTruthy()
     expect(table.getByText('Còn 12 ngày')).toBeTruthy()
-    expect(table.getByRole('link', { name: 'Đã phân lịch (WO-0123)' }).getAttribute('href')).toBe(
-      '/work-schedule?work_order=WO-0123'
-    )
+    expect(table.getByRole('button', { name: 'Đã phân lịch (WO-0123)' })).toBeTruthy()
     expect(table.queryByRole('button', { name: 'Tạo phiếu bảo dưỡng CAB-002' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Ghi nhận/ })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Tạo lịch bảo dưỡng' })).toBeNull()
+  })
+
+  it('bấm nhãn phiếu: mở phiếu ngay trên Tổng quan, không chuyển trang', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Đã phân lịch (WO-0123)' }))
+    expect(screen.getByText('Đang mở phiếu WO-0123…', { exact: false })).toBeTruthy()
+    expect(screen.queryByTestId('location')).toBeNull()
+    expect(screen.queryByText('Lịch sử bảo dưỡng')).toBeNull()
   })
 
   it('kỹ sư báo xong, hạn mới còn xa: thiết bị vẫn ở lại với nhãn "Chờ duyệt nghiệm thu"', async () => {
     items = [overdue, { ...held, next_maintenance_due: addDaysYmd(today, 180) }]
     orders = [{ work_order_id: 'WO-0123', wo_status: 'done' }]
     renderPage()
-    expect(await screen.findByRole('link', { name: 'Chờ duyệt nghiệm thu (WO-0123)' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Chờ duyệt nghiệm thu (WO-0123)' })).toBeTruthy()
   })
 
   it('bấm vào hàng: hiện mọi lần đã bảo dưỡng, mới nhất đánh dấu "Gần nhất", kèm nguồn từng lần', async () => {
@@ -363,7 +369,7 @@ describe('Dashboard · tab Bảo dưỡng tủ, node', () => {
     })
     expect(Object.keys(body)).not.toContain('commune_id')
     // Vẫn ở Dashboard, dòng vừa tạo đổi thành tiến độ phiếu
-    expect(await screen.findByRole('link', { name: 'Đã phân lịch (WO-0200)' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Đã phân lịch (WO-0200)' })).toBeTruthy()
   })
 
   it('tạo phiếu lỗi thì giữ form và nội dung đã nhập', async () => {

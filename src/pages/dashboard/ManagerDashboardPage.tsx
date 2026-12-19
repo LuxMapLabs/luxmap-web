@@ -47,6 +47,7 @@ import { MAX_POLES_PER_GPS_ORDER, buildUnknownPoleRows } from '../../utils/dashb
 import { longStalePartLabels, missingPartLabels } from '../../utils/dashboard/dashboardParts'
 import { summarizeRepairSla } from '../../utils/dashboard/repairSla'
 import { listOverdueOrders } from '../../utils/dashboard/overdueOrders'
+import { WorkSchedulePage } from '../work-schedule/WorkSchedulePage'
 import { workOrderPath } from '../../utils/assets/maintenanceWorkOrder'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 import { MAINTENANCE_SOON_DAYS, countMaintenanceDue } from '../../utils/dashboard/maintenanceList'
@@ -107,6 +108,7 @@ export const ManagerDashboardPage: React.FC = () => {
   // Modal State
   const [maintenancePrefill, setMaintenancePrefill] = useState<MaintenancePrefill | null>(null)
   const closeMaintenanceForm = useCallback(() => setMaintenancePrefill(null), [])
+  const [openedMaintenanceOrder, setOpenedMaintenanceOrder] = useState<string | null>(null)
   const [schedulePrefill, setSchedulePrefill] = useState<CreateSchedulePrefill | null>(null)
   const poleCode = usePoleCode()
   const { cabinetCode, feederCode } = useAssetCodes()
@@ -277,6 +279,12 @@ export const ManagerDashboardPage: React.FC = () => {
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [loadOverdueOrders])
+
+  const closeMaintenanceOrder = useCallback(() => {
+    setOpenedMaintenanceOrder(null)
+    dispatch(fetchDashboardMaintenanceRequest())
+    loadOverdueOrders()
+  }, [dispatch, loadOverdueOrders])
 
   const currentRepairSla = repairSlaScope === selectedSegment ? repairSla : null
   const repairSlaSummary = useMemo(
@@ -593,7 +601,11 @@ export const ManagerDashboardPage: React.FC = () => {
                 segmentNameMap={segmentNameMap}
               />
             ) : (
-              <MaintenanceTableCard isSegmentFiltered={selectedSegment !== 'all'} onCreate={setMaintenancePrefill} />
+              <MaintenanceTableCard
+                isSegmentFiltered={selectedSegment !== 'all'}
+                onCreate={setMaintenancePrefill}
+                onOpenOrder={setOpenedMaintenanceOrder}
+              />
             )}
           </OpsCard>
         </div>
@@ -615,6 +627,13 @@ export const ManagerDashboardPage: React.FC = () => {
         onNavigateToCreateSchedule={handleCreateSchedule}
       />
 
+      {/* Phiếu bảo dưỡng mở ngay tại đây; đóng thì tải lại bảng vì có thể vừa duyệt / trả phiếu */}
+      {openedMaintenanceOrder && (
+        <WorkSchedulePage
+          key={openedMaintenanceOrder}
+          embeddedOrder={{ workOrderId: openedMaintenanceOrder, onClose: closeMaintenanceOrder }}
+        />
+      )}
       {/* Phiếu quá hạn: bấm một phiếu thì mở đúng phiếu đó trên trang Lịch làm việc */}
       <OverdueOrdersModal
         isOpen={isOverdueOpen}

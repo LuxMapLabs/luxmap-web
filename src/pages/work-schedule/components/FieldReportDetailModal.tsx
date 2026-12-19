@@ -454,8 +454,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
           </button>
         </div>
 
-        {/* Navigation Tabs (báo cáo khảo sát chỉ có một trang nên không có tab) */}
-        {phase.phaseType !== 'survey' && (
+        {/* Navigation Tabs (báo cáo khảo sát và bảo dưỡng chỉ có một trang nên không có tab) */}
+        {phase.phaseType !== 'survey' && phase.phaseType !== 'maintenance' && (
         <div className="px-6 border-b border-slate-200 bg-white flex items-center gap-2 shrink-0">
           {phase.phaseType === 'pole_gps_update' ? (
             <button
