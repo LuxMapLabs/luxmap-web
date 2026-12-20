@@ -203,17 +203,18 @@ export const LightingStatusCard: React.FC<LightingStatusCardProps> = ({
             </ul>
           </div>
 
-          <div>
+          {/* min-w-0: để cột lưới không nở theo tên tuyến dài rồi tràn khỏi thẻ */}
+          <div className="min-w-0">
             <ul className="space-y-4">
               {(showAll ? sortedSegments : sortedSegments.slice(0, VISIBLE_SEGMENTS)).map((seg, idx) => {
                 const total = seg.normal + seg.dim + seg.out + seg.unknown
                 return (
                   <li key={seg.id} className="group cursor-default">
-                    <div className="flex items-center justify-between gap-3 mb-1.5">
-                      <span className="text-sm font-semibold text-slate-800 truncate transition-colors group-hover:text-teal-700">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 mb-1.5">
+                      <span className="max-w-full text-sm font-semibold text-slate-800 truncate transition-colors group-hover:text-teal-700">
                         {seg.fullName}
                       </span>
-                      <div className="flex flex-wrap items-center justify-end gap-1.5 text-xs text-slate-500 tabular-nums">
+                      <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 text-xs text-slate-500 tabular-nums">
                         <span className="mr-0.5 shrink-0">{total} cột</span>
                         {seg.out > 0 && (
                           <FaultChip
