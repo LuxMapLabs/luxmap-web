@@ -815,3 +815,35 @@ describe('PoleDetailModal — hiển thị kết cấu & quyền sở hữu tr�
     expect(screen.queryByText('Khác')).not.toBeInTheDocument()
   })
 })
+
+describe('AddPoleModal — tủ đã chọn tay', () => {
+  it('chọn lại đúng tuyến đang chọn không đổi tủ người dùng đã chọn', () => {
+    const roadside: CabinetListItem = { ...cabinet, segment_id: segment.segment_id }
+    const other: CabinetListItem = { ...cabinet, cabinet_id: 'cab_02', external_ref: 'CAB-02', feeder_ids: [] }
+    renderWithStore(
+      <AddPoleModal
+        isOpen
+        onClose={vi.fn()}
+        onAddPoles={vi.fn()}
+        existingPoleCount={0}
+        availableSegments={[segment]}
+        availableCabinets={[roadside, other]}
+      />
+    )
+    const selectWith = (value: string) =>
+      Array.from(document.querySelectorAll('select')).find((el) =>
+        Array.from(el.options).some((o) => o.value === value)
+      )!
+    const road = selectWith(segment.segment_id!)
+    fireEvent.change(road, { target: { value: segment.segment_id } })
+    expect(selectWith('cab_02').value).toBe('cab_01')
+    fireEvent.change(selectWith('cab_02'), { target: { value: 'cab_02' } })
+
+    // Mở danh sách tuyến rồi bấm lại dòng đang chọn để đóng nó
+    const box = within(road.parentElement!)
+    fireEvent.click(box.getAllByRole('button')[0])
+    fireEvent.click(road.parentElement!.querySelector('button[role="option"][aria-selected="true"]')!)
+
+    expect(selectWith('cab_02').value).toBe('cab_02')
+  })
+})

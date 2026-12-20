@@ -314,7 +314,7 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
           <div className="p-4 sm:p-5 overflow-y-auto flex-1 text-xs text-slate-800 dark:text-slate-200 grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Left Column (6/12 cols): Route setup & Cabinets list */}
             <div className="lg:col-span-6 flex flex-col space-y-4">
-              {/* SECTION 1: LỌC NHANH TUYẾN ĐƯỜNG TRÊN BẢN ĐỒ (TÙY CHỌN) */}
+              {/* SECTION 1: TUYẾN ĐƯỜNG ĐẶT TỦ (TÙY CHỌN), ĐỒNG THỜI LỌC BẢN ĐỒ */}
               <div className="p-3.5 bg-purple-50/50 hover:bg-purple-50/70 dark:bg-purple-950/20 dark:hover:bg-purple-950/30 rounded-2xl border border-purple-200/80 hover:border-purple-300 dark:border-purple-900/50 space-y-2.5 shadow-2xs transition-all duration-200">
                 <div className="flex items-center justify-between border-b border-purple-200/60 dark:border-purple-900/40 pb-2">
                   <div className="flex items-center gap-2 font-bold text-purple-950 dark:text-purple-200 text-xs">

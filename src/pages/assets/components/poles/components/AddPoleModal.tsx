@@ -433,6 +433,8 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
 
   // Đổi tuyến: chọn sẵn tủ và mạch gợi ý cho tuyến mới, người dùng vẫn đổi được
   const handleSegmentChange = (newSegmentId: string) => {
+    // Chọn lại đúng tuyến đang chọn thì không ghi đè tủ người dùng đã đổi tay
+    if (newSegmentId === selectedSegmentId && selectedCabinetId) return
     setSelectedSegmentId(newSegmentId)
     const suggestion = suggestCabinet(newSegmentId, availableCabinets ?? [], allPoles, allFeeders ?? [])
     setSelectedCabinetId(suggestion.cabinetId)

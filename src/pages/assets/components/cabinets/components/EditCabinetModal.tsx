@@ -201,7 +201,7 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
                   />
                 </div>
 
-                {/* Lọc nhanh tuyến đường trên bản đồ (tùy chọn) */}
+                {/* Tuyến đường đặt tủ (tùy chọn), đồng thời lọc bản đồ */}
                 <div className="space-y-1.5">
                   <label className="font-bold text-slate-700 dark:text-slate-300 text-xs flex items-center gap-1.5">
                     <Route className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
