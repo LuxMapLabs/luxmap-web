@@ -3,7 +3,7 @@
  * Mọi sheet dạng bảng và mọi cột (kể cả cột BE mới thêm) đều được tô, FE không cần sửa khi BE thêm cột.
  *
  * LUẬT BE (POST /iot/nodes/import) — chỉ định dạng, không đụng nội dung:
- * 1. Dòng 1 của sheet `Nodes` là tên cột kỹ thuật, không đổi giá trị.
+ * 1. Dòng 1 của sheet `Nodes` chứa tiêu đề tiếng Việt hoặc tên kỹ thuật, không đổi giá trị.
  * 2. Không thêm/xoá dòng, không gộp ô, không đổi kiểu dữ liệu của ô.
  * 3. Không dùng công thức (BE không nhận công thức).
  * 4. Sheet `Hướng dẫn` chỉ định dạng lại, nội dung giữ nguyên.
@@ -24,13 +24,14 @@ export const IOT_NODE_SHEET = 'Nodes'
 export const IOT_GUIDE_SHEET = 'Hướng dẫn'
 
 export const IOT_NODE_COLUMNS: IotNodeColumnDef[] = [
-  { key: 'server_id', label: 'Server IoT', required: true, example: 'iot-server-01', rule: 'Server đã đăng ký và cấp quyền gateway.' },
-  { key: 'feeder_id', label: 'Mạch điện', required: true, example: 'FDR-009', rule: 'Mạch thuộc tủ cùng xã với server; hệ thống tự suy ra tủ.' },
-  { key: 'device_id', label: 'Mã thiết bị', required: true, example: 'LUXMAP-P001', rule: 'Khớp DEVICE_ID nạp trong firmware node.' },
-  { key: 'nominal_voltage', label: 'Điện áp danh định (V)', required: true, example: '5', rule: 'Số dương, không kèm đơn vị.' },
-  { key: 'nominal_current_ma', label: 'Dòng danh định (mA)', required: true, example: '100', rule: 'Số dương, dòng chuẩn của cả mạch khi đủ tải.' },
-  { key: 'nominal_power_mw', label: 'Công suất danh định (mW)', required: true, example: '500', rule: 'Số dương, không kèm đơn vị.' },
-  { key: 'radius_km', label: 'Bán kính node (km)', required: false, example: '0.2', rule: 'Từ 0 đến 1000. Để trống là 0.' },
+  { key: 'server_id', label: 'Mã server', required: true, example: 'iot-server-01', rule: 'Server đã đăng ký và cấp quyền gateway.' },
+  { key: 'feeder_id', label: 'Mã mạch', required: true, example: 'FDR-009', rule: 'Mạch thuộc tủ cùng xã với server; hệ thống tự suy ra tủ.' },
+  { key: 'device_id', label: 'Mã thiết bị node', required: true, example: 'LUXMAP-P001', rule: 'Khớp DEVICE_ID nạp trong firmware node.' },
+  { key: 'nominal_voltage', label: 'Hiệu điện thế', required: true, example: '5', rule: 'Số dương, tính theo V. Chỉ nhập số.' },
+  { key: 'nominal_current_ma', label: 'Dòng điện', required: true, example: '100', rule: 'Số dương, tính theo mA. Dùng dòng chuẩn của cả mạch khi đủ tải.' },
+  { key: 'nominal_power_mw', label: 'Công suất', required: true, example: '500', rule: 'Số dương, tính theo mW. Chỉ nhập số.' },
+  { key: 'radius_km', label: 'Bán kính thiết bị', required: false, example: '0.2', rule: 'Từ 0 đến 1000 km. Để trống là 0.' },
+  { key: 'warranty_expiry', label: 'Ngày hết hạn bảo hành', required: false, example: '2028-12-31', rule: 'Nhập ngày Excel hoặc theo dạng YYYY-MM-DD.' },
 ]
 
 const NAVY = 'FF1F3864'
@@ -50,7 +51,9 @@ const BOX_BORDER: Partial<Borders> = {
  * - sheet khác (Details, Guide...): mọi tiêu đề tô nền xanh đậm.
  */
 function styleTableSheet(ws: Worksheet, columns?: IotNodeColumnDef[]): void {
-  const meta = new Map((columns ?? []).map((c) => [c.key, c]))
+  const meta = new Map((columns ?? []).flatMap((column) =>
+    [column.key, column.label].map((header) => [header.normalize('NFC').toLowerCase(), column] as const),
+  ))
   ws.properties.tabColor = { argb: NAVY }
   ws.views = [{ state: 'frozen', ySplit: 1 }]
   ws.getRow(1).height = 30
@@ -58,11 +61,11 @@ function styleTableSheet(ws: Worksheet, columns?: IotNodeColumnDef[]): void {
   let lastCol = 0
   ws.getRow(1).eachCell((cell, col) => {
     lastCol = Math.max(lastCol, col)
-    const def = meta.get(String(cell.value ?? '').trim())
+    const def = meta.get(String(cell.value ?? '').trim().normalize('NFC').toLowerCase())
     if (def) {
       const note = [`${def.label} (${def.required ? 'bắt buộc' : 'tuỳ chọn'})`, def.rule, `Ví dụ: ${def.example}`].join('\n')
       styleHeaderCell(cell, def.required, note)
-      ws.getColumn(col).width = Math.min(Math.max(def.key.length + 6, 16), 30)
+      ws.getColumn(col).width = Math.min(Math.max(def.key.length + 6, def.label.length + 4, 16), 30)
     } else {
       styleHeaderCell(cell, !columns)
       ws.getColumn(col).width = autoColumnWidth(ws, col)
