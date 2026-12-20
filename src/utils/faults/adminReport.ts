@@ -18,8 +18,9 @@ export const canReportFaultToAdmin = (fault: FaultItem): boolean =>
   fault.admin_report?.status !== 'reported' &&
   fault.admin_report?.status !== 'completed'
 
+/** BE vẫn cho hoàn thành sự cố đã tự phục hồi, kể cả bản cũ bị hệ thống tự từ chối */
 export const canCompleteAdminReport = (fault: FaultItem): boolean =>
-  fault.admin_report?.status === 'reported' && isOpenFault(fault)
+  fault.admin_report?.status === 'reported' && (isOpenFault(fault) || Boolean(fault.recovered_at))
 
 /** Nhãn tiến độ phía Admin theo admin_report.status */
 export const adminReportLabel = (fault: FaultItem): string => {

@@ -95,6 +95,7 @@ export const IotBridgeAdminPage: React.FC = () => {
   const [detailNodeId, setDetailNodeId] = useState<string | null>(null)
   const [searchParams, setSearchParams] = useSearchParams()
   const [viewingFaultId, setViewingFaultId] = useState<string | null>(null)
+  const [isFaultFromList, setIsFaultFromList] = useState(false)
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [deletingNodeId, setDeletingNodeId] = useState<string | null>(null)
   const [deletingServerId, setDeletingServerId] = useState<string | null>(null)
@@ -114,6 +115,7 @@ export const IotBridgeAdminPage: React.FC = () => {
   useEffect(() => {
     if (!faultParam) return
     setViewingFaultId(faultParam)
+    setIsFaultFromList(false)
     const next = new URLSearchParams(searchParams)
     next.delete(NOTIFICATION_TARGET_PARAMS.fault)
     setSearchParams(next, { replace: true })
@@ -291,7 +293,10 @@ export const IotBridgeAdminPage: React.FC = () => {
         <div className="flex flex-wrap justify-end gap-2">
           <IotDeviceFaults
             communeName={communeName}
-            onSelectFault={setViewingFaultId}
+            onSelectFault={(faultId) => {
+              setIsFaultFromList(true)
+              setViewingFaultId(faultId)
+            }}
             detailOpen={Boolean(viewingFaultId)}
           />
         </div>
@@ -677,7 +682,11 @@ export const IotBridgeAdminPage: React.FC = () => {
         </div>
 
         {viewingFaultId && (
-          <AdminFaultDetailModal faultId={viewingFaultId} onClose={() => setViewingFaultId(null)} />
+          <AdminFaultDetailModal
+            faultId={viewingFaultId}
+            stacked={isFaultFromList}
+            onClose={() => setViewingFaultId(null)}
+          />
         )}
 
         {canManage && registering && (
