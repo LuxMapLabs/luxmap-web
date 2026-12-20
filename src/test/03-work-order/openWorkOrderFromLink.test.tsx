@@ -4,10 +4,10 @@ import createSagaMiddleware from 'redux-saga'
 import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router-dom'
 import { toast } from 'sonner'
-import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import rootReducer, { type RootState } from '../../redux/rootReducer'
 import workScheduleSaga from '../../feature/work-schedule/workScheduleSaga'
-import { fetchWorkOrdersRequest } from '../../feature/work-schedule/workScheduleSlice'
+import { closeCaseDetail, fetchWorkOrdersRequest } from '../../feature/work-schedule/workScheduleSlice'
 import { WorkSchedulePage } from '../../pages/work-schedule/WorkSchedulePage'
 import { workOrderPath } from '../../utils/assets/maintenanceWorkOrder'
 import { getLocalTodayYmd } from '../../utils/work-schedule/scheduleRules'
@@ -22,7 +22,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: v
 
 let order: Record<string, unknown>
 
-const openOrder = (patch: Record<string, unknown>) => {
+const openOrder = (patch: Record<string, unknown>, page = <WorkSchedulePage />) => {
   order = {
     work_order_id: 'WO-0009',
     case_id: 'WO-0009',
@@ -51,14 +51,13 @@ const openOrder = (patch: Record<string, unknown>) => {
     middleware: (getDefault) => getDefault({ serializableCheck: false, immutableCheck: false }).concat(saga),
   })
   saga.run(workScheduleSaga)
-  render(
+  const wrap = (child: React.ReactElement) => (
     <Provider store={store}>
-      <MemoryRouter initialEntries={[workOrderPath('WO-0009')]}>
-        <WorkSchedulePage />
-      </MemoryRouter>
+      <MemoryRouter initialEntries={[workOrderPath('WO-0009')]}>{child}</MemoryRouter>
     </Provider>
   )
-  return store
+  const view = render(wrap(page))
+  return Object.assign(store, { rerenderPage: (child: React.ReactElement) => view.rerender(wrap(child)) })
 }
 
 describe('Mở thẳng một phiếu trên Lịch làm việc (?work_order=)', () => {
@@ -144,6 +143,18 @@ describe('Mở thẳng một phiếu trên Lịch làm việc (?work_order=)', (
     fireEvent.change(screen.getByLabelText('Kỹ sư hiện trường phụ trách'), { target: { value: 'USR-004' } })
     await save(2)
     expect(http.put).toHaveBeenCalledWith('/work-orders/WO-0009/assignee', { assigned_to: 'USR-004' })
+  })
+
+  it('popup nhúng đóng thì chỉ báo trang chứa một lần, dù trang chứa vẽ lại', async () => {
+    const onClose = vi.fn()
+    const embedded = () => <WorkSchedulePage embeddedOrder={{ workOrderId: 'WO-0009', onClose }} />
+    const store = openOrder({ scheduled_date: '2026-01-07' }, embedded())
+    await waitFor(() => expect(store.getState().workSchedule.selectedCaseCode).toBe('WO-0009'))
+    await screen.findByText('Phiếu công tác đã quá hạn hoàn thành')
+    act(() => void store.dispatch(closeCaseDetail()))
+    store.rerenderPage(embedded())
+    store.rerenderPage(embedded())
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('phiếu chưa xếp ngày đã huỷ thì báo không tìm thấy', async () => {
