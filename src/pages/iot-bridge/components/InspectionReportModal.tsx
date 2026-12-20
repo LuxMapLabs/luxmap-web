@@ -35,9 +35,11 @@ const ReportStatus: React.FC<{ report: IotInspectionReportItem }> = ({ report })
 }
 
 /** Chi tiết một báo cáo kỹ sư kết luận "IoT đo sai", Admin ghi kết quả xử lý tại đây. Không mở báo cáo nào thì không vẽ gì. */
-export const InspectionReportModal: React.FC<{ communeName: (communeId?: string | null) => string }> = ({
-  communeName,
-}) => {
+export const InspectionReportModal: React.FC<{
+  communeName: (communeId?: string | null) => string
+  /** Mở đè lên danh sách: dùng nền của danh sách */
+  stacked?: boolean
+}> = ({ communeName, stacked = false }) => {
   const dispatch = useDispatch()
   const { detail, complete } = useSelector((state: RootState) => state.inspectionReports)
   const [note, setNote] = useState('')
@@ -63,6 +65,7 @@ export const InspectionReportModal: React.FC<{ communeName: (communeId?: string 
       title="Báo cáo kiểm tra thiết bị IoT"
       subtitle={[report?.work_order_id, report?.fault_id].filter(Boolean).join(' · ')}
       widthClass="max-w-lg"
+      stacked={stacked}
       onClose={closeReport}
       footer={
         <>

@@ -90,7 +90,7 @@ describe('IotDeviceFaults — nút "Lỗi thiết bị IoT" ở trang IoT', () =
     const onSelect = vi.fn()
     renderButton(onSelect)
 
-    const button = await screen.findByRole('button', { name: 'Lỗi thiết bị IoT, 2 đang chờ xử lý' })
+    const button = await screen.findByRole('button', { name: 'Lỗi thiết bị IoT, 3 đang chờ xử lý' })
     expect(api.getFaults).toHaveBeenCalledWith(
       expect.objectContaining({ fault_type: 'iot_hardware_fault,node_offline' })
     )
@@ -101,9 +101,10 @@ describe('IotDeviceFaults — nút "Lỗi thiết bị IoT" ở trang IoT', () =
     expect(screen.getAllByText(/FAULT-HW/).length).toBeGreaterThan(0)
     expect(screen.queryAllByText(/FAULT-QUIET/)).toHaveLength(0)
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Đã xử lý (2)' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Đã xử lý (1)' }))
     expect(screen.queryAllByText(/FAULT-HW/)).toHaveLength(0)
-    expect(screen.getAllByText(/FAULT-RECOVERED/).length).toBeGreaterThan(0)
+    // Tự phục hồi mà Admin chưa hoàn thành thì vẫn là đang chờ
+    expect(screen.queryAllByText(/FAULT-RECOVERED/)).toHaveLength(0)
     expect(screen.getAllByText('Đã xử lý').length).toBeGreaterThan(0)
 
     fireEvent.click(screen.getAllByText(/FAULT-DONE/)[0])

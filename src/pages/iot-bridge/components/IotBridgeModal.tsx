@@ -11,21 +11,35 @@ export const IotBridgeModal: React.FC<{
   widthClass?: string
   /** Thanh nút cố định dưới đáy, nằm ngoài vùng cuộn (nút lưu luôn thấy được). */
   footer?: React.ReactNode
+  /** Mở đè lên một hộp khác: không thêm nền, dùng nền của hộp dưới. */
+  stacked?: boolean
+  /** Đang có hộp khác đè lên: ẩn khung, giữ nền. */
+  concealed?: boolean
   onClose: () => void
   children: React.ReactNode
-}> = ({ title, subtitle, closeDisabled = false, widthClass = 'max-w-md', footer, onClose, children }) => {
+}> = ({
+  title,
+  subtitle,
+  closeDisabled = false,
+  widthClass = 'max-w-md',
+  footer,
+  stacked = false,
+  concealed = false,
+  onClose,
+  children,
+}) => {
   const dialogRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !concealed) {
         e.stopPropagation()
         onClose()
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
+  }, [onClose, concealed])
 
   useEffect(() => {
     const firstButton = dialogRef.current?.querySelector<HTMLButtonElement>('button')
@@ -33,13 +47,17 @@ export const IotBridgeModal: React.FC<{
   }, [])
 
   return createPortal(
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div
+      className={`fixed inset-0 flex items-center justify-center p-4 ${
+        stacked ? 'z-[1001]' : 'z-[1000] bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200'
+      }`}
+    >
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`bg-white border border-slate-200 rounded-3xl w-full ${widthClass} shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)]`}
+        className={`bg-white border border-slate-200 rounded-3xl w-full ${widthClass} shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] ${concealed ? 'invisible' : ''}`}
       >
         <div className="flex shrink-0 items-center justify-between p-4 px-6 border-b border-slate-100 bg-slate-50/50">
           <div>
