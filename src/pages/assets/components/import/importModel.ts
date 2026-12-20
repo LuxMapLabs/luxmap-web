@@ -124,6 +124,8 @@ export interface AssetPoint {
   change: Change
   before: LngLat | null
   after: LngLat | null
+  /** Tài sản có một dòng trong tệp, để bản đồ viền riêng giữa các tài sản khác. */
+  inFile?: boolean
 }
 
 interface Existing {
@@ -162,13 +164,15 @@ function buildPoints(
       change,
       before: position,
       after: change === 'kept' ? position : (incoming ?? position),
+      inFile: true,
     }
   })
 
   // Còn lại trong items là tài sản chưa có trên hệ thống
   for (const code of items.keys()) {
     if (skipped.has(assetKey(type, code))) continue
-    points.push({ code, change: 'new', before: null, after: filePositions[code] ?? null })
+    const after = filePositions[code] ?? null
+    points.push({ code, change: 'new', before: null, after, inFile: true })
   }
   return points
 }
@@ -467,7 +471,24 @@ export function formatGeometry(wkt: string): string {
 
 const BOOLEAN_TEXT: Record<string, string> = { true: 'Có', false: 'Không' }
 
+const SOURCE_LABELS: Record<string, string> = {
+  verified: 'Đã xác minh',
+  inferred: 'Suy ra, chưa xác minh',
+}
+
 const FIELD_VALUE_LABELS: Record<string, Record<string, string>> = {
+  road_class: {
+    inter_commune: 'Đường liên xã',
+    inter_village: 'Đường liên thôn',
+  },
+  initial_status: {
+    normal: 'Đèn sáng bình thường',
+    out: 'Đèn tắt',
+  },
+  fixture_type: { led_road_lamp: 'Đèn LED chiếu sáng đường' },
+  power_source: { grid: 'Điện lưới' },
+  cabinet_source: SOURCE_LABELS,
+  feeder_source: SOURCE_LABELS,
   material: {
     reinforced_concrete: 'Bê tông cốt thép',
     wood: 'Gỗ',
