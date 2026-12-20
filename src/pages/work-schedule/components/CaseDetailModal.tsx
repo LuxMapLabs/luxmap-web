@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import {
+import { ChevronRight,
   X,
   Check,
   AlertTriangle,
@@ -73,6 +73,7 @@ import { RepairReportSummary } from './RepairReport'
 import { MaterialsLine } from './MaterialsLine'
 import { MaintenanceTargetList } from './MaintenanceTargetList'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
+import { PoleQuickViewModal } from './PoleQuickViewModal'
 import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
 import { evidenceCaption } from '../../../utils/work-schedule/evidenceLabel'
 import { luxAwaitingVerdict } from '../../../utils/work-schedule/luxVerdict'
@@ -162,6 +163,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
 }) => {
   const dispatch = useDispatch()
   const code = usePoleCode()
+  const [quickPoleId, setQuickPoleId] = useState<string | null>(null)
   // API phiếu/sự cố chỉ trả mã nội bộ của tủ, mạch: đổi sang mã external_ref để hiển thị
   const { cabinetCode, feederCode } = useAssetCodes()
   // Dữ liệu chi tiết lệnh công tác từ máy chủ
@@ -1171,13 +1173,16 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                     </div>
                     <div className="flex flex-wrap gap-2 max-h-28 overflow-y-auto pr-1 mt-0.5">
                       {displayPoles.map((pId) => (
-                        <span
+                        <button
                           key={pId}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-amber-300 text-amber-950 font-mono text-xs font-black rounded-xl shadow-2xs"
+                          type="button"
+                          onClick={() => setQuickPoleId(pId)}
+                          title="Xem thông tin cột"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 bg-white border border-amber-300 text-amber-950 font-mono text-xs font-black rounded-xl shadow-2xs cursor-pointer hover:bg-amber-100 hover:border-amber-500 focus-visible:ring-2 focus-visible:ring-amber-500"
                         >
-                          <span className="w-2 h-2 rounded-full bg-amber-500" />
                           {code(pId)}
-                        </span>
+                          <ChevronRight className="w-3.5 h-3.5 text-amber-600" />
+                        </button>
                       ))}
                       {displayPoles.length === 0 && (
                         <span className="text-xs text-amber-700 italic">
@@ -2432,6 +2437,14 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
         onPreviewGis={onPreviewGis}
         surveyConflicts={reviewConflicts}
       />
+
+      {quickPoleId && (
+        <PoleQuickViewModal
+          poleId={quickPoleId}
+          poleCode={code(quickPoleId)}
+          onClose={() => setQuickPoleId(null)}
+        />
+      )}
 
       {/* Modal Chỉnh Sửa Lịch Công Tác */}
       {onEditSchedule && (
