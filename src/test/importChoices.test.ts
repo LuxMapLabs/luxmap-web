@@ -3,6 +3,7 @@ import { assetHeaderKey } from '../utils/assets/workbookStyler'
 import { describe, expect, it } from 'vitest'
 import {
   FIELD_LABELS,
+  buildPolePoints,
   choicesOf,
   formatFieldValue,
   linkWarnings,
@@ -81,6 +82,11 @@ describe('FIELD_LABELS và formatFieldValue', () => {
     expect(formatFieldValue('cross_section_shape', 'square')).toBe('Vuông')
     expect(formatFieldValue('cross_section_shape', 'polygon')).toBe('Đa giác')
     expect(formatFieldValue('cross_section_shape', 'other')).toBe('Khác')
+    expect(formatFieldValue('cabinet_source', 'verified')).toBe('Đã xác minh')
+    expect(formatFieldValue('feeder_source', 'inferred')).toBe('Suy ra, chưa xác minh')
+    expect(formatFieldValue('road_class', 'inter_village')).toBe('Đường liên thôn')
+    expect(formatFieldValue('initial_status', 'out')).toBe('Đèn tắt')
+    expect(formatFieldValue('power_source', 'grid')).toBe('Điện lưới')
     expect(formatFieldValue('height_m', '8.5')).toBe('8.5')
     expect(formatFieldValue('material', null)).toBe('-')
     expect(formatFieldValue('material', '')).toBe('-')
@@ -172,6 +178,24 @@ describe('chọn từng dòng', () => {
     expect([...skippedKeys(data, { 'COT-2': 'SKIP_BRANCH' })]).toEqual([
       'pole:COT-2',
       'fixture:DEN-2',
+    ])
+  })
+})
+
+describe('buildPolePoints', () => {
+  it('marks only the poles that have a row in the file', () => {
+    const data = {
+      preview: {
+        items: [{ asset_type: 'pole', asset_code: 'P-1', status: 'UNCHANGED' }],
+        conflicts: [],
+      },
+      existingPoles: [{ external_ref: 'P-1' }, { external_ref: 'P-2' }],
+      file: { poles: {}, lampPole: {} },
+    } as unknown as Parameters<typeof buildPolePoints>[0]
+
+    expect(buildPolePoints(data, {}).map((p) => [p.code, p.inFile ?? false])).toEqual([
+      ['P-1', true],
+      ['P-2', false],
     ])
   })
 })

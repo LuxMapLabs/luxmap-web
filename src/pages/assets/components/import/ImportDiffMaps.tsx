@@ -46,6 +46,8 @@ const STYLE: Record<
 }
 
 const FEEDER_COLOR = '#7c3aed'
+const IN_FILE_COLOR = '#facc15'
+const IN_FILE_RING = `0 0 0 2.5px ${IN_FILE_COLOR}, 0 0 8px 3px rgba(250,204,21,0.7)`
 const CHANGES = Object.keys(STYLE) as Change[]
 
 function poleElement(
@@ -57,7 +59,7 @@ function poleElement(
   const { sphere, symbol, label } = STYLE[point.change]
   const size = point.change === 'unchanged' ? 17 : 24
   const element = document.createElement('div')
-  element.style.zIndex = selected ? '35' : '15'
+  element.style.zIndex = selected ? '35' : point.inFile ? '18' : '15'
   const button = document.createElement('button')
   button.type = 'button'
   button.title = `${point.code} · ${label}`
@@ -66,6 +68,7 @@ function poleElement(
   button.style.cssText = `display:block;position:relative;width:${size}px;height:${size}px;padding:0;border:0;background:none;cursor:pointer;`
   button.innerHTML = `
     <span style="position:absolute;inset:-4px;border-radius:9999px;background:${selected ? 'rgba(56,189,248,0.95)' : 'rgba(255,255,255,0.25)'};filter:blur(2.5px);"></span>
+    ${point.inFile ? `<span style="position:absolute;inset:-1px;border-radius:9999px;box-shadow:${IN_FILE_RING};"></span>` : ''}
     ${poleSphereSvg({ id: `import-${side}-${escapeHtml(point.code)}`, size, sphere })}
     <span style="position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;color:#fff;font:800 14px/1 sans-serif;text-shadow:0 1px 2px rgba(0,0,0,0.6);">${symbol}</span>`
   button.addEventListener('click', () => onSelect(assetKey('pole', point.code)))
@@ -86,6 +89,12 @@ function cabinetElement(point: AssetPoint, selected: boolean, onSelect: (key: st
   const wrap = element.firstElementChild as HTMLElement
   const { sphere, symbol, label } = STYLE[point.change]
   wrap.title = `Tủ ${point.code} · ${label}`
+  if (point.inFile) {
+    wrap.insertAdjacentHTML(
+      'beforeend',
+      `<span style="position:absolute;inset:-1px;border-radius:9px;box-shadow:${IN_FILE_RING};pointer-events:none;"></span>`
+    )
+  }
   if (symbol) {
     wrap.insertAdjacentHTML(
       'beforeend',
@@ -300,6 +309,16 @@ export const ImportDiffMaps: React.FC<ImportDiffMapsProps> = ({
             {STYLE[change].label}
           </span>
         ))}
+        {[...points, ...cabinets].some((point) => point.inFile) && (
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="h-3.5 w-3.5 rounded-full border-2"
+              style={{ borderColor: IN_FILE_COLOR }}
+            />
+            Có trong tệp
+          </span>
+        )}
         <span className="inline-flex items-center gap-1.5">
           <span
             aria-hidden="true"

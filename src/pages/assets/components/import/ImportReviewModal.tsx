@@ -251,7 +251,7 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
             <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
               <div className="order-2 space-y-3 p-4 lg:order-1 lg:w-[400px] lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-slate-100 dark:lg:border-slate-800">
                 {conflicts.length > 0 && (
-                  <div className="sticky top-0 z-10 -mx-4 -mt-4 flex items-center justify-between gap-3 border-b border-slate-100 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="sticky top-0 z-10 lg:-top-4 -mx-4 -mt-4 flex items-center justify-between gap-3 border-b border-slate-100 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900">
                     <span className="font-semibold">Chọn tất cả</span>
                     <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
                       {bulkOptions.map(({ label, active, apply }) => (
