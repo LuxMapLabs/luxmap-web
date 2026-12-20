@@ -62,6 +62,7 @@ export interface FaultItem {
     status_confidence?: number | null
     cluster_id?: string | null
     detected_at?: string | null
+    confirmed_at?: string | null
     updated_at?: string | null
     work_order_id?: string | null
     note?: string | null
@@ -139,6 +140,7 @@ export interface ReportedFault {
     status_confidence?: number | null
     cluster_id?: string | null
     detected_at?: string | null
+    confirmed_at?: string | null
     updated_at?: string | null
     work_order_id?: string | null
     note?: string | null
