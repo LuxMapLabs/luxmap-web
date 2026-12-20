@@ -1,4 +1,5 @@
 import React from 'react'
+import luxmapMark from '../../../../assets/images/luxmap-mark.svg'
 import type { FaultItem } from '../../../../types/faults/faults'
 import type { CitizenScreeningSource } from '../../../../types/statistics/citizen-screening'
 import { usePoleCode } from '../../../../hooks/assets/usePoleCode'
@@ -250,7 +251,7 @@ const StatList: React.FC<{ title: string; rows: StatRow[]; missing?: boolean }> 
           justifyContent: 'space-between',
           alignItems: 'baseline',
           gap: 8,
-          padding: '5px 0',
+          padding: '5px 4px 5px 0', // html2canvas cắt mất nửa chữ số nếu sát mép khối
           borderBottom: `1px solid ${C.border}`,
           fontSize: 11,
         }}
@@ -313,8 +314,11 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
       >
         {/* 1. Đầu trang + tóm tắt + tình trạng chiếu sáng */}
         <div data-pdf-block style={block}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <span style={{ fontSize: 13, fontWeight: 800, color: C.brand }}>LuxMap</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+              <img src={luxmapMark} alt="" width={23} height={26} />
+              <span style={{ fontSize: 15, fontWeight: 800, color: C.brand }}>LuxMap</span>
+            </span>
             <span style={{ fontSize: 10, color: C.muted }}>
               Xuất lúc {dateTimeVN.format(data.generatedAt)} (giờ Việt Nam)
             </span>
