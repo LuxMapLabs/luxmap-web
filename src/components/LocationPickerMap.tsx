@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
+import { createRoot } from 'react-dom/client'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useSelector } from 'react-redux'
@@ -22,8 +23,6 @@ import type { Geometry } from '../types/common/base'
 import { geometryToPolygons, polygonsToBbox } from '../utils/communeBoundary'
 import { Crosshair, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react'
 import { circleRing, isDrawableRadiusKm } from '../utils/gis-map/circleGeoJson'
-import { getCabinetSvgString } from '../utils/gis-map/markerUtils'
-import { escapeHtml } from '../utils/escapeHtml'
 
 export interface LocationPickerMapProps {
   lat: number
@@ -43,7 +42,7 @@ export interface LocationPickerMapProps {
   /** Bán kính (km): > 0 thì vẽ vòng nét đứt quanh ghim, 0 hoặc rỗng thì không vẽ. */
   radiusKm?: number
   /** Điểm tham chiếu chỉ để xem (vd tủ điện trong xã): không kéo được, bấm vào vẫn đặt ghim tại đó. */
-  references?: { id: string; label: string; lat: number; lng: number }[]
+  references?: { id: string; label: string; lat: number; lng: number; icon: React.ReactNode }[]
 }
 
 const BOUNDARY_SOURCE = 'picker-boundary-source'
@@ -307,15 +306,21 @@ export const LocationPickerMap: React.FC<LocationPickerMapProps> = ({
   useEffect(() => {
     const map = mapRef.current
     if (!map || !references?.length) return
+    const roots: ReturnType<typeof createRoot>[] = []
     const markers = references.map((point) => {
       const el = document.createElement('div')
       el.title = point.label
       el.setAttribute('aria-label', point.label)
-      // Cùng biểu tượng tủ điện với Bản đồ GIS.
-      el.innerHTML = getCabinetSvgString({ size: 26, uid: escapeHtml(`picker-${point.id}`) })
+      const root = createRoot(el)
+      root.render(point.icon)
+      roots.push(root)
       return new maplibregl.Marker({ element: el }).setLngLat([point.lng, point.lat]).addTo(map)
     })
-    return () => markers.forEach((m) => m.remove())
+    return () => {
+      markers.forEach((m) => m.remove())
+      // Gỡ React root sau khi render hiện tại xong để tránh cảnh báo unmount đồng bộ.
+      setTimeout(() => roots.forEach((r) => r.unmount()), 0)
+    }
   }, [references, createMarkerElement, readOnly, initialZoom, mapBounds])
 
   // Viền địa bàn: ranh giới thật của xã (chưa có thì khung bbox), căn bản đồ vừa viền.

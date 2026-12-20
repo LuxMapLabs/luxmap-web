@@ -14,6 +14,7 @@ import { isValidServerId } from '../../../utils/iot/iotRegistration'
 import { useCommuneBoundary } from '../../../hooks/gis-map/useCommuneBoundary'
 import { LocationPickerMap } from '../../../components/LocationPickerMap'
 import { Field, inputClass } from './IotBridgeModal'
+import { MarkerView } from './NodeCoverageMap'
 import {
   AssetModalError,
   AssetModalFooter,
@@ -104,6 +105,8 @@ export const IotServerFormModal: React.FC<{
             label: [c.cabinet_name, c.external_ref].filter(Boolean).join(' · ') || '-',
             lat: c.location?.lat,
             lng: c.location?.lng,
+            // Cùng biểu tượng "Tủ điện" với popup đăng ký node.
+            icon: <MarkerView kind="unknown" />,
           })).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng)),
     [cabinetsStatus, communeCabinets]
   )
