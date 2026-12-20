@@ -1,113 +1,360 @@
-import React, { useState } from 'react'
-import { Clock, Loader2, Moon, Sun, SunMoon } from 'lucide-react'
+import React, { useRef, useState } from 'react'
+import { Clock, Loader2 } from 'lucide-react'
 import { DEFAULT_AUTO_SCHEDULE, isClock, type IotAutoType } from '../../../utils/iot/iotCommand'
 import type { IotAutoSchedule } from '../../../types/iot/nodes'
 
+const DAY_MINUTES = 1440
+const STEP = 5
+const SIZE = 240
+const C = SIZE / 2
+const R = 88
+const RING = 14
+
+const toMinutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5))
+const wrap = (minutes: number) => ((minutes % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES
+const toClock = (minutes: number) => {
+  const m = wrap(minutes)
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+}
+const span = (from: number, to: number) => wrap(to - from)
+/** "6:30" → "06:30" để người gõ thiếu số 0 vẫn được nhận. */
+const padClock = (value: string) => (/^\d:\d\d$/.test(value) ? `0${value}` : value)
+/** Góc mới gần góc cũ nhất, để núm và cung quay đường ngắn qua mốc 0h thay vì vòng ngược cả đồng hồ. */
+const nearestTurn = (prevDeg: number, minutes: number) => {
+  const target = (minutes / DAY_MINUTES) * 360
+  const delta = ((((target - prevDeg) % 360) + 540) % 360) - 180
+  return prevDeg + delta
+}
+
+const point = (minutes: number, radius: number) => {
+  const a = (minutes / DAY_MINUTES) * 2 * Math.PI + Math.PI / 2
+  return { x: C + radius * Math.cos(a), y: C + radius * Math.sin(a) }
+}
+
+type Handle = 'start' | 'end'
+
 /**
- * Form cấu hình lệnh AUTO (POST /iot/nodes/{id}/command): chọn kiểu `scheduled` (Theo lịch) hoặc `full_time` (Cả ngày).
+ * Đồng hồ 24 giờ, 12h ở đỉnh, 0h ở đáy, chạy theo chiều kim đồng hồ. Cung đậm là khung giờ chạy AUTO.
+ * Kéo hai núm, bấm lên vòng hoặc dùng phím mũi tên để đổi giờ.
+ */
+const SensorWindowDial: React.FC<{
+  start: number
+  end: number
+  onChange: (handle: Handle, minutes: number) => void
+}> = ({ start, end, onChange }) => {
+  const svgRef = useRef<SVGSVGElement>(null)
+  const [dragging, setDragging] = useState<Handle | null>(null)
+  const [turns, setTurns] = useState({
+    start: (start / DAY_MINUTES) * 360,
+    end: (end / DAY_MINUTES) * 360,
+  })
+  const [seen, setSeen] = useState({ start, end })
+
+  // Giờ đổi (kéo hoặc gõ): xoay núm và cung theo đường ngắn nhất
+  if (seen.start !== start || seen.end !== end) {
+    setSeen({ start, end })
+    setTurns((prev) => ({ start: nearestTurn(prev.start, start), end: nearestTurn(prev.end, end) }))
+  }
+
+  const move = (handle: Handle, minutes: number) => {
+    const next = wrap(Math.round(minutes / STEP) * STEP)
+    if (next !== (handle === 'start' ? end : start)) onChange(handle, next)
+  }
+
+  const minutesAt = (e: React.PointerEvent) => {
+    const box = svgRef.current!.getBoundingClientRect()
+    const x = ((e.clientX - box.left) / box.width) * SIZE - C
+    const y = ((e.clientY - box.top) / box.height) * SIZE - C
+    const turn = (Math.atan2(y, x) - Math.PI / 2 + 4 * Math.PI) % (2 * Math.PI)
+    return (turn / (2 * Math.PI)) * DAY_MINUTES
+  }
+
+  const grab = (e: React.PointerEvent, handle: Handle) => {
+    e.preventDefault()
+    svgRef.current?.setPointerCapture(e.pointerId)
+    setDragging(handle)
+  }
+
+  // Bấm lên vòng: núm gần nhất trượt tới đó, giữ chuột thì kéo tiếp được
+  const onRingDown = (e: React.PointerEvent) => {
+    const at = minutesAt(e)
+    const dist = (m: number) => Math.min(span(m, at), span(at, m))
+    const handle: Handle = dist(start) <= dist(end) ? 'start' : 'end'
+    grab(e, handle)
+    move(handle, at)
+  }
+
+  const onKeyDown = (handle: Handle, value: number) => (e: React.KeyboardEvent) => {
+    const steps: Record<string, number> = {
+      ArrowUp: STEP,
+      ArrowRight: STEP,
+      ArrowDown: -STEP,
+      ArrowLeft: -STEP,
+      PageUp: 60,
+      PageDown: -60,
+    }
+    const delta = steps[e.key]
+    if (delta === undefined) return
+    e.preventDefault()
+    move(handle, value + delta)
+  }
+
+  const windowLength = span(start, end)
+
+  const knob = (handle: Handle, value: number) => {
+    const deg = turns[handle]
+    return (
+      <g
+        className="dial-anim"
+        style={{
+          transform: `rotate(${deg}deg)`,
+          transformOrigin: `${C}px ${C}px`,
+          transformBox: 'view-box',
+        }}
+      >
+        <g
+          role="slider"
+          tabIndex={0}
+          aria-label={handle === 'start' ? 'Kéo giờ bắt đầu AUTO' : 'Kéo giờ kết thúc AUTO'}
+          aria-valuemin={0}
+          aria-valuemax={DAY_MINUTES - 1}
+          aria-valuenow={value}
+          aria-valuetext={toClock(value)}
+          onPointerDown={(e) => grab(e, handle)}
+          onKeyDown={onKeyDown(handle, value)}
+          className={`dial-knob outline-none cursor-grab ${dragging === handle ? 'is-active cursor-grabbing' : ''}`}
+          style={{ animationDelay: handle === 'start' ? '240ms' : '320ms' }}
+        >
+          <circle cx={C} cy={C + R} r={21} className="dial-halo fill-sky-500/25" />
+          <circle
+            cx={C}
+            cy={C + R}
+            r={13}
+            strokeWidth={2.5}
+            className="fill-white dark:fill-slate-900 stroke-sky-500 drop-shadow-sm"
+          />
+          <text
+            x={C}
+            y={C + R}
+            textAnchor="middle"
+            dominantBaseline="central"
+            className="dial-anim fill-sky-700 dark:fill-sky-300 text-[9px] font-bold"
+            style={{
+              transform: `rotate(${-deg}deg)`,
+              transformOrigin: `${C}px ${C + R}px`,
+              transformBox: 'view-box',
+            }}
+          >
+            {handle === 'start' ? 'Từ' : 'Đến'}
+          </text>
+        </g>
+      </g>
+    )
+  }
+
+  return (
+    <div>
+      <div className="relative w-56 h-56 mx-auto">
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${SIZE} ${SIZE}`}
+          className={`w-full h-full touch-none select-none overflow-visible ${dragging ? 'dial-dragging' : ''}`}
+          onPointerMove={(e) => dragging && move(dragging, minutesAt(e))}
+          onPointerUp={() => setDragging(null)}
+          onPointerCancel={() => setDragging(null)}
+        >
+          {/* Vòng nền: 24 giờ */}
+          <circle
+            cx={C}
+            cy={C}
+            r={R}
+            fill="none"
+            strokeWidth={RING}
+            className="stroke-slate-100 dark:stroke-slate-800/80"
+          />
+          {/* Khung giờ chạy AUTO */}
+          <circle
+            cx={C}
+            cy={C}
+            r={R}
+            fill="none"
+            strokeWidth={RING}
+            strokeLinecap="round"
+            pathLength={DAY_MINUTES}
+            strokeDasharray={`${windowLength} ${DAY_MINUTES}`}
+            className="dial-anim dial-draw stroke-sky-500 dark:stroke-sky-500"
+            style={{
+              transform: `rotate(${turns.start + 90}deg)`,
+              transformOrigin: `${C}px ${C}px`,
+              transformBox: 'view-box',
+            }}
+          />
+          {/* Vùng bấm rộng hơn vòng cho dễ trúng */}
+          <circle
+            cx={C}
+            cy={C}
+            r={R}
+            fill="none"
+            stroke="transparent"
+            strokeWidth={RING + 20}
+            className="cursor-pointer"
+            onPointerDown={onRingDown}
+          />
+
+          {/* Mặt đồng hồ: vạch giờ và mốc 0 / 6 / 12 / 18 */}
+          {Array.from({ length: 24 }, (_, h) => {
+            const major = h % 6 === 0
+            const a = point(h * 60, R - RING / 2 - 6)
+            const b = point(h * 60, R - RING / 2 - (major ? 13 : 10))
+            return (
+              <line
+                key={h}
+                x1={a.x}
+                y1={a.y}
+                x2={b.x}
+                y2={b.y}
+                strokeWidth={major ? 2 : 1.5}
+                strokeLinecap="round"
+                className={
+                  major
+                    ? 'stroke-slate-400 dark:stroke-slate-500'
+                    : 'stroke-slate-300 dark:stroke-slate-600'
+                }
+              />
+            )
+          })}
+          {[0, 6, 12, 18].map((h) => {
+            const p = point(h * 60, R - RING / 2 - 23)
+            return (
+              <text
+                key={h}
+                x={p.x}
+                y={p.y}
+                textAnchor="middle"
+                dominantBaseline="central"
+                className="fill-slate-500 dark:fill-slate-400 text-[11px] font-semibold tabular-nums"
+              >
+                {h}
+              </text>
+            )
+          })}
+
+          {knob('start', start)}
+          {knob('end', end)}
+        </svg>
+
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center tabular-nums leading-tight">
+          <span className="text-xl font-bold text-slate-900 dark:text-slate-100">
+            {toClock(start)}
+          </span>
+          <span className="text-[11px] text-slate-400 dark:text-slate-500">đến</span>
+          <span className="text-xl font-bold text-slate-900 dark:text-slate-100">
+            {toClock(end)}
+          </span>
+        </div>
+      </div>
+      <p className="mt-1 text-center text-[11px] text-slate-500 dark:text-slate-400">
+        Kéo hai núm trên vòng hoặc gõ giờ bên dưới
+      </p>
+    </div>
+  )
+}
+
+/**
+ * Form lệnh AUTO (POST /iot/nodes/{id}/command): luôn gửi kiểu `scheduled`.
+ * Trong khung "Từ – Đến" node chạy AUTO theo cảm biến.
+ * "Từ" gửi thành `day_start`, "Đến" gửi thành `night_start`.
  */
 export const AutoScheduleForm: React.FC<{
   initial?: IotAutoSchedule | null
-  initialType?: IotAutoType
   sending: boolean
-  onSubmit: (auto: { type: IotAutoType; schedule?: { day_start: string; night_start: string } }) => void
+  onSubmit: (auto: {
+    type: IotAutoType
+    schedule?: { day_start: string; night_start: string }
+  }) => void
   onCancel?: () => void
-}> = ({ initial, initialType = 'scheduled', sending, onSubmit, onCancel }) => {
-  const [autoType, setAutoType] = useState<IotAutoType>(initialType)
-  const [dayStart, setDayStart] = useState(initial?.day_start || DEFAULT_AUTO_SCHEDULE.day_start)
-  const [nightStart, setNightStart] = useState(initial?.night_start || DEFAULT_AUTO_SCHEDULE.night_start)
+}> = ({ initial, sending, onSubmit, onCancel }) => {
+  const [from, setFrom] = useState(initial?.day_start || DEFAULT_AUTO_SCHEDULE.day_start)
+  const [to, setTo] = useState(initial?.night_start || DEFAULT_AUTO_SCHEDULE.night_start)
   const [error, setError] = useState<string | null>(null)
 
-  const handleSelectType = (nextType: IotAutoType) => {
-    setAutoType(nextType)
+  // Đồng hồ chỉ nhận giờ hợp lệ: đang gõ dở thì giữ giờ hợp lệ gần nhất
+  const [dial, setDial] = useState(() => ({
+    start: toMinutes(isClock(from) ? from : DEFAULT_AUTO_SCHEDULE.day_start),
+    end: toMinutes(isClock(to) ? to : DEFAULT_AUTO_SCHEDULE.night_start),
+  }))
+
+  const typeClock = (handle: Handle, raw: string) => {
+    if (handle === 'start') setFrom(raw)
+    else setTo(raw)
+    const value = padClock(raw)
+    if (isClock(value)) setDial((prev) => ({ ...prev, [handle]: toMinutes(value) }))
+  }
+
+  const tidy = (handle: Handle) => {
+    if (handle === 'start' && isClock(padClock(from))) setFrom(padClock(from))
+    if (handle === 'end' && isClock(padClock(to))) setTo(padClock(to))
+  }
+
+  const onDialChange = (handle: Handle, minutes: number) => {
     setError(null)
+    setDial((prev) => ({ ...prev, [handle]: minutes }))
+    if (handle === 'start') setFrom(toClock(minutes))
+    else setTo(toClock(minutes))
   }
 
   const submit = () => {
-    if (autoType === 'full_time') {
-      setError(null)
-      onSubmit({ type: 'full_time' })
-      return
-    }
+    const dayStart = padClock(from)
+    const nightStart = padClock(to)
     if (!isClock(dayStart) || !isClock(nightStart) || dayStart === nightStart) {
-      setError('Lịch AUTO cần hai giờ khác nhau theo định dạng HH:mm.')
+      setError('Nhập hai giờ khác nhau theo dạng HH:mm, ví dụ 06:00.')
       return
     }
     setError(null)
     onSubmit({ type: 'scheduled', schedule: { day_start: dayStart, night_start: nightStart } })
   }
 
+  const field = (handle: Handle, label: string, value: string) => (
+    <label
+      className={`flex-1 min-w-0 flex items-center gap-2 rounded-xl border bg-white dark:bg-slate-900 px-3 min-h-11 cursor-text transition-[border-color,box-shadow] focus-within:border-indigo-400 focus-within:ring-3 focus-within:ring-indigo-500/15 ${
+        error
+          ? 'border-rose-300 dark:border-rose-800'
+          : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+      }`}
+    >
+      <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">{label}</span>
+      <input
+        type="text"
+        inputMode="numeric"
+        placeholder="HH:mm"
+        maxLength={5}
+        aria-label={handle === 'start' ? 'Giờ bắt đầu AUTO' : 'Giờ kết thúc AUTO'}
+        aria-invalid={Boolean(error)}
+        value={value}
+        onChange={(e) => typeClock(handle, e.target.value)}
+        onBlur={() => tidy(handle)}
+        className="w-full min-w-0 bg-transparent text-slate-900 dark:text-slate-100 text-base font-semibold tabular-nums outline-none text-right"
+      />
+    </label>
+  )
+
   return (
     <div className="space-y-3">
-      <div
-        role="group"
-        aria-label="Kiểu AUTO"
-        className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800"
-      >
-        <button
-          type="button"
-          aria-pressed={autoType === 'scheduled'}
-          onClick={() => handleSelectType('scheduled')}
-          className={`min-h-10 inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-semibold cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500/40 outline-none ${
-            autoType === 'scheduled'
-              ? 'bg-white dark:bg-slate-950 text-indigo-700 dark:text-indigo-300 shadow-sm'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-          }`}
-        >
-          <Clock className="w-4 h-4 shrink-0" />
-          <span>Theo lịch</span>
-        </button>
-        <button
-          type="button"
-          aria-pressed={autoType === 'full_time'}
-          onClick={() => handleSelectType('full_time')}
-          className={`min-h-10 inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-semibold cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500/40 outline-none ${
-            autoType === 'full_time'
-              ? 'bg-white dark:bg-slate-950 text-indigo-700 dark:text-indigo-300 shadow-sm'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-          }`}
-        >
-          <SunMoon className="w-4 h-4 shrink-0" />
-          <span>Cả ngày</span>
-        </button>
+      <SensorWindowDial start={dial.start} end={dial.end} onChange={onDialChange} />
+
+      <div role="group" aria-label="Khung giờ chạy AUTO" className="flex items-center gap-2">
+        {field('start', 'Từ', from)}
+        {field('end', 'Đến', to)}
       </div>
 
-      {autoType === 'scheduled' ? (
-        <div className="grid grid-cols-2 gap-2">
-          <div className="flex items-center gap-2 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/20 px-2.5 py-1.5">
-            <Sun className="w-3.5 h-3.5 shrink-0 text-amber-800 dark:text-amber-300" />
-            <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 shrink-0">Ngày từ</span>
-            <input
-              type="text"
-              inputMode="numeric"
-              placeholder="HH:mm"
-              maxLength={5}
-              aria-label="Bắt đầu ban ngày"
-              value={dayStart}
-              onChange={(e) => setDayStart(e.target.value)}
-              className="w-full min-w-0 bg-transparent text-slate-800 dark:text-slate-100 text-sm font-mono outline-none text-right"
-            />
-          </div>
-          <div className="flex items-center gap-2 rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/60 dark:bg-indigo-950/20 px-2.5 py-1.5">
-            <Moon className="w-3.5 h-3.5 shrink-0 text-indigo-800 dark:text-indigo-300" />
-            <span className="text-[11px] font-semibold text-indigo-800 dark:text-indigo-300 shrink-0">Đêm từ</span>
-            <input
-              type="text"
-              inputMode="numeric"
-              placeholder="HH:mm"
-              maxLength={5}
-              aria-label="Bắt đầu ban đêm"
-              value={nightStart}
-              onChange={(e) => setNightStart(e.target.value)}
-              className="w-full min-w-0 bg-transparent text-slate-800 dark:text-slate-100 text-sm font-mono outline-none text-right"
-            />
-          </div>
-        </div>
-      ) : (
-        <p className="text-xs text-slate-500 dark:text-slate-400">Theo cảm biến ánh sáng, không theo giờ</p>
+      {error && (
+        <p
+          role="alert"
+          className="text-xs font-semibold text-rose-700 dark:text-rose-300 animate-in fade-in slide-in-from-top-1"
+        >
+          {error}
+        </p>
       )}
-
-      {error && <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">{error}</p>}
       <div className="grid grid-cols-2 gap-2">
         {onCancel && (
           <button
@@ -127,8 +374,8 @@ export const AutoScheduleForm: React.FC<{
             onCancel ? '' : 'col-span-2'
           }`}
         >
-          {sending && <Loader2 className="w-4 h-4 animate-spin" />}
-          {sending ? 'Đang gửi…' : 'Gửi AUTO'}
+          {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Clock className="w-4 h-4" />}
+          {sending ? 'Đang gửi…' : 'Xác nhận AUTO'}
         </button>
       </div>
     </div>

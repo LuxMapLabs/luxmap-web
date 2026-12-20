@@ -415,31 +415,13 @@ describe('Khung mạch điện: Bật / Tắt / AUTO gửi POST /iot/nodes/{node
     expect(iotAPI.getCommandHistory).toHaveBeenCalledWith('FDR-010', { page: 1, page_size: 20 })
     expect(screen.getByDisplayValue('05:45')).toBeInTheDocument()
     expect(screen.queryByDisplayValue('07:00')).not.toBeInTheDocument()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi AUTO' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận AUTO' }))
     await waitFor(() =>
       expect(iotAPI.sendCommand).toHaveBeenLastCalledWith('NODE-004', {
         mode: 'AUTO',
         command: null,
         auto_type: 'scheduled',
         auto_schedule: { day_start: '05:45', night_start: '17:50' },
-      })
-    )
-  })
-
-  it('gửi lệnh AUTO kiểu Cả ngày (full_time) không kèm auto_schedule', async () => {
-    vi.mocked(iotAPI.sendCommand).mockReset().mockResolvedValue({ node_id: 'NODE-004', command_id: 'c2' })
-    vi.mocked(iotAPI.getCommandHistory).mockResolvedValue({ items: [] })
-    setup('manager', { selectedPole: null, selectedFeeder: feeder('NODE-004') })
-
-    fireEvent.click(screen.getByRole('button', { name: 'Auto' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Lịch AUTO mạch FDR-010' })
-    fireEvent.click(within(dialog).getByRole('button', { name: /Cả ngày/ }))
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Gửi AUTO' }))
-    await waitFor(() =>
-      expect(iotAPI.sendCommand).toHaveBeenCalledWith('NODE-004', {
-        mode: 'AUTO',
-        command: null,
-        auto_type: 'full_time',
       })
     )
   })

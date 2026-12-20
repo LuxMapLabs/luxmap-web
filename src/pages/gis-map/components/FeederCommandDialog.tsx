@@ -11,7 +11,6 @@ export interface FeederCommandTarget {
   nodeId: string
   mode: FeederControlMode
   initial: IotAutoSchedule | null
-  initialType?: IotAutoType
   /** Tên mạch, mã hiển thị và số cột đúng như dòng mạch vừa bấm. */
   feederName?: string
   feederCode?: string
@@ -117,7 +116,6 @@ export const FeederCommandDialog: React.FC<{
           {target.mode === 'auto' ? (
             <AutoScheduleForm
               initial={target.initial}
-              initialType={target.initialType}
               sending={sending}
               onSubmit={(auto) => onSend(auto)}
               onCancel={close}
