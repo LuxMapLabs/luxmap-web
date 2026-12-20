@@ -19,6 +19,13 @@
     <progress id="communes-progress" value="1" max="1">1/1</progress>
 
     <section>
+      <h2>Số ngày chờ sửa đếm từ lúc duyệt sự cố · 20/12/2026</h2>
+      <p>Thẻ "Cần xử lý ngay" đếm và sắp theo <code>confirmed_at</code>; chưa duyệt thì theo lúc phát hiện. Cần backend trả
+      <code>confirmed_at</code> (merge trước; chưa có thì vẫn đếm như cũ). Ba test <code>loginRedirect</code> đang đỏ sẵn trên <code>dev</code>.
+      File: <code>dashboardDisplay.ts</code>, <code>UrgentFaultsCard.tsx</code>, <code>useSegmentDashboardData.ts</code>. Commit: <code>fix(dashboard): count fault waiting time from approval</code>.</p>
+    </section>
+
+    <section>
       <h2>Thẻ "Cần xử lý ngay" không cắt mất nhãn · 20/12/2026</h2>
       <p>Thẻ hẹp thì nhãn loại lỗi và dòng phụ xuống dòng, không bị bóp còn một chữ cái.
       File: <code>src/pages/dashboard/components/UrgentFaultsCard.tsx</code>. Commit: <code>fix(dashboard): keep the labels on urgent fault cards readable</code>.</p>

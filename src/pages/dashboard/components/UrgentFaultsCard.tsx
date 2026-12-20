@@ -7,6 +7,7 @@ import {
   getSeverityDisplay,
   getUrgentFaultDisplay,
   getWaitingDisplay,
+  waitingSince,
 } from '../../../utils/dashboard/dashboardDisplay'
 import { adminReportLabel, isAdminHandledFault } from '../../../utils/faults/adminReport'
 
@@ -72,7 +73,7 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
               code
             )
             const severity = getSeverityDisplay(fault.severity)
-            const waiting = getWaitingDisplay(fault.detected_at, now)
+            const waiting = getWaitingDisplay(waitingSince(fault), now)
             const isConfirmed = fault.fault_status === 'confirmed' && !fault.needs_inspection
             // Lỗi phần cứng / mất kết nối IoT: bấm mở chi tiết để liên hệ Admin, không tạo lịch
             const isAdminFault = isAdminHandledFault(fault)
@@ -131,7 +132,7 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
                   {waiting && (
                     <span
                       className={`shrink-0 text-xs ${waiting.isLong ? 'font-bold text-red-600' : 'text-slate-500'}`}
-                      title={`Phát hiện lúc ${new Date(fault.detected_at as string).toLocaleString('vi-VN')}`}
+                      title={`${fault.confirmed_at ? 'Duyệt' : 'Phát hiện'} lúc ${new Date(waitingSince(fault) as string).toLocaleString('vi-VN')}`}
                     >
                       {waiting.text}
                     </span>
