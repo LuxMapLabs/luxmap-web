@@ -1,6 +1,7 @@
 import apiClient from '../../config/apiClient'
+import { ALL_FAULT_DATA_SOURCES } from '../../constants/enums'
 import { SurveyNotReadyError, surveyApprovalBlockers } from '../../utils/work-schedule/surveyReport'
-import type { DataSource, SchedulingSuggestionKind, TaskKind, WorkOrderStatus } from '../../types/common/enums'
+import type { SchedulingSuggestionKind, TaskKind, WorkOrderStatus } from '../../types/common/enums'
 import type {
   WorkOrderDetail,
   WorkOrderItemPagedResult,
@@ -59,9 +60,6 @@ async function readAllPages<T>(url: string, params?: Record<string, string>): Pr
   }
 }
 
-/** Backend mặc định chỉ trả `field`; ô chọn cột hiện mọi nguồn nên gợi ý tuyến cũng phải đủ các nguồn */
-const ALL_DATA_SOURCES: DataSource[] = ['field', 'public_imagery', 'calibration_rig', 'simulated']
-
 export const workScheduleAPI = {
   /**
    * Các cột đang chờ được lên lịch (chưa nằm trong phiếu nào, không bị chặn), cho ô chọn tuyến của form Tạo sự vụ
@@ -70,7 +68,8 @@ export const workScheduleAPI = {
     const { items } = await readAllPages<SchedulingSuggestionItem>('/work-orders/suggestions/items', {
       kind,
       state: 'ready',
-      data_source: ALL_DATA_SOURCES.join(','),
+      // Backend mặc định chỉ trả `field`; ô chọn cột hiện mọi nguồn nên gợi ý tuyến cũng phải đủ
+      data_source: ALL_FAULT_DATA_SOURCES,
     })
     return items
   },
