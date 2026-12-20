@@ -120,7 +120,7 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
     return []
   }, [selectedSegmentId, mapSegments, currentSegment])
 
-  // Đổi tuyến chỉ để tô sáng tuyến trên bản đồ; tên và mã tủ do người dùng tự nhập
+  // Tuyến được tô sáng trên bản đồ và lưu làm tuyến đặt tủ; tên và mã tủ do người dùng tự nhập
   const handleSegmentChange = (newSegmentId: string) => {
     setSelectedSegmentId(newSegmentId)
     setErrorMsg(null)
@@ -274,6 +274,7 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
         cabinet_name: trimmedName,
         commune_id: activeCommuneId || null,
         commune_name: resolvedCommuneName,
+        segment_id: selectedSegmentId || null,
         data_source: 'field',
         location: {
           lat: parsedLat,
@@ -318,7 +319,7 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
                 <div className="flex items-center justify-between border-b border-purple-200/60 dark:border-purple-900/40 pb-2">
                   <div className="flex items-center gap-2 font-bold text-purple-950 dark:text-purple-200 text-xs">
                     <Route className="w-4 h-4 text-purple-700 dark:text-purple-400 drop-shadow-2xs" />
-                    <span>1. Lọc nhanh tuyến đường trên bản đồ (tùy chọn):</span>
+                    <span>1. Tuyến đường đặt tủ (tùy chọn):</span>
                   </div>
                 </div>
 
@@ -329,7 +330,7 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
                     className="w-full p-2 bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800 rounded-xl font-bold text-xs cursor-pointer shadow-2xs transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-600 text-slate-900 dark:text-slate-100"
                   >
                     <option value="" className="text-slate-400 font-normal">
-                      -- Không chọn (Xem toàn bộ mạng lưới) --
+                      -- Không gắn tuyến (Xem toàn bộ mạng lưới) --
                     </option>
                     {segmentList.map((seg) => (
                       <option key={seg.segment_id || ''} value={seg.segment_id || ''} className="text-slate-900 dark:text-slate-100">
@@ -338,7 +339,7 @@ export const AddCabinetModal: React.FC<AddCabinetModalProps> = ({
                     ))}
                   </select>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 italic">
-                    💡 Chọn tuyến đường để tô sáng trên bản đồ; hoặc nhấp chuột lên bản đồ để thêm tủ điện tự do.
+                    💡 Tuyến đã chọn được lưu cho các tủ thêm bên dưới, giúp gợi ý tủ khi thêm cột. Vị trí tủ chọn trên bản đồ.
                   </p>
                 </div>
               </div>

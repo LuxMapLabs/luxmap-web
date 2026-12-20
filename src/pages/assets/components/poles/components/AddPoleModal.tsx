@@ -48,6 +48,7 @@ import type { PoleListItem } from '../../../../../types/assets/poles'
 import type { SegmentListItem } from '../../../../../types/assets/segments'
 import type { CabinetListItem } from '../../../../../types/assets/cabinets'
 import { CabinetSearchSelect } from '../../common/CabinetSearchSelect'
+import { suggestCabinet } from '../../../../../utils/suggestCabinet'
 import { OpsSelect } from '../../../../../components/ops/OpsSelect'
 import { CollapsibleMapLegend } from '../../../../../components/CollapsibleMapLegend'
 import { findByIdOrRef } from '../../../../../utils/assets/findByIdOrRef'
@@ -318,11 +319,18 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
   const existingPolesGeoJSONRef = useRef(existingPolesGeoJSON)
   existingPolesGeoJSONRef.current = existingPolesGeoJSON
 
-  // Toàn bộ tủ điện trong địa bàn Manager đang quản lý
-  const availableCabinetsOnSegment = useMemo(() => {
-    if (!availableCabinets) return []
-    return availableCabinets
-  }, [availableCabinets])
+  // Toàn bộ tủ điện trong địa bàn Manager đang quản lý, tủ liên quan tới tuyến đang chọn đứng trước
+  const cabinetSuggestion = useMemo(
+    () => suggestCabinet(selectedSegmentId, availableCabinets ?? [], allPoles, allFeeders ?? []),
+    [selectedSegmentId, availableCabinets, allPoles, allFeeders]
+  )
+  const availableCabinetsOnSegment = cabinetSuggestion.sorted
+
+  const getCabinetBadge = (cabinet: CabinetListItem) => {
+    const poleCount = cabinetSuggestion.poleCounts.get(cabinet.cabinet_id ?? '')
+    if (poleCount) return `${poleCount} cột trên tuyến`
+    return selectedSegmentId && cabinet.segment_id === selectedSegmentId ? 'Đặt trên tuyến' : null
+  }
 
   const currentCabinet = findByIdOrRef(availableCabinetsOnSegment, (c) => c.cabinet_id, selectedCabinetId)
 
@@ -423,10 +431,12 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
   existingPolesOnSegmentRef.current = existingPolesOnSegment
   const lastMarkerDragEndRef = useRef(0)
 
-  // Handle segment change: reset cabinet selection
+  // Đổi tuyến: chọn sẵn tủ và mạch gợi ý cho tuyến mới, người dùng vẫn đổi được
   const handleSegmentChange = (newSegmentId: string) => {
     setSelectedSegmentId(newSegmentId)
-    setSelectedCabinetId('')
+    const suggestion = suggestCabinet(newSegmentId, availableCabinets ?? [], allPoles, allFeeders ?? [])
+    setSelectedCabinetId(suggestion.cabinetId)
+    setSelectedFeederId(suggestion.feederId)
     setErrorMsg(null)
     setBends([])
   }
@@ -1588,6 +1598,7 @@ export const AddPoleModal: React.FC<AddPoleModalProps> = ({
                       accentColor="indigo"
                       allowClear={true}
                       getId={(c) => c.cabinet_id || c.external_ref || ''}
+                      getOptionBadge={getCabinetBadge}
                     />
                   </div>
 

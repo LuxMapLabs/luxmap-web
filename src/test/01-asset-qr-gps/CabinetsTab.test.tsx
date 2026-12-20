@@ -624,7 +624,7 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
       expect(failedState.cabinets[0].external_ref).toBe('CAB-TL01')
     })
 
-    it('EditCabinetModal render dropdown Lọc nhanh tuyến đường trên bản đồ với tùy chọn rỗng mặc định', () => {
+    it('EditCabinetModal có ô tuyến đặt tủ, mặc định để trống, và lưu tuyến đã chọn', () => {
       const store = configureStore({ reducer: rootReducer })
       const mockSave = vi.fn()
       const mockClose = vi.fn()
@@ -641,9 +641,16 @@ describe('CabinetsTab & Cabinet Components Test Suite (Task 2)', () => {
         </Provider>
       )
 
-      expect(screen.getByText('Lọc nhanh tuyến đường trên bản đồ (tùy chọn):')).toBeInTheDocument()
-      expect(screen.getByText('-- Không chọn (Xem toàn bộ mạng lưới) --')).toBeInTheDocument()
+      expect(screen.getByText('Tuyến đường đặt tủ (tùy chọn):')).toBeInTheDocument()
       expect(screen.getByText(/💡 Kéo ghim ⚡ hoặc nhấp chuột lên bản đồ/i)).toBeInTheDocument()
+
+      const roadSelect = screen.getByRole('option', { name: '-- Không gắn tuyến (Xem toàn bộ mạng lưới) --' })
+        .closest('select') as HTMLSelectElement
+      expect(roadSelect.value).toBe('')
+      fireEvent.change(roadSelect, { target: { value: mockSegment.segment_id } })
+      fireEvent.submit(roadSelect.closest('form') as HTMLFormElement)
+
+      expect(mockSave).toHaveBeenCalledWith(expect.objectContaining({ segment_id: mockSegment.segment_id }))
     })
 
     it('AddCabinetModal không còn trường Ngày vận hành và cho phép thêm tủ điện mà không bắt buộc chọn tuyến đường', () => {
