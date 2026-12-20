@@ -33,6 +33,10 @@ export interface IotBridgeState {
   feeders: FeederListItem[]
   nodeAssetsStatus: IotLoadStatus
   nodeAssetsError: string | null
+  /** Tủ điện của xã đang chọn trong popup server (để thấy tủ nằm đâu khi đặt ghim). */
+  communeCabinets: CabinetListItem[]
+  communeCabinetsId: string
+  communeCabinetsStatus: IotLoadStatus
   serverSubmit: IotSubmitStatus
   serverSubmitError: string | null
   nodeSubmit: IotSubmitStatus
@@ -69,6 +73,9 @@ const initialState: IotBridgeState = {
   feeders: [],
   nodeAssetsStatus: 'idle',
   nodeAssetsError: null,
+  communeCabinets: [],
+  communeCabinetsId: '',
+  communeCabinetsStatus: 'idle',
   serverSubmit: 'idle',
   serverSubmitError: null,
   nodeSubmit: 'idle',
@@ -149,6 +156,20 @@ const iotBridgeSlice = createSlice({
     fetchNodeAssetsFailure: (state, action: PayloadAction<string>) => {
       state.nodeAssetsStatus = 'error'
       state.nodeAssetsError = action.payload
+    },
+
+    // ---- 3. Tủ điện theo xã ----
+    fetchCommuneCabinetsRequest: (state, action: PayloadAction<string>) => {
+      state.communeCabinetsId = action.payload
+      state.communeCabinetsStatus = 'loading'
+      state.communeCabinets = []
+    },
+    fetchCommuneCabinetsSuccess: (state, action: PayloadAction<CabinetListItem[]>) => {
+      state.communeCabinetsStatus = 'ready'
+      state.communeCabinets = action.payload
+    },
+    fetchCommuneCabinetsFailure: (state) => {
+      state.communeCabinetsStatus = 'error'
     },
 
     // ---- 4. Server submit (register + update location) ----
@@ -348,6 +369,9 @@ export const {
   fetchNodeAssetsRequest,
   fetchNodeAssetsSuccess,
   fetchNodeAssetsFailure,
+  fetchCommuneCabinetsRequest,
+  fetchCommuneCabinetsSuccess,
+  fetchCommuneCabinetsFailure,
   registerServerRequest,
   updateServerLocationRequest,
   serverSubmitSuccess,

@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import iotAPI from './iotAPI'
 import { communeAPI } from '../communes/communeAPI'
 import { assetAPI } from '../assets/assetAPI'
+import { fetchAllPages } from '../assets/fetchAllPages'
 import { apiErrorMessage, nodeDeleteErrorMessage } from '../../utils/iot/apiError'
 import { saveWorkbookFile } from '../../utils/assets/workbookStyler'
 import { styleIotNodeWorkbook } from '../../utils/iot/nodeWorkbookStyler'
@@ -21,7 +22,7 @@ import type {
   UpdateNodeRequest,
 } from '../../types/iot/nodes'
 import type { CommuneItemPagedResult } from '../../types/admin/communes'
-import type { CabinetListItemPagedResult } from '../../types/assets/cabinets'
+import type { CabinetListItem, CabinetListItemPagedResult } from '../../types/assets/cabinets'
 import type { FeederListItemPagedResult } from '../../types/assets/feeders'
 import {
   fetchBridgeRequest,
@@ -35,6 +36,9 @@ import {
   fetchNodeAssetsRequest,
   fetchNodeAssetsSuccess,
   fetchNodeAssetsFailure,
+  fetchCommuneCabinetsRequest,
+  fetchCommuneCabinetsSuccess,
+  fetchCommuneCabinetsFailure,
   registerServerRequest,
   updateServerLocationRequest,
   serverSubmitSuccess,
@@ -144,6 +148,19 @@ function* handleFetchNodeAssets() {
     )
   } catch (err: unknown) {
     yield put(fetchNodeAssetsFailure(apiErrorMessage(err, 'Không đọc được danh sách tủ điện / mạch.')))
+  }
+}
+
+// ---- 3. Tủ điện theo xã ----
+// Lỗi không toast: popup tự ghi một dòng, việc đăng ký server không phụ thuộc danh sách này.
+function* handleFetchCommuneCabinets(action: PayloadAction<string>) {
+  try {
+    const cabinets: CabinetListItem[] = yield* fetchAllPages<CabinetListItem>((params) =>
+      assetAPI.getCabinets({ ...params, commune_id: [action.payload] })
+    )
+    yield put(fetchCommuneCabinetsSuccess(cabinets))
+  } catch {
+    yield put(fetchCommuneCabinetsFailure())
   }
 }
 
@@ -348,6 +365,7 @@ export function* iotBridgeSaga() {
     takeLatest(fetchBridgeRequest.type, handleFetchBridge),
     takeLatest(pollBridgeRequest.type, handlePollBridge),
     takeLatest(fetchNodeAssetsRequest.type, handleFetchNodeAssets),
+    takeLatest(fetchCommuneCabinetsRequest.type, handleFetchCommuneCabinets),
     takeEvery(registerServerRequest.type, handleRegisterServer),
     takeEvery(updateServerLocationRequest.type, handleUpdateServerLocation),
     takeEvery(registerNodeRequest.type, handleRegisterNode),

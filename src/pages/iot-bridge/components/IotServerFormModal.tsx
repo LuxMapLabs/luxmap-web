@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { CheckCircle2, Globe, MapPin, RadioTower, Server } from 'lucide-react'
 import type { AppDispatch, RootState } from '../../../redux/store'
 import {
+  fetchCommuneCabinetsRequest,
   registerServerRequest,
   resetServerSubmit,
   updateServerLocationRequest,
@@ -84,6 +85,28 @@ export const IotServerFormModal: React.FC<{
       onSaved()
     }
   }, [serverSubmit, onSaved])
+
+  useEffect(() => {
+    if (communeId) dispatch(fetchCommuneCabinetsRequest(communeId))
+  }, [dispatch, communeId])
+
+  const { communeCabinets, communeCabinetsId, communeCabinetsStatus } = useSelector(
+    (state: RootState) => state.iotBridge
+  )
+  // Chỉ nhận dữ liệu đúng xã đang chọn: không để tủ của xã cũ hiện dù chỉ một nhịp.
+  const cabinetsStatus = communeCabinetsId === communeId ? communeCabinetsStatus : 'loading'
+  const cabinetPoints = useMemo(
+    () =>
+      cabinetsStatus !== 'ready'
+        ? []
+        : communeCabinets.map((c) => ({
+            id: c.cabinet_id || '',
+            label: [c.cabinet_name, c.external_ref].filter(Boolean).join(' · ') || '-',
+            lat: c.location?.lat,
+            lng: c.location?.lng,
+          })).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng)),
+    [cabinetsStatus, communeCabinets]
+  )
 
   const commune = communes.find((c) => c.commune_id === communeId)
   const communeBoundary = useCommuneBoundary(communeId || null)
@@ -232,6 +255,7 @@ export const IotServerFormModal: React.FC<{
                 boundaryGeometry={communeBoundary}
                 unpicked={!picked}
                 radiusKm={radiusValid ? radiusKm : 0}
+                references={cabinetPoints}
                 onChange={(coords) => setPicked(coords)}
               />
             ) : (

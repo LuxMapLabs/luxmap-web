@@ -6,6 +6,7 @@ import iotBridgeReducer from '../../feature/iot/iotBridgeSlice'
 import mapReducer, { fetchCommuneBoundariesSuccess } from '../../feature/map/mapSlice'
 import iotBridgeSaga from '../../feature/iot/iotBridgeSaga'
 import iotAPI from '../../feature/iot/iotAPI'
+import { assetAPI } from '../../feature/assets/assetAPI'
 import { communeAPI } from '../../feature/communes/communeAPI'
 import { makeSagaStore, renderWithSagaStore, type SagaStore } from '../utils/sagaStore'
 
@@ -21,6 +22,10 @@ vi.mock('../../feature/iot/iotAPI', () => ({
   },
 }))
 
+vi.mock('../../feature/assets/assetAPI', () => ({
+  assetAPI: { getCabinets: vi.fn() },
+}))
+
 vi.mock('../../feature/communes/communeAPI', () => ({
   communeAPI: {
     getCommunes: vi.fn(),
@@ -34,17 +39,20 @@ vi.mock('../../components/LocationPickerMap', () => ({
     boundary,
     boundaryGeometry,
     unpicked,
+    references,
   }: {
     onChange?: (c: { lat: number; lng: number }) => void
     boundary?: { min_lng?: number } | null
     boundaryGeometry?: { type?: string } | null
     unpicked?: boolean
+    references?: { id: string; label: string }[]
   }) => (
     <button
       type="button"
       data-boundary-min-lng={boundary?.min_lng ?? ''}
       data-boundary-geometry={boundaryGeometry?.type ?? ''}
       data-unpicked={String(Boolean(unpicked))}
+      data-references={(references ?? []).map((r) => r.label).join('|')}
       onClick={() => onChange?.({ lat: 10.97, lng: 106.5 })}
     >
       Ghim trên bản đồ
@@ -54,6 +62,7 @@ vi.mock('../../components/LocationPickerMap', () => ({
 
 const api = vi.mocked(iotAPI)
 const communesApi = vi.mocked(communeAPI)
+const assetsApi = vi.mocked(assetAPI)
 
 const communes = [
   {
@@ -78,6 +87,7 @@ describe('IotServerFormModal', () => {
     api.getServers.mockResolvedValue([])
     api.getNodes.mockResolvedValue({ page: 1, page_size: 200, total: 0, items: [] })
     communesApi.getCommunes.mockResolvedValue({ page: 1, page_size: 200, total: 0, items: [] } as never)
+    assetsApi.getCabinets.mockResolvedValue({ page: 1, page_size: 200, total: 0, items: [] })
   })
 
   const submitButton = () => screen.getByRole('button', { name: /Đăng ký server/ })
@@ -110,6 +120,37 @@ describe('IotServerFormModal', () => {
 
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'COM-002' } })
     expect(screen.getByText('Ghim trên bản đồ')).toHaveAttribute('data-boundary-min-lng', '')
+  })
+
+  it('shows the cabinets of the chosen commune and drops them when the commune changes', async () => {
+    assetsApi.getCabinets.mockImplementation(async (params) => ({
+      items:
+        params?.commune_id?.[0] === 'COM-001'
+          ? [{ cabinet_id: 'CAB-001', cabinet_name: 'Tủ chợ', external_ref: 'TD-01', location: { lat: 10.9, lng: 106.4 } } as never]
+          : [],
+    }))
+    renderWithStore(<IotServerFormModal server={null} communes={communes} communeStatus="ready" onClose={vi.fn()} onSaved={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'COM-001' } })
+    await waitFor(() =>
+      expect(screen.getByText('Ghim trên bản đồ')).toHaveAttribute('data-references', 'Tủ chợ · TD-01')
+    )
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'COM-002' } })
+    expect(screen.getByText('Ghim trên bản đồ')).toHaveAttribute('data-references', '')
+  })
+
+  it('still registers a server when the cabinets cannot be loaded', async () => {
+    assetsApi.getCabinets.mockRejectedValue(new Error('500'))
+    api.registerServer.mockResolvedValue({ server_id: 'iot-server-01' })
+    renderWithStore(<IotServerFormModal server={null} communes={communes} communeStatus="ready" onClose={vi.fn()} onSaved={vi.fn()} />)
+    fireEvent.change(screen.getByPlaceholderText('iot-server-01'), { target: { value: 'iot-server-01' } })
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'COM-001' } })
+    await waitFor(() => expect(assetsApi.getCabinets).toHaveBeenCalled())
+
+    fireEvent.click(screen.getByText('Ghim trên bản đồ'))
+    fireEvent.click(submitButton())
+    await waitFor(() => expect(api.registerServer).toHaveBeenCalled())
   })
 
   it('passes the real commune polygon to the map when it is loaded', () => {
