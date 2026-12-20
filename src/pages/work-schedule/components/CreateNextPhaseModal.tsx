@@ -8,6 +8,8 @@ import type { TaskKind } from '../../../types/common/enums'
 import type { WorkOrderAssignee, WorkOrderFaultDetail } from '../../../types/workorders/orders'
 import { formatSegmentDisplay } from '../../../utils/work-schedule/workScheduleUtils'
 import { OpsSelect } from '../../../components/ops/OpsSelect'
+import { PHASE_ICON_CLASSES } from './phaseOptionIcons'
+import { nameInitials } from './nameInitials'
 import { LateNightScheduleWarning } from './LateNightScheduleWarning'
 
 interface CreateNextPhaseModalProps {
@@ -260,7 +262,11 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
               <OpsSelect
                 value={assigneeId}
                 onChange={(val) => setAssigneeId(val)}
-                icon={<User className="w-3.5 h-3.5" />}
+                icon={
+                nameInitials(assignees.find((a) => a.user_id === assigneeId)?.full_name || '') || (
+                  <User className="w-3.5 h-3.5" />
+                )
+              }
                 headerLabel="Kỹ sư hiện trường"
                 headerBadge={`${assignees.length} kỹ sư`}
                 ariaLabel="Kỹ sư hiện trường phụ trách giai đoạn này"
@@ -280,7 +286,8 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
                         value: a.user_id || '',
                         label: a.full_name || a.user_id || '',
                         nativeLabel: a.full_name || a.user_id || '',
-                        dotColor: 'bg-blue-500',
+                        icon: nameInitials(a.full_name || ''),
+                        iconClassName: `${PHASE_ICON_CLASSES[targetNextPhaseType]} rounded-full!`,
                       }))
                 }
               />
