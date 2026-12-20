@@ -246,7 +246,7 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
       index={3}
       className="h-full relative z-20"
       title="Tổng hợp sự cố vận hành"
-      description="Tổng hợp từ xe quét AI, khảo sát, cảm biến IoT và người dân quét QR"
+      description="Tổng hợp từ khảo sát, kỹ sư, cảm biến IoT và người dân quét QR"
       actions={
         activeTab !== 'unknown' && <div className="flex flex-wrap items-center gap-2.5">
           <OpsSelect
@@ -379,8 +379,8 @@ export const FaultsTableCard: React.FC<FaultsTableCardProps> = ({
                     : sourceChannel.includes('iot')
                     ? '⚡ Cảm biến IoT'
                     : sourceChannel.includes('field')
-                    ? '📋 Khảo sát hiện trường'
-                    : '🤖 Xe quét AI'
+                    ? '📋 Kỹ sư báo'
+                    : '🤖 Khảo sát AI'
 
                   const rawNote = (fault.note || fault.review_note || '').trim()
                   const iotMatch = rawNote.match(/Thiết bị\s+(NODE-[\w-]+)\s+ở tủ\s+(CAB-[\w-]+)/i)

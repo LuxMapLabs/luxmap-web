@@ -59,15 +59,15 @@ const getSourceChannelInfo = (channel?: string | null) => {
       bg: 'bg-purple-50 text-purple-700 border-purple-200/80',
     }
   }
-  if (str.includes('ai') || str.includes('dashcam') || str.includes('camera')) {
+  if (str === 'cv' || str.includes('ai') || str.includes('dashcam') || str.includes('camera')) {
     return {
-      label: 'Camera AI quét tự động',
+      label: 'Khảo sát AI',
       icon: <Bot className="w-3.5 h-3.5 text-sky-600" />,
       bg: 'bg-sky-50 text-sky-700 border-sky-200/80',
     }
   }
   return {
-    label: 'Khảo sát hiện trường',
+    label: 'Kỹ sư báo',
     icon: <ClipboardList className="w-3.5 h-3.5 text-amber-600" />,
     bg: 'bg-amber-50 text-amber-700 border-amber-200/80',
   }

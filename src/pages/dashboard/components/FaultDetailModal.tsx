@@ -179,11 +179,11 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
     </span>
   ) : sourceChannel.includes('field') ? (
     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
-      📋 Khảo sát hiện trường
+      📋 Kỹ sư báo
     </span>
   ) : (
     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
-      🤖 Xe quét AI
+      🤖 Khảo sát AI
     </span>
   )
 
