@@ -11,7 +11,6 @@ export interface FeederCommandTarget {
   nodeId: string
   mode: FeederControlMode
   initial: IotAutoSchedule | null
-  initialType?: IotAutoType
   /** Tên mạch, mã hiển thị và số cột đúng như dòng mạch vừa bấm. */
   feederName?: string
   feederCode?: string
@@ -70,7 +69,7 @@ export const FeederCommandDialog: React.FC<{
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
+      className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn"
       onMouseDown={(e) => e.target === e.currentTarget && close()}
     >
       <div
@@ -81,7 +80,7 @@ export const FeederCommandDialog: React.FC<{
             ? `Lịch AUTO mạch ${target.feederId}`
             : `Xác nhận ${target.mode === 'on' ? 'bật' : 'tắt'} mạch ${target.feederId}`
         }
-        className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800"
+        className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 animate-scaleUp"
       >
         <div className="flex items-start gap-3 p-4 pb-3">
           <span className={`w-10 h-10 rounded-xl grid place-items-center shrink-0 ${ui.tile}`}>
@@ -117,7 +116,6 @@ export const FeederCommandDialog: React.FC<{
           {target.mode === 'auto' ? (
             <AutoScheduleForm
               initial={target.initial}
-              initialType={target.initialType}
               sending={sending}
               onSubmit={(auto) => onSend(auto)}
               onCancel={close}
