@@ -20,7 +20,9 @@ import type {
   PolePhotoItem,
   PolePhotoDecisionRequest,
   AutoDispatchPreview,
+  SchedulingSuggestionItem,
 } from '../../types/workorders/orders'
+import type { SchedulingSuggestionKind } from '../../types/common/enums'
 import { fetchFaultsList, fetchSegmentsList } from '../dashboard/dashboardAPI'
 import type { SurveyRecurringItemPagedResult } from '../../types/survey-schedules/recurring'
 
@@ -69,6 +71,8 @@ import {
   fetchBusyGpsPolesFailure,
   fetchNoStatusPolesRequest,
   fetchNoStatusPolesSuccess,
+  fetchSuggestedSegmentsRequest,
+  fetchSuggestedSegmentsSuccess,
   clearEditedGpsLocations,
   createWorkOrderRequest,
   createWorkOrderSuccess,
@@ -960,6 +964,17 @@ function* handleFetchNoStatusPoles(action: PayloadAction<{ segmentId: string; bb
   }
 }
 
+function* handleFetchSuggestedSegments(action: PayloadAction<SchedulingSuggestionKind>) {
+  const kind = action.payload
+  try {
+    const items: SchedulingSuggestionItem[] = yield call(workScheduleAPI.getReadySuggestionItems, kind)
+    const segmentIds = items.map((item) => item.segment_id).filter((id): id is string => Boolean(id))
+    yield put(fetchSuggestedSegmentsSuccess({ kind, segmentIds }))
+  } catch {
+    // Chỉ là gợi ý chọn sẵn tuyến: lỗi thì form giữ tuyến mặc định, không chặn việc tạo phiếu
+  }
+}
+
 function* handleFetchBusyGpsPoles(action: PayloadAction<string>) {
   const segmentId = action.payload
   try {
@@ -1525,6 +1540,7 @@ export default function* workScheduleSaga() {
     takeLatest(fetchAssigneesRequest.type, handleFetchAssignees),
     takeLatest(fetchBusyGpsPolesRequest.type, handleFetchBusyGpsPoles),
     takeLatest(fetchNoStatusPolesRequest.type, handleFetchNoStatusPoles),
+    takeLatest(fetchSuggestedSegmentsRequest.type, handleFetchSuggestedSegments),
     takeLatest(createWorkOrderRequest.type, handleCreateWorkOrder),
     takeLatest(patchWorkOrderRequest.type, handlePatchWorkOrder),
     takeLatest(followUpWorkOrderRequest.type, handleFollowUpWorkOrder),
