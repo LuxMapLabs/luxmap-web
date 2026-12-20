@@ -10,6 +10,7 @@ import iotMonitorReducer from '../../feature/iot/iotMonitorSlice'
 import { toast } from 'sonner'
 import * as dashboardAPI from '../../feature/dashboard/dashboardAPI'
 import iotAPI from '../../feature/iot/iotAPI'
+import faultAPI from '../../feature/faults/faultAPI'
 import { mapAPI } from '../../feature/map/mapAPI'
 import {
   CITIZEN_SCREENING_REFRESH_MS,
@@ -54,6 +55,7 @@ vi.mock('../../pages/work-schedule/components/CreateScheduleDialog', () => ({
     </div>
   ),
 }))
+vi.mock('../../feature/faults/faultAPI', () => ({ default: { getFaults: vi.fn() }, faultAPI: {} }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }))
 // JSDOM không có kích thước thật cho biểu đồ; giữ nguyên trang, thẻ QR, bộ lọc và Saga.
 vi.mock('recharts', async (importOriginal) => ({
@@ -367,6 +369,101 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     expect(['1', '2', '3', '4', '5', '6', '7'].map((n) => stateOf(`POLE-000${n}`)?.textContent)).toEqual([
       'Chờ duyệt', 'Chưa có phiếu', 'Đã có phiếu', 'Đang sửa', 'Đã sửa', 'Không có sự cố', '-',
     ])
+  })
+
+  it('bấm tiêu đề bảng cột bị báo thì xếp lại, bấm lần ba về thứ tự backend', async () => {
+    const stats = screeningStats('cv_off')
+    stats.sources[0] = {
+      ...stats.sources[0],
+      top_poles: ['2026-11-30', '2026-12-20', '2026-12-06'].map((last_night_of, i) => ({
+        pole_id: `POLE-000${i + 1}`,
+        segment_id: null,
+        reports: 1,
+        submissions: 1,
+        contradicted: 0,
+        last_night_of,
+        state: 'no_work_order' as const,
+      })),
+    }
+    api.fetchCitizenScreeningStatistics.mockResolvedValue(stats)
+    renderDashboard()
+    await tick(0)
+    const header = () => screen.getByRole('button', { name: 'Đêm gần nhất' })
+    const table = () => header().closest('table')!
+    const rows = () => Array.from(table().querySelectorAll('tbody tr td:first-child'), (td) => td.textContent)
+
+    fireEvent.click(header())
+    expect(rows()).toEqual(['POLE-0002', 'POLE-0003', 'POLE-0001'])
+    expect(header().closest('th')).toHaveAttribute('aria-sort', 'descending')
+    fireEvent.click(header())
+    expect(rows()).toEqual(['POLE-0001', 'POLE-0003', 'POLE-0002'])
+    expect(header().closest('th')).toHaveAttribute('aria-sort', 'ascending')
+    fireEvent.click(header())
+    expect(rows()).toEqual(['POLE-0001', 'POLE-0002', 'POLE-0003'])
+    expect(header().closest('th')).not.toHaveAttribute('aria-sort')
+  })
+
+  const clickPoleRow = async (state: string) => {
+    const stats = screeningStats('cv_off')
+    stats.sources[0] = {
+      ...stats.sources[0],
+      top_poles: [{
+        pole_id: 'POLE-0001', segment_id: null, reports: 1, submissions: 1, contradicted: 0,
+        last_night_of: '2026-12-01', state: state as never,
+      }],
+    }
+    api.fetchCitizenScreeningStatistics.mockResolvedValue(stats)
+    renderDashboard()
+    await tick(0)
+    fireEvent.click(screen.getByRole('button', { name: 'POLE-0001' }))
+    await tick(0)
+  }
+  const poleFault = (fault_id: string, over: object) => ({
+    fault_id, pole_id: 'POLE-0001', fault_type: 'lamp_out', severity: 'high',
+    detected_at: '2026-12-01T12:00:00Z', work_order_id: null, ...over,
+  })
+  const poleFaults = (...items: object[]) =>
+    vi.mocked(faultAPI.getFaults).mockReset().mockResolvedValue({ page: 1, page_size: 200, total: items.length, items } as never)
+
+  it('bấm cột chờ duyệt thì sang hàng chờ đã lọc đúng cột', async () => {
+    await clickPoleRow('awaiting_review')
+    expect(screen.getByTestId('queue-query')).toHaveTextContent('?pole_id=POLE-0001&status=pending')
+  })
+
+  it('bấm cột đã có phiếu thì mở đúng phiếu, kể cả khi nhiều sự cố chung một phiếu', async () => {
+    poleFaults(
+      poleFault('FAULT-0001', { fault_status: 'confirmed', work_order_id: 'WO-0007' }),
+      poleFault('FAULT-0002', { fault_status: 'detected', work_order_id: 'WO-0007' }),
+      poleFault('FAULT-0003', { fault_status: 'resolved', work_order_id: 'WO-0001' }),
+    )
+    await clickPoleRow('has_work_order')
+    expect(screen.getByTestId('opened-order')).toHaveTextContent('WO-0007')
+    expect(faultAPI.getFaults).toHaveBeenCalledWith(expect.objectContaining({ pole_id: 'POLE-0001' }))
+  })
+
+  it('bấm cột chưa có phiếu mà có hai sự cố thì cho chọn, chỉ gồm sự cố chưa vào phiếu', async () => {
+    poleFaults(
+      poleFault('FAULT-0001', { fault_status: 'detected' }),
+      poleFault('FAULT-0002', { fault_status: 'confirmed' }),
+      poleFault('FAULT-0003', { fault_status: 'confirmed', work_order_id: 'WO-0007' }),
+    )
+    await clickPoleRow('no_work_order')
+    const picker = screen.getByRole('dialog', { name: 'Chọn sự cố' })
+    expect(within(picker).getByText(/FAULT-0001/)).toBeInTheDocument()
+    expect(within(picker).getByText(/FAULT-0002/)).toBeInTheDocument()
+    expect(within(picker).queryByText(/FAULT-0003/)).not.toBeInTheDocument()
+    fireEvent.click(within(picker).getByText(/FAULT-0002/))
+    await tick(0)
+    expect(screen.queryByRole('dialog', { name: 'Chọn sự cố' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Tạo lịch (kiểm tra|sửa chữa) ngay/ })).toBeInTheDocument()
+  })
+
+  it('tình trạng đã đổi ở nơi khác thì báo và tải lại số liệu', async () => {
+    vi.mocked(toast.info).mockClear()
+    poleFaults()
+    await clickPoleRow('no_work_order')
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('vừa đổi'))
+    expect(api.fetchCitizenScreeningStatistics).toHaveBeenCalledTimes(2)
   })
 
   it('tải lại lỗi cùng tuyến thì giữ số liệu cũ, lần sau tải được lại thì cập nhật', async () => {

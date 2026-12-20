@@ -48,6 +48,9 @@ import type { RepairTimelinessStatistics } from '../../types/statistics/repair-t
 import { screeningWindow } from '../../utils/dashboard/citizenScreening'
 import type { PolePropertiesFeatureCollection } from '../../types/map/poles'
 import iotAPI from '../iot/iotAPI'
+import faultAPI from '../faults/faultAPI'
+import { rejectFaultSuccess } from '../faults/faultSlice'
+import type { FaultItemPagedResult } from '../../types/faults/faults'
 import { mapAPI } from '../map/mapAPI'
 import { VIETNAM_BBOX, fetchFaultyPoles } from '../map/faultyPoles'
 import type { FaultyPole } from '../../utils/faults/faultyPoles'
@@ -60,6 +63,9 @@ import {
   fetchDashboardIotSuccess,
   fetchCitizenScreeningRequest,
   fetchCitizenScreeningSuccess,
+  fetchCitizenPoleRequest,
+  fetchCitizenPoleSuccess,
+  clearCitizenPole,
   fetchRepairSlaRequest,
   fetchRepairSlaSuccess,
   fetchOpenOrdersRequest,
@@ -293,6 +299,30 @@ function* handleFetchCitizenScreening(action: ReturnType<typeof fetchCitizenScre
     segment_id: action.payload ?? undefined,
   })
   yield put(fetchCitizenScreeningSuccess(stats))
+}
+
+/** Sự cố của cột vừa bấm ở bảng "Cột bị báo nhiều nhất" */
+function* handleFetchCitizenPole(action: ReturnType<typeof fetchCitizenPoleRequest>) {
+  const { poleId } = action.payload
+  try {
+    const res: FaultItemPagedResult = yield call([faultAPI, faultAPI.getFaults], {
+      pole_id: poleId,
+      page_size: 200,
+      sort: '-detected_at',
+    })
+    yield put(fetchCitizenPoleSuccess({ poleId, faults: res.items ?? [] }))
+  } catch (error: unknown) {
+    toast.error(apiErrorMessage(error, 'Không tải được sự cố của cột. Vui lòng bấm lại.'))
+    yield put(clearCitizenPole())
+  }
+}
+
+/** Vừa tạo phiếu hoặc từ chối sự cố thì cột "Tình trạng" đổi: tải lại ngay, không chờ nhịp 60 giây */
+function* refreshCitizenScreening() {
+  const scope: string | null = yield select(
+    (state: { dashboard: { citizenScreeningScope: string | null } }) => state.dashboard.citizenScreeningScope
+  )
+  if (scope) yield put(fetchCitizenScreeningRequest(scope === 'all' ? null : scope))
 }
 
 /** Phiếu sửa chữa đúng hạn: không gửi from / to để backend tự lấy 30 đêm gần nhất */
@@ -620,6 +650,8 @@ export default function* dashboardSaga() {
   // Nhịp 5 giây: lượt trước chưa xong thì bỏ qua nhịp mới. Huỷ lượt cũ thì API chậm hơn một nhịp là không bao giờ cập nhật
   yield takeLeading(fetchDashboardIotRequest.type, handleFetchDashboardIot)
   yield takeLatest(fetchCitizenScreeningRequest.type, handleFetchCitizenScreening)
+  yield takeLatest(fetchCitizenPoleRequest.type, handleFetchCitizenPole)
+  yield takeLatest([createWorkOrderSuccess.type, rejectFaultSuccess.type], refreshCitizenScreening)
   yield takeLatest(fetchRepairSlaRequest.type, handleFetchRepairSla)
   yield takeLatest(fetchOpenOrdersRequest.type, handleFetchOpenOrders)
   yield takeLatest(fetchReportScopeRequest.type, handleFetchReportScope)

@@ -90,6 +90,14 @@ export const CitizenReviewPage: React.FC = () => {
     }
   }, [searchParams, dispatch, poleFilter, statusFilter])
 
+  // Bộ lọc cột đi theo URL: rời trang thì bỏ, để lần vào sau không bị lọc theo một cột cũ
+  useEffect(
+    () => () => {
+      dispatch(setPoleFilter(null))
+    },
+    [dispatch]
+  )
+
   // 2b. Đến từ thông báo (?report=<id>): đưa về đúng trang bảng và làm nổi bật dòng đó
   const [highlightedReportId, setHighlightedReportId] = useState<string | null>(null)
   const sawFetchingRef = useRef(false)
