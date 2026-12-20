@@ -71,7 +71,7 @@ export type PoleMaintenanceSource = 'repair' | 'maintenance'
 
 export type PowerSource = 'grid'
 
-export type ReportEmailStatus = 'sent' | 'failed'
+export type ReportEmailStatus = 'pending' | 'sent' | 'failed'
 
 export type RoadClass = 'inter_commune' | 'inter_village'
 

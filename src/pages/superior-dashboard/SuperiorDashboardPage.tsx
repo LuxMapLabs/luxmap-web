@@ -176,7 +176,7 @@ export const SuperiorDashboardPage: React.FC = () => {
       note: faultsLoaded ? `${openFaultKpis.unassigned} chưa phân lịch` : 'Chưa có số liệu',
     },
     {
-      label: 'Sửa chữa đúng hạn (30 đêm)',
+      label: 'Phiếu đúng hạn (30 đêm)',
       value: repair?.onTimeRate != null ? `${Math.round(repair.onTimeRate * 100)}%` : null,
       note: repair
         ? `${repair.completed} phiếu đã xong, ${overdueRepairs ?? '-'} phiếu đang quá hạn`

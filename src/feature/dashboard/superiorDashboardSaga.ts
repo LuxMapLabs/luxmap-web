@@ -1,7 +1,7 @@
 import { call, put, takeLatest, takeLeading } from 'redux-saga/effects'
 import type { PayloadAction } from '@reduxjs/toolkit'
 import { toast } from 'sonner'
-import { downloadStatisticsCsv, fetchWorkOrderStatisticsOrNull } from './dashboardAPI'
+import { downloadStatisticsCsv, fetchWorkOrderStatisticsOrNull, ON_TIME_TASK_KINDS } from './dashboardAPI'
 import { screeningWindow } from '../../utils/dashboard/citizenScreening'
 import type { WorkOrderStatusStatistics } from '../../types/statistics/work-orders'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
@@ -50,6 +50,7 @@ export function* handleExportSuperiorCsv(action: PayloadAction<SuperiorCsvExport
       params.from = range.from
       params.to = range.to
     }
+    if (type === 'repair-timeliness') params.task_kind = ON_TIME_TASK_KINDS
     try {
       yield call(downloadStatisticsCsv, type, params, `${type}-${communeCode}-${todayStr}.csv`)
     } catch {
