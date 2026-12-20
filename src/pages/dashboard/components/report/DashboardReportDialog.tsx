@@ -8,7 +8,7 @@ import { classifyNodeGroup, countFaultTypes } from '../../../../utils/dashboard/
 import { stalePartLabels } from '../../../../utils/dashboard/dashboardParts'
 import { countMaintenanceDue } from '../../../../utils/dashboard/maintenanceList'
 import { summarizeRepairSla } from '../../../../utils/dashboard/repairSla'
-import { listOverdueOrders } from '../../../../utils/dashboard/overdueOrders'
+import { countOverdueByKind, listOverdueOrders } from '../../../../utils/dashboard/overdueOrders'
 import { isOpenFault } from '../../../../utils/faults/adminReport'
 import { getLocalTodayYmd } from '../../../../utils/work-schedule/scheduleRules'
 import {
@@ -150,7 +150,11 @@ export const DashboardReportDialog: React.FC<DashboardReportDialogProps> = ({ op
       repairSla: periodData?.repair ? summarizeRepairSla(periodData.repair) : null,
       overdueOrders: overdueOrders === null
         ? null
-        : { total: overdueOrders.length, rows: overdueOrders.slice(0, OVERDUE_ORDERS_IN_REPORT) },
+        : {
+            total: overdueOrders.length,
+            byKind: countOverdueByKind(overdueOrders),
+            rows: overdueOrders.slice(0, OVERDUE_ORDERS_IN_REPORT),
+          },
       warranty: {
         total: warrantyKpis.items.length,
         expired: warrantyKpis.expiredCount,

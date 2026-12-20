@@ -73,7 +73,7 @@ const baseData = (over: Partial<DashboardReportData> = {}): DashboardReportData 
   unlocatedPolesCapped: false,
   maintenance: { overdue: 2, soon: 1, isWholeCommune: false },
   repairSla: { completed: 8, onTime: 6, late: 1, noDueDate: 1, onTimeRate: 6 / 7 },
-  overdueOrders: { total: 0, rows: [] },
+  overdueOrders: { total: 0, byKind: [], rows: [] },
   warranty: { total: 5, expired: 2, expiring: 3 },
   iot: { total: 4, normal: 2, anomaly: 1, stale: 1, nodata: 0 },
   citizen: null,
@@ -231,7 +231,7 @@ describe('DashboardReportTemplate', () => {
       { order: { work_order_id: 'WO-0010', title: 'Sửa dây', due_date: '2026-12-01', assigned_to: null }, lateDays: 4 },
     ] as unknown as NonNullable<DashboardReportData['overdueOrders']>['rows']
     renderTemplate({
-      overdueOrders: { total: 12, rows },
+      overdueOrders: { total: 12, byKind: [{ label: 'Sửa chữa', count: 9 }, { label: 'Kiểm tra', count: 3 }], rows },
       maintenance: { overdue: 2, soon: 1, isWholeCommune: true },
       unlocatedPoleCount: 200,
       unlocatedPolesCapped: true,
@@ -245,10 +245,26 @@ describe('DashboardReportTemplate', () => {
     expect(screen.getByText('Sửa dây').closest('tr')).toHaveTextContent('Chưa giao')
     expect(screen.getByText(/Tỷ lệ đúng hạn: 85.7%/)).toBeInTheDocument()
 
-    expect(screen.getByText('12 phiếu quá hạn, trễ lâu nhất 103 ngày.')).toBeInTheDocument()
-    expect(screen.getByText('2 tủ điện, node IoT quá hạn bảo dưỡng (tính toàn xã).')).toBeInTheDocument()
+    expect(screen.getByText('12 phiếu quá hạn (9 sửa chữa, 3 kiểm tra), trễ lâu nhất 103 ngày.')).toBeInTheDocument()
+    expect(screen.getByText('2 thiết bị (tủ điện hoặc bộ điều khiển IoT) quá hạn bảo dưỡng (tính toàn xã).')).toBeInTheDocument()
     expect(screen.getByText('Ít nhất 200 cột chưa có tọa độ GPS.')).toBeInTheDocument()
-    expect(screen.getByText('Bảo dưỡng tủ điện, node IoT (toàn xã)')).toBeInTheDocument()
+    expect(screen.getByText('Bảo dưỡng tủ điện, bộ điều khiển IoT (toàn xã)')).toBeInTheDocument()
+  })
+
+  it('mở đầu bằng câu kết luận và ẩn cột phụ toàn số 0', () => {
+    const segments = [{ id: 'SEG-001', name: 'A', poleCount: 5, normal: 4, dim: 0, out: 1, unknown: 0, missingGps: 0 }]
+    renderTemplate({
+      segments,
+      lighting: { totalPoles: 5, normal: 4, dim: 0, out: 1, unknown: 0 },
+      faults: { total: 3, detected: 0, confirmed: 3, inProgress: 0, unassigned: 2, blackout: 1, dim: 0, offline: 0 },
+      overdueOrders: { total: 0, byKind: [], rows: [] },
+      unlocatedPolesCapped: false,
+    })
+    expect(screen.getByText('Kết luận:').parentElement).toHaveTextContent(
+      'Kết luận: 1 cột mất sáng. Còn tồn đọng 2 sự cố chưa phân lịch xử lý.'
+    )
+    expect(screen.queryByRole('columnheader', { name: 'Chưa quét' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Chưa có GPS' })).not.toBeInTheDocument()
   })
 
   it('phần chưa tải được thì in dấu gạch và nói rõ báo cáo chưa đầy đủ, phần dùng số cũ thì ghi chú cuối trang', () => {
@@ -262,6 +278,7 @@ describe('DashboardReportTemplate', () => {
     expect(
       screen.getByText('Chưa tải được số liệu: tình trạng chiếu sáng, sự cố. Báo cáo này chưa đầy đủ.')
     ).toBeInTheDocument()
+    expect(screen.getByText('Kết luận:').parentElement).toHaveTextContent('Chưa đủ số liệu để kết luận.')
     expect(screen.getByText('Đang mở').nextElementSibling).toHaveTextContent('-')
     expect(screen.getByText('Chưa tải được danh sách sự cố tại thời điểm xuất.')).toBeInTheDocument()
     expect(screen.getByText('Chưa tải được tình trạng chiếu sáng tại thời điểm xuất.')).toBeInTheDocument()
