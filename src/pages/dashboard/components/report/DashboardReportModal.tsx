@@ -57,11 +57,6 @@ const NOTE_TEMPLATES = [
   'Gửi anh/chị báo cáo tình trạng chiếu sáng định kỳ.',
 ]
 
-const RECIPIENT_OPTIONS: { value: ReportEmailTarget; label: string; hint: string }[] = [
-  { value: 'superiors', label: 'Cấp trên của xã', hint: 'Mọi tài khoản cấp trên phụ trách xã' },
-  { value: 'self', label: 'Email của tôi', hint: 'Email tài khoản bạn đang đăng nhập' },
-]
-
 /** Thu nhỏ trang báo cáo cho vừa bề ngang khung xem trước */
 const usePreviewZoom = () => {
   const ref = useRef<HTMLDivElement>(null)
@@ -105,7 +100,6 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
   const preview = usePreviewZoom()
   const [rendering, setRendering] = useState<ReportAction | null>(null)
   const [note, setNote] = useState('')
-  const [target, setTarget] = useState<ReportEmailTarget>('superiors')
   // Giờ bấm Tải/Gửi gần nhất: số liệu dashboard vẫn tự làm mới, nên giờ trên PDF phải là lúc chụp, không phải lúc mở hộp thoại
   const [exportedAt, setExportedAt] = useState<Date | null>(null)
   const reportData: DashboardReportData = exportedAt ? { ...data, generatedAt: exportedAt } : data
@@ -113,13 +107,11 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
   const busy = rendering !== null || reportEmailSending !== null
   const actionsDisabled = busy || dataLoading || !data.period
   const activeAction: ReportAction | null = rendering ?? reportEmailSending
-  const sendingEmail = activeAction === 'self' || activeAction === 'superiors'
 
   const handleClose = () => {
     if (busy) return
     dispatch(resetReportEmail())
     setNote('')
-    setTarget('superiors')
     setTab('now')
     setExportedAt(null)
     onClose()
@@ -135,12 +127,6 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
         badge: seg.pole_count != null ? `${seg.pole_count} cột` : undefined,
       })),
   ]
-
-  const handleTargetChange = (value: ReportEmailTarget) => {
-    if (value === target) return
-    setTarget(value)
-    dispatch(resetReportEmail())
-  }
 
   const handleSegmentChange = (value: string) => {
     onSegmentChange(value)
@@ -328,39 +314,13 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
               <p className="text-xs font-bold text-slate-900">Gửi qua email</p>
               <p className="text-[11px] text-slate-500">Email hiện sẵn số liệu chính và điểm cần chú ý, kèm file PDF.</p>
 
-              <fieldset disabled={busy} className="space-y-1.5">
-                <legend className="mb-1 text-[11px] text-slate-500">Người nhận</legend>
-                {RECIPIENT_OPTIONS.map((opt) => {
-                  const checked = target === opt.value
-                  return (
-                    <label
-                      key={opt.value}
-                      className={`flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-1.5 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-teal-500/40 ${
-                        checked ? 'border-teal-500 bg-teal-50/60' : 'border-slate-200 hover:border-slate-300'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="dashboard-report-target"
-                        value={opt.value}
-                        checked={checked}
-                        onChange={() => handleTargetChange(opt.value)}
-                        className="mt-0.5 accent-teal-600"
-                      />
-                      <span>
-                        <span className="block text-xs font-semibold text-slate-800">{opt.label}</span>
-                        <span className="block text-[11px] text-slate-500">
-                          {opt.value === 'superiors' && superiors
-                            ? superiors.length > 0
-                              ? `${superiors.length} người: ${superiors.join(', ')}`
-                              : 'Xã chưa có tài khoản cấp trên đang hoạt động'
-                            : opt.hint}
-                        </span>
-                      </span>
-                    </label>
-                  )
-                })}
-              </fieldset>
+              <p className="text-[11px] text-slate-600">
+                Gửi tới: <span className="font-semibold text-slate-800">Cấp trên của xã</span>
+                {superiors &&
+                  (superiors.length > 0
+                    ? ` (${superiors.length} người: ${superiors.join(', ')})`
+                    : '. Xã chưa có tài khoản cấp trên đang hoạt động')}
+              </p>
 
               <div>
                 <label htmlFor="dashboard-report-note" className="mb-1 block text-[11px] text-slate-500">
@@ -395,16 +355,25 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
                 </p>
               </div>
 
-              <div className="sticky bottom-0 bg-white pt-1">
-              <Button
-                fullWidth
-                leftIcon={<Send className="w-4 h-4" />}
-                loading={sendingEmail}
-                disabled={actionsDisabled}
-                onClick={() => handleAction(target)}
-              >
-                Gửi báo cáo
-              </Button>
+              <div className="sticky bottom-0 bg-white pt-1 text-center">
+                <Button
+                  fullWidth
+                  leftIcon={<Send className="w-4 h-4" />}
+                  loading={activeAction === 'superiors'}
+                  disabled={actionsDisabled}
+                  onClick={() => handleAction('superiors')}
+                >
+                  Gửi báo cáo
+                </Button>
+                <button
+                  type="button"
+                  disabled={actionsDisabled}
+                  onClick={() => handleAction('self')}
+                  title="Gửi đúng email này về tài khoản của bạn để xem trước"
+                  className="mt-1.5 cursor-pointer text-[11px] font-semibold text-teal-700 hover:underline disabled:cursor-default disabled:text-slate-400 disabled:no-underline"
+                >
+                  {activeAction === 'self' ? 'Đang gửi thử…' : 'Gửi thử cho tôi'}
+                </button>
               </div>
 
               {reportEmailResult && (

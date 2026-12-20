@@ -435,7 +435,8 @@ describe('DashboardReportModal', () => {
     mocked(reportPdf.renderBlocksToPdfBlob).mockResolvedValue(pdf)
     const store = renderModal()
     const dispatchSpy = vi.spyOn(store, 'dispatch')
-    expect(screen.getByRole('radio', { name: /Cấp trên của xã/ })).toBeChecked()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    expect(screen.getByText('Cấp trên của xã')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText(/Ghi chú của bạn/), { target: { value: 'Kính gửi' } })
     fireEvent.click(screen.getByRole('button', { name: /Gửi báo cáo/ }))
 
@@ -453,12 +454,18 @@ describe('DashboardReportModal', () => {
     expect(store.getState().dashboard.reportEmailSending).toBe('superiors')
   })
 
+  it('Gửi thử cho tôi gửi đúng email đó về tài khoản đang đăng nhập', async () => {
+    mocked(reportPdf.renderBlocksToPdfBlob).mockResolvedValue(pdf)
+    const store = renderModal()
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi thử cho tôi' }))
+    await waitFor(() => expect(store.getState().dashboard.reportEmailSending).toBe('self'))
+  })
+
   it('file quá 5 MB thì báo lỗi, không gửi', async () => {
     const big = new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: 'application/pdf' })
     mocked(reportPdf.renderBlocksToPdfBlob).mockResolvedValue(big)
     const store = renderModal()
-    fireEvent.click(screen.getByRole('radio', { name: /Email của tôi/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Gửi báo cáo/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi thử cho tôi' }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/vượt quá 5 MB/)))
     expect(store.getState().dashboard.reportEmailSending).toBeNull()
   })
