@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { describe, it, expect } from 'vitest'
 import ExcelJS from 'exceljs'
 import { styleIotNodeWorkbook } from '../../utils/iot/nodeWorkbookStyler'
@@ -16,6 +17,25 @@ const buildWorkbook = async (): Promise<ArrayBuffer> => {
 }
 
 describe('styleIotNodeWorkbook', () => {
+  it('preserves the Vietnamese import template and styles its required fields', async () => {
+    const file = await readFile('public/templates/iot-template.xlsx')
+    const input = Uint8Array.from(file).buffer
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(await styleIotNodeWorkbook(input))
+
+    expect(wb.worksheets.map((sheet) => sheet.name)).toEqual(['Hướng dẫn', 'Nodes'])
+    expect(wb.views?.[0]?.activeTab ?? 0).toBe(0)
+    const nodes = wb.getWorksheet('Nodes')!
+    expect(nodes.getRow(1).values).toEqual([
+      undefined, 'Mã server', 'Mã mạch', 'Mã thiết bị node', 'Hiệu điện thế',
+      'Dòng điện', 'Công suất', 'Bán kính thiết bị', 'Ngày hết hạn bảo hành',
+    ])
+    expect(nodes.getCell('A1').fill).toMatchObject({ fgColor: { argb: 'FF1F3864' } })
+    expect(nodes.getCell('H1').fill).toMatchObject({ fgColor: { argb: 'FFE8EDF5' } })
+    expect(nodes.getRow(2).actualCellCount).toBe(0)
+    expect(wb.getWorksheet('Hướng dẫn')!.getCell('A12').value).toContain('YYYY-MM-DD')
+  })
+
   it('styles headers, freezes row 1 and keeps every value', async () => {
     const styled = await styleIotNodeWorkbook(await buildWorkbook())
     const wb = new ExcelJS.Workbook()
