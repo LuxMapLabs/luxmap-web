@@ -20,6 +20,7 @@ describe('planSegmentFaults', () => {
   it('một cột đã có phiếu: chỉ lập lịch cho cột còn lại', () => {
     expect(plan([fault('A'), fault('B', { work_order_id: 'WO-1' })], [pole('A'), pole('B')])).toEqual({
       details: ['1 đã có phiếu'],
+      scheduledOrderIds: ['WO-1'],
       action: { kind: 'schedule', poleCount: 1, isRepair: false },
     })
   })
@@ -36,12 +37,13 @@ describe('planSegmentFaults', () => {
   })
 
   it('chưa tải được danh sách cột: vẫn biết việc cần làm, không giải thích số chênh', () => {
-    expect(plan([fault('A')], null)).toEqual({ details: [], action: { kind: 'schedule', poleCount: 1, isRepair: false } })
+    expect(plan([fault('A')], null)).toEqual({ details: [], scheduledOrderIds: [], action: { kind: 'schedule', poleCount: 1, isRepair: false } })
   })
 
   it('sự cố đã đóng không tính là có phiếu', () => {
     expect(plan([fault('A', { fault_status: 'verified', work_order_id: 'WO-1' })], [pole('A')])).toEqual({
       details: ['1 chưa có sự cố'],
+      scheduledOrderIds: [],
       action: { kind: 'survey' },
     })
   })

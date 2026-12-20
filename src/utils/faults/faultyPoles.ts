@@ -41,6 +41,8 @@ export function listBlockedPoles(
 export interface SegmentFaultPlan {
   /** Giải thích phần chênh giữa số cột và số cột lập lịch được, ví dụ "1 đã có phiếu" */
   details: string[]
+  /** Phiếu đang giữ các cột "đã có phiếu" trong `details`, để mở thẳng từ thẻ */
+  scheduledOrderIds: string[]
   action:
     | { kind: 'schedule'; poleCount: number; isRepair: boolean }
     | { kind: 'survey' }
@@ -63,6 +65,9 @@ export function planSegmentFaults(
   const blocked = listBlockedPoles(segmentPoles, faults, isRepair ? 'repair' : 'inspection')
   const count = (kind: BlockedReason['kind']) => blocked.filter((p) => p.reason.kind === kind).length
   const scheduled = count('scheduled')
+  const scheduledOrderIds = [
+    ...new Set(blocked.flatMap((p) => (p.reason.kind === 'scheduled' ? [p.reason.workOrderId] : []))),
+  ]
   const otherPhase = count('other_phase')
   const noFault = count('no_fault')
 
@@ -79,7 +84,7 @@ export function planSegmentFaults(
     newlyReported > 0 && `thêm ${newlyReported} cột mới báo`,
   ].filter((d): d is string => Boolean(d))
 
-  if (planned.length > 0) return { details, action: { kind: 'schedule', poleCount: planned.length, isRepair } }
+  if (planned.length > 0) return { details, scheduledOrderIds, action: { kind: 'schedule', poleCount: planned.length, isRepair } }
 
   const workOrderIds = [
     ...new Set(
@@ -92,6 +97,7 @@ export function planSegmentFaults(
   // Còn cột chưa ghi nhận sự cố thì khảo sát trước; chỉ xem phiếu khi mọi cột đều đã có phiếu
   return {
     details,
+    scheduledOrderIds,
     action: noFault === 0 && workOrderIds.length > 0 ? { kind: 'view', workOrderIds } : { kind: 'survey' },
   }
 }

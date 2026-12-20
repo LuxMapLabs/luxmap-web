@@ -39,6 +39,12 @@ vi.mock('../../feature/assets/assetAPI', () => {
   const empty = async () => ({ total: 0, items: [] })
   return { default: { getMaintenanceDue: empty, getCabinets: empty } }
 })
+// Popup phiếu nhúng có test riêng (openWorkOrderFromLink); ở đây chỉ kiểm tra mở đúng phiếu
+vi.mock('../../pages/work-schedule/WorkSchedulePage', () => ({
+  WorkSchedulePage: ({ embeddedOrder }: { embeddedOrder: { workOrderId: string } }) => (
+    <p data-testid="opened-order">{embeddedOrder.workOrderId}</p>
+  ),
+}))
 // Form tạo phiếu có test riêng (createSchedule.test.tsx); ở đây chỉ kiểm tra dữ liệu Dashboard điền sẵn
 vi.mock('../../pages/work-schedule/components/CreateScheduleDialog', () => ({
   CreateScheduleDialog: ({ prefill, onClose }: { prefill: unknown; onClose: () => void }) => (
@@ -583,7 +589,8 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     expect(screen.getByText(/^2 mất sáng/)).toHaveTextContent('2 mất sáng (2 chưa có sự cố)')
     fireEvent.click(screen.getByRole('button', { name: 'Tạo phiếu khảo sát' }))
     expect(prefill()).toEqual({ initialPhase: 'survey', initialSegmentId: 'seg-1' })
-    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('chưa ghi nhận sự cố'))
+    // Nút đã ghi rõ "Tạo phiếu khảo sát" nên không bật thêm thông báo
+    expect(toast.info).not.toHaveBeenCalled()
   })
 
   it('nút cạnh "mất sáng" / "sáng yếu": ghi đúng số cột sẽ chọn sẵn và giải thích phần còn lại; hết việc thì mở phiếu', async () => {
@@ -620,8 +627,34 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Đóng form' }))
 
     expect(screen.getByText(/^1 sáng yếu/)).toHaveTextContent('1 sáng yếu (1 đã có phiếu)')
+    // Đã có nút "Xem phiếu" thì chữ "1 đã có phiếu" không bấm được, tránh hai lối giống nhau
+    expect(screen.getAllByRole('button', { name: '1 đã có phiếu' })).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: 'Xem phiếu' }))
-    expect(screen.getByTestId('schedule-query')).toHaveTextContent('?work_order=WO-2')
+    expect(screen.getByTestId('opened-order')).toHaveTextContent('WO-2')
+  })
+
+  it('cột đã có phiếu vẫn mở được phiếu khi còn cột phải lập lịch; hai phiếu thì chọn trong menu', async () => {
+    api.fetchFixtureStatusOrNull.mockResolvedValue(fixtureRow({ out: 3 }) as never)
+    const fault = (n: number, over: object) => ({
+      fault_id: `F-${n}`, pole_id: `POLE-${n}`, segment_id: 'seg-1', fault_type: 'lamp_out', fault_status: 'confirmed',
+      severity: 'high', detected_at: '2026-12-01T10:00:00Z', ...over,
+    })
+    api.fetchFaultsListOrNull.mockResolvedValue([
+      fault(1, {}),
+      fault(2, { work_order_id: 'WO-1' }),
+      fault(3, { work_order_id: 'WO-2' }),
+    ] as never)
+    vi.mocked(mapAPI.getPoles).mockReset().mockResolvedValue({
+      features: [1, 2, 3].map((n) => faultyPole(`POLE-${n}`, 'out')),
+    } as never)
+    renderDashboard()
+    await tick(0)
+
+    expect(screen.getByRole('button', { name: 'Tạo lịch 1 cột' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '2 đã có phiếu' }))
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Phiếu WO-1', 'Phiếu WO-2'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Phiếu WO-2' }))
+    expect(screen.getByTestId('opened-order')).toHaveTextContent('WO-2')
   })
 
   it('"Cần xử lý ngay": bấm một sự cố thì mở form ngay trên Dashboard, không chuyển trang', async () => {
@@ -682,7 +715,7 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     const unscheduled = screen.getByRole('button', { name: /Sửa WO-2/ })
     expect(unscheduled).toHaveTextContent('Chưa xếp ngày')
     fireEvent.click(unscheduled)
-    expect(screen.getByTestId('schedule-query')).toHaveTextContent('?work_order=WO-2')
+    expect(screen.getByTestId('opened-order')).toHaveTextContent('WO-2')
   })
 
   it('danh sách tuyến: tuyến cần chú ý lên đầu, hiện 8 tuyến, bấm "Xem thêm" thì hiện hết', async () => {

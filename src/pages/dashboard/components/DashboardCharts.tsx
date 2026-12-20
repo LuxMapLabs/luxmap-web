@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
 import { Link } from 'react-router-dom'
 import { CalendarPlus, ChevronDown, Loader2 } from 'lucide-react'
@@ -63,31 +64,150 @@ const actionTitle = (action: SegmentFaultPlan['action']): string => {
   return 'Các cột này đều đã có phiếu'
 }
 
+const ORDER_MENU_WIDTH = 160
+
+/** Nút mở phiếu: một phiếu thì mở ngay, nhiều phiếu thì hiện menu để chọn */
+const OrdersButton: React.FC<{
+  workOrderIds: string[]
+  onOpen: (workOrderId: string) => void
+  title: string
+  className: string
+  children: React.ReactNode
+}> = ({ workOrderIds, onOpen, title, className, children }) => {
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const many = workOrderIds.length > 1
+
+  useEffect(() => {
+    if (!position) return
+    const close = () => setPosition(null)
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (!menuRef.current?.contains(target) && !triggerRef.current?.contains(target)) close()
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close()
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('resize', close)
+    window.addEventListener('scroll', close, true)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('resize', close)
+      window.removeEventListener('scroll', close, true)
+    }
+  }, [position])
+
+  const handleClick = () => {
+    if (!many) return onOpen(workOrderIds[0])
+    const rect = triggerRef.current?.getBoundingClientRect()
+    if (!rect || position) return setPosition(null)
+    setPosition({ top: rect.bottom + 4, left: Math.max(8, Math.min(rect.left, window.innerWidth - ORDER_MENU_WIDTH - 8)) })
+  }
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        title={title}
+        aria-haspopup={many ? 'menu' : undefined}
+        aria-expanded={many ? position !== null : undefined}
+        onClick={handleClick}
+        className={className}
+      >
+        {children}
+      </button>
+      {position &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{ position: 'fixed', top: position.top, left: position.left, width: ORDER_MENU_WIDTH }}
+            className="z-60 rounded-xl border border-slate-200 bg-white py-1 shadow-xl"
+          >
+            {workOrderIds.map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setPosition(null)
+                  onOpen(id)
+                }}
+                className="block w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Phiếu {id}
+              </button>
+            ))}
+          </div>,
+          document.body
+        )}
+    </>
+  )
+}
+
 /** Số cột mất sáng / sáng yếu và nút xử lý; tách riêng vì số cột lập lịch được có thể khác số cột đang đếm */
 const FaultChip: React.FC<{
   tone: keyof typeof FAULT_TONES
   label: string
   plan?: SegmentFaultPlan
   onAction: (action: SegmentFaultPlan['action']) => void
-}> = ({ tone, label, plan, onAction }) => (
-  <span className={`inline-flex items-stretch overflow-hidden rounded-full border font-semibold ${FAULT_TONES[tone].chip}`}>
-    <span className="px-2.5 py-1">
-      {label}
-      {plan && plan.details.length > 0 && <span className="font-normal"> ({plan.details.join(', ')})</span>}
+}> = ({ tone, label, plan, onAction }) => {
+  const openOrder = (workOrderId: string) => onAction({ kind: 'view', workOrderIds: [workOrderId] })
+  const buttonClass = `inline-flex items-center gap-1 whitespace-nowrap border-l bg-white px-2.5 py-1 transition-colors cursor-pointer ${FAULT_TONES[tone].button}`
+
+  return (
+    <span className={`inline-flex items-stretch overflow-hidden rounded-full border font-semibold ${FAULT_TONES[tone].chip}`}>
+      <span className="px-2.5 py-1">
+        {label}
+        {plan && plan.details.length > 0 && (
+          <span className="font-normal">
+            {' ('}
+            {plan.details.map((detail, i) => (
+              <React.Fragment key={detail}>
+                {i > 0 && ', '}
+                {/* Đã có nút "Xem phiếu" bên cạnh thì không làm thêm link trùng */}
+                {plan.action.kind !== 'view' && detail.endsWith('đã có phiếu') && plan.scheduledOrderIds.length > 0 ? (
+                  <OrdersButton
+                    workOrderIds={plan.scheduledOrderIds}
+                    onOpen={openOrder}
+                    title="Xem phiếu đã tạo"
+                    className="underline underline-offset-2 cursor-pointer hover:font-semibold"
+                  >
+                    {detail}
+                  </OrdersButton>
+                ) : (
+                  detail
+                )}
+              </React.Fragment>
+            ))}
+            )
+          </span>
+        )}
+      </span>
+      {plan &&
+        (plan.action.kind === 'view' ? (
+          <OrdersButton
+            workOrderIds={plan.action.workOrderIds}
+            onOpen={openOrder}
+            title={actionTitle(plan.action)}
+            className={buttonClass}
+          >
+            {actionLabel(plan.action)}
+          </OrdersButton>
+        ) : (
+          <button type="button" title={actionTitle(plan.action)} onClick={() => onAction(plan.action)} className={buttonClass}>
+            {actionLabel(plan.action)}
+            <CalendarPlus className="h-3 w-3" />
+          </button>
+        ))}
     </span>
-    {plan && (
-      <button
-        type="button"
-        title={actionTitle(plan.action)}
-        onClick={() => onAction(plan.action)}
-        className={`inline-flex items-center gap-1 whitespace-nowrap border-l bg-white px-2.5 py-1 transition-colors cursor-pointer ${FAULT_TONES[tone].button}`}
-      >
-        {actionLabel(plan.action)}
-        {plan.action.kind !== 'view' && <CalendarPlus className="h-3 w-3" />}
-      </button>
-    )}
-  </span>
-)
+  )
+}
 
 /** Số cột chưa quét của một tuyến, bấm để tạo lịch cho các cột đó */
 const ScheduleChip: React.FC<{
