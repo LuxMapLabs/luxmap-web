@@ -136,6 +136,7 @@ import {
 import { ALL_FAULT_DATA_SOURCES, WO_STATUS_LABELS_VN } from '../../constants/enums'
 import { poleCode as displayPoleCode } from '../../utils/assets/poleCode'
 import { fixtureVerifyIssue, summarizeFixtureChanges } from '../../utils/work-schedule/fixtureChanges'
+import { inspectionReportAPI } from '../iot/inspectionReportAPI'
 
 interface ApiErrorDetailPole {
   pole_id?: string
@@ -584,6 +585,25 @@ function* fetchAllAssetPoles() {
   return allPoles
 }
 
+/** Duyệt phiếu kiểm tra xong thì chuyển luôn báo cáo "IoT đo sai" lên Admin; không chuyển thì Admin không thấy. */
+function* forwardMeasurementReports(detail?: WorkOrderDetail) {
+  const pending = (detail?.inspection_reports ?? []).filter(
+    (r) => r.diagnosis === 'iot_measurement_fault' && r.status === 'pending_review' && r.report_id
+  )
+  let sent = 0
+  const failed: string[] = []
+  for (const report of pending) {
+    try {
+      yield call(inspectionReportAPI.reportToAdmin, report.report_id as string)
+      sent += 1
+    } catch (error: unknown) {
+      failed.push(`${report.fault_id || '-'}: ${extractApiErrorMessage(error, 'lỗi máy chủ')}`)
+    }
+  }
+  if (sent > 0) toast.success(`Đã chuyển ${sent} báo cáo IoT đo sai lên Admin.`)
+  if (failed.length > 0) toast.warning(`Đã duyệt phiếu nhưng chưa chuyển được lên Admin — ${failed.join('; ')}`)
+}
+
 /**
  * Worker saga nghiệm thu và chuyển Superior.
  * Phiếu có báo cáo GPS cột: lưu hình tuyến TRƯỚC (tuyến mới đi qua vị trí mới của các cột) rồi mới nghiệm thu,
@@ -777,6 +797,7 @@ export function* handleVerifyWorkOrder(
     }
 
     yield put(verifyWorkOrderSuccess())
+    yield* forwardMeasurementReports(verifiedDetail)
     if (failedAdjustments.length > 0) {
       toast.warning(
         `Đã duyệt báo cáo nhưng không thể lưu tọa độ tinh chỉnh cho ${failedAdjustments.length} cột — ${failedAdjustments.join('; ')}`
