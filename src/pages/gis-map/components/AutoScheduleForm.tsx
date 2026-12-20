@@ -11,6 +11,8 @@ const R = 88
 const RING = 14
 
 const toMinutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5))
+/** Giờ hợp lệ trong form: HH:mm hoặc 24:00 (mốc cuối ngày, trùng 00:00 trên đồng hồ). */
+const isTime = (value: string) => isClock(value) || value === '24:00'
 const wrap = (minutes: number) => ((minutes % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES
 const toClock = (minutes: number) => {
   const m = wrap(minutes)
@@ -57,8 +59,8 @@ const SensorWindowDial: React.FC<{
   }
 
   const move = (handle: Handle, minutes: number) => {
-    const next = wrap(Math.round(minutes / STEP) * STEP)
-    if (next !== (handle === 'start' ? end : start)) onChange(handle, next)
+    // Kéo một núm chạm núm kia là khung đủ 24 giờ
+    onChange(handle, wrap(Math.round(minutes / STEP) * STEP))
   }
 
   const minutesAt = (e: React.PointerEvent) => {
@@ -99,7 +101,9 @@ const SensorWindowDial: React.FC<{
     move(handle, value + delta)
   }
 
-  const windowLength = span(start, end)
+  // Hai núm trùng nhau = cả vòng: cảm biến chạy đủ 24 giờ
+  const fullDay = start === end
+  const windowLength = fullDay ? DAY_MINUTES : span(start, end)
 
   const knob = (handle: Handle, value: number) => {
     const deg = turns[handle]
@@ -249,19 +253,16 @@ const SensorWindowDial: React.FC<{
           </span>
           <span className="text-[11px] text-slate-400 dark:text-slate-500">đến</span>
           <span className="text-xl font-bold text-slate-900 dark:text-slate-100">
-            {toClock(end)}
+            {fullDay && end === 0 ? '24:00' : toClock(end)}
           </span>
         </div>
       </div>
-      <p className="mt-1 text-center text-[11px] text-slate-500 dark:text-slate-400">
-        Kéo hai núm trên vòng hoặc gõ giờ bên dưới
-      </p>
     </div>
   )
 }
 
 /**
- * Form lệnh AUTO (POST /iot/nodes/{id}/command): luôn gửi kiểu `scheduled`.
+ * Form lệnh AUTO (POST /iot/nodes/{id}/command): gửi kiểu `scheduled`, riêng khung đủ 24 giờ gửi `full_time`.
  * Trong khung "Từ – Đến" node chạy AUTO theo cảm biến.
  * "Từ" gửi thành `day_start`, "Đến" gửi thành `night_start`.
  */
@@ -280,44 +281,60 @@ export const AutoScheduleForm: React.FC<{
 
   // Đồng hồ chỉ nhận giờ hợp lệ: đang gõ dở thì giữ giờ hợp lệ gần nhất
   const [dial, setDial] = useState(() => ({
-    start: toMinutes(isClock(from) ? from : DEFAULT_AUTO_SCHEDULE.day_start),
-    end: toMinutes(isClock(to) ? to : DEFAULT_AUTO_SCHEDULE.night_start),
+    start: wrap(toMinutes(isTime(from) ? from : DEFAULT_AUTO_SCHEDULE.day_start)),
+    end: wrap(toMinutes(isTime(to) ? to : DEFAULT_AUTO_SCHEDULE.night_start)),
   }))
 
   const typeClock = (handle: Handle, raw: string) => {
     if (handle === 'start') setFrom(raw)
     else setTo(raw)
     const value = padClock(raw)
-    if (isClock(value)) setDial((prev) => ({ ...prev, [handle]: toMinutes(value) }))
+    if (isTime(value)) setDial((prev) => ({ ...prev, [handle]: wrap(toMinutes(value)) }))
   }
 
   const tidy = (handle: Handle) => {
-    if (handle === 'start' && isClock(padClock(from))) setFrom(padClock(from))
-    if (handle === 'end' && isClock(padClock(to))) setTo(padClock(to))
+    if (handle === 'start' && isTime(padClock(from))) setFrom(padClock(from))
+    if (handle === 'end' && isTime(padClock(to))) setTo(padClock(to))
   }
 
   const onDialChange = (handle: Handle, minutes: number) => {
     setError(null)
-    setDial((prev) => ({ ...prev, [handle]: minutes }))
-    if (handle === 'start') setFrom(toClock(minutes))
-    else setTo(toClock(minutes))
+    const next = { ...dial, [handle]: minutes }
+    setDial(next)
+    setFrom(toClock(next.start))
+    // Hai núm trùng nhau ở mốc 0 là trọn ngày: ô Đến ghi 24:00 thay vì 00:00
+    setTo(next.start === next.end && next.end === 0 ? '24:00' : toClock(next.end))
   }
+
+  // Báo ngay khi gõ xong một giờ không hợp lệ (vd. 25:00), không đợi bấm gửi
+  const outOfRange = (value: string) => value.length >= 4 && !isTime(padClock(value))
+  const badStart = outOfRange(from)
+  const badEnd = outOfRange(to)
+  const message = badStart || badEnd ? 'Giờ chỉ nhận từ 00:00 đến 24:00.' : error
 
   const submit = () => {
     const dayStart = padClock(from)
     const nightStart = padClock(to)
-    if (!isClock(dayStart) || !isClock(nightStart) || dayStart === nightStart) {
-      setError('Nhập hai giờ khác nhau theo dạng HH:mm, ví dụ 06:00.')
+    if (!isTime(dayStart) || !isTime(nightStart)) {
+      setError('Nhập giờ theo dạng HH:mm, ví dụ 06:00.')
       return
     }
     setError(null)
-    onSubmit({ type: 'scheduled', schedule: { day_start: dayStart, night_start: nightStart } })
+    const start = wrap(toMinutes(dayStart))
+    const end = wrap(toMinutes(nightStart))
+    // Đủ 24 giờ thì gửi full_time: bridge không nhận 24:00 hay hai giờ trùng nhau ở kiểu scheduled
+    if (start === end) onSubmit({ type: 'full_time' })
+    else
+      onSubmit({
+        type: 'scheduled',
+        schedule: { day_start: toClock(start), night_start: toClock(end) },
+      })
   }
 
   const field = (handle: Handle, label: string, value: string) => (
     <label
       className={`flex-1 min-w-0 flex items-center gap-2 rounded-xl border bg-white dark:bg-slate-900 px-3 min-h-11 cursor-text transition-[border-color,box-shadow] focus-within:border-indigo-400 focus-within:ring-3 focus-within:ring-indigo-500/15 ${
-        error
+        error || (handle === 'start' ? badStart : badEnd)
           ? 'border-rose-300 dark:border-rose-800'
           : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
       }`}
@@ -329,7 +346,7 @@ export const AutoScheduleForm: React.FC<{
         placeholder="HH:mm"
         maxLength={5}
         aria-label={handle === 'start' ? 'Giờ bắt đầu AUTO' : 'Giờ kết thúc AUTO'}
-        aria-invalid={Boolean(error)}
+        aria-invalid={Boolean(error) || (handle === 'start' ? badStart : badEnd)}
         value={value}
         onChange={(e) => typeClock(handle, e.target.value)}
         onBlur={() => tidy(handle)}
@@ -347,12 +364,12 @@ export const AutoScheduleForm: React.FC<{
         {field('end', 'Đến', to)}
       </div>
 
-      {error && (
+      {message && (
         <p
           role="alert"
           className="text-xs font-semibold text-rose-700 dark:text-rose-300 animate-in fade-in slide-in-from-top-1"
         >
-          {error}
+          {message}
         </p>
       )}
       <div className="grid grid-cols-2 gap-2">

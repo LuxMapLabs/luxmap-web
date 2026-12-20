@@ -68,7 +68,6 @@ describe('FeederCommandDialog', () => {
   it('AUTO: shows the schedule in 24-hour HH:mm and sends it', () => {
     const { onSend } = renderDialog({ mode: 'auto', initial: { day_start: '05:30', night_start: '18:15' } })
     expect(screen.getByRole('dialog', { name: 'Lịch AUTO mạch FDR-010' })).toHaveTextContent('Chạy AUTO')
-    expect(screen.queryByRole('button', { name: /Cả ngày/ })).not.toBeInTheDocument()
 
     expect(screen.getByLabelText('Giờ kết thúc AUTO')).toHaveValue('18:15')
     fireEvent.change(screen.getByLabelText('Giờ bắt đầu AUTO'), { target: { value: '06:00' } })
@@ -83,7 +82,32 @@ describe('FeederCommandDialog', () => {
     const { onSend } = renderDialog({ mode: 'auto' })
     fireEvent.change(screen.getByLabelText('Giờ bắt đầu AUTO'), { target: { value: '6h' } })
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận AUTO' }))
-    expect(screen.getByText('Nhập hai giờ khác nhau theo dạng HH:mm, ví dụ 06:00.')).toBeInTheDocument()
+    expect(screen.getByText('Nhập giờ theo dạng HH:mm, ví dụ 06:00.')).toBeInTheDocument()
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('AUTO: a 24-hour window is sent as full_time', () => {
+    const { onSend } = renderDialog({ mode: 'auto', initial: { day_start: '00:00', night_start: '06:00' } })
+    fireEvent.change(screen.getByLabelText('Giờ kết thúc AUTO'), { target: { value: '24:00' } })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận AUTO' }))
+    expect(onSend).toHaveBeenCalledWith({ type: 'full_time' })
+  })
+
+  it('AUTO: moving the end knob onto the start knob makes a 24-hour window', () => {
+    const { onSend } = renderDialog({ mode: 'auto', initial: { day_start: '00:00', night_start: '23:55' } })
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Kéo giờ kết thúc AUTO' }), { key: 'ArrowRight' })
+    expect(screen.getByLabelText('Giờ kết thúc AUTO')).toHaveValue('24:00')
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận AUTO' }))
+    expect(onSend).toHaveBeenCalledWith({ type: 'full_time' })
+  })
+
+  it('AUTO: flags an hour past 24:00 as soon as it is typed', () => {
+    const { onSend } = renderDialog({ mode: 'auto' })
+    fireEvent.change(screen.getByLabelText('Giờ kết thúc AUTO'), { target: { value: '25:00' } })
+    expect(screen.getByRole('alert')).toHaveTextContent('Giờ chỉ nhận từ 00:00 đến 24:00.')
+    expect(screen.getByLabelText('Giờ kết thúc AUTO')).toHaveAttribute('aria-invalid', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận AUTO' }))
     expect(onSend).not.toHaveBeenCalled()
   })
 
