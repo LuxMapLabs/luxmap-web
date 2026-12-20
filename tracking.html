@@ -19,6 +19,17 @@
     <progress id="communes-progress" value="1" max="1">1/1</progress>
 
     <section>
+      <h2>Bảng cột bị báo nhiều nhất xếp được theo từng tiêu đề · 20/12/2026</h2>
+      <p>Bấm tiêu đề để xếp, bấm lần nữa đảo chiều, lần ba về thứ tự máy chủ. Chỉ xếp lại tối đa 10 cột máy chủ đã chọn;
+      trên điện thoại bảng thành thẻ nên không có tiêu đề để bấm. Commit: <code>feat(dashboard): sort and act on the most reported poles</code>.
+      File: <code>CitizenScreeningCard.tsx</code>, <code>citizenScreening.ts</code> và hai file test.</p>
+
+      <h2>Bấm một cột bị báo để duyệt, tạo phiếu hoặc mở phiếu · 20/12/2026</h2>
+      <p>Chờ duyệt thì sang hàng chờ đã lọc cột; chưa có phiếu thì mở chi tiết sự cố; đã có phiếu hoặc đang sửa thì mở phiếu;
+      nhiều sự cố thì cho chọn. Rời hàng chờ thì bỏ bộ lọc cột. Không cần API mới.
+      File: <code>useCitizenPoleActions.ts</code>, <code>CitizenPoleFaultPicker.tsx</code>, <code>CitizenScreeningCard.tsx</code>,
+      <code>ManagerDashboardPage.tsx</code>, <code>dashboardSlice.ts</code>, <code>dashboardSaga.ts</code>, <code>CitizenReviewPage.tsx</code>.</p>
+
       <h2>Số ngày chờ sửa đếm từ lúc duyệt sự cố · 20/12/2026</h2>
       <p>Thẻ "Cần xử lý ngay" đếm và sắp theo <code>confirmed_at</code>; chưa duyệt thì theo lúc phát hiện. Cần backend trả
       <code>confirmed_at</code> (merge trước; chưa có thì vẫn đếm như cũ). Ba test <code>loginRedirect</code> đang đỏ sẵn trên <code>dev</code>.

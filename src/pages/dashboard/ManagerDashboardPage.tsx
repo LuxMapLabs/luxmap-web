@@ -50,6 +50,8 @@ import { longStalePartLabels, missingPartLabels } from '../../utils/dashboard/da
 import { summarizeRepairSla } from '../../utils/dashboard/repairSla'
 import { listOverdueOrders } from '../../utils/dashboard/overdueOrders'
 import { WorkSchedulePage } from '../work-schedule/WorkSchedulePage'
+import { useCitizenPoleActions } from './useCitizenPoleActions'
+import { CitizenPoleFaultPicker } from './components/CitizenPoleFaultPicker'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 import { MAINTENANCE_SOON_DAYS, countMaintenanceDue } from '../../utils/dashboard/maintenanceList'
 import { isAdminHandledFault } from '../../utils/faults/adminReport'
@@ -288,12 +290,24 @@ export const ManagerDashboardPage: React.FC = () => {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [loadOverdueOrders])
 
+  const refreshCitizenScreening = useCallback(() => {
+    dispatch(fetchCitizenScreeningRequest(selectedSegment === 'all' ? null : selectedSegment))
+  }, [dispatch, selectedSegment])
+
   const closeMaintenanceOrder = useCallback(() => {
     setOpenedMaintenanceOrder(null)
     dispatch(fetchDashboardMaintenanceRequest())
     dispatch(fetchDashboardDataRequest())
     loadOverdueOrders()
-  }, [dispatch, loadOverdueOrders])
+    refreshCitizenScreening()
+  }, [dispatch, loadOverdueOrders, refreshCitizenScreening])
+
+  // Bấm một dòng ở bảng cột bị báo: mở sự cố, phiếu hoặc hàng chờ của cột đó
+  const citizenPole = useCitizenPoleActions({
+    openFault: setSelectedFault,
+    openOrder: setOpenedMaintenanceOrder,
+    refresh: refreshCitizenScreening,
+  })
 
   const currentRepairSla = repairSlaScope === selectedSegment ? repairSla : null
   const repairSlaSummary = useMemo(
@@ -615,6 +629,7 @@ export const ManagerDashboardPage: React.FC = () => {
           loading={citizenScreeningLoading || citizenScreeningScope !== selectedSegment}
           selectedSegment={selectedSegment}
           segmentNameMap={segmentNameMap}
+          onOpenPole={citizenPole.openPole}
         />
 
         {/* 4.5. Giám sát thiết bị IoT (1 Card gọn: Donut + Biểu đồ đường) */}
@@ -677,6 +692,14 @@ export const ManagerDashboardPage: React.FC = () => {
       {/* Tạo phiếu kiểm tra, sửa chữa, cập nhật vị trí cột ngay trên Dashboard */}
       {schedulePrefill && (
         <CreateScheduleDialog isOpen prefill={schedulePrefill} onClose={() => setSchedulePrefill(null)} />
+      )}
+
+      {citizenPole.choices && (
+        <CitizenPoleFaultPicker
+          faults={citizenPole.choices.faults}
+          onPick={(fault) => citizenPole.openChoice(citizenPole.choices!.state, fault)}
+          onClose={citizenPole.closeChoices}
+        />
       )}
 
       {/* Modal xem chi tiết sự cố */}
