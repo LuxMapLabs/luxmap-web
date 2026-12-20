@@ -7,6 +7,8 @@ import type { RootState } from '../../../redux/rootReducer'
 import type { ScheduleCase, SchedulePhase } from '../../../feature/work-schedule/workScheduleSlice'
 import type { WorkOrderAssignee } from '../../../types/workorders/orders'
 import { OpsSelect } from '../../../components/ops/OpsSelect'
+import { PHASE_ICON_CLASSES } from './phaseOptionIcons'
+import { nameInitials } from './nameInitials'
 import { getPhaseOverdueInfo, getLocalTodayYmd } from '../../../utils/work-schedule/scheduleRules'
 
 interface EditScheduleModalProps {
@@ -282,7 +284,11 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
             <OpsSelect
               value={assigneeId}
               onChange={(val) => setAssigneeId(val)}
-              icon={<User className="w-3.5 h-3.5" />}
+              icon={
+                nameInitials(assignees.find((a) => a.user_id === assigneeId)?.full_name || '') || (
+                  <User className="w-3.5 h-3.5" />
+                )
+              }
               headerLabel="Kỹ sư hiện trường"
               headerBadge={`${assignees.length} kỹ sư`}
               ariaLabel="Kỹ sư hiện trường phụ trách"
@@ -301,7 +307,8 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
                         value: a.user_id || '',
                         label: a.full_name || a.user_id || '',
                         nativeLabel: a.full_name || a.user_id || '',
-                        dotColor: 'bg-blue-500',
+                        icon: nameInitials(a.full_name || ''),
+                        iconClassName: `${PHASE_ICON_CLASSES[currentPhase.phaseType]} rounded-full!`,
                       })),
                     ]
               }
