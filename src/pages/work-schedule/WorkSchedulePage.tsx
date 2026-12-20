@@ -338,7 +338,11 @@ export const WorkSchedulePage: React.FC<WorkSchedulePageProps> = ({ embeddedOrde
   useEffect(() => {
     if (!embeddedOrder) return
     if (selectedCaseCode && !targetWoId) openedEmbeddedRef.current = true
-    else if (!selectedCaseCode && openedEmbeddedRef.current) embeddedOrder.onClose()
+    else if (!selectedCaseCode && openedEmbeddedRef.current) {
+      // Chỉ báo một lần: trang chứa đổi object embeddedOrder mỗi lần vẽ, gọi lại sẽ lặp vô hạn
+      openedEmbeddedRef.current = false
+      embeddedOrder.onClose()
+    }
   }, [embeddedOrder, selectedCaseCode, targetWoId])
 
   // Xử lý tạo mới sự vụ: từ ô lịch (lấy ngày của ô đó) hoặc từ nút Header (tự chọn ngày)

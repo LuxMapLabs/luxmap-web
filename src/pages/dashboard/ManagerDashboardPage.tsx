@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { NOTIFICATION_TARGET_PARAMS } from '../../utils/notifications/notificationRoute'
 import type { RootState, AppDispatch } from '../../redux/store'
@@ -50,7 +50,6 @@ import { longStalePartLabels, missingPartLabels } from '../../utils/dashboard/da
 import { summarizeRepairSla } from '../../utils/dashboard/repairSla'
 import { listOverdueOrders } from '../../utils/dashboard/overdueOrders'
 import { WorkSchedulePage } from '../work-schedule/WorkSchedulePage'
-import { workOrderPath } from '../../utils/assets/maintenanceWorkOrder'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 import { MAINTENANCE_SOON_DAYS, countMaintenanceDue } from '../../utils/dashboard/maintenanceList'
 import { isAdminHandledFault } from '../../utils/faults/adminReport'
@@ -66,7 +65,6 @@ export const MAINTENANCE_REFRESH_MS = 60_000
 
 export const ManagerDashboardPage: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>()
-  const navigate = useNavigate()
 
   // Refs cuộn mượt đến các bảng/biểu đồ tương ứng khi click thẻ KPI
   const faultsTableRef = useRef<HTMLDivElement>(null)
@@ -293,6 +291,7 @@ export const ManagerDashboardPage: React.FC = () => {
   const closeMaintenanceOrder = useCallback(() => {
     setOpenedMaintenanceOrder(null)
     dispatch(fetchDashboardMaintenanceRequest())
+    dispatch(fetchDashboardDataRequest())
     loadOverdueOrders()
   }, [dispatch, loadOverdueOrders])
 
@@ -412,22 +411,15 @@ export const ManagerDashboardPage: React.FC = () => {
   ) => {
     const label = faultType === 'lamp_out' ? 'mất sáng' : 'sáng yếu'
     const segmentName = segmentNameMap[segmentId] || segmentId
+    // Nhiều phiếu thì thẻ đã cho chọn, tới đây luôn là một phiếu
     if (action.kind === 'view') {
-      if (action.workOrderIds.length === 1) {
-        navigate(workOrderPath(action.workOrderIds[0]))
-        return
-      }
-      // Nhiều phiếu: lọc bảng sự cố theo tuyến để xem tiến độ từng sự cố
-      setSelectedSegment(segmentId)
-      setFaultTab(faultType === 'lamp_out' ? 'blackout' : 'all')
-      faultsTableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      setOpenedMaintenanceOrder(action.workOrderIds[0])
       return
     }
     // Đếm theo trạng thái cột nên có thể có cột hỏng mà chưa ai ghi nhận sự cố: đi khảo sát mới có sự cố để sửa
     const result = buildSegmentFaultsPrefill(segmentId, segmentName, faultType, faultsList)
     if (!result) {
       openSchedule({ initialPhase: 'survey', initialSegmentId: segmentId })
-      toast.info(`${segmentName} có cột ${label} chưa ghi nhận sự cố. Tạo phiếu khảo sát để xác định cột cần sửa.`)
       return
     }
     openSchedule(result.prefill)
@@ -695,14 +687,14 @@ export const ManagerDashboardPage: React.FC = () => {
         onNavigateToCreateSchedule={handleCreateSchedule}
       />
 
-      {/* Phiếu bảo dưỡng mở ngay tại đây; đóng thì tải lại bảng vì có thể vừa duyệt / trả phiếu */}
+      {/* Phiếu mở ngay tại đây; đóng thì tải lại số liệu vì có thể vừa duyệt / trả phiếu */}
       {openedMaintenanceOrder && (
         <WorkSchedulePage
           key={openedMaintenanceOrder}
           embeddedOrder={{ workOrderId: openedMaintenanceOrder, onClose: closeMaintenanceOrder }}
         />
       )}
-      {/* Phiếu quá hạn: bấm một phiếu thì mở đúng phiếu đó trên trang Lịch làm việc */}
+      {/* Phiếu quá hạn: bấm một phiếu thì đóng danh sách và mở phiếu đó */}
       <OverdueOrdersModal
         isOpen={isOverdueOpen}
         onClose={() => setIsOverdueOpen(false)}
@@ -713,7 +705,10 @@ export const ManagerDashboardPage: React.FC = () => {
         scopeName={selectedSegment === 'all' ? 'tất cả tuyến' : segmentNameMap[selectedSegment] || selectedSegment}
         segmentNameMap={segmentNameMap}
         onRetry={loadOverdueOrders}
-        onOpenOrder={(workOrderId) => navigate(workOrderPath(workOrderId))}
+        onOpenOrder={(workOrderId) => {
+          setIsOverdueOpen(false)
+          setOpenedMaintenanceOrder(workOrderId)
+        }}
       />
 
       {/* Hộp thoại xuất báo cáo PDF / gửi email */}

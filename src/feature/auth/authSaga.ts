@@ -25,6 +25,7 @@ import {
   refreshProfileSuccess,
   refreshProfileFailure,
 } from './authSlice'
+import { loginErrorMessage } from '../../utils/auth/loginError'
 
 // Saga xử lý đăng nhập Web
 function* handleLogin(action: PayloadAction<LoginRequest>) {
@@ -66,33 +67,7 @@ function* handleLogin(action: PayloadAction<LoginRequest>) {
     yield put(loginSuccess({ user }))
   } catch (error: any) {
     tokenStorage.clearAll()
-    let errorMessage = 'Đăng nhập thất bại'
-
-    if (!error.response) {
-      errorMessage =
-        'Không thể kết nối đến máy chủ Backend. Vui lòng kiểm tra API hoặc cấu hình HTTPS/CORS.'
-    } else if (error.response.status === 401) {
-      errorMessage =
-        error.response.data?.error?.message ||
-        error.response.data?.message ||
-        'Tên đăng nhập hoặc mật khẩu không chính xác.'
-    } else if (error.response.status === 403) {
-      errorMessage =
-        error.response.data?.error?.message ||
-        'Truy cập bị từ chối: Origin hoặc quyền hạn không hợp lệ.'
-    } else if (error.response.status === 400) {
-      errorMessage =
-        error.response.data?.error?.message ||
-        error.response.data?.message ||
-        'Dữ liệu đăng nhập không hợp lệ.'
-    } else if (error.response.status >= 500) {
-      errorMessage = 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.'
-    } else {
-      errorMessage =
-        error.response.data?.error?.message || error.message || 'Đăng nhập thất bại'
-    }
-
-    yield put(loginFailure(errorMessage))
+    yield put(loginFailure(loginErrorMessage(error)))
   }
 }
 
@@ -124,28 +99,11 @@ function* handleGoogleLogin(action: PayloadAction<GoogleLoginRequest>) {
     yield put(loginSuccess({ user }))
   } catch (error: any) {
     tokenStorage.clearAll()
-    const status = error?.response?.status
-    const serverMessage = error?.response?.data?.error?.message || error?.response?.data?.message
-    let errorMessage = 'Đăng nhập bằng Google thất bại'
-
-    if (!error?.response) {
-      errorMessage =
-        'Không thể kết nối đến máy chủ Backend. Vui lòng kiểm tra API hoặc cấu hình HTTPS/CORS.'
-    } else if (status === 401) {
-      // BE dùng chung thông báo "sai mật khẩu" cho mọi lý do từ chối nên không hiển thị lại ở đây
-      errorMessage =
-        'Email Google này chưa có tài khoản hoặc chưa kích hoạt trong hệ thống. Vui lòng liên hệ Quản trị viên để được cấp tài khoản.'
-    } else if (status === 403) {
-      errorMessage = serverMessage || 'Tài khoản bị khóa hoặc Origin không hợp lệ.'
-    } else if (status === 400) {
-      errorMessage = serverMessage || 'Dữ liệu đăng nhập không hợp lệ.'
-    } else if (status === 429) {
-      errorMessage = 'Bạn thử đăng nhập quá nhiều lần. Vui lòng đợi một lát rồi thử lại.'
-    } else if (status >= 500) {
-      errorMessage = 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.'
-    } else {
-      errorMessage = serverMessage || error.message || errorMessage
-    }
+    // BE dùng chung mã "sai mật khẩu" cho mọi lý do từ chối Google nên đổi thành câu riêng
+    const errorMessage =
+      error?.response?.status === 401
+        ? 'Email Google này chưa có tài khoản hoặc chưa kích hoạt trong hệ thống. Vui lòng liên hệ Quản trị viên để được cấp tài khoản.'
+        : loginErrorMessage(error, 'Đăng nhập bằng Google thất bại')
 
     yield put(loginFailure(errorMessage))
   }
