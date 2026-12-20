@@ -26,10 +26,16 @@ describe('IotFaultSelector — bỏ sự cố báo Admin', () => {
     vi.clearAllMocks()
   })
 
-  it('không hiện lỗi phần cứng IoT và mất kết nối IoT', async () => {
+  it('không hiện lỗi phần cứng, mất kết nối IoT và lỗi kỹ sư kết luận IoT đo sai', async () => {
     vi.mocked(fetchFaultsList).mockResolvedValue([
       iot({ fault_id: 'FAULT-HW', fault_type: 'iot_hardware_fault', iot_anomaly_code: 'ds3231_unavailable' }),
       iot({ fault_id: 'FAULT-STALE', fault_type: 'node_offline', iot_anomaly_code: 'telemetry_stale' }),
+      iot({
+        fault_id: 'FAULT-MEASURE',
+        fault_type: 'current_anomaly',
+        iot_anomaly_code: 'current_drop',
+        inspection_reports: [{ diagnosis: 'iot_measurement_fault', status: 'reported' }],
+      }),
       iot({ fault_id: 'FAULT-VOLT', fault_type: 'voltage_anomaly', iot_anomaly_code: 'voltage_low' }),
     ])
     render(<IotFaultSelector cabinetId="" taskKind="inspection" selectedFaultIds={[]} onChange={() => {}} />)
@@ -37,6 +43,7 @@ describe('IotFaultSelector — bỏ sự cố báo Admin', () => {
     expect(await screen.findByText('FAULT-VOLT')).toBeTruthy()
     expect(screen.queryByText('FAULT-HW')).toBeNull()
     expect(screen.queryByText('FAULT-STALE')).toBeNull()
+    expect(screen.queryByText('FAULT-MEASURE')).toBeNull()
     expect(screen.getByText('Sự cố IoT chờ Kiểm tra (1)')).toBeTruthy()
   })
 })

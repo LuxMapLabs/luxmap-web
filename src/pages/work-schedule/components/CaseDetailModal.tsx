@@ -37,6 +37,7 @@ import {
 import { WO_STATUS_LABELS_VN } from '../../../constants/enums'
 import type { WorkOrderAssignee, WorkOrderPoleLampReport, WorkOrderPoleLocation } from '../../../types/workorders/orders'
 import { summarizePoleReports } from '../../../utils/work-schedule/poleReports'
+import { repairableInspectionFaults } from '../../../utils/iot/inspectionReport'
 import { surveyFaultTargets, buildSurveyConflicts, type SurveyPoleConflict } from '../../../utils/work-schedule/surveyPreview'
 import { pickCurrentPoleEvidence } from '../../../utils/work-schedule/currentRoundEvidence'
 import { useWaitUntilIdle } from '../../../hooks/work-schedule/useWaitUntilIdle'
@@ -2021,8 +2022,12 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                         Boolean(f.inspection_outcome)
                       )
                       const confirmedFaults = hasOutcomesRecorded
-                        ? detailFaults.filter((f) => f.inspection_outcome === 'fault_present')
+                        ? repairableInspectionFaults(detailFaults, workOrderDetail?.inspection_reports)
                         : detailFaults
+                      // Không còn gì để sửa vì các lỗi kỹ sư xác nhận đều là IoT đo sai
+                      const isAllMeasurementFault =
+                        confirmedFaults.length === 0 &&
+                        detailFaults.some((f) => f.inspection_outcome === 'fault_present')
                       const confirmedPoles = Array.from(
                         new Set(
                           confirmedFaults
@@ -2065,6 +2070,8 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                             title={
                               canSpawnRepair
                                 ? 'Tạo lịch sửa chữa tiếp nối cho các sự cố đã xác nhận'
+                                : isAllMeasurementFault
+                                ? 'Kỹ sư kết luận thiết bị IoT đo sai: Admin xử lý, không cần tạo lịch sửa chữa'
                                 : 'Kỹ sư hiện trường xác nhận không có sự cố (hoặc chưa kết luận) nên không cần tạo lịch sửa chữa'
                             }
                           >

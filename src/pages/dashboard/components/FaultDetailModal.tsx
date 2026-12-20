@@ -546,7 +546,8 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
         </div>
       </div>
 
-      {isRejectOpen && (
+      {/* Dữ liệu tải lại không còn cho từ chối (vd. đã chuyển Admin) thì đóng luôn hộp này */}
+      {isRejectOpen && canReject && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
           <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 p-5 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">

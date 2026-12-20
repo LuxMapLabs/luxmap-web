@@ -60,7 +60,7 @@ function* handleCompleteReport(action: PayloadAction<{ reportId: string; note: s
   } catch (error: unknown) {
     const isOutdated = apiErrorCode(error) === 'IOT_INSPECTION_REPORT_NOT_ALLOWED'
     const message = isOutdated
-      ? 'Phiếu kiểm tra đã bị trả lại hoặc hủy nên báo cáo này không còn hiệu lực.'
+      ? 'Phiếu kiểm tra đã bị trả lại hoặc hủy, hoặc sự cố đã đóng, nên không thể hoàn thành báo cáo này.'
       : extractApiErrorMessage(error, 'Không thể hoàn thành báo cáo trên máy chủ.')
     yield put(completeInspectionReportFailure({ reportId, error: message }))
     toast.error(message)

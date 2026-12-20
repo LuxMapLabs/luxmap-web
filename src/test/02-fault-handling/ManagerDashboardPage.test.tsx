@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { renderWithSagaStore } from '../utils/sagaStore'
-import dashboardReducer from '../../feature/dashboard/dashboardSlice'
+import dashboardReducer, { fetchDashboardDataRequest } from '../../feature/dashboard/dashboardSlice'
 import dashboardSaga from '../../feature/dashboard/dashboardSaga'
 import { createWorkOrderSuccess } from '../../feature/work-schedule/workScheduleSlice'
 import faultReducer from '../../feature/faults/faultSlice'
@@ -843,6 +843,32 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     await tick(0)
     expect(faultKpi()).toHaveTextContent('1 chưa phân lịch')
     expect(screen.queryByText(/Chưa tải được:/)).not.toBeInTheDocument()
+  })
+
+  it('modal chi tiết đang mở cập nhật theo dữ liệu mới: kỹ sư vừa kết luận IoT đo sai thì hết nút từ chối và tạo lịch', async () => {
+    const fault = {
+      fault_id: 'FAULT-1', fault_type: 'current_anomaly', fault_status: 'detected', source_channel: 'iot',
+      iot_anomaly_code: 'current_drop', origin_node_id: 'NODE-035', allowed_actions: ['confirm', 'reject'],
+    }
+    api.fetchFaultsListOrNull.mockResolvedValue([fault] as never)
+    const { store } = renderDashboard()
+    await tick(0)
+    fireEvent.click(screen.getByTitle('Bấm vào hàng để xem chi tiết sự cố'))
+    expect(screen.getByRole('button', { name: 'Từ chối sự cố' })).toBeInTheDocument()
+
+    api.fetchFaultsListOrNull.mockResolvedValue([{
+      ...fault,
+      allowed_actions: ['confirm'],
+      inspection_reports: [{ work_order_id: 'WO-1', diagnosis: 'iot_measurement_fault', status: 'reported' }],
+    }] as never)
+    act(() => {
+      store.dispatch(fetchDashboardDataRequest())
+    })
+    await tick(0)
+    expect(screen.getByText('Đã báo Admin, đang chờ kiểm tra thiết bị.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Từ chối sự cố' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Tạo lịch/ })).toBeNull()
+    expect(screen.queryByTitle('Tạo lịch kiểm tra ngay')).toBeNull()
   })
 
   it('"Cần xử lý ngay": sự cố IoT hiện mạch điện, không hiện nhật ký kỹ thuật trong ghi chú', async () => {

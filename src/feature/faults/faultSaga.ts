@@ -53,6 +53,8 @@ const REJECT_FAULT_MESSAGES: Record<string, string> = {
     'Sự cố đang nằm trong phiếu sửa chữa chưa đóng nên không thể từ chối. Hủy phiếu sửa chữa trước nếu phiếu chưa bắt đầu.',
   INVALID_STATE_TRANSITION:
     'Sự cố đã vào sửa chữa hoặc không còn ở trạng thái cho phép từ chối. Đã tải lại dữ liệu mới nhất.',
+  FAULT_REPORTED_TO_ADMIN:
+    'Sự cố đã chuyển cho Admin xử lý nên không thể từ chối. Đã tải lại dữ liệu mới nhất.',
 }
 
 /** Thông báo riêng cho các lỗi khi báo lỗi phần cứng cho Admin */
@@ -148,7 +150,7 @@ function* handleRejectFault(action: PayloadAction<{ faultId: string; note: strin
     yield put(rejectFaultFailure(errorMsg))
     toast.error(errorMsg)
     // Trạng thái sự cố đã đổi ở nơi khác: tải lại để nút hiển thị đúng allowed_actions mới
-    if (code === 'INVALID_STATE_TRANSITION' || code === 'FAULT_IN_ACTIVE_REPAIR') {
+    if (code in REJECT_FAULT_MESSAGES) {
       yield put(fetchDashboardDataRequest())
     }
   }

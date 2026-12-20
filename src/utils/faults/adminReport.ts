@@ -1,29 +1,45 @@
 import type { FaultItem } from '../../types/faults/faults'
+import { currentInspectionReport } from '../iot/inspectionReport'
 
 /** Trạng thái sự cố còn mở, cho phép báo / hoàn thành báo Admin (theo BE) */
 const OPEN_STATUSES = ['detected', 'confirmed', 'in_progress']
 
 export const isOpenFault = (fault: FaultItem): boolean => OPEN_STATUSES.includes(String(fault.fault_status || ''))
 
-/** Loại sự cố do Admin sửa (lỗi phần cứng IoT, mất kết nối IoT): liên hệ Admin, không tạo lịch */
+/**
+ * Tiến độ phía Admin: Quản lý báo trực tiếp (admin_report), hoặc kỹ sư kiểm tra kết luận "IoT đo sai" (inspection_reports).
+ * undefined = chưa giao cho Admin.
+ */
+export const adminHandoffStatus = (fault: FaultItem): 'reported' | 'completed' | undefined => {
+  const direct = fault.admin_report?.status
+  if (direct === 'reported' || direct === 'completed') return direct
+  const inspection = currentInspectionReport(fault.inspection_reports)
+  if (inspection?.diagnosis !== 'iot_measurement_fault') return undefined
+  return inspection.status === 'completed' ? 'completed' : 'reported'
+}
+
+/**
+ * Sự cố do Admin sửa (lỗi phần cứng IoT, mất kết nối IoT, kỹ sư kết luận IoT đo sai): không tạo lịch.
+ * Admin xử lý xong IoT đo sai mà sự cố vẫn mở (dữ liệu cũ) thì không tính: Quản lý cần tạo phiếu kiểm tra lại để đóng.
+ */
 export const isAdminHandledFault = (fault: FaultItem): boolean =>
-  String(fault.source_channel || '').toLowerCase() === 'iot' &&
-  (fault.fault_type === 'iot_hardware_fault' || fault.iot_anomaly_code === 'telemetry_stale')
+  (String(fault.source_channel || '').toLowerCase() === 'iot' &&
+    (fault.fault_type === 'iot_hardware_fault' || fault.iot_anomaly_code === 'telemetry_stale')) ||
+  adminHandoffStatus(fault) === 'reported'
 
 /** Được báo Admin: còn mở và chưa báo; thiết bị tự phục hồi vẫn báo được */
 export const canReportFaultToAdmin = (fault: FaultItem): boolean =>
   isAdminHandledFault(fault) &&
   Boolean(fault.iot_anomaly_code) &&
   isOpenFault(fault) &&
-  fault.admin_report?.status !== 'reported' &&
-  fault.admin_report?.status !== 'completed'
+  adminHandoffStatus(fault) === undefined
 
 export const canCompleteAdminReport = (fault: FaultItem): boolean =>
   fault.admin_report?.status === 'reported' && isOpenFault(fault)
 
-/** Nhãn tiến độ phía Admin theo admin_report.status */
+/** Nhãn tiến độ phía Admin */
 export const adminReportLabel = (fault: FaultItem): string => {
-  switch (fault.admin_report?.status) {
+  switch (adminHandoffStatus(fault)) {
     case 'reported':
       return 'Đã báo Admin, chờ xử lý'
     case 'completed':

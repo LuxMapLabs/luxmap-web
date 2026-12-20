@@ -37,6 +37,7 @@ import { CreateScheduleDialog } from './components/CreateScheduleDialog'
 import { AutoDispatchModal } from './components/AutoDispatchModal'
 import { RecurringSurveyModal } from './components/RecurringSurveyModal'
 import { NOTIFICATION_TARGET_PARAMS } from '../../utils/notifications/notificationRoute'
+import { repairableInspectionFaults } from '../../utils/iot/inspectionReport'
 import {
   formatSegmentDisplay,
   segmentLabelFromIds,
@@ -766,9 +767,7 @@ export const WorkSchedulePage: React.FC<WorkSchedulePageProps> = ({ embeddedOrde
         faults={
           (nextPhaseContext?.targetNextPhaseType || targetNextPhaseType) === 'repair' &&
           (workOrderDetail?.faults || []).some((f) => Boolean(f.inspection_outcome))
-            ? (workOrderDetail?.faults || []).filter(
-                (f) => f.inspection_outcome === 'fault_present'
-              )
+            ? repairableInspectionFaults(workOrderDetail?.faults || [], workOrderDetail?.inspection_reports)
             : workOrderDetail?.faults || []
         }
         defaultPoleIds={
