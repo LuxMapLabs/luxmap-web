@@ -157,7 +157,9 @@ interface ImportDiffMapsProps {
   cabinets: AssetPoint[]
   lines: DiffLines
   selected: string | null
-  focus: LngLat | null
+  focus: LngLat[] | null
+  focusRequest: number
+  notice: string | null
   boundary: Geometry | null
   onSelect: (key: string) => void
 }
@@ -168,6 +170,8 @@ export const ImportDiffMaps: React.FC<ImportDiffMapsProps> = ({
   lines,
   selected,
   focus,
+  focusRequest,
+  notice,
   boundary,
   onSelect,
 }) => {
@@ -272,9 +276,21 @@ export const ImportDiffMaps: React.FC<ImportDiffMapsProps> = ({
     return () => markers.forEach((marker) => marker.remove())
   }, [maps, points, cabinets, lines, selected, onSelect])
 
+  const focusRef = useRef(focus)
   useEffect(() => {
-    if (maps && focus) maps[0].easeTo({ center: focus, duration: 500 })
-  }, [maps, focus])
+    focusRef.current = focus
+  }, [focus])
+
+  // Chỉ zoom khi người dùng bấm, đổi lựa chọn "Thêm/Không thêm" thì khung nhìn giữ nguyên
+  useEffect(() => {
+    const target = focusRef.current
+    if (!maps || !focusRequest || !target?.length) return
+    const bounds = target.reduce(
+      (box, position) => box.extend(position),
+      new maplibregl.LngLatBounds(target[0], target[0])
+    )
+    maps[0].fitBounds(bounds, { padding: 70, maxZoom: MAP_MAX_ZOOM, duration: 600 })
+  }, [maps, focusRequest])
 
   const missing = points.filter((p) => p.change !== 'unchanged' && !p.after).length
   const card =
@@ -282,7 +298,13 @@ export const ImportDiffMaps: React.FC<ImportDiffMapsProps> = ({
 
   return (
     <div className="flex h-full flex-col gap-2">
-      <div className="grid min-h-0 flex-1 grid-rows-2 gap-2 md:grid-cols-2 md:grid-rows-1">
+      <div className="relative grid min-h-0 flex-1 grid-rows-2 gap-2 md:grid-cols-2 md:grid-rows-1">
+        <div
+          role="status"
+          className={`pointer-events-none absolute inset-x-3 bottom-10 z-50 mx-auto w-fit px-3 py-2 text-xs font-semibold ${notice ? card : ''}`}
+        >
+          {notice}
+        </div>
         {(['Hiện tại', 'Sau khi nhập'] as const).map((title, side) => (
           <div key={title} className="relative min-h-0 overflow-hidden rounded-2xl bg-slate-800">
             <div ref={side === 0 ? beforeRef : afterRef} className="h-full w-full" />

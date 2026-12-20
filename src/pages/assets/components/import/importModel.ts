@@ -1,5 +1,6 @@
 import type { ImportPreviewData } from '../../../../feature/assetImport/importSlice'
 import type { ReviewedImportConflict, ReviewedImportItem } from '../../../../types/assets/import'
+import type { PoleListItem } from '../../../../types/assets/poles'
 import { parsePointWkt, type LngLat } from '../../../../utils/assets/importPositions'
 
 export type Decisions = Record<string, string>
@@ -40,6 +41,14 @@ export const FIELD_LABELS: Record<string, string> = {
   feeder_source: 'Độ tin cậy liên kết mạch',
   fixture_type: 'Loại đèn',
   power_source: 'Nguồn điện',
+}
+
+export const ASSET_LABELS: Record<string, string> = {
+  segment: 'Tuyến đường',
+  cabinet: 'Tủ điện',
+  feeder: 'Mạch điện',
+  pole: 'Cột điện',
+  fixture: 'Bóng đèn',
 }
 
 export const assetKey = (type: string | null | undefined, code: string | null | undefined) =>
@@ -205,6 +214,8 @@ export interface DiffLine {
   kind: 'road' | 'feeder'
   change: Change
   line: LngLat[]
+  /** Mã mạch, để zoom đúng đường của mạch đó. */
+  code?: string
 }
 
 export interface DiffLines {
@@ -286,7 +297,8 @@ export function buildFeederLines(
       const start = cabinets.find((c) => c.code === cabinetOf(feeder))?.[position]
       if (!start) return []
       points.sort((a, b) => distance(start, a) - distance(start, b))
-      return [{ kind: 'feeder', change: changeFor(feeder), line: [start, ...points] }]
+      const line = [start, ...points]
+      return [{ kind: 'feeder', change: changeFor(feeder), code: feeder, line }]
     })
   }
 
@@ -424,31 +436,69 @@ export function linkWarnings(data: ImportPreviewData, decisions: Decisions): Lin
   })
 }
 
-/** Điểm để bản đồ bay tới khi bấm một thay đổi trong danh sách. */
-export function focusPosition(
+/**
+ * Các toạ độ bản đồ phải ôm khi bấm một tài sản: cột, tủ (cả vị trí cũ và mới), đường của tuyến hay
+ * mạch. Rỗng nghĩa là tài sản chưa có toạ độ nào.
+ */
+export function focusPositions(
   data: ImportPreviewData,
   key: string,
   poles: AssetPoint[],
-  cabinets: AssetPoint[]
-): LngLat | null {
+  cabinets: AssetPoint[],
+  lines: DiffLines
+): LngLat[] {
   const split = key.indexOf(':')
   const type = key.slice(0, split)
   const code = key.slice(split + 1)
-  const at = (points: AssetPoint[], target: string | null | undefined) => {
+  // Dòng chọn "Không thêm" không có marker, vẫn zoom tới chỗ ghi trong tệp
+  const at = (
+    points: AssetPoint[],
+    inFile: Record<string, LngLat>,
+    target: string | undefined
+  ): LngLat[] => {
+    if (!target) return []
     const point = points.find((p) => p.code === target)
-    return point?.after ?? point?.before ?? null
+    const found = [point?.before, point?.after].filter((p): p is LngLat => Boolean(p))
+    if (found.length > 0) return found
+    return inFile[target] ? [inFile[target]] : []
   }
-  if (type === 'pole') return at(poles, code)
-  if (type === 'cabinet') return at(cabinets, code)
-  if (type === 'fixture') return at(poles, data.file.lampPole[code])
+  const pole = (target: string | undefined) => at(poles, data.file.poles, target)
+  const cabinet = (target: string | undefined) => at(cabinets, data.file.cabinets, target)
+
+  if (type === 'pole') return pole(code)
+  if (type === 'cabinet') return cabinet(code)
+  if (type === 'fixture') return pole(data.file.lampPole[code])
+
+  const polesOf = (inFile: Record<string, string>, existing: (p: PoleListItem) => boolean) => [
+    ...Object.keys(inFile).filter((p) => inFile[p] === code),
+    ...data.existingPoles.filter(existing).map((p) => p.external_ref ?? p.pole_id ?? ''),
+  ]
+
   if (type === 'feeder') {
-    const cabinetId = data.existingFeeders.find((f) => f.external_ref === code)?.cabinet?.cabinet_id
-    const existing = data.existingCabinets.find((c) => c.cabinet_id === cabinetId)?.external_ref
-    return at(cabinets, data.file.feederCabinet[code] ?? existing)
+    const drawn = [...lines.before, ...lines.after].filter((l) => l.code === code)
+    if (drawn.length > 0) return drawn.flatMap((l) => l.line)
+    // Thiếu tủ nên mạch không vẽ được: ôm các cột của mạch
+    const feeder = data.existingFeeders.find((f) => f.external_ref === code)
+    const own = polesOf(
+      data.file.poleFeeder,
+      (p) => Boolean(feeder) && p.feeder_id === feeder?.feeder_id
+    ).flatMap(pole)
+    const existingCabinet = data.existingCabinets.find(
+      (c) => c.cabinet_id === feeder?.cabinet?.cabinet_id
+    )?.external_ref
+    return [...own, ...cabinet(data.file.feederCabinet[code] ?? existingCabinet ?? undefined)]
   }
-  const line =
-    data.file.segments[code] ?? data.existingSegments.find((s) => s.code === code)?.line ?? []
-  return line[Math.floor(line.length / 2)] ?? null
+
+  const drawn = [
+    ...(data.existingSegments.find((s) => s.code === code)?.line ?? []),
+    ...(data.file.segments[code] ?? []),
+  ]
+  if (drawn.length > 0) return drawn
+  const segment = data.segmentList.find((s) => s.external_ref === code)
+  return polesOf(
+    data.file.poleSegment,
+    (p) => Boolean(segment) && p.segment_id === segment?.segment_id
+  ).flatMap(pole)
 }
 
 function metersBetween([lng1, lat1]: LngLat, [lng2, lat2]: LngLat): number {
