@@ -31,6 +31,18 @@
       <code>EditCabinetModal.tsx</code>, <code>CabinetDetailModal.tsx</code>, <code>useAssetData.ts</code>.</p>
       <p>File Excel mẫu thêm cột “Đặt trên tuyến” ở sheet Tủ điện và bổ sung ghi chú cho các cột còn thiếu. File:
       <code>assets-workbook.xlsx</code>, <code>workbookStyler.ts</code>.</p>
+      <h2>Chữ viết tắt kỹ sư ở Phân lịch tự động và duyệt hủy phiếu · 20/12/2026</h2>
+      <p>Hai ô chọn còn sót dùng chữ viết tắt tên thay cho chấm màu; kỹ sư vượt số ca gợi ý hiện màu cảnh báo.
+      Ô chọn ở lưới khảo sát định kỳ cố ý không có icon nên giữ nguyên.
+      File: <code>AutoDispatchModal.tsx</code>, <code>AutoDispatchProposalRow.tsx</code>, <code>ApproveCancellationModal.tsx</code>.</p>
+    </section>
+
+    <section>
+      <h2>Form tạo sự vụ chọn sẵn tuyến theo loại phiếu · 20/12/2026</h2>
+      <p>Phiếu cập nhật vị trí chọn tuyến nhiều cột thiếu GPS nhất, phiếu khảo sát chọn tuyến nhiều cột chưa có trạng thái;
+      tuyến đang có việc lên đầu danh sách kèm số lượng. Cần backend có API <code>/work-orders/suggestions</code>.
+      Đã kiểm bằng test; trên máy chạy thật API trả 200 nhưng không có cột nào đang chờ.
+      File: <code>CreateManualModal.tsx</code>, <code>useSegmentPoleCounts.ts</code>, <code>workSchedule{API,Saga,Slice}.ts</code>.</p>
     </section>
 
     <section>
