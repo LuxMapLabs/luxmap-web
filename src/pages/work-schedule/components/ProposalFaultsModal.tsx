@@ -8,7 +8,6 @@ import {
   Loader2,
   Smartphone,
   Cpu,
-  Bot,
   ClipboardList,
   ShieldAlert,
 } from 'lucide-react'
@@ -59,15 +58,8 @@ const getSourceChannelInfo = (channel?: string | null) => {
       bg: 'bg-purple-50 text-purple-700 border-purple-200/80',
     }
   }
-  if (str.includes('ai') || str.includes('dashcam') || str.includes('camera')) {
-    return {
-      label: 'Camera AI quét tự động',
-      icon: <Bot className="w-3.5 h-3.5 text-sky-600" />,
-      bg: 'bg-sky-50 text-sky-700 border-sky-200/80',
-    }
-  }
   return {
-    label: 'Khảo sát hiện trường',
+    label: 'Khảo sát',
     icon: <ClipboardList className="w-3.5 h-3.5 text-amber-600" />,
     bg: 'bg-amber-50 text-amber-700 border-amber-200/80',
   }

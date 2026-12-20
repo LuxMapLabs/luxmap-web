@@ -251,9 +251,8 @@ export const SuperiorDashboardPage: React.FC = () => {
           faultSource={{
             parts: faultsLoaded
               ? [
-                  { label: 'Khảo sát AI', value: bySource('cv'), color: COLORS.blue },
+                  { label: 'Khảo sát', value: bySource('cv') + bySource('field_report'), color: COLORS.blue },
                   { label: 'Thiết bị IoT', value: bySource('iot'), color: COLORS.indigo },
-                  { label: 'Hiện trường', value: bySource('field_report'), color: COLORS.green },
                 ]
               : null,
             note: 'Sự cố đang mở',
