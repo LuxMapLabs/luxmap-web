@@ -12,11 +12,10 @@ import {
 } from '../../../../feature/assetImport/importSlice'
 import { ConfirmDeleteAssetModal } from '../common/ConfirmDeleteAssetModal'
 import { useCommuneBoundary } from '../../../../hooks/gis-map/useCommuneBoundary'
-import { translateImportMessage } from '../../../../utils/assets/translateImportMessage'
 import { ImportChangeList } from './ImportChangeList'
 import { ImportDiffMaps } from './ImportDiffMaps'
+import { ImportErrorList } from './ImportErrorList'
 import {
-  FIELD_LABELS,
   buildCabinetPoints,
   buildFeederLines,
   buildPolePoints,
@@ -245,23 +244,7 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
               </div>
             </div>
           ) : preview.status === 'invalid' ? (
-            <div className="space-y-2">
-              <p className="text-[13px] font-semibold">
-                Tệp còn lỗi, sửa trong Excel rồi chọn lại.
-              </p>
-              <ul className="space-y-1.5">
-                {(preview.errors ?? []).map((issue, index) => (
-                  <li key={index}>
-                    <span className="font-semibold">
-                      {issue.sheet ?? 'Toàn tệp'}
-                      {issue.row ? ` · dòng ${issue.row}` : ''}
-                      {issue.field ? ` · ${FIELD_LABELS[issue.field] ?? issue.field}` : ''}:
-                    </span>{' '}
-                    {translateImportMessage(issue.message ?? '')}
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <ImportErrorList issues={preview.errors ?? []} />
           ) : items.length === 0 ? (
             <p className="text-[13px]">Tệp chưa có dòng dữ liệu nào.</p>
           ) : (

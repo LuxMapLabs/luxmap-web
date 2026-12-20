@@ -19,6 +19,13 @@
     <progress id="communes-progress" value="1" max="1">1/1</progress>
 
     <section>
+      <h2>Lỗi nạp Excel chỉ rõ ô cần sửa · 20/12/2026</h2>
+      <p>Mỗi ô sai hiện một mục gồm địa chỉ ô và giá trị đang ghi, gom theo sheet. File: <code>ImportErrorList.tsx</code>,
+      <code>groupImportIssues.ts</code>. Commit: <code>feat(assets): show the failing cell and its value in import errors</code>.
+      Cần backend <code>IMPORT-error-cell</code> để có địa chỉ ô; thiếu thì vẫn hiện lỗi như cũ.</p>
+    </section>
+
+    <section>
       <h2>Thẻ "Phiếu quá hạn" đếm mọi loại phiếu · 19/12/2026</h2>
       <p>Dashboard Quản lý đếm phiếu quá hạn mọi loại theo luật của Lịch làm việc (hạn trống thì lấy ngày hẹn, bỏ phiếu chờ duyệt hủy). Tỷ lệ đúng hạn vẫn chỉ của phiếu sửa chữa.</p>
       <p>File: utils/dashboard/overdueOrders.ts, feature/dashboard, pages/dashboard. Đạt: tsc, lint, build, 1662 test; 3 test loginRedirect fail sẵn trên origin/dev (Node 26). Đã xem trên web local.</p>
