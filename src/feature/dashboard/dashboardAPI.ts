@@ -5,7 +5,7 @@ import type { WarrantyList, WarrantyItem } from '../../types/statistics/warranty
 import type { CitizenScreeningStatistics } from '../../types/statistics/citizen-screening'
 import type { WorkOrderStatusStatistics } from '../../types/statistics/work-orders'
 import type { FaultItem, FaultItemPagedResult } from '../../types/faults/faults'
-import type { ReportEmailResult } from '../../types/statistics/report-email'
+import type { ReportEmailResult, ReportSchedule, ReportScheduleRequest } from '../../types/statistics/report-email'
 
 export type { WarrantyItem }
 
@@ -320,6 +320,22 @@ export async function fetchWorkOrderStatisticsOrNull(params: {
     console.warn('[DashboardAPI] Fetch work orders statistics failed:', error)
     return null
   }
+}
+
+/** Trạng thái gửi của một báo cáo đã xếp hàng */
+export async function fetchReportEmailStatus(dispatchId: string): Promise<ReportEmailResult> {
+  const res = await apiClient.get<ReportEmailResult>(`/statistics/report-email/${dispatchId}`)
+  return res.data
+}
+
+export async function fetchReportSchedule(): Promise<ReportSchedule> {
+  const res = await apiClient.get<ReportSchedule>('/statistics/report-schedule')
+  return res.data
+}
+
+export async function saveReportSchedule(body: ReportScheduleRequest): Promise<ReportSchedule> {
+  const res = await apiClient.put<ReportSchedule>('/statistics/report-schedule', body)
+  return res.data
 }
 
 /**

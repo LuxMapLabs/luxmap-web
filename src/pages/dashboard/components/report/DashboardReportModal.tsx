@@ -12,6 +12,7 @@ import { DatePicker } from '../../../../components/DatePicker'
 import { tonightVN } from '../../../../utils/dashboard/citizenScreening'
 import { getLocalTodayYmd } from '../../../../utils/work-schedule/scheduleRules'
 import {
+  fetchReportScheduleRequest,
   resetReportEmail,
   sendReportEmailRequest,
   type ReportEmailTarget,
@@ -23,6 +24,7 @@ import {
   renderBlocksToPdfBlob,
 } from '../../../../utils/dashboard/dashboardReportPdf'
 import { REPORT_PRESETS, type ReportPeriodChoice, type ReportPreset } from '../../../../utils/dashboard/reportPeriod'
+import { ReportSchedulePanel } from './ReportSchedulePanel'
 import { DashboardReportTemplate, REPORT_PAGE_WIDTH_PX, type DashboardReportData } from './DashboardReportTemplate'
 
 export const REPORT_NOTE_MAX_LENGTH = 1000
@@ -49,6 +51,11 @@ const ymdToDate = (ymd: string): Date | null => {
   const [y, m, d] = ymd.split('-').map(Number)
   return y && m && d ? new Date(y, m - 1, d) : null
 }
+
+const NOTE_TEMPLATES = [
+  'Kính đề nghị anh/chị xem và cho ý kiến về các sự cố mức cao.',
+  'Gửi anh/chị báo cáo tình trạng chiếu sáng định kỳ.',
+]
 
 const RECIPIENT_OPTIONS: { value: ReportEmailTarget; label: string; hint: string }[] = [
   { value: 'superiors', label: 'Cấp trên của xã', hint: 'Mọi tài khoản cấp trên phụ trách xã' },
@@ -88,6 +95,12 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
   const { reportEmailSending, reportEmailResult, reportEmailError } = useSelector(
     (state: RootState) => state.dashboard
   )
+  const schedule = useSelector((state: RootState) => state.dashboard.reportSchedule)
+  const superiors = schedule.data?.recipients
+  const [tab, setTab] = useState<'now' | 'schedule'>('now')
+  useEffect(() => {
+    if (isOpen) dispatch(fetchReportScheduleRequest())
+  }, [isOpen, dispatch])
   const captureRef = useRef<HTMLDivElement>(null)
   const preview = usePreviewZoom()
   const [rendering, setRendering] = useState<ReportAction | null>(null)
@@ -107,6 +120,7 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
     dispatch(resetReportEmail())
     setNote('')
     setTarget('superiors')
+    setTab('now')
     setExportedAt(null)
     onClose()
   }
@@ -185,6 +199,32 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
 
           {/* Thao tác */}
           <aside className="flex min-h-0 flex-col gap-3 lg:overflow-y-auto lg:p-0.5">
+            <div role="tablist" aria-label="Cách gửi" className="grid shrink-0 grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+              {(
+                [
+                  ['now', 'Gửi ngay'],
+                  ['schedule', 'Gửi định kỳ'],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === value}
+                  onClick={() => setTab(value)}
+                  className={`cursor-pointer rounded-lg py-1.5 text-xs font-bold ${
+                    tab === value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {tab === 'schedule' ? (
+              <ReportSchedulePanel />
+            ) : (
+              <>
             <div>
               <label htmlFor="dashboard-report-segment" className="mb-1 block text-xs font-semibold text-slate-700">
                 Tuyến báo cáo
@@ -286,6 +326,7 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
 
             <div className="flex flex-col gap-2.5 rounded-xl border border-slate-200 px-3.5 py-3">
               <p className="text-xs font-bold text-slate-900">Gửi qua email</p>
+              <p className="text-[11px] text-slate-500">Email hiện sẵn số liệu chính và điểm cần chú ý, kèm file PDF.</p>
 
               <fieldset disabled={busy} className="space-y-1.5">
                 <legend className="mb-1 text-[11px] text-slate-500">Người nhận</legend>
@@ -308,7 +349,13 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
                       />
                       <span>
                         <span className="block text-xs font-semibold text-slate-800">{opt.label}</span>
-                        <span className="block text-[11px] text-slate-500">{opt.hint}</span>
+                        <span className="block text-[11px] text-slate-500">
+                          {opt.value === 'superiors' && superiors
+                            ? superiors.length > 0
+                              ? `${superiors.length} người: ${superiors.join(', ')}`
+                              : 'Xã chưa có tài khoản cấp trên đang hoạt động'
+                            : opt.hint}
+                        </span>
                       </span>
                     </label>
                   )
@@ -317,8 +364,22 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
 
               <div>
                 <label htmlFor="dashboard-report-note" className="mb-1 block text-[11px] text-slate-500">
-                  Lời nhắn kèm email (không bắt buộc)
+                  Ghi chú của bạn, hiện dưới số liệu (không bắt buộc)
                 </label>
+                <div className="mb-1.5 flex flex-wrap gap-1.5">
+                  {NOTE_TEMPLATES.map((template, i) => (
+                    <button
+                      key={template}
+                      type="button"
+                      disabled={busy}
+                      title={template}
+                      onClick={() => setNote(template)}
+                      className="cursor-pointer rounded-full border border-slate-200 px-2.5 py-0.5 text-[11px] text-slate-600 hover:border-teal-400"
+                    >
+                      {i === 0 ? 'Xin ý kiến chỉ đạo' : 'Báo cáo định kỳ'}
+                    </button>
+                  ))}
+                </div>
                 <textarea
                   id="dashboard-report-note"
                   value={note}
@@ -326,7 +387,7 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
                   disabled={busy}
                   onChange={(e) => setNote(e.target.value)}
                   rows={2}
-                  placeholder="Ví dụ: Kính gửi anh/chị số liệu chiếu sáng tuần này."
+                  placeholder="Ví dụ: tuyến Hẻm 275 đã lên lịch sửa trong tuần này."
                   className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-400 disabled:bg-slate-50"
                 />
                 <p className="text-right text-[11px] text-slate-400">
@@ -334,6 +395,7 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
                 </p>
               </div>
 
+              <div className="sticky bottom-0 bg-white pt-1">
               <Button
                 fullWidth
                 leftIcon={<Send className="w-4 h-4" />}
@@ -341,25 +403,31 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
                 disabled={actionsDisabled}
                 onClick={() => handleAction(target)}
               >
-                Gửi email
+                Gửi báo cáo
               </Button>
+              </div>
 
               {reportEmailResult && (
                 <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2">
                   <p className="text-xs font-semibold text-emerald-800">
-                    Đã gửi {reportEmailResult.sent_count} thư
-                    {reportEmailResult.failed_count > 0 ? `, ${reportEmailResult.failed_count} thư chưa gửi được` : ''}
+                    {reportEmailResult.pending_count > 0
+                      ? `Đang gửi ${reportEmailResult.pending_count} thư, bạn có thể đóng hộp thoại`
+                      : `Đã gửi ${reportEmailResult.sent_count} thư${
+                          reportEmailResult.failed_count > 0 ? `, ${reportEmailResult.failed_count} thư chưa gửi được` : ''
+                        }`}
                   </p>
                   <ul className="mt-1 space-y-0.5">
                     {reportEmailResult.recipients.map((r, i) => (
                       <li key={`${r.display_name}-${i}`} className="flex items-center gap-1.5 text-xs text-slate-700">
                         {r.status === 'sent' ? (
                           <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                        ) : r.status === 'pending' ? (
+                          <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-slate-400" />
                         ) : (
                           <XCircle className="w-3.5 h-3.5 shrink-0 text-rose-600" />
                         )}
                         <span className="truncate">{r.display_name || '-'}</span>
-                        {r.status !== 'sent' && <span className="shrink-0 text-rose-600">chưa gửi được</span>}
+                        {r.status === 'failed' && <span className="shrink-0 text-rose-600">chưa gửi được</span>}
                       </li>
                     ))}
                   </ul>
@@ -372,6 +440,8 @@ export const DashboardReportModal: React.FC<DashboardReportModalProps> = ({
                 </div>
               )}
             </div>
+              </>
+            )}
           </aside>
         </div>
       </Modal>

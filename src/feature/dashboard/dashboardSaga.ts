@@ -1,4 +1,4 @@
-import { all, call, put, select, takeLatest, takeLeading } from 'redux-saga/effects'
+import { all, call, put, select, takeLatest, takeLeading, delay, race, take } from 'redux-saga/effects'
 import { toast } from 'sonner'
 import { ALL_FAULT_DATA_SOURCES } from '../../constants/enums'
 import {
@@ -14,6 +14,9 @@ import {
   fetchRepairTimelinessOrNull,
   fetchOpenWorkOrders,
   sendDashboardReportEmail,
+  fetchReportEmailStatus,
+  fetchReportSchedule,
+  saveReportSchedule,
 } from './dashboardAPI'
 import assetAPI from '../assets/assetAPI'
 import { ASSET_PAGE_SIZE, fetchAllPages } from '../assets/fetchAllPages'
@@ -30,7 +33,7 @@ import type { WorkOrderItem } from '../../types/workorders/orders'
 import { buildUnknownPoleRows, type UnknownPole } from '../../utils/dashboard/unknownPoles'
 import { isShownOnDashboard } from '../../utils/dashboard/maintenanceList'
 import { getLocalTodayYmd } from '../../utils/work-schedule/scheduleRules'
-import type { ReportEmailResult } from '../../types/statistics/report-email'
+import type { ReportEmailResult, ReportSchedule } from '../../types/statistics/report-email'
 import { apiErrorMessage } from '../../utils/iot/apiError'
 import type { SegmentListItem } from '../../types/assets/segments'
 import type { WarrantyList } from '../../types/statistics/warranty'
@@ -80,6 +83,12 @@ import {
   sendReportEmailRequest,
   sendReportEmailSuccess,
   sendReportEmailFailure,
+  resetReportEmail,
+  reportEmailProgress,
+  fetchReportScheduleRequest,
+  saveReportScheduleRequest,
+  reportScheduleSuccess,
+  reportScheduleFailure,
   fetchReportPeriodRequest,
   fetchReportPeriodSuccess,
 } from './dashboardSlice'
@@ -555,20 +564,7 @@ export function* handleSendReportEmail(action: ReturnType<typeof sendReportEmail
       note: note.trim(),
     })
     yield put(sendReportEmailSuccess(result))
-
-    const sentNames = result.recipients
-      .filter((r) => r.status === 'sent')
-      .map((r) => r.display_name || '-')
-      .join(', ')
-    if (result.failed_count > 0) {
-      const failedNames = result.recipients
-        .filter((r) => r.status === 'failed')
-        .map((r) => r.display_name || '-')
-        .join(', ')
-      toast.warning(`Đã gửi ${result.sent_count} thư, chưa gửi được tới: ${failedNames}.`)
-    } else {
-      toast.success(`Đã gửi báo cáo tới: ${sentNames}.`)
-    }
+    toast.success(`Đã nhận báo cáo, đang gửi tới ${result.pending_count} người.`)
   } catch (error) {
     const message = reportEmailErrorMessage(error)
     yield put(sendReportEmailFailure(message))
@@ -576,7 +572,50 @@ export function* handleSendReportEmail(action: ReturnType<typeof sendReportEmail
   }
 }
 
+const EMAIL_POLL_MS = 2000
+const EMAIL_POLL_TIMES = 30
+
+/** Theo dõi báo cáo đã xếp hàng tới khi gửi xong; đóng hộp thoại hay gửi lần khác thì dừng */
+export function* followReportEmail(action: ReturnType<typeof sendReportEmailSuccess>) {
+  let result = action.payload
+  for (let i = 0; i < EMAIL_POLL_TIMES && result.pending_count > 0; i++) {
+    yield delay(EMAIL_POLL_MS)
+    try {
+      result = yield call(fetchReportEmailStatus, result.dispatch_id)
+    } catch {
+      continue
+    }
+    yield put(reportEmailProgress(result))
+  }
+  if (result.pending_count > 0) return
+  const failed = result.recipients.filter((r) => r.status === 'failed').map((r) => r.display_name || '-')
+  if (failed.length > 0) toast.warning(`Đã gửi ${result.sent_count} thư, chưa gửi được tới: ${failed.join(', ')}.`)
+  else toast.success(`Đã gửi xong ${result.sent_count} thư.`)
+}
+
+function* watchReportEmail(action: ReturnType<typeof sendReportEmailSuccess>) {
+  yield race({ done: call(followReportEmail, action), closed: take(resetReportEmail.type) })
+}
+
+export function* handleReportSchedule(
+  action: ReturnType<typeof fetchReportScheduleRequest> | ReturnType<typeof saveReportScheduleRequest>
+) {
+  const saving = saveReportScheduleRequest.match(action)
+  try {
+    const schedule: ReportSchedule = saving
+      ? yield call(saveReportSchedule, action.payload)
+      : yield call(fetchReportSchedule)
+    yield put(reportScheduleSuccess(schedule))
+    if (saving) toast.success('Đã lưu lịch gửi báo cáo.')
+  } catch (error) {
+    yield put(reportScheduleFailure())
+    if (saving) toast.error(apiErrorMessage(error, 'Không lưu được lịch gửi. Vui lòng thử lại.'))
+  }
+}
+
 export default function* dashboardSaga() {
+  yield takeLatest(sendReportEmailSuccess.type, watchReportEmail)
+  yield takeLatest([fetchReportScheduleRequest.type, saveReportScheduleRequest.type], handleReportSchedule)
   yield takeLatest(fetchDashboardDataRequest.type, handleFetchDashboardData)
   // Nhịp 5 giây: lượt trước chưa xong thì bỏ qua nhịp mới. Huỷ lượt cũ thì API chậm hơn một nhịp là không bao giờ cập nhật
   yield takeLeading(fetchDashboardIotRequest.type, handleFetchDashboardIot)

@@ -11,7 +11,7 @@ import type { IotDiagnosticSummaryItem } from '../../types/iot/diagnostics'
 import type { IotServerStatus } from '../../types/iot/servers'
 import type { CitizenScreeningStatistics } from '../../types/statistics/citizen-screening'
 import type { RepairTimelinessStatistics } from '../../types/statistics/repair-timeliness'
-import type { ReportEmailResult } from '../../types/statistics/report-email'
+import type { ReportEmailResult, ReportSchedule, ReportScheduleRequest } from '../../types/statistics/report-email'
 import type { WorkOrderItem } from '../../types/workorders/orders'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 import type { UnknownPole } from '../../utils/dashboard/unknownPoles'
@@ -154,6 +154,8 @@ export interface DashboardState {
   /** Kết quả lần gửi gần nhất (từng người nhận); xoá khi gửi lại hoặc đóng hộp thoại */
   reportEmailResult: ReportEmailResult | null
   reportEmailError: string | null
+  /** Lịch gửi tự động, kèm tên người nhận và các lần gửi gần đây */
+  reportSchedule: { data: ReportSchedule | null; saving: boolean; error: boolean }
 }
 
 const initialState: DashboardState = {
@@ -203,6 +205,7 @@ const initialState: DashboardState = {
   reportEmailSending: null,
   reportEmailResult: null,
   reportEmailError: null,
+  reportSchedule: { data: null, saving: false, error: false },
 }
 
 export interface DashboardUnlocated {
@@ -425,6 +428,22 @@ const dashboardSlice = createSlice({
       state.reportEmailSending = null
       state.reportEmailError = action.payload
     },
+    reportEmailProgress: (state, action: PayloadAction<ReportEmailResult>) => {
+      state.reportEmailResult = action.payload
+    },
+    fetchReportScheduleRequest: (state) => {
+      state.reportSchedule.error = false
+    },
+    saveReportScheduleRequest: (state, _action: PayloadAction<ReportScheduleRequest>) => {
+      state.reportSchedule.saving = true
+    },
+    reportScheduleSuccess: (state, action: PayloadAction<ReportSchedule>) => {
+      state.reportSchedule = { data: action.payload, saving: false, error: false }
+    },
+    reportScheduleFailure: (state) => {
+      state.reportSchedule.saving = false
+      state.reportSchedule.error = true
+    },
     resetReportEmail: (state) => {
       state.reportEmailResult = null
       state.reportEmailError = null
@@ -464,6 +483,11 @@ export const {
   sendReportEmailSuccess,
   sendReportEmailFailure,
   resetReportEmail,
+  reportEmailProgress,
+  fetchReportScheduleRequest,
+  saveReportScheduleRequest,
+  reportScheduleSuccess,
+  reportScheduleFailure,
   resetDashboardState,
 } = dashboardSlice.actions
 
