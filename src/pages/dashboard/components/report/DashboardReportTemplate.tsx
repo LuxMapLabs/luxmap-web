@@ -641,8 +641,8 @@ export const DashboardReportTemplate = React.forwardRef<HTMLDivElement, { data: 
             {!repairSla
               ? 'Chưa tải được tỷ lệ đúng hạn tại thời điểm xuất.'
               : repairSla.completed === 0
-                ? 'Chưa có phiếu sửa chữa nào hoàn thành trong kỳ báo cáo.'
-                : `Phiếu sửa chữa đã xong trong kỳ báo cáo: ${repairSla.onTime} đúng hạn, ${repairSla.late} trễ hạn, ${repairSla.noDueDate} không gắn hạn. Tỷ lệ đúng hạn: ${pct(repairSla.onTime, repairSla.onTime + repairSla.late)}.`}
+                ? 'Chưa có phiếu nào hoàn thành trong kỳ báo cáo.'
+                : `Phiếu mọi loại đã xong trong kỳ báo cáo: ${repairSla.onTime} đúng hạn, ${repairSla.late} trễ hạn, ${repairSla.noDueDate} không gắn hạn. Tỷ lệ đúng hạn: ${pct(repairSla.onTime, repairSla.onTime + repairSla.late)}.`}
           </p>
         </div>
 

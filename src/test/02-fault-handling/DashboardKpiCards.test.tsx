@@ -66,11 +66,11 @@ describe('DashboardKpiCards', () => {
     expect(onClickMaintenance).toHaveBeenCalledOnce()
   })
 
-  it('thẻ phiếu quá hạn: đếm mọi loại, kèm tỷ lệ sửa chữa đúng hạn, bấm thì gọi onClickRepairSla', () => {
+  it('thẻ phiếu quá hạn: đếm mọi loại, kèm tỷ lệ phiếu đúng hạn, bấm thì gọi onClickRepairSla', () => {
     const onClickRepairSla = vi.fn()
     render(<DashboardKpiCards {...baseProps} onClickRepairSla={onClickRepairSla} />)
     expect(screen.getByText('Phiếu quá hạn')).toBeTruthy()
-    expect(screen.getByText('sửa chữa đúng hạn: 86%')).toBeTruthy()
+    expect(screen.getByText('phiếu đúng hạn: 86%')).toBeTruthy()
     fireEvent.click(screen.getByTitle(/Đang quá hạn 6 trên 10 phiếu chưa xong.*6 đúng hạn, 1 trễ hạn, 1 không gắn hạn/))
     expect(onClickRepairSla).toHaveBeenCalledOnce()
   })

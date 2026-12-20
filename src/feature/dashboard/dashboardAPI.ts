@@ -69,12 +69,15 @@ type RepairTimelinessParams = {
   group_by?: string
 }
 
+/** Tỷ lệ đúng hạn tính mọi loại phiếu; không gửi `task_kind` thì backend chỉ tính phiếu sửa chữa */
+export const ON_TIME_TASK_KINDS = 'inspection,repair,survey,pole_gps_update,maintenance'
+
 /** Trả `null` khi lỗi, để giao diện phân biệt "lỗi" với "chưa có phiếu" */
 export async function fetchRepairTimelinessOrNull(
   params: RepairTimelinessParams
 ): Promise<RepairTimelinessStatistics | null> {
   try {
-    const cleanParams: Record<string, string> = {}
+    const cleanParams: Record<string, string> = { task_kind: ON_TIME_TASK_KINDS }
     if (params.commune_id) cleanParams.commune_id = params.commune_id
     if (params.segment_id) cleanParams.segment_id = params.segment_id
     if (params.from) cleanParams.from = params.from
