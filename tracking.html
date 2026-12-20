@@ -24,6 +24,13 @@
       <code>confirmed_at</code> (merge trước; chưa có thì vẫn đếm như cũ). Ba test <code>loginRedirect</code> đang đỏ sẵn trên <code>dev</code>.
       File: <code>dashboardDisplay.ts</code>, <code>UrgentFaultsCard.tsx</code>, <code>useSegmentDashboardData.ts</code>. Commit: <code>fix(dashboard): count fault waiting time from approval</code>.</p>
 
+      <h2>Tủ điện ghi tuyến đặt tủ, form thêm cột gợi ý tủ · 20/12/2026</h2>
+      <p>Form thêm và sửa tủ lưu tuyến đặt tủ. Chọn tuyến ở form thêm cột thì chọn sẵn tủ đang cấp nhiều cột nhất trên tuyến,
+      tuyến chưa có cột thì lấy tủ đặt trên tuyến. Cần backend nhánh <code>feat/CABINET-segment</code> (merge trước web).
+      File: <code>suggestCabinet.ts</code>, <code>AddPoleModal.tsx</code>, <code>AddCabinetModal.tsx</code>,
+      <code>EditCabinetModal.tsx</code>, <code>CabinetDetailModal.tsx</code>, <code>useAssetData.ts</code>.</p>
+      <p>File Excel mẫu thêm cột “Đặt trên tuyến” ở sheet Tủ điện và bổ sung ghi chú cho các cột còn thiếu. File:
+      <code>assets-workbook.xlsx</code>, <code>workbookStyler.ts</code>.</p>
       <h2>Chữ viết tắt kỹ sư ở Phân lịch tự động và duyệt hủy phiếu · 20/12/2026</h2>
       <p>Hai ô chọn còn sót dùng chữ viết tắt tên thay cho chấm màu; kỹ sư vượt số ca gợi ý hiện màu cảnh báo.
       Ô chọn ở lưới khảo sát định kỳ cố ý không có icon nên giữ nguyên.

@@ -112,6 +112,14 @@ export const CabinetDetailModal: React.FC<CabinetDetailModalProps> = ({
                 {hasGeo ? `${cabinet.location.lat.toFixed(6)}, ${cabinet.location.lng.toFixed(6)}` : 'Chưa định vị'}
               </strong>
             </div>
+            {cabinet.segment_id && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-slate-500 dark:text-slate-400">Tuyến đặt tủ:</span>
+                <strong className="text-slate-800 dark:text-slate-200 text-right">
+                  {cabinet.segment_name || cabinet.segment_id}
+                </strong>
+              </div>
+            )}
             {unassignedNodeIds.length > 0 && (
               <div className="flex items-start justify-between gap-3">
                 <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5 shrink-0">
