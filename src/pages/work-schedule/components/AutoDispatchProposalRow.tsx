@@ -55,6 +55,7 @@ export function AutoDispatchProposalRow({
   onUpdate,
 }: AutoDispatchProposalRowProps) {
   const isGps = proposal.task_kind === 'pole_gps_update'
+  const engineerOptions = getEngineerOptions()
   const severity = proposal.max_severity
   const overQuota = dailyLoad > DISPATCH_DAILY_QUOTA
   const date = parseDate(proposal.scheduled_date || '')
@@ -183,8 +184,8 @@ export function AutoDispatchProposalRow({
               <OpsSelect
                 value={proposal.assigned_to || ''}
                 onChange={onAssigneeChange}
-                options={getEngineerOptions()}
-                icon={<User className="size-3.5" />}
+                options={engineerOptions}
+                icon={engineerOptions.find((option) => option.value === (proposal.assigned_to || ''))?.icon || <User className="size-3.5" />}
                 ariaLabel="Kỹ sư phụ trách"
                 triggerClassName="w-full min-h-[42px]!"
                 popoverClassName="w-full"

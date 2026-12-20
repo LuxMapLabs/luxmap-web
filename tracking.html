@@ -24,6 +24,13 @@
       <code>confirmed_at</code> (merge trước; chưa có thì vẫn đếm như cũ). Ba test <code>loginRedirect</code> đang đỏ sẵn trên <code>dev</code>.
       File: <code>dashboardDisplay.ts</code>, <code>UrgentFaultsCard.tsx</code>, <code>useSegmentDashboardData.ts</code>. Commit: <code>fix(dashboard): count fault waiting time from approval</code>.</p>
 
+      <h2>Chữ viết tắt kỹ sư ở Phân lịch tự động và duyệt hủy phiếu · 20/12/2026</h2>
+      <p>Hai ô chọn còn sót dùng chữ viết tắt tên thay cho chấm màu; kỹ sư vượt số ca gợi ý hiện màu cảnh báo.
+      Ô chọn ở lưới khảo sát định kỳ cố ý không có icon nên giữ nguyên.
+      File: <code>AutoDispatchModal.tsx</code>, <code>AutoDispatchProposalRow.tsx</code>, <code>ApproveCancellationModal.tsx</code>.</p>
+    </section>
+
+    <section>
       <h2>Form tạo sự vụ chọn sẵn tuyến theo loại phiếu · 20/12/2026</h2>
       <p>Phiếu cập nhật vị trí chọn tuyến nhiều cột thiếu GPS nhất, phiếu khảo sát chọn tuyến nhiều cột chưa có trạng thái;
       tuyến đang có việc lên đầu danh sách kèm số lượng. Cần backend có API <code>/work-orders/suggestions</code>.
