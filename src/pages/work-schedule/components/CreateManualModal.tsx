@@ -35,6 +35,7 @@ import { LateNightScheduleWarning } from './LateNightScheduleWarning'
 import { iotAnomalyLabel } from '../../../constants/iot'
 import { usePoleQrLabelsPdf } from '../../../hooks/work-schedule/usePoleQrLabelsPdf'
 import { useSegmentFaultCounts } from '../../../hooks/work-schedule/useSegmentFaultCounts'
+import { useSegmentPoleCounts } from '../../../hooks/work-schedule/useSegmentPoleCounts'
 
 interface IotWorkOrderTarget {
   cabinetId?: string | null
@@ -402,14 +403,42 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
     latestSegmentId,
     isLoaded: isFaultCountLoaded,
   } = useSegmentFaultCounts(faultCountPhase)
+  // Cập nhật vị trí / Khảo sát: số cột đang chờ của từng tuyến và chọn sẵn tuyến nhiều nhất
+  const poleSuggestionKind = !isOpen
+    ? null
+    : initPhase === 'pole_gps_update'
+      ? 'missing_gps'
+      : initPhase === 'survey'
+        ? 'survey_needed'
+        : null
+  const {
+    counts: segmentPoleCounts,
+    topSegmentId,
+    isLoaded: isPoleCountLoaded,
+  } = useSegmentPoleCounts(poleSuggestionKind)
+  const suggestionPhase = faultCountPhase ?? (poleSuggestionKind ? initPhase : null)
+  const suggestedSegmentId = faultCountPhase ? latestSegmentId : topSegmentId
+  const isSuggestionLoaded = faultCountPhase ? isFaultCountLoaded : isPoleCountLoaded
+  const segmentWorkCount = (option: string) => {
+    const id = extractSegmentId(option)
+    if (faultCountPhase) return segmentFaultCounts[id] ?? 0
+    return poleSuggestionKind ? segmentPoleCounts[id] ?? 0 : 0
+  }
+  const segmentWorkLabel = (count: number) =>
+    faultCountPhase
+      ? `${count} lỗi`
+      : poleSuggestionKind === 'missing_gps'
+        ? `${count} cột thiếu GPS`
+        : `${count} cột chưa có trạng thái`
   const hasPrefilledTarget = Boolean(
     initialSegmentId || initialPoleIds?.length || initialFaultIds?.length
   )
   // Mỗi giai đoạn chỉ chọn sẵn một lần trong một lần mở.
-  // Quản lý đã tự chọn tuyến hoặc đã tích cột / sự cố (mạng chậm, số đếm về sau) thì không ghi đè, tránh mất lựa chọn.
+  // Quản lý đã tự chọn tuyến hoặc đã tích cột / sự cố / thêm tuyến (mạng chậm, số đếm về sau) thì không ghi đè, tránh mất lựa chọn.
   const autoSegmentPhaseRef = React.useRef<TaskKind | null>(null)
   const userPickedSegmentRef = React.useRef(false)
   const hasSelection = selectedPoleIds.length > 0 || selectedFaultIds.length > 0
+  const hasExtraSegments = extraSegmentIds.length > 0
   useEffect(() => {
     if (!isOpen) {
       autoSegmentPhaseRef.current = null
@@ -417,13 +446,22 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
       return
     }
     // Chờ cả danh sách tuyến: số đếm về trước danh sách tuyến thì lần sau mới chọn, không đánh dấu đã chọn
-    if (!faultCountPhase || hasPrefilledTarget || !isFaultCountLoaded || segmentsList.length === 0) return
-    if (autoSegmentPhaseRef.current === faultCountPhase) return
-    autoSegmentPhaseRef.current = faultCountPhase
-    if (!latestSegmentId || userPickedSegmentRef.current || hasSelection) return
-    const found = segmentsList.find((s) => extractSegmentId(s) === latestSegmentId)
+    if (!suggestionPhase || hasPrefilledTarget || !isSuggestionLoaded || segmentsList.length === 0) return
+    if (autoSegmentPhaseRef.current === suggestionPhase) return
+    autoSegmentPhaseRef.current = suggestionPhase
+    if (!suggestedSegmentId || userPickedSegmentRef.current || hasSelection || hasExtraSegments) return
+    const found = segmentsList.find((s) => extractSegmentId(s) === suggestedSegmentId)
     if (found) setSegment(found)
-  }, [isOpen, faultCountPhase, hasPrefilledTarget, isFaultCountLoaded, latestSegmentId, segmentsList, hasSelection])
+  }, [
+    isOpen,
+    suggestionPhase,
+    hasPrefilledTarget,
+    isSuggestionLoaded,
+    suggestedSegmentId,
+    segmentsList,
+    hasSelection,
+    hasExtraSegments,
+  ])
 
   const isSubmitDisabled =
     isSubmitting ||
@@ -833,16 +871,19 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                                   : 'Chưa có tuyến đường trong địa bàn',
                             },
                           ]
-                        : segmentsList.map((s) => {
-                            const faultCount = faultCountPhase ? segmentFaultCounts[extractSegmentId(s)] ?? 0 : 0
-                            return {
-                              value: s,
-                              label: s,
-                              nativeLabel: faultCount > 0 ? `${s}, ${faultCount} lỗi` : s,
-                              iconClassName: PHASE_ICON_CLASSES[initPhase],
-                              badge: faultCount > 0 ? `${faultCount} lỗi` : undefined,
-                            }
-                          })
+                        : // Tuyến đang có việc lên đầu, còn lại giữ thứ tự cũ
+                          [...segmentsList]
+                            .sort((a, b) => Number(segmentWorkCount(b) > 0) - Number(segmentWorkCount(a) > 0))
+                            .map((s) => {
+                              const count = segmentWorkCount(s)
+                              return {
+                                value: s,
+                                label: s,
+                                nativeLabel: count > 0 ? `${s}, ${segmentWorkLabel(count)}` : s,
+                                iconClassName: PHASE_ICON_CLASSES[initPhase],
+                                badge: count > 0 ? segmentWorkLabel(count) : undefined,
+                              }
+                            })
                     }
                   />
                 </div>

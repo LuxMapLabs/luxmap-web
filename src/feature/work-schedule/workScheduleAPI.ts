@@ -1,6 +1,6 @@
 import apiClient from '../../config/apiClient'
 import { SurveyNotReadyError, surveyApprovalBlockers } from '../../utils/work-schedule/surveyReport'
-import type { TaskKind, WorkOrderStatus } from '../../types/common/enums'
+import type { DataSource, SchedulingSuggestionKind, TaskKind, WorkOrderStatus } from '../../types/common/enums'
 import type {
   WorkOrderDetail,
   WorkOrderItemPagedResult,
@@ -24,6 +24,7 @@ import type {
   AutoDispatchRequest,
   BatchCreateWorkOrdersResponse,
   WorkOrderAttachmentItem,
+  SchedulingSuggestionItem,
 } from '../../types/workorders/orders'
 import type {
   SurveyRecurringItem,
@@ -46,11 +47,11 @@ export interface GetWorkOrdersFilter {
 }
 
 /** Đọc mọi trang của một danh sách (backend cắt page_size ở 200 mà không báo lỗi) */
-async function readAllPages<T>(url: string): Promise<{ items: T[]; total: number }> {
+async function readAllPages<T>(url: string, params?: Record<string, string>): Promise<{ items: T[]; total: number }> {
   const pageSize = 200
   const items: T[] = []
   for (let page = 1; ; page++) {
-    const { data } = await apiClient.get<{ items?: T[]; total?: number }>(url, { params: { page, page_size: pageSize } })
+    const { data } = await apiClient.get<{ items?: T[]; total?: number }>(url, { params: { ...params, page, page_size: pageSize } })
     const batch = data?.items ?? []
     items.push(...batch)
     const total = data?.total ?? items.length
@@ -58,7 +59,22 @@ async function readAllPages<T>(url: string): Promise<{ items: T[]; total: number
   }
 }
 
+/** Backend mặc định chỉ trả `field`; ô chọn cột hiện mọi nguồn nên gợi ý tuyến cũng phải đủ các nguồn */
+const ALL_DATA_SOURCES: DataSource[] = ['field', 'public_imagery', 'calibration_rig', 'simulated']
+
 export const workScheduleAPI = {
+  /**
+   * Các cột đang chờ được lên lịch (chưa nằm trong phiếu nào, không bị chặn), cho ô chọn tuyến của form Tạo sự vụ
+   */
+  async getReadySuggestionItems(kind: SchedulingSuggestionKind): Promise<SchedulingSuggestionItem[]> {
+    const { items } = await readAllPages<SchedulingSuggestionItem>('/work-orders/suggestions/items', {
+      kind,
+      state: 'ready',
+      data_source: ALL_DATA_SOURCES.join(','),
+    })
+    return items
+  },
+
   /**
    * Lấy danh sách lệnh công tác / lịch làm việc (hỗ trợ lọc theo khoảng ngày để vẽ calendar)
    */
