@@ -76,6 +76,8 @@ export interface ReviewedImportIssue {
     field?: string | null
     message?: string | null
     code?: string | null
+    cell?: string | null
+    value?: string | null
 }
 
 export interface ReviewedImportItem {
