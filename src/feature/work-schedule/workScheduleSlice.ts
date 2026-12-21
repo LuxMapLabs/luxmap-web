@@ -977,9 +977,12 @@ export const workScheduleSlice = createSlice({
       _action: PayloadAction<{ workOrderId: string; poleId: string; note: string }>
     ) {
       state.casePreview.isResolvingConflict = true
+      state.actionError = null
     },
-    resolveConflictFinished(state) {
+    /** Kèm thông báo lỗi khi còn gửi lại được: popup hủy phiếu trùng giữ nguyên */
+    resolveConflictFinished(state, action: PayloadAction<string | undefined>) {
       state.casePreview.isResolvingConflict = false
+      state.actionError = action.payload ?? null
     },
 
     // -------------------------------------------------------------
@@ -1118,9 +1121,15 @@ export const workScheduleSlice = createSlice({
       }>
     ) {
       state.isReassigning = true
+      state.actionError = null
     },
-    approveCancellationReassignFinished(state) {
+    approveCancellationReassignSuccess(state) {
       state.isReassigning = false
+      state.actionError = null
+    },
+    approveCancellationReassignFailure(state, action: PayloadAction<string>) {
+      state.isReassigning = false
+      state.actionError = action.payload
     },
 
     /** Đánh dấu tạm clip đã được Quản lý xem (BE ghi nhận khi tải video) để mở nút Xác nhận ngay */
@@ -1194,7 +1203,8 @@ export const {
   saveRecurringGridSuccess,
   saveRecurringGridFailure,
   approveCancellationReassignRequest,
-  approveCancellationReassignFinished,
+  approveCancellationReassignSuccess,
+  approveCancellationReassignFailure,
   createWorkOrderRequest,
   createWorkOrderSuccess,
   createWorkOrderFailure,

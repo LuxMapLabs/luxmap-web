@@ -1,5 +1,6 @@
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import React, { useState, useEffect, useMemo } from 'react'
+import { useSelector } from 'react-redux'
 import { toast } from 'sonner'
 import {
   Wrench,
@@ -12,9 +13,11 @@ import {
   RefreshCw,
   MapPin,
 } from 'lucide-react'
+import type { RootState } from '../../../redux/rootReducer'
 import { useRouteFaultLists } from '../../../hooks/work-schedule/useRouteFaultLists'
 import { useFaultyPoles } from '../../../hooks/work-schedule/useFaultyPoles'
 import { severityLabel } from '../../../utils/citizen-report/citizenReviewFormat'
+import type { FaultItem } from '../../../types/faults/faults'
 import { MANUAL_ORDER_POLE_WARN, isRepairCandidate } from '../../../utils/work-schedule/nearbySegments'
 import { BlockedPoleList } from './BlockedPoleList'
 import { NearbySegmentPicker } from './NearbySegmentPicker'
@@ -32,11 +35,23 @@ interface FaultSelectorProps {
 }
 
 const FAULT_TYPE_LABELS: Record<string, string> = {
-  lamp_out: 'Cháy bóng đèn (Mất sáng)',
-  lamp_dim: 'Đèn chập chờn / Giảm sáng',
+  lamp_out: 'Mất sáng',
+  lamp_dim: 'Sáng yếu',
   segment_outage: 'Mất điện toàn tuyến',
   node_offline: 'Mất kết nối bộ điều khiển',
   runtime_decline: 'Suy giảm hiệu suất chiếu sáng',
+}
+
+/**
+ * Kỹ sư chỉ có nút "Có sự cố", backend lưu thành `lamp_out`: hiện đúng điều kỹ sư đã báo thay vì kết luận mất sáng.
+ * Báo cáo của người dân cũng là `field_report` nhưng `reported_by` là Quản lý đã duyệt, nên phải xét theo người báo.
+ */
+const faultLabel = (fault: FaultItem, engineerIds: Set<string>): string => {
+  const type = fault.fault_type || ''
+  const isEngineerReport =
+    fault.source_channel === 'field_report' && Boolean(fault.reported_by) && engineerIds.has(fault.reported_by as string)
+  if (type === 'lamp_out' && isEngineerReport) return 'Có sự cố'
+  return FAULT_TYPE_LABELS[type] || type || '-'
 }
 
 const SEVERITY_COLORS: Record<string, { bg: string; text: string; border: string }> = {
@@ -57,6 +72,8 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
   onChange,
 }) => {
   const code = usePoleCode()
+  const engineers = useSelector((state: RootState) => state.workSchedule.assignees)
+  const engineerIds = useMemo(() => new Set(engineers.map((e) => e.user_id || '')), [engineers])
   const [searchTerm, setSearchTerm] = useState('')
 
   // Sự cố chọn được: chưa vào lệnh công tác nào, không còn chờ kiểm tra
@@ -277,7 +294,6 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
             const fid = f.fault_id || ''
             const isSelected = selectedFaultIds.includes(fid)
             const sevColor = (f.severity && SEVERITY_COLORS[f.severity]) || SEVERITY_UNKNOWN_COLOR
-            const typeLabel = FAULT_TYPE_LABELS[f.fault_type || ''] || f.fault_type || '-'
             // Nhiều tuyến: tiêu đề tuyến trước sự cố đầu tiên của mỗi tuyến
             const showSegmentHeader =
               isMultiSegment && Boolean(f.segment_id) && f.segment_id !== filteredFaults[index - 1]?.segment_id
@@ -320,7 +336,7 @@ export const FaultSelector: React.FC<FaultSelectorProps> = ({
                   </div>
 
                   <p className="text-[11px] font-bold text-emerald-800 mt-0.5 truncate">
-                    {typeLabel}
+                    {faultLabel(f, engineerIds)}
                   </p>
 
                   <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-slate-500 mt-1">

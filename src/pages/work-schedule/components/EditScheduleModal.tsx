@@ -17,12 +17,13 @@ interface EditScheduleModalProps {
   caseItem: ScheduleCase | null
   currentPhase: SchedulePhase | null
   assignees: WorkOrderAssignee[]
+  /** Trả `true` khi máy chủ đã lưu; `false` thì popup giữ nguyên để Quản lý sửa lại */
   onSubmit: (payload: {
     title: string
     scheduledDate: string
     dueDate: string
     newAssigneeId: string
-  }) => Promise<void>
+  }) => Promise<boolean>
 }
 
 export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
@@ -114,13 +115,13 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
 
     setIsSubmitting(true)
     try {
-      await onSubmit({
+      const isSaved = await onSubmit({
         title: title.trim(),
         scheduledDate,
         dueDate: dueDate || scheduledDate,
         newAssigneeId: assigneeId,
       })
-      onClose()
+      if (isSaved) onClose()
     } finally {
       setIsSubmitting(false)
     }
@@ -294,7 +295,7 @@ export const EditScheduleModal: React.FC<EditScheduleModalProps> = ({
               ariaLabel="Kỹ sư hiện trường phụ trách"
               className="w-full"
               triggerClassName="w-full min-h-[42px] px-3 py-2"
-              popoverClassName="w-full"
+              portal
               showTriggerBadge={false}
               options={
                 assignees.length === 0

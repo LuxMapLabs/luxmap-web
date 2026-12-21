@@ -15,13 +15,14 @@ interface ApproveCancellationModalProps {
   cancellationReason: string
   assignees: WorkOrderAssignee[]
   onClose: () => void
+  /** Hai thao tác trả `true` khi máy chủ đã nhận; `false` thì popup giữ nguyên để Quản lý chọn lại */
   onApproveReassign: (params: {
     newAssigneeId: string
     scheduledDate: string
     dueDate: string
     note?: string
-  }) => void | Promise<void>
-  onApproveCancel: (reason: string) => void | Promise<void>
+  }) => Promise<boolean>
+  onApproveCancel: (reason: string) => Promise<boolean>
 }
 
 export const ApproveCancellationModal: React.FC<ApproveCancellationModalProps> = ({
@@ -37,7 +38,7 @@ export const ApproveCancellationModal: React.FC<ApproveCancellationModalProps> =
   onApproveReassign,
   onApproveCancel,
 }) => {
-  const [resolutionType, setResolutionType] = useState<'reassign' | 'cancel'>('reassign')
+  const [resolutionType, setResolutionType] = useState<'reassign' | 'cancel'>('cancel')
   const [newAssigneeId, setNewAssigneeId] = useState<string>('')
   const [scheduledDate, setScheduledDate] = useState<string>('')
   const [dueDate, setDueDate] = useState<string>('')
@@ -50,6 +51,8 @@ export const ApproveCancellationModal: React.FC<ApproveCancellationModalProps> =
   // Khởi tạo ngày hẹn mặc định khi mở modal
   useEffect(() => {
     if (isOpen) {
+      // Kỹ sư xin hủy: duyệt mà không điều phối lại nghĩa là hủy lịch
+      setResolutionType('cancel')
       const defaultDate = currentScheduledDate || new Date().toISOString().substring(0, 10)
       setScheduledDate(defaultDate)
       setDueDate(currentDueDate || defaultDate)
@@ -65,26 +68,35 @@ export const ApproveCancellationModal: React.FC<ApproveCancellationModalProps> =
     (a) => a.full_name?.toLowerCase() !== currentAssigneeName.toLowerCase()
   )
 
+  const resolvedAssigneeId = newAssigneeId === '__current__' ? currentAssigneeId || '' : newAssigneeId
+  const isSameAssignee = newAssigneeId === '__current__' || newAssigneeId === currentAssigneeId
+  // Giữ nguyên cả kỹ sư lẫn ngày thì backend không đổi gì, yêu cầu xin hủy vẫn treo: không cho gửi
+  const reassignBlockedReason =
+    resolutionType !== 'reassign'
+      ? null
+      : !newAssigneeId
+      ? 'Hãy chọn kỹ sư tiếp quản, hoặc chọn "Giữ nguyên" nếu chỉ dời ngày.'
+      : isSameAssignee && scheduledDate === currentScheduledDate
+      ? 'Bạn chưa đổi kỹ sư hay ngày làm việc. Nếu muốn giữ nguyên lịch, hãy đóng bảng này và bấm "Không duyệt (Từ chối)".'
+      : null
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (reassignBlockedReason) return
     setIsSubmitting(true)
     try {
+      let isDone: boolean
       if (resolutionType === 'reassign') {
-        if (!newAssigneeId) {
-          alert('Vui lòng chọn một kỹ sư hiện trường tiếp quản nhiệm vụ (hoặc chọn giữ nguyên kỹ sư nếu chỉ dời ngày)!')
-          setIsSubmitting(false)
-          return
-        }
-        await onApproveReassign({
-          newAssigneeId: newAssigneeId === '__current__' ? (currentAssigneeId || '') : newAssigneeId,
+        isDone = await onApproveReassign({
+          newAssigneeId: resolvedAssigneeId,
           scheduledDate: scheduledDate || currentScheduledDate || new Date().toISOString().substring(0, 10),
           dueDate: dueDate || scheduledDate || currentScheduledDate || new Date().toISOString().substring(0, 10),
           note: reassignNote.trim() || undefined,
         })
       } else {
-        await onApproveCancel(cancelReason.trim())
+        isDone = await onApproveCancel(cancelReason.trim())
       }
-      onClose()
+      if (isDone) onClose()
     } catch (err) {
       console.error(err)
     } finally {
@@ -230,7 +242,7 @@ export const ApproveCancellationModal: React.FC<ApproveCancellationModalProps> =
                   ariaLabel="Chỉ định Kỹ sư hiện trường tiếp quản"
                   className="w-full"
                   triggerClassName="w-full min-h-[42px] px-3 py-2"
-                  popoverClassName="w-full"
+                  portal
                   showTriggerBadge={false}
                   options={[
                     {
@@ -280,7 +292,8 @@ export const ApproveCancellationModal: React.FC<ApproveCancellationModalProps> =
                   onChange={(e) => {
                     const newDate = e.target.value
                     setScheduledDate(newDate)
-                    setDueDate(newDate)
+                    // Chọn lại đúng ngày cũ thì trả hạn cũ, không âm thầm rút hạn
+                    setDueDate(newDate === currentScheduledDate ? currentDueDate || newDate : newDate)
                   }}
                   className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-blue-500"
                 />
@@ -322,6 +335,12 @@ export const ApproveCancellationModal: React.FC<ApproveCancellationModalProps> =
             </div>
           )}
 
+          {reassignBlockedReason && (
+            <p role="status" className="text-[11px] font-medium text-amber-700 leading-relaxed">
+              {reassignBlockedReason}
+            </p>
+          )}
+
           {/* Footer Buttons */}
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200 mt-2">
             <button
@@ -334,8 +353,8 @@ export const ApproveCancellationModal: React.FC<ApproveCancellationModalProps> =
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
-              className={`flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white rounded-xl shadow-md transition cursor-pointer active:scale-95 ${
+              disabled={isSubmitting || Boolean(reassignBlockedReason)}
+              className={`flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white rounded-xl shadow-md transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed ${
                 resolutionType === 'reassign'
                   ? 'bg-blue-600 hover:bg-blue-700 shadow-blue-500/20'
                   : 'bg-rose-600 hover:bg-rose-700 shadow-rose-500/20'

@@ -629,7 +629,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                   ariaLabel="Khởi động tại giai đoạn"
                   className="w-full"
                   triggerClassName="w-full min-h-[42px] px-3 py-2"
-                  popoverClassName="w-full"
+                  portal
                   showTriggerBadge={false}
                   options={[
                     {
@@ -806,7 +806,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                     ariaLabel="Tủ điện IoT"
                     className="w-full"
                     triggerClassName="w-full min-h-[42px] px-3 py-2"
-                    popoverClassName="w-full"
+                    portal
                     showTriggerBadge={false}
                     options={[
                       {
@@ -857,7 +857,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                     ariaLabel="Tuyến đường"
                     className="w-full"
                     triggerClassName="w-full min-h-[42px] px-3 py-2"
-                    popoverClassName="w-full"
+                    portal
                     showTriggerBadge={false}
                     options={
                       segmentsList.length === 0
@@ -960,7 +960,7 @@ export const CreateManualModal: React.FC<CreateManualModalProps> = ({
                 ariaLabel="Kỹ sư hiện trường phụ trách"
                 className="w-full"
                 triggerClassName="w-full min-h-[42px] px-3 py-2"
-                popoverClassName="w-full"
+                portal
                 showTriggerBadge={false}
                 options={
                   engineers.length === 0

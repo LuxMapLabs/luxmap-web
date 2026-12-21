@@ -647,7 +647,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                             Đã báo cáo {reportedCount}/{assignedGpsPoles.length} cột được giao:
                           </strong>{' '}
                           Còn <strong>{missingGpsPoles.length} cột</strong> chưa được kỹ sư báo cáo (
-                          <strong className="font-mono">{missingGpsPoles.join(', ')}</strong>).
+                          <strong className="font-mono">{missingGpsPoles.map((id) => code(id)).join(', ')}</strong>).
                         </div>
                       </div>
                     )}

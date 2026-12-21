@@ -126,23 +126,152 @@ describe('Mở thẳng một phiếu trên Lịch làm việc (?work_order=)', (
     const store = openOrder({ scheduled_date: null, assigned_to: null, wo_status: 'open' })
     http.patch.mockResolvedValue({ data: order })
     http.put.mockResolvedValue({ data: order })
-    const save = async (times: number) => {
+    // Máy chủ nhận thì popup tự đóng
+    const save = async () => {
       fireEvent.click(await screen.findByText('Lưu thay đổi'))
-      await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(times))
-      await waitFor(() => expect(store.getState().workSchedule.isSubmitting).toBe(false))
+      await waitFor(() => expect(screen.queryByText('Chỉnh Sửa Lịch Công Tác')).not.toBeInTheDocument())
     }
     const openForm = async () => fireEvent.click(await screen.findByRole('button', { name: 'Gia hạn / Đổi kỹ sư' }))
     await waitFor(() => expect(store.getState().workSchedule.assignees).toHaveLength(1))
 
     await openForm()
     expect(screen.getByLabelText('Kỹ sư hiện trường phụ trách')).toHaveValue('')
-    await save(1)
+    await save()
+    expect(http.patch).toHaveBeenCalledTimes(1)
     expect(http.put).not.toHaveBeenCalled()
 
     await openForm()
     fireEvent.change(screen.getByLabelText('Kỹ sư hiện trường phụ trách'), { target: { value: 'USR-004' } })
-    await save(2)
-    expect(http.put).toHaveBeenCalledWith('/work-orders/WO-0009/assignee', { assigned_to: 'USR-004' })
+    await save()
+    // Kỹ sư và ngày đi chung một request, không gửi ngày riêng lần nữa
+    const today = getLocalTodayYmd()
+    expect(http.put).toHaveBeenCalledWith('/work-orders/WO-0009/assignee', {
+      assigned_to: 'USR-004',
+      scheduled_date: today,
+      due_date: today,
+    })
+    expect(http.patch).toHaveBeenCalledTimes(1)
+  })
+
+  const rejected = (code: string, details: Record<string, unknown> = {}) => ({
+    response: { status: 409, data: { error: { code, details } } },
+  })
+
+  it('sửa lịch bị trùng khảo sát: popup giữ nguyên nội dung, sửa rồi lưu lại được', async () => {
+    openOrder({ scheduled_date: null })
+    fireEvent.click(await screen.findByRole('button', { name: 'Gia hạn / Đổi kỹ sư' }))
+    fireEvent.change(screen.getByDisplayValue('Thay bóng 3 cột Tuyến A'), { target: { value: 'Tiêu đề mới' } })
+    http.patch.mockRejectedValueOnce(rejected('SURVEY_ALREADY_SCHEDULED', { scheduled_date: '2099-01-10' }))
+    fireEvent.click(screen.getByText('Lưu thay đổi'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByText('Lưu thay đổi').closest('button')).toBeEnabled())
+    expect(screen.getByDisplayValue('Tiêu đề mới')).toBeInTheDocument()
+
+    http.patch.mockResolvedValue({ data: order })
+    fireEvent.click(screen.getByText('Lưu thay đổi'))
+    await waitFor(() => expect(screen.queryByText('Chỉnh Sửa Lịch Công Tác')).not.toBeInTheDocument())
+    expect(http.patch.mock.calls[1][1]).toMatchObject({ title: 'Tiêu đề mới' })
+  })
+
+  it('sửa lịch bị từ chối vì phiếu đã đổi trạng thái ở nơi khác: đóng popup sửa, hiện trạng thái mới', async () => {
+    openOrder({ scheduled_date: '2026-01-07', wo_status: 'assigned' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Gia hạn / Đổi kỹ sư' }))
+    http.patch.mockImplementation(async () => {
+      order = { ...order, wo_status: 'done', updated_at: '2099-01-01T00:00:00Z' }
+      throw rejected('INVALID_STATE_TRANSITION', { wo_status: 'done' })
+    })
+    fireEvent.click(screen.getByText('Lưu thay đổi'))
+    await waitFor(() => expect(screen.queryByText('Chỉnh Sửa Lịch Công Tác')).not.toBeInTheDocument())
+    expect(toast.error).toHaveBeenCalled()
+  })
+
+  it('duyệt xin hủy: máy chủ lỗi thì popup còn đó, duyệt lại thành công thì hủy phiếu', async () => {
+    const store = openOrder({
+      scheduled_date: '2026-01-07',
+      wo_status: 'assigned',
+      cancellation_request_status: 'pending',
+      cancellation_request_note: 'Bận việc',
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /Duyệt yêu cầu/ }))
+    http.post.mockRejectedValueOnce(new Error('Network Error'))
+    fireEvent.click(screen.getByText('Xác nhận hủy lịch'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByText('Xác nhận hủy lịch').closest('button')).toBeEnabled())
+
+    http.post.mockResolvedValue({ data: order })
+    fireEvent.click(screen.getByText('Xác nhận hủy lịch'))
+    await waitFor(() => expect(store.getState().workSchedule.selectedCaseCode).toBeNull())
+    expect(http.post.mock.calls[1][0]).toBe('/work-orders/WO-0009/cancel')
+    expect(screen.queryByText('Xác nhận hủy lịch')).not.toBeInTheDocument()
+  })
+
+  it('hủy lịch: máy chủ lỗi thì popup giữ lý do, gửi lại thành công thì đóng', async () => {
+    const store = openOrder({ scheduled_date: '2026-01-07', wo_status: 'assigned' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Hủy lịch' }))
+    const title = 'Hủy Lịch Công Tác'
+    const form = screen.getByText(title).closest('.max-w-md')!.querySelector('form')!
+    fireEvent.change(form.querySelector('textarea')!, { target: { value: 'Mưa bão' } })
+    const submit = form.querySelector('button[type="submit"]')!
+    http.post.mockRejectedValueOnce(new Error('Network Error'))
+    fireEvent.click(submit)
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    await waitFor(() => expect(submit).toBeEnabled())
+    expect(screen.getByDisplayValue('Mưa bão')).toBeInTheDocument()
+
+    http.post.mockResolvedValue({ data: order })
+    fireEvent.click(submit)
+    await waitFor(() => expect(store.getState().workSchedule.selectedCaseCode).toBeNull())
+    expect(http.post.mock.calls[1][1]).toEqual({ note: 'Mưa bão' })
+    expect(screen.queryByText(title)).not.toBeInTheDocument()
+  })
+
+  it('từ chối xin hủy: máy chủ lỗi thì popup giữ lý do, gửi lại thành công thì đóng', async () => {
+    openOrder({
+      scheduled_date: '2026-01-07',
+      wo_status: 'assigned',
+      cancellation_request_status: 'pending',
+      cancellation_request_note: 'Bận việc',
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Không duyệt (Từ chối)' }))
+    const text = Array.from(document.querySelectorAll('textarea')).pop()!
+    fireEvent.change(text, { target: { value: 'Không có người thay' } })
+    const submit = text.closest('form')!.querySelector('button[type="submit"]')!
+    http.post.mockRejectedValueOnce(new Error('Network Error'))
+    fireEvent.click(submit)
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    await waitFor(() => expect(submit).toBeEnabled())
+    expect(text).toHaveValue('Không có người thay')
+
+    http.post.mockResolvedValue({ data: order })
+    fireEvent.click(submit)
+    await waitFor(() => expect(text).not.toBeInTheDocument())
+    expect(http.post).toHaveBeenCalledTimes(2)
+  })
+
+  it('duyệt xin hủy rồi điều phối lại bị trùng lịch: popup giữ ngày đã chọn, đổi ngày khác thì xong', async () => {
+    openOrder({
+      scheduled_date: '2026-01-07',
+      wo_status: 'assigned',
+      cancellation_request_status: 'pending',
+      cancellation_request_note: 'Bận việc',
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /Duyệt yêu cầu/ }))
+    fireEvent.click(screen.getByText(/Phân công lại/))
+    fireEvent.change(screen.getByLabelText('Chỉ định Kỹ sư hiện trường tiếp quản'), {
+      target: { value: '__current__' },
+    })
+    expect(screen.getByText('Xác nhận điều phối lại').closest('button')).toBeDisabled()
+    fireEvent.change(screen.getByDisplayValue('2026-01-07'), { target: { value: '2099-01-10' } })
+    http.put.mockRejectedValueOnce(rejected('SURVEY_ALREADY_SCHEDULED', { scheduled_date: '2099-01-10' }))
+    fireEvent.click(screen.getByText('Xác nhận điều phối lại'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByText('Xác nhận điều phối lại').closest('button')).toBeEnabled())
+
+    http.put.mockResolvedValue({ data: order })
+    fireEvent.change(screen.getByDisplayValue('2099-01-10'), { target: { value: '2099-01-11' } })
+    fireEvent.click(screen.getByText('Xác nhận điều phối lại'))
+    await waitFor(() => expect(screen.queryByText('Xác nhận điều phối lại')).not.toBeInTheDocument())
+    expect(http.put.mock.calls[1][1]).toMatchObject({ assigned_to: 'USR-004', scheduled_date: '2099-01-11' })
   })
 
   it('popup nhúng đóng thì chỉ báo trang chứa một lần, dù trang chứa vẽ lại', async () => {

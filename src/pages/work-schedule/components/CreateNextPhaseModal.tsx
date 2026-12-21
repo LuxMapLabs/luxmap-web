@@ -272,7 +272,7 @@ export const CreateNextPhaseModal: React.FC<CreateNextPhaseModalProps> = ({
                 ariaLabel="Kỹ sư hiện trường phụ trách giai đoạn này"
                 className="w-full"
                 triggerClassName="w-full min-h-[42px] px-3 py-2"
-                popoverClassName="w-full"
+                portal
                 showTriggerBadge={false}
                 options={
                   assignees.length === 0
