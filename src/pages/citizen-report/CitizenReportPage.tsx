@@ -311,11 +311,6 @@ export const CitizenReportPage: React.FC = () => {
       return
     }
 
-    if (description.trim().length < 5) {
-      setFormError('Vui lòng nhập mô tả sự cố cụ thể hơn (tối thiểu 5 ký tự).')
-      return
-    }
-
     if (reporterPhone.trim().length > 0) {
       const normalizedPhone = reporterPhone.replace(/^\+84/, '0').trim()
       if (!VIETNAM_PHONE_REGEX.test(normalizedPhone)) {
@@ -336,7 +331,8 @@ export const CitizenReportPage: React.FC = () => {
     if (reporterName.trim()) contactParts.push(`Họ tên: ${reporterName.trim()}`)
     if (reporterPhone.trim()) contactParts.push(`SĐT: ${reporterPhone.trim()}`)
     if (contactParts.length > 0) {
-      fullDescription += `\n[Người dân phản ánh: ${contactParts.join(' - ')}]`
+      const contact = `[Người dân phản ánh: ${contactParts.join(' - ')}]`
+      fullDescription = fullDescription ? `${fullDescription}\n${contact}` : contact
     }
 
     // Đã vượt qua các bước xác thực cơ bản -> Bật trạng thái pending submit ngay lập tức
@@ -407,7 +403,13 @@ export const CitizenReportPage: React.FC = () => {
 
   // Xác định xem nút Submit có bị vô hiệu hóa không
   const isSubmitDisabled =
-    isSubmitting || isPendingSubmit || isLookingUp || !isValidCode || !currentPole || currentPole.can_report === false
+    isSubmitting ||
+    isPendingSubmit ||
+    isLookingUp ||
+    !isValidCode ||
+    !currentPole ||
+    currentPole.can_report === false ||
+    mediaFiles.length === 0
 
   return (
     <div className="min-h-screen bg-slate-100/70 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col items-center p-3 sm:p-6 antialiased">
@@ -496,7 +498,7 @@ export const CitizenReportPage: React.FC = () => {
           <div className="space-y-1.5">
             <div className="flex justify-between items-center text-xs">
               <label htmlFor="description" className="font-bold text-slate-800 dark:text-slate-200">
-                2. Mô tả chi tiết sự cố <span className="text-rose-500">*</span>
+                2. Mô tả chi tiết sự cố <span className="font-normal text-slate-400">(Không bắt buộc)</span>
               </label>
               <span className="text-[11px] text-slate-400">{description.length}/300</span>
             </div>
@@ -515,12 +517,16 @@ export const CitizenReportPage: React.FC = () => {
           <div className="space-y-2.5">
             <div className="flex justify-between items-center text-xs">
               <label className="font-bold text-slate-800 dark:text-slate-200">
-                3. Hình ảnh chụp hiện trường (Khuyến khích)
+                3. Hình ảnh chụp hiện trường <span className="text-rose-500">*</span>
               </label>
               <span className="text-[11px] text-slate-400 font-medium">
                 {mediaFiles.length}/3 ảnh
               </span>
             </div>
+
+            <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-snug">
+              Cần ít nhất 1 ảnh để gửi. Hãy dùng zoom trên điện thoại, đứng xa cột, không lại gần dây điện hoặc cột nghiêng.
+            </p>
 
             <input
               type="file"
