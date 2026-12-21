@@ -30,6 +30,21 @@ vi.mock('../../feature/citizen-reports/citizenReportsAPI', () => ({
   },
 }))
 
+// Hộp xem sự cố có test riêng; ở đây chỉ kiểm tra popup duyệt mở đúng sự cố và giữ nguyên báo cáo đang duyệt
+vi.mock('../../components/AdminFaultDetailModal', () => ({
+  AdminFaultDetailModal: ({ faultId, top, canCompleteReport, onClose }: {
+    faultId: string
+    top?: boolean
+    canCompleteReport?: boolean
+    onClose: () => void
+  }) => (
+    <div role="dialog" aria-label="Xem sự cố" data-top={String(top)} data-can-complete={String(canCompleteReport)}>
+      <p>{faultId}</p>
+      <button type="button" onClick={onClose}>Đóng sự cố</button>
+    </div>
+  ),
+}))
+
 describe('CitizenReviewPage Component Integration Tests (UI & Review Workflow)', () => {
   const mockPoles: PoleListItem[] = [
     {
@@ -428,6 +443,48 @@ describe('CitizenReviewPage Component Integration Tests (UI & Review Workflow)',
     // Nút Chấp thuận PHẢI BỊ ẨN (không được tạo thêm fault trùng lặp)
     expect(screen.queryByRole('button', { name: /Chấp thuận/i })).not.toBeInTheDocument()
   })
+  it('6b. bấm sự cố đang mở thì xem sự cố đè lên popup duyệt, Esc không đóng báo cáo, đóng sự cố thì quay về', () => {
+    const detail = {
+      ...mockReportDetailPending,
+      allowed_actions: ['merge', 'reject'],
+      open_faults: [
+        {
+          fault_id: 'FLT-2026-001',
+          fault_type: 'lamp_out' as const,
+          fault_status: 'confirmed' as const,
+          severity: 'high' as const,
+          source_channel: 'cv' as const,
+          detected_at: '2026-10-14T00:00:00Z',
+        },
+      ],
+    }
+    const store = createTestStore({
+      citizenReportsOverride: { selectedReportId: 'rep-001', selectedDetail: detail },
+    })
+    render(
+      <Provider store={store}>
+        <MemoryRouter>
+          <CitizenReviewPage />
+        </MemoryRouter>
+      </Provider>
+    )
+
+    expect(screen.queryByRole('dialog', { name: 'Xem sự cố' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Xem sự cố FLT-2026-001' }))
+    const viewer = screen.getByRole('dialog', { name: 'Xem sự cố' })
+    expect(viewer).toHaveTextContent('FLT-2026-001')
+    expect(viewer).toHaveAttribute('data-top', 'true')
+    // Quản lý xem: không có nút hoàn thành sự cố của Admin
+    expect(viewer).toHaveAttribute('data-can-complete', 'false')
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(store.getState().citizenReports.selectedReportId).toBe('rep-001')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng sự cố' }))
+    expect(screen.queryByRole('dialog', { name: 'Xem sự cố' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Gộp sự cố/i })).toBeInTheDocument()
+  })
+
   it('7. hiện gợi ý CV dưới từng ảnh, % chỉ khi backend trả độ tin cậy', () => {
     const unlabeled = { ...mockReportDetailPending.submissions[0].photos[0], photo_id: 'photo-2', position: 2, ai_hint: null }
     const detail = {

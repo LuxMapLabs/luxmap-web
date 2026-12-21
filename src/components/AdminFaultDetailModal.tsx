@@ -11,13 +11,23 @@ interface AdminFaultDetailModalProps {
   onClose: () => void
   /** Mở đè lên danh sách lỗi: dùng nền của danh sách */
   stacked?: boolean
+  /** Mở trên cả popup z-[9999] (popup duyệt báo cáo): có nền riêng, nằm trên cùng */
+  top?: boolean
+  /** Nút hoàn thành sự cố đã báo Admin chỉ dành cho Admin; Quản lý xem thì tắt */
+  canCompleteReport?: boolean
 }
 
 /**
  * Admin xem chi tiết một sự cố theo mã (từ "Cần chú ý", thông báo hoặc lịch sử lỗi phần cứng).
  * Tải qua saga rồi mở modal chi tiết giống bên Quản lý, ở chế độ chỉ xem (trừ nút hoàn thành sự cố đã được báo).
  */
-export const AdminFaultDetailModal: React.FC<AdminFaultDetailModalProps> = ({ faultId, onClose, stacked = false }) => {
+export const AdminFaultDetailModal: React.FC<AdminFaultDetailModalProps> = ({
+  faultId,
+  onClose,
+  stacked = false,
+  top = false,
+  canCompleteReport = true,
+}) => {
   const dispatch = useDispatch()
   const details = useSelector((state: RootState) => state.faults.details)
 
@@ -46,8 +56,9 @@ export const AdminFaultDetailModal: React.FC<AdminFaultDetailModalProps> = ({ fa
         onClose={onClose}
         segmentNameMap={{}}
         readOnly
-        canCompleteReport
+        canCompleteReport={canCompleteReport}
         stacked={stacked}
+        top={top}
       />,
       document.body
     )
@@ -56,7 +67,7 @@ export const AdminFaultDetailModal: React.FC<AdminFaultDetailModalProps> = ({ fa
   return createPortal(
     <div
       className={`fixed inset-0 flex items-center justify-center p-4 ${
-        stacked ? 'z-[1001]' : 'z-50 bg-slate-900/40 backdrop-blur-xs'
+        stacked ? 'z-[1001]' : `${top ? 'z-[10000]' : 'z-50'} bg-slate-900/40 backdrop-blur-xs`
       }`}
     >
       <div

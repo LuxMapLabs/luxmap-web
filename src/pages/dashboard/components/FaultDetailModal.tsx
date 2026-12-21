@@ -43,6 +43,8 @@ interface FaultDetailModalProps {
   canCompleteReport?: boolean
   /** Mở đè lên một hộp khác: không thêm nền, dùng nền của hộp dưới */
   stacked?: boolean
+  /** Mở trên cả popup z-[9999] (popup duyệt báo cáo): có nền riêng, nằm trên cùng */
+  top?: boolean
 }
 
 export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
@@ -53,6 +55,7 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
   readOnly = false,
   canCompleteReport = false,
   stacked = false,
+  top = false,
 }) => {
   const code = usePoleCode()
   const { cabinetCode, feederCode } = useAssetCodes()
@@ -229,7 +232,9 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
   return (
     <div
       className={`fixed inset-0 flex items-center justify-center p-4 ${
-        stacked ? 'z-[1001]' : 'z-50 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150'
+        stacked
+          ? 'z-[1001]'
+          : `${top ? 'z-[10000]' : 'z-50'} bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150`
       }`}
     >
       <div className="bg-white border border-slate-200 rounded-3xl w-full max-w-lg max-h-[calc(100dvh-2rem)] flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">

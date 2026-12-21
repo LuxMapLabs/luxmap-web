@@ -14,6 +14,7 @@ import {
   LightbulbOff,
   ZapOff,
   HelpCircle,
+  ChevronRight,
 } from 'lucide-react'
 import type {
   CitizenReportDetail,
@@ -39,6 +40,7 @@ import { CitizenReviewPhotoGallery } from './CitizenReviewPhotoGallery'
 import { CitizenReviewAcceptModal } from './CitizenReviewAcceptModal'
 import { CitizenReviewMergeModal } from './CitizenReviewMergeModal'
 import { CitizenReviewRejectModal } from './CitizenReviewRejectModal'
+import { AdminFaultDetailModal } from '../../../components/AdminFaultDetailModal'
 import { FixtureDetailModal } from '../../assets/components/fixtures/components/FixtureDetailModal'
 import type { ManagedFixture } from '../../../hooks/assets/useAssetData'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
@@ -162,6 +164,11 @@ export const CitizenReviewDetailModal: React.FC<CitizenReviewDetailModalProps> =
   const [isMergeModalOpen, setIsMergeModalOpen] = useState(false)
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false)
   const [isFixtureModalOpen, setIsFixtureModalOpen] = useState(false)
+  // Sự cố đang mở trên cột mà người duyệt bấm vào xem (chỉ xem, không rời popup)
+  const [viewingFaultId, setViewingFaultId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!isOpen) setViewingFaultId(null)
+  }, [isOpen])
   const code = usePoleCode()
   const currentUser = useSelector((state: RootState) => state.auth.user)
 
@@ -196,14 +203,14 @@ export const CitizenReviewDetailModal: React.FC<CitizenReviewDetailModalProps> =
       if (e.key === 'Escape' && isOpen) {
         if (isFixtureModalOpen) {
           setIsFixtureModalOpen(false)
-        } else if (!isAcceptModalOpen && !isMergeModalOpen && !isRejectModalOpen) {
+        } else if (!isAcceptModalOpen && !isMergeModalOpen && !isRejectModalOpen && !viewingFaultId) {
           onClose()
         }
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, onClose, isAcceptModalOpen, isMergeModalOpen, isRejectModalOpen, isFixtureModalOpen])
+  }, [isOpen, onClose, isAcceptModalOpen, isMergeModalOpen, isRejectModalOpen, isFixtureModalOpen, viewingFaultId])
 
   // Kiểm tra ngầm trạng thái của Fault trên cột điện:
   // Nếu cột đã có fault và fault chưa xử lý xong (khác 'verified' và 'rejected'),
@@ -452,9 +459,13 @@ export const CitizenReviewDetailModal: React.FC<CitizenReviewDetailModalProps> =
                     </div>
                     <div className="space-y-1.5">
                       {detail.open_faults.map((f) => (
-                        <div
+                        <button
+                          type="button"
                           key={f.fault_id}
-                          className="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-amber-200/60 dark:border-amber-900/30 text-[11px] flex items-center justify-between"
+                          disabled={!f.fault_id}
+                          onClick={() => f.fault_id && setViewingFaultId(f.fault_id)}
+                          aria-label={`Xem sự cố ${f.fault_id}`}
+                          className="w-full p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-amber-200/60 dark:border-amber-900/30 text-[11px] flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-white hover:border-amber-300 transition-colors"
                         >
                           <div>
                             <strong className="font-mono text-xs">{f.fault_id}</strong>
@@ -462,10 +473,13 @@ export const CitizenReviewDetailModal: React.FC<CitizenReviewDetailModalProps> =
                               ({faultTypeLabel(f.fault_type)} · {severityLabel(f.severity)})
                             </span>
                           </div>
-                          <span className="px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900 text-amber-800 dark:text-amber-200 text-[10px] font-bold uppercase">
-                            {faultStatusLabel(f.fault_status)}
+                          <span className="flex items-center gap-1.5 shrink-0">
+                            <span className="px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900 text-amber-800 dark:text-amber-200 text-[10px] font-bold uppercase">
+                              {faultStatusLabel(f.fault_status)}
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 text-amber-600" />
                           </span>
-                        </div>
+                        </button>
                       ))}
                     </div>
                   </div>
@@ -602,6 +616,15 @@ export const CitizenReviewDetailModal: React.FC<CitizenReviewDetailModalProps> =
               onClose()
             }}
           />
+
+          {viewingFaultId && (
+            <AdminFaultDetailModal
+              faultId={viewingFaultId}
+              top
+              canCompleteReport={false}
+              onClose={() => setViewingFaultId(null)}
+            />
+          )}
         </>
       )}
     </>,
