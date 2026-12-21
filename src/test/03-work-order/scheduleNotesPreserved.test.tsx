@@ -92,7 +92,7 @@ describe('Form Chỉnh sửa lịch không còn ô vật tư', () => {
         workSchedule: workScheduleReducer(undefined, fetchWorkOrderDetailSuccess(detail())),
       },
     })
-    const onSubmit = vi.fn().mockResolvedValue(undefined)
+    const onSubmit = vi.fn().mockResolvedValue(true)
     render(
       <Provider store={store}>
         <EditScheduleModal

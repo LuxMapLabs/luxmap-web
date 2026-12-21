@@ -188,7 +188,7 @@ export function AutoDispatchProposalRow({
                 icon={engineerOptions.find((option) => option.value === (proposal.assigned_to || ''))?.icon || <User className="size-3.5" />}
                 ariaLabel="Kỹ sư phụ trách"
                 triggerClassName="w-full min-h-[42px]!"
-                popoverClassName="w-full"
+                portal
                 showTriggerBadge={false}
               />
               {overQuota && (

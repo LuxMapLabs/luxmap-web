@@ -55,6 +55,12 @@ export interface OpsSelectProps {
   portal?: boolean
 }
 
+/** Chiều cao tối đa của danh sách (max-h-72) */
+const LIST_MAX_HEIGHT = 288
+/** Khoảng hở giữa bảng chọn vẽ ra ngoài và nút bấm / mép màn hình */
+const PORTAL_GAP = 6
+const SCREEN_MARGIN = 8
+
 export const OpsSelect: React.FC<OpsSelectProps> = ({
   id,
   value,
@@ -80,6 +86,7 @@ export const OpsSelect: React.FC<OpsSelectProps> = ({
   const containerRef = useRef<HTMLDivElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
   const [portalStyle, setPortalStyle] = useState<React.CSSProperties>({})
+  const [portalListHeight, setPortalListHeight] = useState(LIST_MAX_HEIGHT)
 
   const computeOpenUpward = (el: HTMLElement | null): boolean => {
     if (!el || typeof window === 'undefined') return false
@@ -149,14 +156,19 @@ export const OpsSelect: React.FC<OpsSelectProps> = ({
   const placePortal = () => {
     const rect = containerRef.current?.getBoundingClientRect()
     if (!rect) return
-    // Xổ xuống là mặc định; chỉ bật lên khi phía dưới không đủ cho chính danh sách này (~40px mỗi mục)
-    const needed = Math.min(options.length * 40 + 16, 300)
-    const upward = window.innerHeight - rect.bottom < needed && rect.top > window.innerHeight - rect.bottom
-    setOpenUpward(upward)
+    // Xổ xuống là mặc định; chỉ bật lên khi phía dưới không đủ cho chính danh sách này
+    const rowHeight = options.some((opt) => opt.subLabel) ? 52 : 46
+    const chromeHeight = 16 + (headerLabel || headerBadge ? 34 : 0)
+    const listHeight = Math.min(options.length * rowHeight, LIST_MAX_HEIGHT)
+    const spaceBelow = window.innerHeight - rect.bottom - PORTAL_GAP - SCREEN_MARGIN
+    const spaceAbove = rect.top - PORTAL_GAP - SCREEN_MARGIN
+    const upward = spaceBelow < listHeight + chromeHeight && spaceAbove > spaceBelow
+    // Màn hình thấp: rút danh sách cho vừa chỗ trống, phần còn lại cuộn bên trong
+    setPortalListHeight(Math.min(LIST_MAX_HEIGHT, Math.max(120, (upward ? spaceAbove : spaceBelow) - chromeHeight)))
     setPortalStyle({
       left: rect.left,
       width: rect.width,
-      ...(upward ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
+      ...(upward ? { bottom: window.innerHeight - rect.top + PORTAL_GAP } : { top: rect.bottom + PORTAL_GAP }),
     })
   }
 
@@ -288,7 +300,10 @@ export const OpsSelect: React.FC<OpsSelectProps> = ({
             </div>
           )}
 
-          <div className="max-h-72 overflow-y-auto custom-scrollbar space-y-0.5 pr-0.5">
+          <div
+            style={portal ? { maxHeight: portalListHeight } : undefined}
+            className="max-h-72 overflow-y-auto custom-scrollbar space-y-0.5 pr-0.5"
+          >
             {options.map((opt) => {
               const isSelected = opt.value === value
               return (

@@ -32,6 +32,7 @@ import type { FaultItem } from '../../types/faults/faults'
 import { faultAPI } from '../faults/faultAPI'
 import { fetchAllPages } from '../assets/fetchAllPages'
 import { SurveyNotReadyError } from '../../utils/work-schedule/surveyReport'
+import { formatYmdToVi } from '../../utils/work-schedule/scheduleRules'
 import { buildSurveyConflicts, surveyConflictSegmentIds, surveyFaultTargets } from '../../utils/work-schedule/surveyPreview'
 import type { RootState } from '../../redux/rootReducer'
 import { fetchDashboardDataRequest } from '../dashboard/dashboardSlice'
@@ -134,7 +135,8 @@ import {
   saveRecurringGridSuccess,
   saveRecurringGridFailure,
   approveCancellationReassignRequest,
-  approveCancellationReassignFinished,
+  approveCancellationReassignSuccess,
+  approveCancellationReassignFailure,
   type CasePreviewRequest,
   type FieldReportDataRequest,
   type AutoDispatchFetchRequest,
@@ -202,7 +204,14 @@ function* reloadIfStateChanged(err: unknown, workOrderId: string) {
   yield put(fetchWorkOrderDetailRequest(workOrderId))
 }
 
-export function extractApiErrorMessage(err: unknown, fallbackMessage: string): string {
+/** Tên tuyến đã tải trên trang Lịch, để thông báo lỗi nêu tên thay cho mã tuyến */
+const selectSegmentNames = (s: RootState): Record<string, string> | undefined => s.workSchedule?.segmentNames
+
+export function extractApiErrorMessage(
+  err: unknown,
+  fallbackMessage: string,
+  segmentNames?: Record<string, string>
+): string {
   if (err instanceof SurveyNotReadyError) return err.message
   const errObj = (err && typeof err === 'object' ? err : {}) as ApiResponseErrorShape
   const errData = errObj.response?.data
@@ -266,6 +275,17 @@ export function extractApiErrorMessage(err: unknown, fallbackMessage: string): s
       return 'Sự cố được chọn đang được xử lý trong một phiếu công tác khác.'
     }
 
+    if (code === 'SURVEY_ALREADY_SCHEDULED') {
+      const segmentName = typeof details?.segment_id === 'string' ? segmentNames?.[details.segment_id] : undefined
+      const segmentText = segmentName ? `Tuyến "${segmentName}"` : 'Tuyến được chọn'
+      const dayText =
+        typeof details?.scheduled_date === 'string' ? `ngày ${formatYmdToVi(details.scheduled_date)}` : 'ngày này'
+      // Backend để trống work_order_id khi phiếu đang giữ ngày thuộc xã mà Quản lý không xem được
+      return typeof details?.work_order_id === 'string'
+        ? `${segmentText} đã có phiếu khảo sát ${details.work_order_id} vào ${dayText}. Hãy chọn ngày khác hoặc mở phiếu đó.`
+        : `${segmentText} đã có phiếu khảo sát khác vào ${dayText}. Hãy chọn ngày khác.`
+    }
+
     if (code === 'ASSET_ALREADY_IN_MAINTENANCE') {
       const assetId = typeof details?.asset_id === 'string' ? details.asset_id : ''
       const woId = typeof details?.work_order_id === 'string' ? details.work_order_id : ''
@@ -322,6 +342,7 @@ export function extractApiErrorMessage(err: unknown, fallbackMessage: string): s
       POLE_PHOTO_ALREADY_DECIDED: 'Báo cáo cột đèn này đã được phê duyệt trước đó.',
       POLE_PHOTO_NOT_FOUND: 'Không tìm thấy dữ liệu ảnh/video báo cáo cột đèn.',
       POLE_PHOTO_TARGET_CHANGED: 'Thông tin cột đèn của báo cáo đã thay đổi trên hệ thống.',
+      ASSIGNEE_NOT_ELIGIBLE: 'Kỹ sư được chọn không phụ trách xã / tuyến này. Hãy chọn kỹ sư khác.',
       CROSS_COMMUNE_REFERENCE: 'Dữ liệu được chọn không thuộc cùng địa bàn xã/phường.',
       WORK_ORDER_NOT_FOUND: 'Không tìm thấy phiếu công tác hoặc bạn không có quyền truy cập.',
       ASSET_NOT_FOUND: 'Không tìm thấy tài sản được chọn trong hệ thống.',
@@ -493,7 +514,8 @@ export function* handleCreateWorkOrder(
     // Popup tủ ở trang Tài sản đọc phiếu đang giữ tủ từ danh sách tài sản
     if (requestPayload.task_kind === 'maintenance') yield put(fetchAssetsRequest())
   } catch (error: any) {
-    const errorMsg = extractApiErrorMessage(error, 'Không thể tạo lệnh công tác trên máy chủ')
+    const segmentNames: Record<string, string> | undefined = yield select(selectSegmentNames)
+    const errorMsg = extractApiErrorMessage(error, 'Không thể tạo lệnh công tác trên máy chủ', segmentNames)
     yield put(createWorkOrderFailure(errorMsg))
     toast.error(errorMsg)
     // Tài sản có thể vừa vào phiếu khác hoặc bị xoá: tải lại để form khoá đúng các dòng đó
@@ -519,16 +541,37 @@ export function* handlePatchWorkOrder(
 ) {
   const { workOrderId, payload, newAssigneeId } = action.payload
   try {
-    yield call(workScheduleAPI.patchWorkOrder, workOrderId, payload)
+    let restError: string | null = null
     if (newAssigneeId) {
-      yield call(workScheduleAPI.assignWorkOrder, workOrderId, { assigned_to: newAssigneeId })
+      // Đổi kỹ sư: gửi kèm ngày trong cùng một request để không bị lưu ngày mới mà vẫn giữ kỹ sư cũ
+      const { scheduled_date, due_date, ...rest } = payload
+      yield call(workScheduleAPI.assignWorkOrder, workOrderId, {
+        assigned_to: newAssigneeId,
+        scheduled_date,
+        due_date,
+      })
+      if (Object.keys(rest).length > 0) {
+        // Kỹ sư và ngày đã lưu: lỗi ở bước này chỉ cảnh báo, không báo cả thao tác thất bại
+        try {
+          yield call(workScheduleAPI.patchWorkOrder, workOrderId, rest)
+        } catch (error: unknown) {
+          restError = extractApiErrorMessage(error, 'lỗi không xác định')
+        }
+      }
+    } else {
+      yield call(workScheduleAPI.patchWorkOrder, workOrderId, payload)
     }
     yield put(patchWorkOrderSuccess())
-    toast.success('Đã cập nhật lịch làm việc thành công trên máy chủ!')
+    if (restError) {
+      toast.warning(`Đã đổi kỹ sư và ngày làm việc nhưng chưa lưu được tiêu đề mới: ${restError}`)
+    } else {
+      toast.success('Đã cập nhật lịch làm việc thành công trên máy chủ!')
+    }
     yield put(fetchWorkOrdersRequest(undefined))
     yield put(fetchWorkOrderDetailRequest(workOrderId))
   } catch (error: any) {
-    const errorMsg = extractApiErrorMessage(error, 'Không thể cập nhật lịch làm việc trên máy chủ')
+    const segmentNames: Record<string, string> | undefined = yield select(selectSegmentNames)
+    const errorMsg = extractApiErrorMessage(error, 'Không thể cập nhật lịch làm việc trên máy chủ', segmentNames)
     yield put(patchWorkOrderFailure(errorMsg))
     toast.error(errorMsg)
     yield* reloadIfStateChanged(error, workOrderId)
@@ -1244,10 +1287,12 @@ function* handleCancelConflictWorkOrder(
       ?.error?.code
     if (code === 'INVALID_STATE_TRANSITION') {
       toast.error(`Phiếu ${workOrderId} đã có báo cáo hoàn thành hoặc đã đóng, không thể hủy.`)
+      yield put(resolveConflictFinished())
     } else {
-      toast.error(`Không thể hủy phiếu ${workOrderId}.`)
+      const errorMsg = `Không thể hủy phiếu ${workOrderId}.`
+      toast.error(errorMsg)
+      yield put(resolveConflictFinished(errorMsg))
     }
-    yield put(resolveConflictFinished())
   }
 }
 
@@ -1488,7 +1533,7 @@ function* handleSaveRecurringGrid(action: PayloadAction<{ ops: SaveOp[]; commune
 }
 
 /** Duyệt yêu cầu xin hủy của kỹ sư: giao kỹ sư mới và/hoặc dời ngày, rồi tải lại lịch và chi tiết lệnh */
-function* handleApproveCancellationReassign(
+export function* handleApproveCancellationReassign(
   action: PayloadAction<{
     workOrderId: string
     newAssigneeId?: string
@@ -1501,13 +1546,15 @@ function* handleApproveCancellationReassign(
   try {
     yield call([workScheduleAPI, workScheduleAPI.approveCancellationReassign], workOrderId, params)
     toast.success('Đã duyệt yêu cầu xin hủy và cập nhật điều phối lịch thành công!')
-    yield put(approveCancellationReassignFinished())
+    yield put(approveCancellationReassignSuccess())
     yield put(fetchWorkOrdersRequest(undefined))
     yield put(fetchWorkOrderDetailRequest(workOrderId))
   } catch (error: unknown) {
-    const message = (error as { message?: string })?.message
-    toast.error('Không thể điều phối lại lịch công tác: ' + (message || 'Lỗi hệ thống'))
-    yield put(approveCancellationReassignFinished())
+    const segmentNames: Record<string, string> | undefined = yield select(selectSegmentNames)
+    const errorMsg = extractApiErrorMessage(error, 'Không thể điều phối lại lịch công tác trên máy chủ', segmentNames)
+    toast.error(errorMsg)
+    yield put(approveCancellationReassignFailure(errorMsg))
+    yield* reloadIfStateChanged(error, workOrderId)
   }
 }
 

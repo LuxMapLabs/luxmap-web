@@ -267,7 +267,7 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     expect(api.fetchCitizenScreeningStatistics).toHaveBeenCalledTimes(4)
     expect(api.fetchCitizenScreeningStatistics).toHaveBeenLastCalledWith(expect.objectContaining({ segment_id: 'seg-2' }))
     expect(screen.getByTitle('Lọc theo tuyến đường')).toHaveTextContent('Tuyến seg-2')
-    expect(screen.getByText(/30 đêm gần nhất, Tuyến seg-2/)).toBeInTheDocument()
+    expect(screen.getByText(/30 ngày gần nhất, Tuyến seg-2/)).toBeInTheDocument()
   })
 
   it('dừng polling khi unmount', async () => {

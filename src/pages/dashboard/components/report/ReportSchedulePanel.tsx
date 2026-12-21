@@ -44,7 +44,7 @@ export const ReportSchedulePanel: React.FC = () => {
   }
 
   const options: { key: keyof ReportScheduleRequest; label: string; hint: string; next: string | null }[] = [
-    { key: 'weekly_enabled', label: 'Hằng tuần', hint: '07:00 thứ Hai, số liệu 7 đêm trước', next: data.next_weekly_at },
+    { key: 'weekly_enabled', label: 'Hằng tuần', hint: '07:00 thứ Hai, số liệu 7 ngày trước', next: data.next_weekly_at },
     { key: 'monthly_enabled', label: 'Hằng tháng', hint: '07:00 ngày 1, số liệu tháng trước', next: data.next_monthly_at },
   ]
 

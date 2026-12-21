@@ -5,7 +5,7 @@ import type { FaultItem } from '../../types/faults/faults'
 import { screeningWindow, tonightVN } from './citizenScreening'
 
 export const REPORT_PRESETS = [
-  { value: 'last30', label: '30 đêm gần nhất' },
+  { value: 'last30', label: '30 ngày gần nhất' },
   { value: 'thisWeek', label: 'Tuần này' },
   { value: 'lastWeek', label: 'Tuần trước' },
   { value: 'thisMonth', label: 'Tháng này' },

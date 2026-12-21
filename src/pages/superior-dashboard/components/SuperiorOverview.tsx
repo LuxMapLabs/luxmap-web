@@ -207,7 +207,7 @@ export const SuperiorOverview: React.FC<SuperiorOverviewProps> = ({
         <Card title="Sửa chữa theo hạn" note={repair.note}>
           <Donut title="Sửa chữa theo hạn" data={repair} unit="phiếu" />
         </Card>
-        <Card title="Phiếu công tác" note="Theo loại việc, trong 30 đêm gần nhất">
+        <Card title="Phiếu công tác" note="Theo loại việc, trong 30 ngày gần nhất">
           {workOrders === null ? (
             <Missing />
           ) : (

@@ -8,7 +8,8 @@ interface RejectCancellationModalProps {
   currentAssigneeName: string
   cancellationReason: string
   onClose: () => void
-  onReject: (rejectReason: string) => void
+  /** Trả `true` khi máy chủ đã nhận; `false` thì popup giữ nguyên để Quản lý gửi lại */
+  onReject: (rejectReason: string) => Promise<boolean>
 }
 
 const QUICK_REJECT_REASONS = [
@@ -40,7 +41,10 @@ export const RejectCancellationModal: React.FC<RejectCancellationModalProps> = (
 
     setIsSubmitting(true)
     try {
-      await onReject(rejectReason.trim())
+      const isDone = await onReject(rejectReason.trim())
+      if (!isDone) return
+      // Popup không unmount khi đóng: xoá để lý do cũ không hiện ở phiếu sau
+      setRejectReason('')
       onClose()
     } catch (err) {
       console.error(err)

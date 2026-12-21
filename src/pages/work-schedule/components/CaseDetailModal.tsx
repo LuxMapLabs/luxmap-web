@@ -96,16 +96,16 @@ interface CaseDetailModalProps {
     scheduledDate: string
     dueDate: string
     newAssigneeId: string
-  }) => Promise<void>
-  onCancelSchedule?: (reason: string) => Promise<void>
+  }) => Promise<boolean>
+  onCancelSchedule?: (reason: string) => Promise<boolean>
   onApproveCancellationReassign?: (params: {
     newAssigneeId: string
     scheduledDate: string
     dueDate: string
     note?: string
-  }) => Promise<void> | void
-  onApproveCancellationCancel?: (reason: string) => Promise<void> | void
-  onRejectCancellation?: (reason: string) => Promise<void> | void
+  }) => Promise<boolean>
+  onApproveCancellationCancel?: (reason: string) => Promise<boolean>
+  onRejectCancellation?: (reason: string) => Promise<boolean>
   onApproveGpsUpdate?: (code: string) => void
   onPreviewGis?: (payload: {
     code: string
@@ -210,6 +210,20 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const [isApproveCancellationOpen, setIsApproveCancellationOpen] = useState(false)
   const [isRejectCancellationOpen, setIsRejectCancellationOpen] = useState(false)
 
+  // Các popup này giữ nguyên khi máy chủ từ chối. Nếu bị từ chối vì phiếu đã đổi trạng thái ở nơi khác
+  // thì sửa tiếp cũng không được: đóng lại để Quản lý thấy trạng thái mới vừa tải về.
+  const viewedPhase = caseItem?.phases[viewingPhaseIndex]
+  const isCancellationPending = viewedPhase?.cancellationRequest?.status === 'pending'
+  useEffect(() => {
+    setIsEditModalOpen(false)
+    setIsCancelModalOpen(false)
+  }, [viewedPhase?.workOrderId, viewedPhase?.rawStatus])
+  useEffect(() => {
+    if (isCancellationPending) return
+    setIsApproveCancellationOpen(false)
+    setIsRejectCancellationOpen(false)
+  }, [isCancellationPending])
+
   // Dữ liệu xem trước (cột, ảnh khảo sát, ảnh nghiệm thu, sự cố để dò trùng phiếu) lấy từ store, tải bằng saga
   const casePreview = useSelector((state: RootState) => state.workSchedule.casePreview)
   const previewWorkOrderId = caseItem?.phases[viewingPhaseIndex]?.workOrderId
@@ -248,7 +262,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const [isConflictModalOpen, setIsConflictModalOpen] = useState(false)
   const [conflictToCancel, setConflictToCancel] = useState<{ workOrderId: string; poleId: string } | null>(null)
   // Hộp thoại hủy phiếu trùng giữ spinner cho đến khi saga xử lý xong
-  const waitUntilConflictResolved = useWaitUntilIdle(isResolvingConflict)
+  const waitUntilConflictResolved = useWaitUntilIdle(isResolvingConflict, actionError)
 
   useEffect(() => {
     setIsInspectionVerifyRequested(false)
@@ -433,8 +447,8 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const freeSurveyPolesForNext = surveyPolesForNext.filter((pid) => !conflictPoleSet.has(pid))
 
   // CancelScheduleModal chờ Promise này rồi mới đóng: Promise xong khi saga hủy phiếu xong (thành công hay lỗi)
-  const handleConfirmCancelConflictOrder = (reason: string): Promise<void> => {
-    if (!conflictToCancel || isResolvingConflict) return Promise.resolve()
+  const handleConfirmCancelConflictOrder = (reason: string): Promise<boolean> => {
+    if (!conflictToCancel || isResolvingConflict) return Promise.resolve(false)
     dispatch(
       cancelConflictWorkOrderRequest({
         workOrderId: conflictToCancel.workOrderId,
@@ -1449,7 +1463,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                 <span>
                                   <strong>Báo cáo thiếu {missingGpsPoles.length} cột được giao:</strong>{' '}
                                   Kỹ sư chưa báo cáo cột{' '}
-                                  <strong className="font-mono">{missingGpsPoles.join(', ')}</strong>.
+                                  <strong className="font-mono">{missingGpsPoles.map((id) => code(id)).join(', ')}</strong>.
                                 </span>
                               </div>
                             )}
@@ -2306,14 +2320,8 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
           currentDueDate={currentPhase?.dueDate || currentPhase?.date}
           cancellationReason={currentPhase?.cancellationRequest?.reason || ''}
           assignees={assignees}
-          onApproveReassign={async (params) => {
-            await onApproveCancellationReassign(params)
-            setIsApproveCancellationOpen(false)
-          }}
-          onApproveCancel={async (reason) => {
-            await onApproveCancellationCancel(reason)
-            setIsApproveCancellationOpen(false)
-          }}
+          onApproveReassign={onApproveCancellationReassign}
+          onApproveCancel={onApproveCancellationCancel}
         />
       )}
 
@@ -2326,10 +2334,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
           workOrderId={currentPhase?.workOrderId || caseItem.code}
           currentAssigneeName={currentPhase?.assigneeName || ''}
           cancellationReason={currentPhase?.cancellationRequest?.reason || ''}
-          onReject={async (reason) => {
-            await onRejectCancellation(reason)
-            setIsRejectCancellationOpen(false)
-          }}
+          onReject={onRejectCancellation}
         />
       )}
       {/* Popup Cảnh Báo & Xử Lý Cột Trùng Phiếu Khác Khi Tạo Lịch Kiểm Tra */}

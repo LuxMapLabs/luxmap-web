@@ -125,7 +125,9 @@ export const WorkSchedulePage: React.FC<WorkSchedulePageProps> = ({ embeddedOrde
   const [isDateLockedFromCell, setIsDateLockedFromCell] = useState(false)
   const recurringSchedules = useSelector((state: RootState) => state.workSchedule.recurringSchedules)
   const isReassigning = useSelector((state: RootState) => state.workSchedule.isReassigning)
-  const waitUntilReassigned = useWaitUntilIdle(isReassigning)
+  // Popup sửa, hủy lịch và duyệt / từ chối xin hủy chờ kết quả: chỉ đóng khi máy chủ nhận, bị từ chối thì giữ nội dung đã nhập
+  const waitUntilReassigned = useWaitUntilIdle(isReassigning, actionError)
+  const waitUntilSubmitted = useWaitUntilIdle(isSubmitting, actionError)
 
   // Tải danh sách cấu hình lịch khảo sát định kỳ tuần (saga)
   const loadRecurringSchedules = () => {
@@ -550,13 +552,13 @@ export const WorkSchedulePage: React.FC<WorkSchedulePageProps> = ({ embeddedOrde
     )
   }
 
-  // Xử lý Quản lý chỉnh sửa lịch (PATCH /api/v1/work-orders/{id} và PUT /assignee nếu đổi kỹ sư)
+  // Xử lý Quản lý chỉnh sửa lịch (PATCH /api/v1/work-orders/{id}, hoặc PUT /assignee kèm ngày nếu đổi kỹ sư)
   const handleEditSchedule = (payload: {
     title: string
     scheduledDate: string
     dueDate: string
     newAssigneeId: string
-  }): Promise<void> => {
+  }): Promise<boolean> => {
     const currentPhase =
       selectedCase?.phases[viewingPhaseIndex] ||
       selectedCase?.phases[selectedCase.currentPhaseIndex]
@@ -564,25 +566,29 @@ export const WorkSchedulePage: React.FC<WorkSchedulePageProps> = ({ embeddedOrde
 
     if (!workOrderId) {
       toast.error('Không tìm thấy mã lệnh công tác để cập nhật trên máy chủ.')
-      return Promise.resolve()
+      return Promise.resolve(false)
     }
 
+    // Chỉ gửi tiêu đề và kỹ sư khi có đổi: gửi lại kỹ sư cũ là thêm một request thừa
     dispatch(
       patchWorkOrderRequest({
         workOrderId,
         payload: {
-          title: payload.title,
+          ...(payload.title !== selectedCase?.title ? { title: payload.title } : {}),
           scheduled_date: payload.scheduledDate,
           due_date: payload.dueDate,
         },
-        newAssigneeId: payload.newAssigneeId,
+        newAssigneeId:
+          payload.newAssigneeId && payload.newAssigneeId !== currentPhase.assigneeId
+            ? payload.newAssigneeId
+            : undefined,
       })
     )
-    return Promise.resolve()
+    return waitUntilSubmitted()
   }
 
   // Xử lý Quản lý hủy lịch (POST /api/v1/work-orders/{id}/cancel)
-  const handleCancelSchedule = (reason: string): Promise<void> => {
+  const handleCancelSchedule = (reason: string): Promise<boolean> => {
     const currentPhase =
       selectedCase?.phases[viewingPhaseIndex] ||
       selectedCase?.phases[selectedCase.currentPhaseIndex]
@@ -590,7 +596,7 @@ export const WorkSchedulePage: React.FC<WorkSchedulePageProps> = ({ embeddedOrde
 
     if (!workOrderId) {
       toast.error('Không tìm thấy mã lệnh công tác để hủy.')
-      return Promise.resolve()
+      return Promise.resolve(false)
     }
 
     dispatch(
@@ -599,7 +605,7 @@ export const WorkSchedulePage: React.FC<WorkSchedulePageProps> = ({ embeddedOrde
         note: reason,
       })
     )
-    return Promise.resolve()
+    return waitUntilSubmitted()
   }
 
   // Xử lý Quản lý duyệt xin hủy -> Phân công Kỹ sư mới & Dời ngày làm việc (nếu có)
@@ -608,7 +614,7 @@ export const WorkSchedulePage: React.FC<WorkSchedulePageProps> = ({ embeddedOrde
     scheduledDate: string
     dueDate: string
     note?: string
-  }): Promise<void> => {
+  }): Promise<boolean> => {
     const currentPhase =
       selectedCase?.phases[viewingPhaseIndex] ||
       selectedCase?.phases[selectedCase.currentPhaseIndex]
@@ -616,9 +622,9 @@ export const WorkSchedulePage: React.FC<WorkSchedulePageProps> = ({ embeddedOrde
 
     if (!workOrderId) {
       toast.error('Không tìm thấy mã lệnh công tác để điều phối lại.')
-      return Promise.resolve()
+      return Promise.resolve(false)
     }
-    if (isReassigning) return Promise.resolve()
+    if (isReassigning) return Promise.resolve(false)
 
     // Saga gọi API, báo kết quả và tải lại danh sách lịch + chi tiết lệnh;
     // popup giữ spinner đến khi saga xong để Quản lý không bấm duyệt lần nữa
@@ -635,7 +641,7 @@ export const WorkSchedulePage: React.FC<WorkSchedulePageProps> = ({ embeddedOrde
   }
 
   // Xử lý Quản lý duyệt xin hủy -> Hủy bỏ hẳn lịch
-  const handleApproveCancellationCancel = (reason: string): Promise<void> => {
+  const handleApproveCancellationCancel = (reason: string): Promise<boolean> => {
     const currentPhase =
       selectedCase?.phases[viewingPhaseIndex] ||
       selectedCase?.phases[selectedCase.currentPhaseIndex]
@@ -643,7 +649,7 @@ export const WorkSchedulePage: React.FC<WorkSchedulePageProps> = ({ embeddedOrde
 
     if (!workOrderId) {
       toast.error('Không tìm thấy mã lệnh công tác để hủy.')
-      return Promise.resolve()
+      return Promise.resolve(false)
     }
 
     dispatch(
@@ -653,11 +659,11 @@ export const WorkSchedulePage: React.FC<WorkSchedulePageProps> = ({ embeddedOrde
         successMessage: 'Đã duyệt yêu cầu xin hủy và đóng ca làm việc thành công.',
       })
     )
-    return Promise.resolve()
+    return waitUntilSubmitted()
   }
 
   // Xử lý Quản lý không duyệt (Bác bỏ) -> Bắt buộc kỹ sư tiếp tục thực hiện & phản hồi lý do
-  const handleRejectCancellation = (rejectReason: string): Promise<void> => {
+  const handleRejectCancellation = (rejectReason: string): Promise<boolean> => {
     const currentPhase =
       selectedCase?.phases[viewingPhaseIndex] ||
       selectedCase?.phases[selectedCase.currentPhaseIndex]
@@ -665,7 +671,7 @@ export const WorkSchedulePage: React.FC<WorkSchedulePageProps> = ({ embeddedOrde
 
     if (!workOrderId) {
       toast.error('Không tìm thấy mã lệnh công tác để phản hồi.')
-      return Promise.resolve()
+      return Promise.resolve(false)
     }
 
     dispatch(
@@ -674,7 +680,7 @@ export const WorkSchedulePage: React.FC<WorkSchedulePageProps> = ({ embeddedOrde
         rejectReason,
       })
     )
-    return Promise.resolve()
+    return waitUntilSubmitted()
   }
 
   return (

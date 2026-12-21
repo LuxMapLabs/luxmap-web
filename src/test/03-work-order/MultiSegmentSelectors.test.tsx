@@ -6,6 +6,7 @@ import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router-dom'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import rootReducer from '../../redux/rootReducer'
+import { fetchAssigneesSuccess } from '../../feature/work-schedule/workScheduleSlice'
 import faultSaga from '../../feature/faults/faultSaga'
 import { faultAPI } from '../../feature/faults/faultAPI'
 import { FaultSelector } from '../../pages/work-schedule/components/FaultSelector'
@@ -59,6 +60,7 @@ const renderWithStore = (ui: React.ReactElement) => {
       getDefault({ serializableCheck: false, immutableCheck: false }).concat(saga),
   })
   saga.run(faultSaga)
+  store.dispatch(fetchAssigneesSuccess([{ user_id: 'USR-ENG', full_name: 'Kỹ sư A' }]))
   return render(<Provider store={store}><MemoryRouter>{ui}</MemoryRouter></Provider>)
 }
 
@@ -128,6 +130,21 @@ describe('Phiếu sửa chữa nhiều tuyến (FaultSelector)', () => {
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
+  })
+
+  it('sự cố kỹ sư báo ghi "Có sự cố"; người dân báo (Quản lý duyệt), camera và đèn sáng yếu giữ đúng loại', async () => {
+    serveFaults([
+      fault('F-1', 'SEG-A', 'POLE-A1', 10.0, { source_channel: 'field_report', reported_by: 'USR-ENG' }),
+      fault('F-2', 'SEG-A', 'POLE-A2', 10.0, { source_channel: 'field_report', reported_by: 'USR-MANAGER' }),
+      fault('F-3', 'SEG-A', 'POLE-A3', 10.0, { source_channel: 'field_report', reported_by: 'USR-ENG', fault_type: 'lamp_dim' }),
+      fault('F-4', 'SEG-A', 'POLE-A4', 10.0, { source_channel: 'cv' }),
+    ])
+    renderWithStore(<RepairHarness />)
+    const labelOf = async (pole: string) => (await screen.findByText(`Cột ${pole}`)).closest('.flex-1')?.querySelector('p')?.textContent
+    expect(await labelOf('POLE-A1')).toBe('Có sự cố')
+    expect(await labelOf('POLE-A2')).toBe('Mất sáng')
+    expect(await labelOf('POLE-A3')).toBe('Sáng yếu')
+    expect(await labelOf('POLE-A4')).toBe('Mất sáng')
   })
 
   it('tải tuyến chính riêng và cả xã một lần; gợi ý tuyến gần cùng xã, gần nhất trước', async () => {

@@ -73,7 +73,7 @@ export const OverdueOrdersModal: React.FC<OverdueOrdersModalProps> = ({
             unit="ngày"
           />
           <Figure
-            label="Phiếu đúng hạn, 30 đêm gần nhất"
+            label="Phiếu đúng hạn, 30 ngày gần nhất"
             value={onTimeRate === null ? '-' : `${Math.round(onTimeRate * 100)}%`}
             hint={sla ? `${sla.onTime} đúng hạn · ${sla.late} trễ · ${sla.noDueDate} không gắn hạn` : undefined}
             className={onTimeRate === null ? undefined : 'text-emerald-600'}

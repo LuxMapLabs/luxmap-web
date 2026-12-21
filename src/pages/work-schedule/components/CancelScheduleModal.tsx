@@ -7,7 +7,8 @@ interface CancelScheduleModalProps {
   onClose: () => void
   caseCode: string
   workOrderId: string
-  onSubmit: (reason: string) => Promise<void>
+  /** Trả `true` khi máy chủ đã hủy; `false` thì popup giữ nguyên để Quản lý gửi lại */
+  onSubmit: (reason: string) => Promise<boolean>
 }
 
 export const CancelScheduleModal: React.FC<CancelScheduleModalProps> = ({
@@ -32,7 +33,10 @@ export const CancelScheduleModal: React.FC<CancelScheduleModalProps> = ({
 
     setIsSubmitting(true)
     try {
-      await onSubmit(reason.trim())
+      const isDone = await onSubmit(reason.trim())
+      if (!isDone) return
+      // Popup không unmount khi đóng: xoá để lý do cũ không hiện ở phiếu sau
+      setReason('')
       onClose()
     } finally {
       setIsSubmitting(false)
