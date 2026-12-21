@@ -176,7 +176,7 @@ export const SuperiorDashboardPage: React.FC = () => {
       note: faultsLoaded ? `${openFaultKpis.unassigned} chưa phân lịch` : 'Chưa có số liệu',
     },
     {
-      label: 'Phiếu đúng hạn (30 đêm)',
+      label: 'Phiếu đúng hạn (30 ngày)',
       value: repair?.onTimeRate != null ? `${Math.round(repair.onTimeRate * 100)}%` : null,
       note: repair
         ? `${repair.completed} phiếu đã xong, ${overdueRepairs ?? '-'} phiếu đang quá hạn`
@@ -266,7 +266,7 @@ export const SuperiorDashboardPage: React.FC = () => {
                   { label: 'Không gắn hạn', value: repair.noDueDate, color: COLORS.slate },
                 ]
               : null,
-            note: 'Phiếu xong trong 30 đêm và phiếu đang quá hạn',
+            note: 'Phiếu xong trong 30 ngày và phiếu đang quá hạn',
           }}
           workOrders={workRows}
           warranty={{
@@ -297,7 +297,7 @@ export const SuperiorDashboardPage: React.FC = () => {
                   { label: 'Từ chối', value: citizen?.by_status.rejected ?? 0, color: COLORS.slate },
                 ]
               : null,
-            note: 'Gửi qua mã QR trong 30 đêm gần nhất',
+            note: 'Gửi qua mã QR trong 30 ngày gần nhất',
           }}
         />
       </div>

@@ -365,7 +365,7 @@ export const SuperiorToolbar: React.FC<SuperiorToolbarProps> = ({
         onClose={() => setIsExportOpen(false)}
         onExport={onExportCsv}
         segmentLabel={segmentLabel}
-        periodLabel="30 đêm gần nhất"
+        periodLabel="30 ngày gần nhất"
       />
 
       {/* 1. Header Portal Slot: Ô chọn tuyến đường đưa lên header của SuperiorLayout / ManagerLayout */}

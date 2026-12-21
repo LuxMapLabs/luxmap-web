@@ -185,7 +185,7 @@ export const DashboardKpiCards: React.FC<DashboardKpiCardsProps> = ({
         title={[
           overdueKpis && `Đang quá hạn ${overdue} trên ${overdueKpis.open} phiếu chưa xong (mọi loại).`,
           repairSla &&
-            `Phiếu mọi loại đã xong trong 30 đêm gần nhất: ${repairSla.onTime} đúng hạn, ${repairSla.late} trễ hạn, ${repairSla.noDueDate} không gắn hạn.`,
+            `Phiếu mọi loại đã xong trong 30 ngày gần nhất: ${repairSla.onTime} đúng hạn, ${repairSla.late} trễ hạn, ${repairSla.noDueDate} không gắn hạn.`,
           'Bấm để xem các phiếu quá hạn',
         ]
           .filter(Boolean)

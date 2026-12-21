@@ -172,7 +172,7 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
     <OpsCard
       index={3}
       title="Báo cáo QR của người dân · sàng lọc bằng CV"
-      description={`${SCREENING_NIGHTS} đêm gần nhất, ${scope} — CV nhận diện đèn ON/OFF trên ảnh người dân gửi, chỉ là gợi ý cho Quản lý`}
+      description={`${SCREENING_NIGHTS} ngày gần nhất, ${scope} — CV nhận diện đèn ON/OFF trên ảnh người dân gửi, chỉ là gợi ý cho Quản lý`}
       actions={
         <>
           {stats?.sources.length === 1 && (
@@ -210,7 +210,7 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
         </p>
       ) : !source ? (
         <p className="py-10 text-center text-xs text-slate-500">
-          Chưa có báo cáo QR nào của người dân trong {SCREENING_NIGHTS} đêm gần nhất ({scope}).
+          Chưa có báo cáo QR nào của người dân trong {SCREENING_NIGHTS} ngày gần nhất ({scope}).
         </p>
       ) : (
         <div className="space-y-5">
@@ -247,7 +247,7 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
           <div className="grid grid-cols-1 xl:grid-cols-[1.6fr_1fr] gap-5">
             {/* Xu hướng theo đêm */}
             <div>
-              <p className="text-xs font-bold text-slate-700 mb-2">Báo cáo theo đêm, tô theo kết luận CV</p>
+              <p className="text-xs font-bold text-slate-700 mb-2">Báo cáo theo ngày, tô theo kết luận CV</p>
               <div className="h-52 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData} margin={{ top: 4, right: 4, left: -24, bottom: 0 }}>
