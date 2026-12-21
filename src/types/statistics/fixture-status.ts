@@ -19,6 +19,7 @@ export interface FixtureStatusRow {
 
 export interface FixtureStatusStatistics {
     as_of: string | null
+    as_of_night: string | null
     group_by: string[]
     rows: FixtureStatusRow[]
 }

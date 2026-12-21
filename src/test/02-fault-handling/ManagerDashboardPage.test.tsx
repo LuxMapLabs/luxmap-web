@@ -165,7 +165,7 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     })
     api.fetchFaultsListOrNull.mockResolvedValue([])
     api.fetchFixtureStatusOrNull.mockResolvedValue({
-      as_of: '2026-12-02T10:00:00Z', group_by: ['segment'], rows: [],
+      as_of: '2026-12-02T10:00:00Z', as_of_night: null, group_by: ['segment'], rows: [],
     })
     api.fetchDashboardPoles.mockResolvedValue([])
     api.fetchDashboardUnlocatedPoles.mockResolvedValue({ page: 1, page_size: 200, total: 0, items: [] })
@@ -694,6 +694,7 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
     const problems: Record<string, object> = { 'seg-8': { unknown: 5 }, 'seg-9': { dim: 1 }, 'seg-10': { out: 1 } }
     api.fetchFixtureStatusOrNull.mockResolvedValue({
       as_of: '2026-12-02T10:00:00Z',
+      as_of_night: null,
       group_by: ['segment'],
       rows: ids.map((segment_id) => ({
         data_source: 'field', commune_id: null, segment_id, pole_count: 6, normal: 1, dim: 0, out: 0,

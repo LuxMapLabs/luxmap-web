@@ -236,7 +236,7 @@ describe('Cột mất sáng / sáng yếu không chọn được vào phiếu', 
     cleanup()
     vi.restoreAllMocks()
     vi.mocked(mapAPI.getPoles).mockResolvedValue({ features: [] })
-    vi.mocked(fetchFixtureStatusOrNull).mockResolvedValue({ as_of: null, group_by: [], rows: [] })
+    vi.mocked(fetchFixtureStatusOrNull).mockResolvedValue({ as_of: null, as_of_night: null, group_by: [], rows: [] })
   })
 
   it('phiếu kiểm tra: nêu lý do từng cột, cột dân báo có nhãn riêng, dòng "Đã chỉ định" ghi mã cột', async () => {
