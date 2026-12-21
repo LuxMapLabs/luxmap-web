@@ -67,7 +67,7 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
   const [register, setRegister] = useState<AssetRegisterDraft>(() => toAssetRegisterDraft(cabinet))
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  const [selectedSegmentId, setSelectedSegmentId] = useState<string>('')
+  const [selectedSegmentId, setSelectedSegmentId] = useState<string>(() => cabinet.segment_id || '')
 
   useEffect(() => {
     if (cabinet) {
@@ -77,6 +77,7 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
       if (cabinet.location?.lng) setLng(String(cabinet.location.lng))
       setDataSource(cabinet.data_source || 'field')
       setRegister(toAssetRegisterDraft(cabinet))
+      setSelectedSegmentId(cabinet.segment_id || '')
       setErrorMsg(null)
     }
   }, [cabinet])
@@ -155,6 +156,7 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
       commune_id: activeCommuneId || null,
       commune_name: cabinet.commune_name || currentUser?.communes?.[0]?.name || null,
       data_source: dataSource,
+      segment_id: selectedSegmentId || null,
       location: {
         lat: nLat,
         lng: nLng,
@@ -199,18 +201,18 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
                   />
                 </div>
 
-                {/* Lọc nhanh tuyến đường trên bản đồ (tùy chọn) */}
+                {/* Tuyến đường đặt tủ (tùy chọn), đồng thời lọc bản đồ */}
                 <div className="space-y-1.5">
                   <label className="font-bold text-slate-700 dark:text-slate-300 text-xs flex items-center gap-1.5">
                     <Route className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                    <span>Lọc nhanh tuyến đường trên bản đồ (tùy chọn):</span>
+                    <span>Tuyến đường đặt tủ (tùy chọn):</span>
                   </label>
                   <select
                     value={selectedSegmentId}
                     onChange={(e) => setSelectedSegmentId(e.target.value)}
                     className="w-full p-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-600 shadow-2xs cursor-pointer"
                   >
-                    <option value="">-- Không chọn (Xem toàn bộ mạng lưới) --</option>
+                    <option value="">-- Không gắn tuyến (Xem toàn bộ mạng lưới) --</option>
                     {availableSegments.map((seg) => (
                       <option key={seg.segment_id} value={seg.segment_id || ''}>
                         {seg.segment_name} ({seg.external_ref || '-'})
@@ -218,7 +220,7 @@ const EditCabinetModalInner: React.FC<EditCabinetModalProps & { cabinet: Cabinet
                     ))}
                   </select>
                   <p className="text-[11px] text-slate-400 italic">
-                    💡 Chọn một tuyến đường để tô sáng nổi bật trên bản đồ khi cần đối chiếu.
+                    💡 Được lưu cho tủ này, giúp gợi ý tủ khi thêm cột trên tuyến.
                   </p>
                 </div>
 

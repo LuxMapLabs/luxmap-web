@@ -23,16 +23,14 @@ import { LoadError } from './LoadError'
 const LIST_KEY = 'admin-iot-hardware-faults'
 // node_offline: sự cố mất kết nối (telemetry_stale) đời cũ
 const FILTER: GetFaultsFilter = { fault_type: 'iot_hardware_fault,node_offline', page_size: 100 }
-const OPEN_STATUSES = ['detected', 'confirmed', 'in_progress']
 const AUTO_REFRESH_MS = 45_000
 
 // Admin chỉ thấy sự cố Quản lý đã báo (BE chỉ có admin_report cho lỗi phần cứng và telemetry_stale)
 const isReported = (f: FaultItem): boolean =>
   f.admin_report?.status === 'reported' || f.admin_report?.status === 'completed'
 
-/** Chờ Admin xử lý: đã báo, sự cố còn mở và thiết bị chưa tự phục hồi */
-const isFaultWaiting = (f: FaultItem): boolean =>
-  f.admin_report?.status === 'reported' && OPEN_STATUSES.includes(String(f.fault_status || '')) && !f.recovered_at
+/** Chờ Admin xử lý: chỉ theo trạng thái phía Admin, thiết bị tự phục hồi vẫn chờ tới khi Admin hoàn thành */
+const isFaultWaiting = (f: FaultItem): boolean => f.admin_report?.status === 'reported'
 
 interface Row {
   key: string
@@ -56,13 +54,6 @@ const SOURCE = {
 const WAITING = { label: 'Chờ xử lý', className: 'bg-amber-50 text-amber-800 border-amber-200' }
 const DONE = { label: 'Đã xử lý', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
 const CLOSED = 'bg-slate-100 text-slate-600 border-slate-200'
-
-const faultStatus = (f: FaultItem): Row['status'] => {
-  if (f.admin_report?.status === 'completed') return DONE
-  if (isFaultWaiting(f)) return WAITING
-  if (f.recovered_at) return { label: `Đã phục hồi lúc ${formatDateTimeVN(f.recovered_at)}`, className: DONE.className }
-  return { label: 'Đã đóng', className: CLOSED }
-}
 
 const reportStatus = (r: IotInspectionReportItem): Row['status'] => {
   if (r.status === 'reported') return WAITING
@@ -147,7 +138,7 @@ export const IotDeviceFaults: React.FC<IotDeviceFaultsProps> = ({ communeName, o
     waiting: isFaultWaiting(f),
     source: 'manager',
     title: f.iot_anomaly_code ? iotAnomalyLabel(f.iot_anomaly_code) : '-',
-    status: faultStatus(f),
+    status: isFaultWaiting(f) ? WAITING : DONE,
     device:
       [
         f.origin_node_id && `Node ${f.origin_node_id}`,
@@ -206,9 +197,14 @@ export const IotDeviceFaults: React.FC<IotDeviceFaultsProps> = ({ communeName, o
         )}
       </button>
 
-      {/* Đang mở một chi tiết thì ẩn danh sách để không chồng hai hộp; đóng chi tiết thì hiện lại */}
-      {isListOpen && !detail.reportId && !detailOpen && (
-        <IotBridgeModal title="Lỗi thiết bị IoT" widthClass="max-w-3xl" onClose={() => setIsListOpen(false)}>
+      {/* Đang mở một chi tiết thì chỉ ẩn hộp danh sách, giữ nguyên nền để không bị nháy */}
+      {isListOpen && (
+        <IotBridgeModal
+          title="Lỗi thiết bị IoT"
+          widthClass="max-w-3xl"
+          concealed={Boolean(detail.reportId) || detailOpen}
+          onClose={() => setIsListOpen(false)}
+        >
           <p className="text-xs text-slate-500">
             Thiết bị Quản lý báo lỗi, hoặc kỹ sư kiểm tra tại chỗ thấy mạch điện bình thường và kết luận IoT đo sai.
           </p>
@@ -293,7 +289,7 @@ export const IotDeviceFaults: React.FC<IotDeviceFaultsProps> = ({ communeName, o
         </IotBridgeModal>
       )}
 
-      <InspectionReportModal communeName={communeName} />
+      <InspectionReportModal communeName={communeName} stacked={isListOpen} />
     </>
   )
 }

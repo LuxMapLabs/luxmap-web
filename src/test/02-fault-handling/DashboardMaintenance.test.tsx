@@ -259,9 +259,7 @@ describe('Dashboard · tab Bảo dưỡng tủ, node', () => {
     expect(list.getByText('2 lần')).toBeTruthy()
     const [first, second] = list.getAllByRole('listitem')
     expect(within(first).getByText('Gần nhất')).toBeTruthy()
-    expect(within(first).getByRole('link', { name: 'Theo phiếu WO-0076' }).getAttribute('href')).toBe(
-      '/work-schedule?work_order=WO-0076'
-    )
+    expect(within(first).getByRole('button', { name: 'Theo phiếu WO-0076' })).toBeTruthy()
     expect(within(second).getByText('Ghi tay')).toBeTruthy()
     expect(within(second).queryByText('Gần nhất')).toBeNull()
     expect(screen.queryByRole('button', { name: /Ghi nhận/ })).toBeNull()

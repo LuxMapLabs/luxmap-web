@@ -6,7 +6,7 @@ import type { SurveyRecurringItem } from '../../types/survey-schedules/recurring
 import type { SegmentListItem } from '../../types/assets/segments'
 import type { SaveOp, ScheduleError } from '../../utils/work-schedule/recurringGrid'
 import type { GpsDraftBase, GpsRouteNode } from '../../utils/work-schedule/gpsReportRoute'
-import type { TaskKind } from '../../types/common/enums'
+import type { SchedulingSuggestionKind, TaskKind } from '../../types/common/enums'
 import type { GetWorkOrdersFilter } from './workScheduleAPI'
 import {
   mapWorkOrdersToScheduleCases,
@@ -102,6 +102,8 @@ export interface WorkScheduleState {
   busyGpsPolesError: string | null
   /** Cột đã có GPS nhưng chưa có trạng thái đèn trên tuyến đang chọn; null = chưa biết (chưa tải hoặc tải lỗi) */
   noStatusPoleIds: string[] | null
+  /** Tuyến của từng cột đang chờ lên lịch theo một loại gợi ý (mỗi cột một phần tử); segmentIds null = đang tải hoặc tải lỗi */
+  suggestedSegments: { kind: SchedulingSuggestionKind; segmentIds: string[] | null } | null
   isSubmitting: boolean
   actionError: string | null
   /** Sự cố QR chưa kiểm tra khiến tạo phiếu sửa bị 409 INSPECTION_REQUIRED (WSR-2); trang Lịch gợi ý tạo phiếu kiểm tra */
@@ -267,6 +269,7 @@ const initialState: WorkScheduleState = {
   isLoadingBusyGpsPoles: false,
   busyGpsPolesError: null,
   noStatusPoleIds: null,
+  suggestedSegments: null,
   isSubmitting: false,
   actionError: null,
   inspectionRequiredFaultIds: [],
@@ -803,6 +806,16 @@ export const workScheduleSlice = createSlice({
     fetchNoStatusPolesSuccess(state, action: PayloadAction<string[]>) {
       state.noStatusPoleIds = action.payload
     },
+    fetchSuggestedSegmentsRequest(state, action: PayloadAction<SchedulingSuggestionKind>) {
+      state.suggestedSegments = { kind: action.payload, segmentIds: null }
+    },
+    fetchSuggestedSegmentsSuccess(state, action: PayloadAction<{ kind: SchedulingSuggestionKind; segmentIds: string[] }>) {
+      // Đã đổi loại phiếu hoặc đóng form thì bỏ kết quả về muộn
+      if (state.suggestedSegments?.kind === action.payload.kind) state.suggestedSegments = action.payload
+    },
+    clearSuggestedSegments(state) {
+      state.suggestedSegments = null
+    },
     saveEditedGpsLocations(
       state,
       action: PayloadAction<{
@@ -1141,6 +1154,9 @@ export const {
   clearBusyGpsPoles,
   fetchNoStatusPolesRequest,
   fetchNoStatusPolesSuccess,
+  fetchSuggestedSegmentsRequest,
+  fetchSuggestedSegmentsSuccess,
+  clearSuggestedSegments,
   saveEditedGpsLocations,
   clearEditedGpsLocations,
   fetchFieldReportDataRequest,

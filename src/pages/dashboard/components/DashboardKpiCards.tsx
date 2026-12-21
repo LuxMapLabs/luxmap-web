@@ -17,7 +17,7 @@ interface DashboardKpiCardsProps {
   }
   faultsPart: DashboardPartState
   warrantyPart: DashboardPartState
-  /** Phiếu sửa chữa đúng hạn trong 30 đêm gần nhất; null khi đang tải hoặc tải lỗi */
+  /** Phiếu (mọi loại) đúng hạn trong 30 đêm gần nhất; null khi đang tải hoặc tải lỗi */
   repairSla: RepairSlaSummary | null
   /** Phiếu chưa xong mọi loại và số trong đó đã quá hạn; null khi chưa tải được */
   overdueKpis: { overdue: number; open: number } | null
@@ -145,7 +145,7 @@ export const DashboardKpiCards: React.FC<DashboardKpiCardsProps> = ({
       : 'Đang tải'
     : onTimeRate === null
       ? `trên ${overdueKpis.open} phiếu chưa xong`
-      : `sửa chữa đúng hạn: ${Math.round(onTimeRate * 100)}%`
+      : `phiếu đúng hạn: ${Math.round(onTimeRate * 100)}%`
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
       <KpiCard
@@ -185,7 +185,7 @@ export const DashboardKpiCards: React.FC<DashboardKpiCardsProps> = ({
         title={[
           overdueKpis && `Đang quá hạn ${overdue} trên ${overdueKpis.open} phiếu chưa xong (mọi loại).`,
           repairSla &&
-            `Phiếu sửa chữa đã xong trong 30 đêm gần nhất: ${repairSla.onTime} đúng hạn, ${repairSla.late} trễ hạn, ${repairSla.noDueDate} không gắn hạn.`,
+            `Phiếu mọi loại đã xong trong 30 đêm gần nhất: ${repairSla.onTime} đúng hạn, ${repairSla.late} trễ hạn, ${repairSla.noDueDate} không gắn hạn.`,
           'Bấm để xem các phiếu quá hạn',
         ]
           .filter(Boolean)

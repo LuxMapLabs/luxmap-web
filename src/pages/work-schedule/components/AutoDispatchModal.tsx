@@ -9,6 +9,7 @@ import {
   Layers,
   Flame,
   Trash2,
+  User,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useDispatch, useSelector } from 'react-redux'
@@ -22,6 +23,8 @@ import {
 import { AutoDispatchProposalRow, type ProposalEdit } from './AutoDispatchProposalRow'
 import { ConfirmModal } from '../../iot-bridge/components/IotBridgeModal'
 import { ProposalFaultsModal } from './ProposalFaultsModal'
+import { nameInitials } from './nameInitials'
+import { PHASE_ICON_CLASSES } from './phaseOptionIcons'
 import type { DispatchProposal, WorkOrderAssignee } from '../../../types/workorders/orders'
 import type { OpsSelectOption } from '../../../components/ops/OpsSelect'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
@@ -282,7 +285,7 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
     placeholder: string,
     projectedLoad: (id: string) => number | undefined
   ): OpsSelectOption[] => [
-    { value: '', label: placeholder },
+    { value: '', label: placeholder, icon: <User className="w-3.5 h-3.5" /> },
     ...engineers.flatMap(({ user_id, full_name }) => {
       if (!user_id) return []
       const load = projectedLoad(user_id)
@@ -293,7 +296,11 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
         label: full_name || user_id,
         nativeLabel: loadLabel ? `${full_name || user_id}, ${loadLabel}` : full_name || user_id,
         subLabel: loadLabel,
-        dotColor: load !== undefined && load > DISPATCH_DAILY_QUOTA ? 'bg-amber-500' : 'bg-blue-500',
+        icon: nameInitials(full_name || user_id),
+        // Kỹ sư vượt số ca gợi ý thì ảnh đại diện đổi sang màu cảnh báo
+        iconClassName: `${load !== undefined && load > DISPATCH_DAILY_QUOTA
+          ? 'bg-amber-100 text-amber-700'
+          : PHASE_ICON_CLASSES[selectedKind]} rounded-full!`,
       }]
     }),
   ]
@@ -544,7 +551,13 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
                         date ? dailyLoad(id, date) + Number(id !== assignedId) : undefined
                       )
                       if (assignedId && !options.some((option) => option.value === assignedId)) {
-                        options.push({ value: assignedId, label: proposal.assigned_to_name || assignedId })
+                        const name = proposal.assigned_to_name || assignedId
+                        options.push({
+                          value: assignedId,
+                          label: name,
+                          icon: nameInitials(name),
+                          iconClassName: `${PHASE_ICON_CLASSES[selectedKind]} rounded-full!`,
+                        })
                       }
                       return options
                     }

@@ -8,7 +8,8 @@ import { isNoWarranty } from '../../../../../utils/assets/fixtureWarranty'
 
 export interface FixtureDetailModalProps {
   isOpen: boolean
-  fixture: ManagedFixture | null
+  /** Không hiện nguồn dữ liệu nên nơi gọi không cần có data_source (chi tiết cột trên bản đồ không trả) */
+  fixture: Omit<ManagedFixture, 'data_source'> | null
   onClose: () => void
   /** Có thì hiện nút Sửa bộ đèn ở chân popup (bộ đang dùng) */
   onEdit?: () => void

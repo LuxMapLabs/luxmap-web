@@ -21,6 +21,7 @@ export interface CabinetAssetPhotoItem {
     thumbnail_bytes?: number
     original_url?: string | null
     thumbnail_url?: string | null
+    is_cover?: boolean
     cabinet_id?: string | null
 }
 
@@ -39,6 +40,7 @@ export interface CabinetDetail {
 }
 
 export interface CabinetListItem {
+    retired_at?: string | null
     install_date?: string | null
     managing_unit?: string | null
     rated_capacity_kva?: number | null
@@ -56,6 +58,8 @@ export interface CabinetListItem {
     external_ref?: string | null
     cabinet_name: string | null
     commune_id: string | null
+    segment_id?: string | null
+    segment_name?: string | null
     commune_name: string | null
     data_source: DataSource
     location: AssetLocation
@@ -83,6 +87,7 @@ export interface CreateCabinetRequest {
     external_ref?: string | null
     cabinet_name: string | null
     commune_id: string | null
+    segment_id?: string | null
     geom_wkt: string | null
     data_source: DataSource
 }
@@ -95,6 +100,7 @@ export interface UpdateCabinetRequest {
     warranty_expiry?: string | null
     external_ref?: string | null
     cabinet_name: string | null
+    segment_id?: string | null
     geom_wkt: string | null
     data_source: DataSource
 }

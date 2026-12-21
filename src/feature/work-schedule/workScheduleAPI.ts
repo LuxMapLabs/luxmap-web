@@ -1,6 +1,7 @@
 import apiClient from '../../config/apiClient'
+import { ALL_FAULT_DATA_SOURCES } from '../../constants/enums'
 import { SurveyNotReadyError, surveyApprovalBlockers } from '../../utils/work-schedule/surveyReport'
-import type { TaskKind, WorkOrderStatus } from '../../types/common/enums'
+import type { SchedulingSuggestionKind, TaskKind, WorkOrderStatus } from '../../types/common/enums'
 import type {
   WorkOrderDetail,
   WorkOrderItemPagedResult,
@@ -24,6 +25,7 @@ import type {
   AutoDispatchRequest,
   BatchCreateWorkOrdersResponse,
   WorkOrderAttachmentItem,
+  SchedulingSuggestionItem,
 } from '../../types/workorders/orders'
 import type {
   SurveyRecurringItem,
@@ -46,11 +48,11 @@ export interface GetWorkOrdersFilter {
 }
 
 /** Đọc mọi trang của một danh sách (backend cắt page_size ở 200 mà không báo lỗi) */
-async function readAllPages<T>(url: string): Promise<{ items: T[]; total: number }> {
+async function readAllPages<T>(url: string, params?: Record<string, string>): Promise<{ items: T[]; total: number }> {
   const pageSize = 200
   const items: T[] = []
   for (let page = 1; ; page++) {
-    const { data } = await apiClient.get<{ items?: T[]; total?: number }>(url, { params: { page, page_size: pageSize } })
+    const { data } = await apiClient.get<{ items?: T[]; total?: number }>(url, { params: { ...params, page, page_size: pageSize } })
     const batch = data?.items ?? []
     items.push(...batch)
     const total = data?.total ?? items.length
@@ -59,6 +61,19 @@ async function readAllPages<T>(url: string): Promise<{ items: T[]; total: number
 }
 
 export const workScheduleAPI = {
+  /**
+   * Các cột đang chờ được lên lịch (chưa nằm trong phiếu nào, không bị chặn), cho ô chọn tuyến của form Tạo sự vụ
+   */
+  async getReadySuggestionItems(kind: SchedulingSuggestionKind): Promise<SchedulingSuggestionItem[]> {
+    const { items } = await readAllPages<SchedulingSuggestionItem>('/work-orders/suggestions/items', {
+      kind,
+      state: 'ready',
+      // Backend mặc định chỉ trả `field`; ô chọn cột hiện mọi nguồn nên gợi ý tuyến cũng phải đủ
+      data_source: ALL_FAULT_DATA_SOURCES,
+    })
+    return items
+  },
+
   /**
    * Lấy danh sách lệnh công tác / lịch làm việc (hỗ trợ lọc theo khoảng ngày để vẽ calendar)
    */

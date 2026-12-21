@@ -4,8 +4,10 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts'
 import { OpsCard } from '../../../components/ops/OpsCard'
+import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react'
 import type {
   CitizenScreeningOutcome,
+  CitizenScreeningPole,
   CitizenScreeningSource,
   CitizenScreeningStatistics,
   CitizenScreeningVerdictCounts,
@@ -17,7 +19,11 @@ import {
   SCREENING_NIGHTS,
   defaultSourceOf,
   fillNights,
+  nextTopPoleSort,
+  sortTopPoles,
   sourceOf,
+  type TopPoleSort,
+  type TopPoleSortKey,
 } from '../../../utils/dashboard/citizenScreening'
 
 interface CitizenScreeningCardProps {
@@ -25,6 +31,7 @@ interface CitizenScreeningCardProps {
   loading: boolean
   selectedSegment: string
   segmentNameMap: Record<string, string>
+  onOpenPole: (pole: CitizenScreeningPole) => void
 }
 
 // Thứ tự và màu của năm kết luận CV — dùng chung cho biểu đồ đêm, thanh cơ cấu và chú thích
@@ -65,6 +72,27 @@ const POLE_STATES: Record<CitizenPoleState, { label: string; hint: string; class
   in_repair: { label: 'Đang sửa', hint: 'Sự cố đang được xử lý', className: 'bg-indigo-50 text-indigo-700' },
   repaired: { label: 'Đã sửa', hint: 'Sự cố đã khắc phục hoặc đã nghiệm thu', className: 'bg-emerald-50 text-emerald-700' },
   no_fault: { label: 'Không có sự cố', hint: 'Báo cáo bị từ chối, hoặc sự cố bị bác', className: 'bg-slate-100 text-slate-600' },
+}
+
+// Cột của bảng "Cột bị báo nhiều nhất"; `first` là chiều của lần bấm đầu
+const TOP_POLE_COLUMNS: { key: TopPoleSortKey; label: string; first: 'ascending' | 'descending'; right?: boolean; hint?: string }[] = [
+  { key: 'pole', label: 'Cột', first: 'ascending' },
+  { key: 'segment', label: 'Tuyến', first: 'ascending' },
+  { key: 'state', label: 'Tình trạng', first: 'ascending' },
+  { key: 'reports', label: 'Báo cáo', first: 'descending', right: true },
+  { key: 'submissions', label: 'Lượt gửi', first: 'descending', right: true },
+  { key: 'contradicted', label: 'Lệch CV', first: 'descending', right: true, hint: 'Dân báo tắt, CV thấy sáng' },
+  { key: 'last_night', label: 'Đêm gần nhất', first: 'descending', right: true },
+]
+
+// Bấm một dòng thì làm gì, theo tình trạng của cột
+const POLE_ACTIONS: Record<CitizenPoleState, string> = {
+  awaiting_review: 'Mở hàng chờ duyệt của cột này',
+  no_work_order: 'Xem sự cố để tạo phiếu hoặc từ chối',
+  has_work_order: 'Mở phiếu công việc',
+  in_repair: 'Mở phiếu công việc',
+  repaired: 'Xem sự cố đã sửa',
+  no_fault: 'Xem báo cáo đã quyết của cột này',
 }
 
 // Báo cáo Quản lý đã quyết, tách khỏi các ô "đang chờ" ở trên
@@ -110,10 +138,12 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
   loading,
   selectedSegment,
   segmentNameMap,
+  onOpenPole,
 }) => {
   const navigate = useNavigate()
   const code = usePoleCode()
   const [dataSource, setDataSource] = useState<string | null>(null)
+  const [poleSort, setPoleSort] = useState<TopPoleSort>(null)
 
   // Giữ nguồn đang xem khi tải lại; nguồn đó biến mất thì quay về nguồn mặc định
   useEffect(() => {
@@ -130,6 +160,14 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
   const scope =
     selectedSegment === 'all' ? 'toàn địa bàn' : segmentNameMap[selectedSegment] || selectedSegment
   const versions = source?.artifact_versions ?? []
+  const segmentLabel = (segmentId: string | null) =>
+    segmentId ? segmentNameMap[segmentId] || segmentId : 'Chưa phân tuyến'
+  const topPoles = sortTopPoles(
+    source?.top_poles ?? [],
+    poleSort,
+    (p) => code(p.pole_id),
+    (p) => segmentLabel(p.segment_id)
+  )
 
   return (
     <OpsCard
@@ -278,25 +316,58 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
           <div>
             {/* Cột bị báo nhiều nhất */}
             <div>
-              <p className="text-xs font-bold text-slate-700 mb-2">Cột bị báo nhiều nhất</p>
+              <p className="text-xs font-bold text-slate-700 mb-2">
+                Cột bị báo nhiều nhất <span className="font-normal text-slate-500">(tối đa 10)</span>
+              </p>
               <table className={`w-full text-xs ${MOBILE_CARD_TABLE}`}>
                 <thead>
                   <tr className="text-slate-500 text-left">
-                    <th className="py-1.5 font-semibold">Cột</th>
-                    <th className="py-1.5 font-semibold">Tuyến</th>
-                    <th className="py-1.5 font-semibold">Tình trạng</th>
-                    <th className="py-1.5 font-semibold text-right">Báo cáo</th>
-                    <th className="py-1.5 font-semibold text-right">Lượt gửi</th>
-                    <th className="py-1.5 font-semibold text-right" title="Dân báo tắt, CV thấy sáng">Lệch CV</th>
-                    <th className="py-1.5 font-semibold text-right">Đêm gần nhất</th>
+                    {TOP_POLE_COLUMNS.map((col) => {
+                      const active = poleSort?.key === col.key ? poleSort : null
+                      const reverse = col.first === 'ascending' ? 'descending' : 'ascending'
+                      const direction = active ? (active.reversed ? reverse : col.first) : undefined
+                      const Icon = direction === 'ascending' ? ChevronUp : direction ? ChevronDown : ChevronsUpDown
+                      return (
+                        <th
+                          key={col.key}
+                          aria-sort={direction}
+                          title={col.hint}
+                          className={`py-1.5 font-semibold ${col.right ? 'text-right' : ''}`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setPoleSort(nextTopPoleSort(poleSort, col.key))}
+                            className={`inline-flex items-center gap-1 rounded font-semibold hover:text-[#0B72D9] ${active ? 'text-[#0B72D9]' : ''}`}
+                          >
+                            {col.label}
+                            <Icon aria-hidden className={`h-3 w-3 shrink-0 ${active ? '' : 'opacity-40'}`} />
+                          </button>
+                        </th>
+                      )
+                    })}
                   </tr>
                 </thead>
                 <tbody className="text-slate-700 tabular-nums">
-                  {source.top_poles.map((p) => (
-                    <tr key={p.pole_id} className="border-t border-[#eef2f6]">
-                      <td className="py-1.5 font-semibold text-slate-800">{code(p.pole_id)}</td>
+                  {topPoles.map((p) => (
+                    <tr
+                      key={p.pole_id}
+                      // Backend cũ chưa trả state thì dòng không bấm được
+                      onClick={POLE_ACTIONS[p.state] ? () => onOpenPole(p) : undefined}
+                      title={POLE_ACTIONS[p.state]}
+                      className={`border-t border-[#eef2f6] ${POLE_ACTIONS[p.state] ? 'cursor-pointer hover:bg-[#f8fafc]' : ''}`}
+                    >
+                      <td className="py-1.5 font-semibold text-slate-800">
+                        {POLE_ACTIONS[p.state] ? (
+                          // Nút cho bàn phím; click nổi lên dòng nên không gắn onClick riêng
+                          <button type="button" className="font-semibold text-[#0B72D9] hover:underline">
+                            {code(p.pole_id)}
+                          </button>
+                        ) : (
+                          code(p.pole_id)
+                        )}
+                      </td>
                       <td className="py-1.5 truncate max-w-[140px]">
-                        {p.segment_id ? segmentNameMap[p.segment_id] || p.segment_id : 'Chưa phân tuyến'}
+                        {segmentLabel(p.segment_id)}
                       </td>
                       <td data-label="Tình trạng" className="py-1.5">
                         {/* Backend cũ chưa trả state thì hiện '-' */}

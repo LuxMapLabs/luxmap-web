@@ -338,7 +338,11 @@ export const WorkSchedulePage: React.FC<WorkSchedulePageProps> = ({ embeddedOrde
   useEffect(() => {
     if (!embeddedOrder) return
     if (selectedCaseCode && !targetWoId) openedEmbeddedRef.current = true
-    else if (!selectedCaseCode && openedEmbeddedRef.current) embeddedOrder.onClose()
+    else if (!selectedCaseCode && openedEmbeddedRef.current) {
+      // Chỉ báo một lần: trang chứa đổi object embeddedOrder mỗi lần vẽ, gọi lại sẽ lặp vô hạn
+      openedEmbeddedRef.current = false
+      embeddedOrder.onClose()
+    }
   }, [embeddedOrder, selectedCaseCode, targetWoId])
 
   // Xử lý tạo mới sự vụ: từ ô lịch (lấy ngày của ô đó) hoặc từ nút Header (tự chọn ngày)
@@ -680,10 +684,9 @@ export const WorkSchedulePage: React.FC<WorkSchedulePageProps> = ({ embeddedOrde
       }
     >
       {embeddedOrder && targetWoId && (
-        <div role="status" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40">
-          <span className="rounded-2xl bg-white px-4 py-3 text-xs font-bold text-slate-700 shadow-xl">
-            Đang mở phiếu {targetWoId}…
-          </span>
+        // Không vẽ gì khi đang tải phiếu; lớp trong suốt chỉ để chặn bấm thêm, chữ dành cho trình đọc màn hình
+        <div role="status" className="fixed inset-0 z-50 cursor-wait">
+          <span className="sr-only">Đang mở phiếu {targetWoId}…</span>
         </div>
       )}
       {!embeddedOrder && (

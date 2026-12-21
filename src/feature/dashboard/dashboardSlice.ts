@@ -1,3 +1,4 @@
+import type { CitizenPoleState } from '../../types/common/enums'
 import { createSlice, PayloadAction } from '@reduxjs/toolkit'
 import type { SegmentListItem } from '../../types/assets/segments'
 import type { PoleListItem } from '../../types/assets/poles'
@@ -11,7 +12,7 @@ import type { IotDiagnosticSummaryItem } from '../../types/iot/diagnostics'
 import type { IotServerStatus } from '../../types/iot/servers'
 import type { CitizenScreeningStatistics } from '../../types/statistics/citizen-screening'
 import type { RepairTimelinessStatistics } from '../../types/statistics/repair-timeliness'
-import type { ReportEmailResult } from '../../types/statistics/report-email'
+import type { ReportEmailResult, ReportSchedule, ReportScheduleRequest } from '../../types/statistics/report-email'
 import type { WorkOrderItem } from '../../types/workorders/orders'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 import type { UnknownPole } from '../../utils/dashboard/unknownPoles'
@@ -132,6 +133,8 @@ export interface DashboardState {
   /** Phạm vi (`all` hoặc segment_id) của `citizenScreening`; null khi chưa yêu cầu lần nào */
   citizenScreeningScope: string | null
   citizenScreeningLoading: boolean
+  /** Cột vừa bấm ở bảng cột bị báo, đang chờ danh sách sự cố của nó; `faults` null khi chưa về */
+  citizenPole: { poleId: string; state: CitizenPoleState; faults: FaultItem[] | null } | null
   /**
    * statistics/repair-timeliness: phiếu sửa chữa đúng hạn / trễ hạn trong 30 đêm gần nhất; null khi chưa tải được.
    * Tải lại lỗi thì giữ số liệu cũ của cùng phạm vi; đổi phạm vi thì xoá ngay.
@@ -154,6 +157,8 @@ export interface DashboardState {
   /** Kết quả lần gửi gần nhất (từng người nhận); xoá khi gửi lại hoặc đóng hộp thoại */
   reportEmailResult: ReportEmailResult | null
   reportEmailError: string | null
+  /** Lịch gửi tự động, kèm tên người nhận và các lần gửi gần đây */
+  reportSchedule: { data: ReportSchedule | null; saving: boolean; error: boolean }
 }
 
 const initialState: DashboardState = {
@@ -191,6 +196,7 @@ const initialState: DashboardState = {
   citizenScreening: null,
   citizenScreeningScope: null,
   citizenScreeningLoading: false,
+  citizenPole: null,
   repairSla: null,
   repairSlaScope: null,
   repairSlaError: false,
@@ -203,6 +209,7 @@ const initialState: DashboardState = {
   reportEmailSending: null,
   reportEmailResult: null,
   reportEmailError: null,
+  reportSchedule: { data: null, saving: false, error: false },
 }
 
 export interface DashboardUnlocated {
@@ -313,6 +320,15 @@ const dashboardSlice = createSlice({
     fetchCitizenScreeningSuccess: (state, action: PayloadAction<CitizenScreeningStatistics | null>) => {
       if (action.payload) state.citizenScreening = action.payload
       state.citizenScreeningLoading = false
+    },
+    fetchCitizenPoleRequest: (state, action: PayloadAction<{ poleId: string; state: CitizenPoleState }>) => {
+      state.citizenPole = { ...action.payload, faults: null }
+    },
+    fetchCitizenPoleSuccess: (state, action: PayloadAction<{ poleId: string; faults: FaultItem[] }>) => {
+      if (state.citizenPole?.poleId === action.payload.poleId) state.citizenPole.faults = action.payload.faults
+    },
+    clearCitizenPole: (state) => {
+      state.citizenPole = null
     },
     /** payload: segment_id đang lọc, `null` = toàn địa bàn */
     fetchRepairSlaRequest: (state, action: PayloadAction<string | null>) => {
@@ -425,6 +441,22 @@ const dashboardSlice = createSlice({
       state.reportEmailSending = null
       state.reportEmailError = action.payload
     },
+    reportEmailProgress: (state, action: PayloadAction<ReportEmailResult>) => {
+      state.reportEmailResult = action.payload
+    },
+    fetchReportScheduleRequest: (state) => {
+      state.reportSchedule.error = false
+    },
+    saveReportScheduleRequest: (state, _action: PayloadAction<ReportScheduleRequest>) => {
+      state.reportSchedule.saving = true
+    },
+    reportScheduleSuccess: (state, action: PayloadAction<ReportSchedule>) => {
+      state.reportSchedule = { data: action.payload, saving: false, error: false }
+    },
+    reportScheduleFailure: (state) => {
+      state.reportSchedule.saving = false
+      state.reportSchedule.error = true
+    },
     resetReportEmail: (state) => {
       state.reportEmailResult = null
       state.reportEmailError = null
@@ -441,6 +473,9 @@ export const {
   fetchDashboardIotSuccess,
   fetchCitizenScreeningRequest,
   fetchCitizenScreeningSuccess,
+  fetchCitizenPoleRequest,
+  fetchCitizenPoleSuccess,
+  clearCitizenPole,
   fetchRepairSlaRequest,
   fetchRepairSlaSuccess,
   fetchOpenOrdersRequest,
@@ -464,6 +499,11 @@ export const {
   sendReportEmailSuccess,
   sendReportEmailFailure,
   resetReportEmail,
+  reportEmailProgress,
+  fetchReportScheduleRequest,
+  saveReportScheduleRequest,
+  reportScheduleSuccess,
+  reportScheduleFailure,
   resetDashboardState,
 } = dashboardSlice.actions
 

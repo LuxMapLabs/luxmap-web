@@ -68,14 +68,10 @@ describe('FeederCommandDialog', () => {
   it('AUTO: shows the schedule in 24-hour HH:mm and sends it', () => {
     const { onSend } = renderDialog({ mode: 'auto', initial: { day_start: '05:30', night_start: '18:15' } })
     expect(screen.getByRole('dialog', { name: 'Lịch AUTO mạch FDR-010' })).toHaveTextContent('Chạy AUTO')
-    const group = screen.getByRole('group', { name: 'Kiểu AUTO' })
-    expect(group).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Theo lịch/ })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: /Cả ngày/ })).toHaveAttribute('aria-pressed', 'false')
 
-    expect(screen.getByLabelText('Bắt đầu ban đêm')).toHaveValue('18:15')
-    fireEvent.change(screen.getByLabelText('Bắt đầu ban ngày'), { target: { value: '06:00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Gửi AUTO' }))
+    expect(screen.getByLabelText('Giờ kết thúc AUTO')).toHaveValue('18:15')
+    fireEvent.change(screen.getByLabelText('Giờ bắt đầu AUTO'), { target: { value: '06:00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận AUTO' }))
     expect(onSend).toHaveBeenCalledWith({
       type: 'scheduled',
       schedule: { day_start: '06:00', night_start: '18:15' },
@@ -84,27 +80,58 @@ describe('FeederCommandDialog', () => {
 
   it('AUTO: refuses a time that is not HH:mm', () => {
     const { onSend } = renderDialog({ mode: 'auto' })
-    fireEvent.change(screen.getByLabelText('Bắt đầu ban ngày'), { target: { value: '6h' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Gửi AUTO' }))
-    expect(screen.getByText('Lịch AUTO cần hai giờ khác nhau theo định dạng HH:mm.')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Giờ bắt đầu AUTO'), { target: { value: '6h' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận AUTO' }))
+    expect(screen.getByText('Nhập giờ theo dạng HH:mm, ví dụ 06:00.')).toBeInTheDocument()
     expect(onSend).not.toHaveBeenCalled()
   })
 
-  it('AUTO: switching to "Cả ngày" hides time inputs, clears error, and sends full_time without schedule', () => {
-    const { onSend } = renderDialog({ mode: 'auto' })
-    fireEvent.change(screen.getByLabelText('Bắt đầu ban ngày'), { target: { value: 'invalid' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Gửi AUTO' }))
-    expect(screen.getByText('Lịch AUTO cần hai giờ khác nhau theo định dạng HH:mm.')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: /Cả ngày/ }))
-    expect(screen.getByRole('button', { name: /Cả ngày/ })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: /Theo lịch/ })).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.queryByLabelText('Bắt đầu ban ngày')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Bắt đầu ban đêm')).not.toBeInTheDocument()
-    expect(screen.queryByText('Lịch AUTO cần hai giờ khác nhau theo định dạng HH:mm.')).not.toBeInTheDocument()
-    expect(screen.getByText('Theo cảm biến ánh sáng, không theo giờ')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Gửi AUTO' }))
+  it('AUTO: a 24-hour window is sent as full_time', () => {
+    const { onSend } = renderDialog({ mode: 'auto', initial: { day_start: '00:00', night_start: '06:00' } })
+    fireEvent.change(screen.getByLabelText('Giờ kết thúc AUTO'), { target: { value: '24:00' } })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận AUTO' }))
     expect(onSend).toHaveBeenCalledWith({ type: 'full_time' })
+  })
+
+  it('AUTO: moving the end knob onto the start knob makes a 24-hour window', () => {
+    const { onSend } = renderDialog({ mode: 'auto', initial: { day_start: '00:00', night_start: '23:55' } })
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Kéo giờ kết thúc AUTO' }), { key: 'ArrowRight' })
+    expect(screen.getByLabelText('Giờ kết thúc AUTO')).toHaveValue('24:00')
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận AUTO' }))
+    expect(onSend).toHaveBeenCalledWith({ type: 'full_time' })
+  })
+
+  it('AUTO: flags an hour past 24:00 as soon as it is typed', () => {
+    const { onSend } = renderDialog({ mode: 'auto' })
+    fireEvent.change(screen.getByLabelText('Giờ kết thúc AUTO'), { target: { value: '25:00' } })
+    expect(screen.getByRole('alert')).toHaveTextContent('Giờ chỉ nhận từ 00:00 đến 24:00.')
+    expect(screen.getByLabelText('Giờ kết thúc AUTO')).toHaveAttribute('aria-invalid', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận AUTO' }))
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('AUTO: the clock dial and the time inputs stay in sync', () => {
+    const { onSend } = renderDialog({ mode: 'auto', initial: { day_start: '06:00', night_start: '18:00' } })
+    const daySlider = screen.getByRole('slider', { name: 'Kéo giờ bắt đầu AUTO' })
+    expect(daySlider).toHaveAttribute('aria-valuetext', '06:00')
+
+    fireEvent.keyDown(daySlider, { key: 'ArrowRight' })
+    expect(screen.getByLabelText('Giờ bắt đầu AUTO')).toHaveValue('06:05')
+
+    fireEvent.change(screen.getByLabelText('Giờ kết thúc AUTO'), { target: { value: '19:30' } })
+    expect(screen.getByRole('slider', { name: 'Kéo giờ kết thúc AUTO' })).toHaveAttribute('aria-valuetext', '19:30')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận AUTO' }))
+    expect(onSend).toHaveBeenCalledWith({ type: 'scheduled', schedule: { day_start: '06:05', night_start: '19:30' } })
+  })
+
+
+  it('AUTO: accepts a time typed without the leading zero', () => {
+    const { onSend } = renderDialog({ mode: 'auto', initial: { day_start: '18:00', night_start: '06:00' } })
+    fireEvent.change(screen.getByLabelText('Giờ kết thúc AUTO'), { target: { value: '5:45' } })
+    expect(screen.getByRole('slider', { name: 'Kéo giờ kết thúc AUTO' })).toHaveAttribute('aria-valuetext', '05:45')
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận AUTO' }))
+    expect(onSend).toHaveBeenCalledWith({ type: 'scheduled', schedule: { day_start: '18:00', night_start: '05:45' } })
   })
 })

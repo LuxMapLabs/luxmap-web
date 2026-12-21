@@ -5,7 +5,7 @@ import type { WarrantyList, WarrantyItem } from '../../types/statistics/warranty
 import type { CitizenScreeningStatistics } from '../../types/statistics/citizen-screening'
 import type { WorkOrderStatusStatistics } from '../../types/statistics/work-orders'
 import type { FaultItem, FaultItemPagedResult } from '../../types/faults/faults'
-import type { ReportEmailResult } from '../../types/statistics/report-email'
+import type { ReportEmailResult, ReportSchedule, ReportScheduleRequest } from '../../types/statistics/report-email'
 
 export type { WarrantyItem }
 
@@ -69,12 +69,15 @@ type RepairTimelinessParams = {
   group_by?: string
 }
 
+/** Tỷ lệ đúng hạn tính mọi loại phiếu; không gửi `task_kind` thì backend chỉ tính phiếu sửa chữa */
+export const ON_TIME_TASK_KINDS = 'inspection,repair,survey,pole_gps_update,maintenance'
+
 /** Trả `null` khi lỗi, để giao diện phân biệt "lỗi" với "chưa có phiếu" */
 export async function fetchRepairTimelinessOrNull(
   params: RepairTimelinessParams
 ): Promise<RepairTimelinessStatistics | null> {
   try {
-    const cleanParams: Record<string, string> = {}
+    const cleanParams: Record<string, string> = { task_kind: ON_TIME_TASK_KINDS }
     if (params.commune_id) cleanParams.commune_id = params.commune_id
     if (params.segment_id) cleanParams.segment_id = params.segment_id
     if (params.from) cleanParams.from = params.from
@@ -320,6 +323,22 @@ export async function fetchWorkOrderStatisticsOrNull(params: {
     console.warn('[DashboardAPI] Fetch work orders statistics failed:', error)
     return null
   }
+}
+
+/** Trạng thái gửi của một báo cáo đã xếp hàng */
+export async function fetchReportEmailStatus(dispatchId: string): Promise<ReportEmailResult> {
+  const res = await apiClient.get<ReportEmailResult>(`/statistics/report-email/${dispatchId}`)
+  return res.data
+}
+
+export async function fetchReportSchedule(): Promise<ReportSchedule> {
+  const res = await apiClient.get<ReportSchedule>('/statistics/report-schedule')
+  return res.data
+}
+
+export async function saveReportSchedule(body: ReportScheduleRequest): Promise<ReportSchedule> {
+  const res = await apiClient.put<ReportSchedule>('/statistics/report-schedule', body)
+  return res.data
 }
 
 /**

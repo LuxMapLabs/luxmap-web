@@ -29,7 +29,7 @@ const CABINET_TONE: Record<Exclude<MarkerKind, 'server'>, { hi: string; body: st
  * Icon marker dùng chung cho bản đồ và chú giải để hai bên luôn giống nhau.
  * Khác nhau bằng hình, không chỉ bằng màu: tủ ngoài vùng tối + huy hiệu "!", tủ đang chọn to hơn có vòng vàng.
  */
-const MarkerView: React.FC<{ kind: MarkerKind; selected?: boolean; size?: number; label?: string }> = ({
+export const MarkerView: React.FC<{ kind: MarkerKind; selected?: boolean; size?: number; label?: string }> = ({
   kind,
   selected = false,
   size = 26,

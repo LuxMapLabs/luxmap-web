@@ -73,7 +73,7 @@ const baseData = (over: Partial<DashboardReportData> = {}): DashboardReportData 
   unlocatedPolesCapped: false,
   maintenance: { overdue: 2, soon: 1, isWholeCommune: false },
   repairSla: { completed: 8, onTime: 6, late: 1, noDueDate: 1, onTimeRate: 6 / 7 },
-  overdueOrders: { total: 0, rows: [] },
+  overdueOrders: { total: 0, byKind: [], rows: [] },
   warranty: { total: 5, expired: 2, expiring: 3 },
   iot: { total: 4, normal: 2, anomaly: 1, stale: 1, nodata: 0 },
   citizen: null,
@@ -231,7 +231,7 @@ describe('DashboardReportTemplate', () => {
       { order: { work_order_id: 'WO-0010', title: 'Sửa dây', due_date: '2026-12-01', assigned_to: null }, lateDays: 4 },
     ] as unknown as NonNullable<DashboardReportData['overdueOrders']>['rows']
     renderTemplate({
-      overdueOrders: { total: 12, rows },
+      overdueOrders: { total: 12, byKind: [{ label: 'Sửa chữa', count: 9 }, { label: 'Kiểm tra', count: 3 }], rows },
       maintenance: { overdue: 2, soon: 1, isWholeCommune: true },
       unlocatedPoleCount: 200,
       unlocatedPolesCapped: true,
@@ -245,10 +245,26 @@ describe('DashboardReportTemplate', () => {
     expect(screen.getByText('Sửa dây').closest('tr')).toHaveTextContent('Chưa giao')
     expect(screen.getByText(/Tỷ lệ đúng hạn: 85.7%/)).toBeInTheDocument()
 
-    expect(screen.getByText('12 phiếu quá hạn, trễ lâu nhất 103 ngày.')).toBeInTheDocument()
-    expect(screen.getByText('2 tủ điện, node IoT quá hạn bảo dưỡng (tính toàn xã).')).toBeInTheDocument()
+    expect(screen.getByText('12 phiếu quá hạn (9 sửa chữa, 3 kiểm tra), trễ lâu nhất 103 ngày.')).toBeInTheDocument()
+    expect(screen.getByText('2 thiết bị (tủ điện hoặc bộ điều khiển IoT) quá hạn bảo dưỡng (tính toàn xã).')).toBeInTheDocument()
     expect(screen.getByText('Ít nhất 200 cột chưa có tọa độ GPS.')).toBeInTheDocument()
-    expect(screen.getByText('Bảo dưỡng tủ điện, node IoT (toàn xã)')).toBeInTheDocument()
+    expect(screen.getByText('Bảo dưỡng tủ điện, bộ điều khiển IoT (toàn xã)')).toBeInTheDocument()
+  })
+
+  it('mở đầu bằng câu kết luận và ẩn cột phụ toàn số 0', () => {
+    const segments = [{ id: 'SEG-001', name: 'A', poleCount: 5, normal: 4, dim: 0, out: 1, unknown: 0, missingGps: 0 }]
+    renderTemplate({
+      segments,
+      lighting: { totalPoles: 5, normal: 4, dim: 0, out: 1, unknown: 0 },
+      faults: { total: 3, detected: 0, confirmed: 3, inProgress: 0, unassigned: 2, blackout: 1, dim: 0, offline: 0 },
+      overdueOrders: { total: 0, byKind: [], rows: [] },
+      unlocatedPolesCapped: false,
+    })
+    expect(screen.getByText('Kết luận:').parentElement).toHaveTextContent(
+      'Kết luận: 1 cột mất sáng. Còn tồn đọng 2 sự cố chưa phân lịch xử lý.'
+    )
+    expect(screen.queryByRole('columnheader', { name: 'Chưa quét' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Chưa có GPS' })).not.toBeInTheDocument()
   })
 
   it('phần chưa tải được thì in dấu gạch và nói rõ báo cáo chưa đầy đủ, phần dùng số cũ thì ghi chú cuối trang', () => {
@@ -262,6 +278,7 @@ describe('DashboardReportTemplate', () => {
     expect(
       screen.getByText('Chưa tải được số liệu: tình trạng chiếu sáng, sự cố. Báo cáo này chưa đầy đủ.')
     ).toBeInTheDocument()
+    expect(screen.getByText('Kết luận:').parentElement).toHaveTextContent('Chưa đủ số liệu để kết luận.')
     expect(screen.getByText('Đang mở').nextElementSibling).toHaveTextContent('-')
     expect(screen.getByText('Chưa tải được danh sách sự cố tại thời điểm xuất.')).toBeInTheDocument()
     expect(screen.getByText('Chưa tải được tình trạng chiếu sáng tại thời điểm xuất.')).toBeInTheDocument()
@@ -289,10 +306,12 @@ describe('handleSendReportEmail', () => {
 
   it('gửi đúng tham số, báo thành công kèm tên người nhận', async () => {
     const result: ReportEmailResult = {
+      dispatch_id: 'd1',
       file_name: 'bao-cao.pdf',
-      sent_count: 1,
+      sent_count: 0,
       failed_count: 0,
-      recipients: [{ display_name: 'Trần Cấp Trên', status: 'sent' }],
+      pending_count: 1,
+      recipients: [{ display_name: 'Trần Cấp Trên', status: 'pending' }],
     }
     mocked(dashboardAPI.sendDashboardReportEmail).mockResolvedValue(result)
 
@@ -306,21 +325,7 @@ describe('handleSendReportEmail', () => {
       note: 'Kính gửi anh chị',
     })
     expect(dispatched).toEqual([sendReportEmailSuccess(result)])
-    expect(toast.success).toHaveBeenCalledWith('Đã gửi báo cáo tới: Trần Cấp Trên.')
-  })
-
-  it('gửi được một phần thì cảnh báo tên người chưa nhận được', async () => {
-    mocked(dashboardAPI.sendDashboardReportEmail).mockResolvedValue({
-      file_name: 'bao-cao.pdf',
-      sent_count: 1,
-      failed_count: 1,
-      recipients: [
-        { display_name: 'Trần A', status: 'sent' },
-        { display_name: 'Lê B', status: 'failed' },
-      ],
-    })
-    await run(request)
-    expect(toast.warning).toHaveBeenCalledWith('Đã gửi 1 thư, chưa gửi được tới: Lê B.')
+    expect(toast.success).toHaveBeenCalledWith('Đã nhận báo cáo, đang gửi tới 1 người.')
   })
 
   it('lỗi thì lưu câu báo lỗi và hiện toast', async () => {
@@ -430,7 +435,7 @@ describe('DashboardReportModal', () => {
   it('khoá tải và gửi khi số liệu tuyến vừa chọn chưa tải xong', () => {
     renderModal({ dataLoading: true })
     expect(screen.getByRole('button', { name: /Tải PDF/ })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /Gửi email/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Gửi báo cáo/ })).toBeDisabled()
   })
 
   it('Tải PDF dựng file từ bản ẩn rồi tải về, không gọi API', async () => {
@@ -447,9 +452,10 @@ describe('DashboardReportModal', () => {
     mocked(reportPdf.renderBlocksToPdfBlob).mockResolvedValue(pdf)
     const store = renderModal()
     const dispatchSpy = vi.spyOn(store, 'dispatch')
-    expect(screen.getByRole('radio', { name: /Cấp trên của xã/ })).toBeChecked()
-    fireEvent.change(screen.getByLabelText(/Lời nhắn kèm email/), { target: { value: 'Kính gửi' } })
-    fireEvent.click(screen.getByRole('button', { name: /Gửi email/ }))
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    expect(screen.getByText('Cấp trên của xã')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText(/Ghi chú của bạn/), { target: { value: 'Kính gửi' } })
+    fireEvent.click(screen.getByRole('button', { name: /Gửi báo cáo/ }))
 
     await waitFor(() =>
       expect(dispatchSpy).toHaveBeenCalledWith(
@@ -465,12 +471,18 @@ describe('DashboardReportModal', () => {
     expect(store.getState().dashboard.reportEmailSending).toBe('superiors')
   })
 
+  it('Gửi thử cho tôi gửi đúng email đó về tài khoản đang đăng nhập', async () => {
+    mocked(reportPdf.renderBlocksToPdfBlob).mockResolvedValue(pdf)
+    const store = renderModal()
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi thử cho tôi' }))
+    await waitFor(() => expect(store.getState().dashboard.reportEmailSending).toBe('self'))
+  })
+
   it('file quá 5 MB thì báo lỗi, không gửi', async () => {
     const big = new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: 'application/pdf' })
     mocked(reportPdf.renderBlocksToPdfBlob).mockResolvedValue(big)
     const store = renderModal()
-    fireEvent.click(screen.getByRole('radio', { name: /Email của tôi/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Gửi email/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi thử cho tôi' }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/vượt quá 5 MB/)))
     expect(store.getState().dashboard.reportEmailSending).toBeNull()
   })
@@ -479,9 +491,11 @@ describe('DashboardReportModal', () => {
     const store = renderModal()
     store.dispatch(
       sendReportEmailSuccess({
+        dispatch_id: 'd1',
         file_name: 'bao-cao.pdf',
         sent_count: 1,
         failed_count: 1,
+        pending_count: 0,
         recipients: [
           { display_name: 'Trần A', status: 'sent' },
           { display_name: 'Lê B', status: 'failed' },
@@ -495,7 +509,7 @@ describe('DashboardReportModal', () => {
   it('khoảng ngày chưa hợp lệ thì không tải hay gửi được', () => {
     renderModal({ data: { period: null } })
     expect(screen.getByRole('button', { name: /Tải PDF/ })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /Gửi email/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Gửi báo cáo/ })).toBeDisabled()
     expect(screen.getByLabelText('Từ ngày')).toBeInTheDocument()
   })
 })

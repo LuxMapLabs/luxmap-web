@@ -216,7 +216,7 @@ describe('ImportChangeList — tài sản cha không được thêm', () => {
       'pole:NX-15'
     )
     expect(text).toContain('+ Mã tuyến: TUYEN-3')
-    expect(text).toContain('+ Độ tin cậy liên kết mạch: inferred')
+    expect(text).toContain('+ Độ tin cậy liên kết mạch: Suy ra, chưa xác minh')
     expect(text).not.toContain('không được thêm vì')
     expect(text).not.toContain('không gán')
   })

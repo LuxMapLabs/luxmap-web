@@ -12,18 +12,18 @@ import {
 } from '../../../../feature/assetImport/importSlice'
 import { ConfirmDeleteAssetModal } from '../common/ConfirmDeleteAssetModal'
 import { useCommuneBoundary } from '../../../../hooks/gis-map/useCommuneBoundary'
-import { translateImportMessage } from '../../../../utils/assets/translateImportMessage'
 import { ImportChangeList } from './ImportChangeList'
 import { ImportDiffMaps } from './ImportDiffMaps'
+import { ImportErrorList } from './ImportErrorList'
 import {
-  FIELD_LABELS,
   buildCabinetPoints,
   buildFeederLines,
   buildPolePoints,
   buildSegmentLines,
   type EmptyRoute,
   choicesOf,
-  focusPosition,
+  focusPositions,
+  ASSET_LABELS,
   isSkippedByBranch,
   type Decisions,
 } from './importModel'
@@ -32,6 +32,12 @@ const PRIMARY =
   'inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-bold text-white bg-teal-700 hover:bg-teal-800 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 focus-within:ring-2 focus-within:ring-teal-500 focus-within:ring-offset-2'
 const SECONDARY =
   'inline-flex items-center px-4 py-2.5 rounded-xl text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 focus-within:ring-2 focus-within:ring-teal-500'
+
+/** "pole:LB-003" → "Cột điện LB-003". */
+const describeKey = (key: string) => {
+  const split = key.indexOf(':')
+  return `${ASSET_LABELS[key.slice(0, split)] ?? ''} ${key.slice(split + 1)}`
+}
 
 interface ImportReviewModalProps {
   isOpen: boolean
@@ -53,6 +59,8 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
   const [deleting, setDeleting] = useState<EmptyRoute | null>(null)
   const boundary = useCommuneBoundary()
   const [selected, setSelected] = useState<string | null>(null)
+  // Tăng mỗi lần bấm, để bấm lại đúng tài sản đang chọn vẫn zoom lại
+  const [focusRequest, setFocusRequest] = useState(0)
   const [fileName, setFileName] = useState('')
   const [fileError, setFileError] = useState<string | null>(null)
 
@@ -101,9 +109,16 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
     }
   }, [data, decisions])
   const focus = useMemo(
-    () => (data && map && selected ? focusPosition(data, selected, map.poles, map.cabinets) : null),
+    () =>
+      data && map && selected
+        ? focusPositions(data, selected, map.poles, map.cabinets, map.lines)
+        : null,
     [data, map, selected]
   )
+  const select = useCallback((key: string) => {
+    setSelected(key)
+    setFocusRequest((request) => request + 1)
+  }, [])
 
   if (!isOpen) return null
 
@@ -245,30 +260,14 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
               </div>
             </div>
           ) : preview.status === 'invalid' ? (
-            <div className="space-y-2">
-              <p className="text-[13px] font-semibold">
-                Tệp còn lỗi, sửa trong Excel rồi chọn lại.
-              </p>
-              <ul className="space-y-1.5">
-                {(preview.errors ?? []).map((issue, index) => (
-                  <li key={index}>
-                    <span className="font-semibold">
-                      {issue.sheet ?? 'Toàn tệp'}
-                      {issue.row ? ` · dòng ${issue.row}` : ''}
-                      {issue.field ? ` · ${FIELD_LABELS[issue.field] ?? issue.field}` : ''}:
-                    </span>{' '}
-                    {translateImportMessage(issue.message ?? '')}
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <ImportErrorList issues={preview.errors ?? []} />
           ) : items.length === 0 ? (
             <p className="text-[13px]">Tệp chưa có dòng dữ liệu nào.</p>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
               <div className="order-2 space-y-3 p-4 lg:order-1 lg:w-[400px] lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-slate-100 dark:lg:border-slate-800">
                 {conflicts.length > 0 && (
-                  <div className="sticky top-0 z-10 -mx-4 -mt-4 flex items-center justify-between gap-3 border-b border-slate-100 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="sticky top-0 z-10 lg:-top-4 -mx-4 -mt-4 flex items-center justify-between gap-3 border-b border-slate-100 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900">
                     <span className="font-semibold">Chọn tất cả</span>
                     <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
                       {bulkOptions.map(({ label, active, apply }) => (
@@ -291,7 +290,7 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
                     conflicts={conflicts}
                     decisions={decisions}
                     selected={selected}
-                    onSelect={setSelected}
+                    onSelect={select}
                     onChoose={choose}
                     busy={isCommitting}
                     onRemoveRoute={setDeleting}
@@ -309,8 +308,14 @@ export const ImportReviewModal: React.FC<ImportReviewModalProps> = ({
                       lines={map.lines}
                       selected={selected}
                       focus={focus}
+                      focusRequest={focusRequest}
+                      notice={
+                        selected && focus?.length === 0
+                          ? `${describeKey(selected)} chưa có tọa độ nên bản đồ không zoom tới được.`
+                          : null
+                      }
                       boundary={boundary}
-                      onSelect={setSelected}
+                      onSelect={select}
                     />
                   )
                 )}

@@ -1,13 +1,11 @@
 import React, { useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { Link } from 'react-router-dom'
 import { ClipboardList, PenLine } from 'lucide-react'
 import type { RootState } from '../../../redux/rootReducer'
 import type { MaintenanceDueItem } from '../../../types/assets/maintenance-due'
 import { MAINTENANCE_HISTORY_PAGE_SIZE, fetchMaintenanceHistoryRequest } from '../../../feature/assets/assetSlice'
 import { Modal } from '../../../components/Modal'
 import { formatYmdVn } from '../../../utils/assets/assetRegister'
-import { workOrderPath } from '../../../utils/assets/maintenanceWorkOrder'
 import { daysUntilDue, maintenanceDueLabel, maintenanceProgress } from '../../../utils/dashboard/maintenanceList'
 import { getLocalTodayYmd } from '../../../utils/work-schedule/scheduleRules'
 import { TablePager } from './TableCardControls'
@@ -139,14 +137,15 @@ export const MaintenanceLatestModal: React.FC<MaintenanceLatestModalProps> = ({
                         )}
                       </div>
                       {record.work_order_id ? (
-                        <Link
-                          to={workOrderPath(record.work_order_id)}
+                        <button
+                          type="button"
+                          onClick={() => onOpenOrder(record.work_order_id!)}
                           title="Mở phiếu để xem ảnh"
-                          className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-700 hover:underline"
+                          className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-700 hover:underline cursor-pointer"
                         >
                           <ClipboardList className="h-3 w-3" />
                           Theo phiếu {record.work_order_id}
-                        </Link>
+                        </button>
                       ) : (
                         <span
                           title="Quản lý nhập trực tiếp, không qua phiếu"

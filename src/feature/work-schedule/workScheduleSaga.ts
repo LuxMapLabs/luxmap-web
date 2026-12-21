@@ -20,7 +20,9 @@ import type {
   PolePhotoItem,
   PolePhotoDecisionRequest,
   AutoDispatchPreview,
+  SchedulingSuggestionItem,
 } from '../../types/workorders/orders'
+import type { SchedulingSuggestionKind } from '../../types/common/enums'
 import { fetchFaultsList, fetchSegmentsList } from '../dashboard/dashboardAPI'
 import type { SurveyRecurringItemPagedResult } from '../../types/survey-schedules/recurring'
 
@@ -71,6 +73,8 @@ import {
   fetchBusyGpsPolesFailure,
   fetchNoStatusPolesRequest,
   fetchNoStatusPolesSuccess,
+  fetchSuggestedSegmentsRequest,
+  fetchSuggestedSegmentsSuccess,
   clearEditedGpsLocations,
   createWorkOrderRequest,
   createWorkOrderSuccess,
@@ -138,6 +142,7 @@ import {
 import { ALL_FAULT_DATA_SOURCES, WO_STATUS_LABELS_VN } from '../../constants/enums'
 import { poleCode as displayPoleCode } from '../../utils/assets/poleCode'
 import { fixtureVerifyIssue, summarizeFixtureChanges } from '../../utils/work-schedule/fixtureChanges'
+import { inspectionReportAPI } from '../iot/inspectionReportAPI'
 
 interface ApiErrorDetailPole {
   pole_id?: string
@@ -594,6 +599,25 @@ function* rejectOutdatedGpsDraft(workOrderId: string, reason: string) {
   toast.error(msg)
 }
 
+/** Duyệt phiếu kiểm tra xong thì chuyển luôn báo cáo "IoT đo sai" lên Admin; không chuyển thì Admin không thấy. */
+function* forwardMeasurementReports(detail?: WorkOrderDetail) {
+  const pending = (detail?.inspection_reports ?? []).filter(
+    (r) => r.diagnosis === 'iot_measurement_fault' && r.status === 'pending_review' && r.report_id
+  )
+  let sent = 0
+  const failed: string[] = []
+  for (const report of pending) {
+    try {
+      yield call(inspectionReportAPI.reportToAdmin, report.report_id as string)
+      sent += 1
+    } catch (error: unknown) {
+      failed.push(`${report.fault_id || '-'}: ${extractApiErrorMessage(error, 'lỗi máy chủ')}`)
+    }
+  }
+  if (sent > 0) toast.success(`Đã chuyển ${sent} báo cáo IoT đo sai lên Admin.`)
+  if (failed.length > 0) toast.warning(`Đã duyệt phiếu nhưng chưa chuyển được lên Admin — ${failed.join('; ')}`)
+}
+
 /**
  * Worker saga nghiệm thu và chuyển Superior.
  * Phiếu có báo cáo GPS cột: lưu hình tuyến TRƯỚC (tuyến mới đi qua vị trí mới của các cột) rồi mới nghiệm thu,
@@ -802,6 +826,7 @@ export function* handleVerifyWorkOrder(
     }
 
     yield put(verifyWorkOrderSuccess())
+    yield* forwardMeasurementReports(verifiedDetail)
     if (failedAdjustments.length > 0) {
       toast.warning(
         `Đã duyệt báo cáo nhưng không thể lưu tọa độ tinh chỉnh cho ${failedAdjustments.length} cột — ${failedAdjustments.join('; ')}`
@@ -961,6 +986,17 @@ function* handleFetchNoStatusPoles(action: PayloadAction<{ segmentId: string; bb
     yield put(fetchNoStatusPolesSuccess(ids))
   } catch {
     // Chỉ là gợi ý thứ tự: lỗi thì để null, danh sách vẫn chọn được và không khẳng định gì về trạng thái
+  }
+}
+
+function* handleFetchSuggestedSegments(action: PayloadAction<SchedulingSuggestionKind>) {
+  const kind = action.payload
+  try {
+    const items: SchedulingSuggestionItem[] = yield call(workScheduleAPI.getReadySuggestionItems, kind)
+    const segmentIds = items.map((item) => item.segment_id).filter((id): id is string => Boolean(id))
+    yield put(fetchSuggestedSegmentsSuccess({ kind, segmentIds }))
+  } catch {
+    // Chỉ là gợi ý chọn sẵn tuyến: lỗi thì form giữ tuyến mặc định, không chặn việc tạo phiếu
   }
 }
 
@@ -1540,6 +1576,7 @@ export default function* workScheduleSaga() {
     takeLatest(fetchAssigneesRequest.type, handleFetchAssignees),
     takeLatest(fetchBusyGpsPolesRequest.type, handleFetchBusyGpsPoles),
     takeLatest(fetchNoStatusPolesRequest.type, handleFetchNoStatusPoles),
+    takeLatest(fetchSuggestedSegmentsRequest.type, handleFetchSuggestedSegments),
     takeLatest(createWorkOrderRequest.type, handleCreateWorkOrder),
     takeLatest(patchWorkOrderRequest.type, handlePatchWorkOrder),
     takeLatest(followUpWorkOrderRequest.type, handleFollowUpWorkOrder),

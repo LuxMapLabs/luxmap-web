@@ -1,4 +1,4 @@
-import { all, call, put, select, takeLatest, takeLeading } from 'redux-saga/effects'
+import { all, call, put, select, takeLatest, takeLeading, delay, race, take } from 'redux-saga/effects'
 import { toast } from 'sonner'
 import { ALL_FAULT_DATA_SOURCES } from '../../constants/enums'
 import {
@@ -14,6 +14,9 @@ import {
   fetchRepairTimelinessOrNull,
   fetchOpenWorkOrders,
   sendDashboardReportEmail,
+  fetchReportEmailStatus,
+  fetchReportSchedule,
+  saveReportSchedule,
 } from './dashboardAPI'
 import assetAPI from '../assets/assetAPI'
 import { ASSET_PAGE_SIZE, fetchAllPages } from '../assets/fetchAllPages'
@@ -30,7 +33,7 @@ import type { WorkOrderItem } from '../../types/workorders/orders'
 import { buildUnknownPoleRows, type UnknownPole } from '../../utils/dashboard/unknownPoles'
 import { isShownOnDashboard } from '../../utils/dashboard/maintenanceList'
 import { getLocalTodayYmd } from '../../utils/work-schedule/scheduleRules'
-import type { ReportEmailResult } from '../../types/statistics/report-email'
+import type { ReportEmailResult, ReportSchedule } from '../../types/statistics/report-email'
 import { apiErrorMessage } from '../../utils/iot/apiError'
 import type { SegmentListItem } from '../../types/assets/segments'
 import type { WarrantyList } from '../../types/statistics/warranty'
@@ -45,6 +48,9 @@ import type { RepairTimelinessStatistics } from '../../types/statistics/repair-t
 import { screeningWindow } from '../../utils/dashboard/citizenScreening'
 import type { PolePropertiesFeatureCollection } from '../../types/map/poles'
 import iotAPI from '../iot/iotAPI'
+import faultAPI from '../faults/faultAPI'
+import { rejectFaultSuccess } from '../faults/faultSlice'
+import type { FaultItemPagedResult } from '../../types/faults/faults'
 import { mapAPI } from '../map/mapAPI'
 import { VIETNAM_BBOX, fetchFaultyPoles } from '../map/faultyPoles'
 import type { FaultyPole } from '../../utils/faults/faultyPoles'
@@ -57,6 +63,9 @@ import {
   fetchDashboardIotSuccess,
   fetchCitizenScreeningRequest,
   fetchCitizenScreeningSuccess,
+  fetchCitizenPoleRequest,
+  fetchCitizenPoleSuccess,
+  clearCitizenPole,
   fetchRepairSlaRequest,
   fetchRepairSlaSuccess,
   fetchOpenOrdersRequest,
@@ -80,6 +89,12 @@ import {
   sendReportEmailRequest,
   sendReportEmailSuccess,
   sendReportEmailFailure,
+  resetReportEmail,
+  reportEmailProgress,
+  fetchReportScheduleRequest,
+  saveReportScheduleRequest,
+  reportScheduleSuccess,
+  reportScheduleFailure,
   fetchReportPeriodRequest,
   fetchReportPeriodSuccess,
 } from './dashboardSlice'
@@ -284,6 +299,30 @@ function* handleFetchCitizenScreening(action: ReturnType<typeof fetchCitizenScre
     segment_id: action.payload ?? undefined,
   })
   yield put(fetchCitizenScreeningSuccess(stats))
+}
+
+/** Sự cố của cột vừa bấm ở bảng "Cột bị báo nhiều nhất" */
+function* handleFetchCitizenPole(action: ReturnType<typeof fetchCitizenPoleRequest>) {
+  const { poleId } = action.payload
+  try {
+    const res: FaultItemPagedResult = yield call([faultAPI, faultAPI.getFaults], {
+      pole_id: poleId,
+      page_size: 200,
+      sort: '-detected_at',
+    })
+    yield put(fetchCitizenPoleSuccess({ poleId, faults: res.items ?? [] }))
+  } catch (error: unknown) {
+    toast.error(apiErrorMessage(error, 'Không tải được sự cố của cột. Vui lòng bấm lại.'))
+    yield put(clearCitizenPole())
+  }
+}
+
+/** Vừa tạo phiếu hoặc từ chối sự cố thì cột "Tình trạng" đổi: tải lại ngay, không chờ nhịp 60 giây */
+function* refreshCitizenScreening() {
+  const scope: string | null = yield select(
+    (state: { dashboard: { citizenScreeningScope: string | null } }) => state.dashboard.citizenScreeningScope
+  )
+  if (scope) yield put(fetchCitizenScreeningRequest(scope === 'all' ? null : scope))
 }
 
 /** Phiếu sửa chữa đúng hạn: không gửi from / to để backend tự lấy 30 đêm gần nhất */
@@ -555,20 +594,7 @@ export function* handleSendReportEmail(action: ReturnType<typeof sendReportEmail
       note: note.trim(),
     })
     yield put(sendReportEmailSuccess(result))
-
-    const sentNames = result.recipients
-      .filter((r) => r.status === 'sent')
-      .map((r) => r.display_name || '-')
-      .join(', ')
-    if (result.failed_count > 0) {
-      const failedNames = result.recipients
-        .filter((r) => r.status === 'failed')
-        .map((r) => r.display_name || '-')
-        .join(', ')
-      toast.warning(`Đã gửi ${result.sent_count} thư, chưa gửi được tới: ${failedNames}.`)
-    } else {
-      toast.success(`Đã gửi báo cáo tới: ${sentNames}.`)
-    }
+    toast.success(`Đã nhận báo cáo, đang gửi tới ${result.pending_count} người.`)
   } catch (error) {
     const message = reportEmailErrorMessage(error)
     yield put(sendReportEmailFailure(message))
@@ -576,11 +602,56 @@ export function* handleSendReportEmail(action: ReturnType<typeof sendReportEmail
   }
 }
 
+const EMAIL_POLL_MS = 2000
+const EMAIL_POLL_TIMES = 30
+
+/** Theo dõi báo cáo đã xếp hàng tới khi gửi xong; đóng hộp thoại hay gửi lần khác thì dừng */
+export function* followReportEmail(action: ReturnType<typeof sendReportEmailSuccess>) {
+  let result = action.payload
+  for (let i = 0; i < EMAIL_POLL_TIMES && result.pending_count > 0; i++) {
+    yield delay(EMAIL_POLL_MS)
+    try {
+      result = yield call(fetchReportEmailStatus, result.dispatch_id)
+    } catch {
+      continue
+    }
+    yield put(reportEmailProgress(result))
+  }
+  if (result.pending_count > 0) return
+  const failed = result.recipients.filter((r) => r.status === 'failed').map((r) => r.display_name || '-')
+  if (failed.length > 0) toast.warning(`Đã gửi ${result.sent_count} thư, chưa gửi được tới: ${failed.join(', ')}.`)
+  else toast.success(`Đã gửi xong ${result.sent_count} thư.`)
+}
+
+function* watchReportEmail(action: ReturnType<typeof sendReportEmailSuccess>) {
+  yield race({ done: call(followReportEmail, action), closed: take(resetReportEmail.type) })
+}
+
+export function* handleReportSchedule(
+  action: ReturnType<typeof fetchReportScheduleRequest> | ReturnType<typeof saveReportScheduleRequest>
+) {
+  const saving = saveReportScheduleRequest.match(action)
+  try {
+    const schedule: ReportSchedule = saving
+      ? yield call(saveReportSchedule, action.payload)
+      : yield call(fetchReportSchedule)
+    yield put(reportScheduleSuccess(schedule))
+    if (saving) toast.success('Đã lưu lịch gửi báo cáo.')
+  } catch (error) {
+    yield put(reportScheduleFailure())
+    if (saving) toast.error(apiErrorMessage(error, 'Không lưu được lịch gửi. Vui lòng thử lại.'))
+  }
+}
+
 export default function* dashboardSaga() {
+  yield takeLatest(sendReportEmailSuccess.type, watchReportEmail)
+  yield takeLatest([fetchReportScheduleRequest.type, saveReportScheduleRequest.type], handleReportSchedule)
   yield takeLatest(fetchDashboardDataRequest.type, handleFetchDashboardData)
   // Nhịp 5 giây: lượt trước chưa xong thì bỏ qua nhịp mới. Huỷ lượt cũ thì API chậm hơn một nhịp là không bao giờ cập nhật
   yield takeLeading(fetchDashboardIotRequest.type, handleFetchDashboardIot)
   yield takeLatest(fetchCitizenScreeningRequest.type, handleFetchCitizenScreening)
+  yield takeLatest(fetchCitizenPoleRequest.type, handleFetchCitizenPole)
+  yield takeLatest([createWorkOrderSuccess.type, rejectFaultSuccess.type], refreshCitizenScreening)
   yield takeLatest(fetchRepairSlaRequest.type, handleFetchRepairSla)
   yield takeLatest(fetchOpenOrdersRequest.type, handleFetchOpenOrders)
   yield takeLatest(fetchReportScopeRequest.type, handleFetchReportScope)

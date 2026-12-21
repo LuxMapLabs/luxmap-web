@@ -41,6 +41,8 @@ interface FaultDetailModalProps {
   readOnly?: boolean
   /** Admin: cho hoàn thành sự cố đã được Quản lý báo */
   canCompleteReport?: boolean
+  /** Mở đè lên một hộp khác: không thêm nền, dùng nền của hộp dưới */
+  stacked?: boolean
 }
 
 export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
@@ -50,6 +52,7 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
   onNavigateToCreateSchedule,
   readOnly = false,
   canCompleteReport = false,
+  stacked = false,
 }) => {
   const code = usePoleCode()
   const { cabinetCode, feederCode } = useAssetCodes()
@@ -174,13 +177,9 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200">
       ⚡ Cảm biến IoT
     </span>
-  ) : sourceChannel.includes('field') ? (
-    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
-      📋 Khảo sát hiện trường
-    </span>
   ) : (
     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
-      🤖 Xe quét AI
+      📋 Khảo sát
     </span>
   )
 
@@ -228,7 +227,11 @@ export const FaultDetailModal: React.FC<FaultDetailModalProps> = ({
       : '-')
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150">
+    <div
+      className={`fixed inset-0 flex items-center justify-center p-4 ${
+        stacked ? 'z-[1001]' : 'z-50 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150'
+      }`}
+    >
       <div className="bg-white border border-slate-200 rounded-3xl w-full max-w-lg max-h-[calc(100dvh-2rem)] flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
           <div>

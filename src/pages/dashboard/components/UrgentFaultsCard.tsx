@@ -7,6 +7,7 @@ import {
   getSeverityDisplay,
   getUrgentFaultDisplay,
   getWaitingDisplay,
+  waitingSince,
 } from '../../../utils/dashboard/dashboardDisplay'
 import { adminReportLabel, isAdminHandledFault } from '../../../utils/faults/adminReport'
 
@@ -72,7 +73,7 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
               code
             )
             const severity = getSeverityDisplay(fault.severity)
-            const waiting = getWaitingDisplay(fault.detected_at, now)
+            const waiting = getWaitingDisplay(waitingSince(fault), now)
             const isConfirmed = fault.fault_status === 'confirmed' && !fault.needs_inspection
             // Lỗi phần cứng / mất kết nối IoT: bấm mở chi tiết để liên hệ Admin, không tạo lịch
             const isAdminFault = isAdminHandledFault(fault)
@@ -98,8 +99,9 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
                   {/* Vạch màu theo mức độ nghiêm trọng */}
                   <span aria-hidden className={`absolute inset-y-0 left-0 w-1 ${severity.bar}`} />
                   <span className="min-w-0 flex-1">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="max-w-[60%] shrink-0 truncate text-[13px] font-bold text-slate-900">{primaryText}</span>
+                    {/* Thẻ hẹp thì nhãn xuống dòng, không bị bóp còn một chữ cái */}
+                    <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <span className="max-w-full truncate text-[13px] font-bold text-slate-900">{primaryText}</span>
                       <span
                         className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${severity.badge}`}
                         title="Mức độ nghiêm trọng"
@@ -108,12 +110,12 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
                       </span>
                       <span
                         title={typeLabel}
-                        className={`min-w-0 truncate rounded-full border px-2 py-0.5 text-[10px] font-bold ${typeBadgeClass}`}
+                        className={`max-w-full truncate rounded-full border px-2 py-0.5 text-[10px] font-bold ${typeBadgeClass}`}
                       >
                         {typeLabel}
                       </span>
                     </span>
-                    <span className="mt-1 flex min-w-0 items-center gap-1 text-xs text-slate-500">
+                    <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-slate-500">
                       <span
                         className={`shrink-0 font-semibold ${
                           isAdminFault ? 'text-sky-700' : isConfirmed ? 'text-emerald-700' : 'text-blue-700'
@@ -121,7 +123,7 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
                       >
                         {isAdminFault ? adminReportLabel(fault) : isConfirmed ? 'Chờ sửa chữa' : 'Chờ kiểm tra'}
                       </span>
-                      <span className="truncate" title={secondaryText}>
+                      <span className="max-w-full truncate" title={secondaryText}>
                         · {secondaryText}
                       </span>
                       {fault.recovered_at && <span className="shrink-0 text-emerald-700">· Đã tự phục hồi</span>}
@@ -130,7 +132,7 @@ export const UrgentFaultsCard: React.FC<UrgentFaultsCardProps> = ({
                   {waiting && (
                     <span
                       className={`shrink-0 text-xs ${waiting.isLong ? 'font-bold text-red-600' : 'text-slate-500'}`}
-                      title={`Phát hiện lúc ${new Date(fault.detected_at as string).toLocaleString('vi-VN')}`}
+                      title={`${fault.confirmed_at ? 'Duyệt' : 'Phát hiện'} lúc ${new Date(waitingSince(fault) as string).toLocaleString('vi-VN')}`}
                     >
                       {waiting.text}
                     </span>

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { X, CheckCircle, UserCheck, Ban, AlertTriangle, Calendar, ArrowRight } from 'lucide-react'
 import { WorkOrderAssignee } from '../../../types/workorders/orders'
 import { OpsSelect } from '../../../components/ops/OpsSelect'
+import { nameInitials } from './nameInitials'
 
 interface ApproveCancellationModalProps {
   isOpen: boolean
@@ -216,7 +217,15 @@ export const ApproveCancellationModal: React.FC<ApproveCancellationModalProps> =
                 <OpsSelect
                   value={newAssigneeId}
                   onChange={(val) => setNewAssigneeId(val)}
-                  icon={<UserCheck className="w-3.5 h-3.5" />}
+                  icon={
+                    nameInitials(
+                      newAssigneeId === '__current__'
+                        ? (currentAssigneeName || '').replace(/^Kỹ sư\s+/i, '')
+                        : (availableAssignees.length > 0 ? availableAssignees : assignees).find(
+                            (a) => a.user_id === newAssigneeId
+                          )?.full_name || ''
+                    ) || <UserCheck className="w-3.5 h-3.5" />
+                  }
                   headerLabel="Kỹ sư tiếp quản nhiệm vụ"
                   ariaLabel="Chỉ định Kỹ sư hiện trường tiếp quản"
                   className="w-full"
@@ -224,14 +233,19 @@ export const ApproveCancellationModal: React.FC<ApproveCancellationModalProps> =
                   popoverClassName="w-full"
                   showTriggerBadge={false}
                   options={[
-                    { value: '', label: '-- Chọn kỹ sư tiếp quản nhiệm vụ --' },
+                    {
+                      value: '',
+                      label: '-- Chọn kỹ sư tiếp quản nhiệm vụ --',
+                      icon: <UserCheck className="w-3.5 h-3.5" />,
+                    },
                     ...(currentAssigneeName
                       ? [
                           {
                             value: '__current__',
                             label: `Giữ nguyên: ${currentAssigneeName.replace(/^Kỹ sư\s+/i, '')}`,
                             nativeLabel: `🔄 Giữ nguyên: ${currentAssigneeName.replace(/^Kỹ sư\s+/i, '')}`,
-                            dotColor: 'bg-amber-400',
+                            icon: nameInitials(currentAssigneeName.replace(/^Kỹ sư\s+/i, '')),
+                            iconClassName: 'bg-amber-100 text-amber-700 rounded-full!',
                           },
                         ]
                       : []),
@@ -240,7 +254,8 @@ export const ApproveCancellationModal: React.FC<ApproveCancellationModalProps> =
                         value: a.user_id || '',
                         label: `${a.full_name} (${a.user_id})`,
                         nativeLabel: `👤 ${a.full_name} (${a.user_id})`,
-                        dotColor: 'bg-blue-500',
+                        icon: nameInitials(a.full_name || ''),
+                        iconClassName: 'bg-blue-50 text-blue-600 rounded-full!',
                       })
                     ),
                   ]}

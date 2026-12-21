@@ -5,6 +5,7 @@ import type { FaultItem } from '../../types/faults/faults'
 import { getFaultProgressInfo } from '../../pages/dashboard/components/FaultsTableCard'
 import { WARRANTY_EXPIRING_WITHIN_DAYS } from '../../utils/dashboard/warrantyList'
 import { isOpenFault } from '../../utils/faults/adminReport'
+import { waitingSince } from '../../utils/dashboard/dashboardDisplay'
 
 /**
  * Số liệu dashboard của một phạm vi (`all` hoặc segment_id), tính từ dữ liệu đã tải trong store.
@@ -150,9 +151,11 @@ export function useSegmentDashboardData(selectedSegment: string) {
           return (b.priority_score as number) - (a.priority_score as number)
         }
 
-        // 3. Cùng mức ưu tiên: sự cố nào phát hiện trước (chờ lâu nhất) ưu tiên lên trước
-        const ta = a.detected_at ? Date.parse(a.detected_at) : Number.MAX_SAFE_INTEGER
-        const tb = b.detected_at ? Date.parse(b.detected_at) : Number.MAX_SAFE_INTEGER
+        // 3. Cùng mức ưu tiên: sự cố nào chờ lâu nhất ưu tiên lên trước
+        const sa = waitingSince(a)
+        const sb = waitingSince(b)
+        const ta = sa ? Date.parse(sa) : Number.MAX_SAFE_INTEGER
+        const tb = sb ? Date.parse(sb) : Number.MAX_SAFE_INTEGER
         if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) return ta - tb
 
         // 4. Tiebreak theo độ dài mã và mã sự cố tăng dần

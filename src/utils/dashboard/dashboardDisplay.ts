@@ -38,10 +38,18 @@ export function getSeverityDisplay(severity?: FaultItem['severity']) {
 /** Chờ từ lúc này trở lên thì thẻ "Cần xử lý ngay" tô đậm thời gian chờ. */
 const LONG_WAIT_MS = 3 * 24 * 60 * 60 * 1000
 
-/** Thời gian sự cố đã chờ kể từ `detected_at` (tiêu chí sắp xếp số 2); thiếu hoặc sai mốc thì trả null. */
-export function getWaitingDisplay(detectedAt: string | null | undefined, now: number) {
-  if (!detectedAt) return null
-  const at = Date.parse(detectedAt)
+/**
+ * Mốc bắt đầu chờ: lúc sự cố được duyệt (`confirmed_at`), chưa duyệt thì lúc phát hiện. `detected_at` có thể là giờ chụp
+ * một ảnh gửi muộn nhiều ngày, nên không dùng để đếm ngày chờ sửa.
+ */
+export function waitingSince(fault: Pick<FaultItem, 'confirmed_at' | 'detected_at'>) {
+  return fault.confirmed_at ?? fault.detected_at
+}
+
+/** Thời gian sự cố đã chờ kể từ mốc `waitingSince`; thiếu hoặc sai mốc thì trả null. */
+export function getWaitingDisplay(since: string | null | undefined, now: number) {
+  if (!since) return null
+  const at = Date.parse(since)
   if (!Number.isFinite(at)) return null
   const ms = Math.max(0, now - at)
   const minutes = Math.floor(ms / 60_000)

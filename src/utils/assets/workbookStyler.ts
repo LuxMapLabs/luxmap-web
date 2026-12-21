@@ -114,6 +114,13 @@ export const ASSET_SHEETS: Record<string, AssetColumnDef[]> = {
       example: '2027-05-20',
       rule: 'Năm-tháng-ngày. Để trống thì giữ hạn đã lưu.',
     },
+    {
+      key: 'segment_external_ref',
+      label: 'Đặt trên tuyến',
+      required: false,
+      example: 'TUYEN-A',
+      rule: 'Tuyến đường nơi đặt tủ. Chọn mã tuyến đã nhập ở sheet Tuyến đường.',
+    },
   ],
   'Mạch điện': [
     {

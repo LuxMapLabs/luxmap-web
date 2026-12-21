@@ -305,7 +305,7 @@ export const CabinetSearchSelect: React.FC<CabinetSearchSelectProps> = ({
                             {displayName}
                           </span>
                           {badgeText && (
-                            <span className="px-1.5 py-0.5 bg-rose-100/80 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-[9px] font-bold rounded">
+                            <span className="px-1.5 py-0.5 bg-indigo-100/80 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[9px] font-bold rounded">
                               {badgeText}
                             </span>
                           )}

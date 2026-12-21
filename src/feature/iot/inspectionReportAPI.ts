@@ -24,6 +24,15 @@ export const inspectionReportAPI = {
     return response.data
   },
 
+  /** POST /api/v1/iot/inspection-reports/{id}/report-to-admin: chỉ Quản lý, sau khi phiếu kiểm tra đã được duyệt */
+  async reportToAdmin(id: string): Promise<IotInspectionReportItem> {
+    const response = await apiClient.post<IotInspectionReportItem>(
+      `/iot/inspection-reports/${encodeURIComponent(id)}/report-to-admin`,
+      {}
+    )
+    return response.data
+  },
+
   /** POST /api/v1/iot/inspection-reports/{id}/complete: chỉ Admin, ghi chú bắt buộc */
   async completeReport(id: string, body: CompleteIotInspectionReportRequest): Promise<IotInspectionReportItem> {
     const response = await apiClient.post<IotInspectionReportItem>(

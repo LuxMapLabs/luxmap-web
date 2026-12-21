@@ -89,7 +89,11 @@ export const assetAPI = {
    * GET /api/v1/assets/cabinets
    */
   getCabinets: async (params?: AssetQueryParams): Promise<CabinetListItemPagedResult> => {
-    const response = await apiClient.get<CabinetListItemPagedResult>('/assets/cabinets', { params })
+    const response = await apiClient.get<CabinetListItemPagedResult>('/assets/cabinets', {
+      params,
+      // commune_id=A&commune_id=B (không phải commune_id[]=...), đúng cách backend đọc mảng
+      paramsSerializer: { indexes: null },
+    })
     return response.data
   },
 

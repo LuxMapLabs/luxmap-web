@@ -176,7 +176,7 @@ export const SuperiorDashboardPage: React.FC = () => {
       note: faultsLoaded ? `${openFaultKpis.unassigned} chưa phân lịch` : 'Chưa có số liệu',
     },
     {
-      label: 'Sửa chữa đúng hạn (30 đêm)',
+      label: 'Phiếu đúng hạn (30 đêm)',
       value: repair?.onTimeRate != null ? `${Math.round(repair.onTimeRate * 100)}%` : null,
       note: repair
         ? `${repair.completed} phiếu đã xong, ${overdueRepairs ?? '-'} phiếu đang quá hạn`
@@ -251,9 +251,8 @@ export const SuperiorDashboardPage: React.FC = () => {
           faultSource={{
             parts: faultsLoaded
               ? [
-                  { label: 'Khảo sát AI', value: bySource('cv'), color: COLORS.blue },
+                  { label: 'Khảo sát', value: bySource('cv') + bySource('field_report'), color: COLORS.blue },
                   { label: 'Thiết bị IoT', value: bySource('iot'), color: COLORS.indigo },
-                  { label: 'Hiện trường', value: bySource('field_report'), color: COLORS.green },
                 ]
               : null,
             note: 'Sự cố đang mở',

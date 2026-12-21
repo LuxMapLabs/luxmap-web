@@ -907,6 +907,29 @@ button:focus-visible {
   .animate-in, .animate-out, .animate-fadeIn, .animate-scaleUp, .animate-slideLeft { animation: none !important; }
 }
 
+/* Đồng hồ khung giờ cảm biến (lệnh AUTO): cung vẽ ra khi mở, núm bật lên, kéo thì bám tay, gõ giờ thì trượt tới */
+.dial-anim {
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), stroke-dasharray 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.dial-dragging .dial-anim { transition: none; }
+@keyframes dial-draw { from { stroke-dasharray: 0 1440; } }
+.dial-draw { animation: dial-draw 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.08s backwards; }
+@keyframes dial-pop { from { opacity: 0; transform: scale(0.4); } }
+.dial-knob {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dial-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  transition: transform 0.18s ease-out;
+}
+.dial-knob:hover, .dial-knob.is-active { transform: scale(1.12); }
+.dial-halo { opacity: 0; transition: opacity 0.18s ease-out; }
+.dial-knob:hover .dial-halo, .dial-knob.is-active .dial-halo, .dial-knob:focus-visible .dial-halo { opacity: 1; }
+.dial-knob:focus-visible .dial-halo { fill: rgb(99 102 241 / 0.3); }
+@media (prefers-reduced-motion: reduce) {
+  .dial-anim, .dial-knob, .dial-halo { transition: none; }
+  .dial-draw, .dial-knob { animation: none; }
+}
+
 /* Nền và chuyển động cho Manager / Superior (khác kiểu kính mờ của Admin) */
 .ops-bg {
   background-color: #f3f5f8;

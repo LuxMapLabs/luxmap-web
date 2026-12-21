@@ -1,8 +1,9 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useId, useRef } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import type { ImportPreviewData } from '../../../../feature/assetImport/importSlice'
 import type { ReviewedImportConflict, ReviewedImportItem } from '../../../../types/assets/import'
 import {
+  ASSET_LABELS,
   FIELD_LABELS,
   assetKey,
   choicesOf,
@@ -14,14 +15,6 @@ import {
   type Decisions,
   type EmptyRoute,
 } from './importModel'
-
-const ASSET_LABELS: Record<string, string> = {
-  segment: 'Tuyến đường',
-  cabinet: 'Tủ điện',
-  feeder: 'Mạch điện',
-  pole: 'Cột điện',
-  fixture: 'Bóng đèn',
-}
 
 const CONFLICT_HINTS: Record<string, string> = {
   NEW_SEGMENT_CONFIRMATION: 'Tuyến này chưa có trên hệ thống.',
@@ -46,8 +39,9 @@ function diffRows(conflict: ReviewedImportConflict) {
     .filter((row) => row.incoming)
 }
 
+// scroll-mt chừa chỗ cho thanh "Chọn tất cả" dính trên đầu khi cuộn tới thẻ
 const frame = (selected: boolean) =>
-  selected ? 'border-teal-600 ring-2 ring-teal-600/30' : 'border-slate-200 dark:border-slate-700'
+  `scroll-mt-14 ${selected ? 'border-teal-600 bg-teal-50 dark:bg-teal-950/30' : 'border-slate-200 dark:border-slate-700'}`
 
 /** Trường trỏ tới tài sản cha. Cha bị "Không thêm" thì BE không ghi liên kết này. */
 const PARENT_LINKS: Record<string, { type: string; name: string }> = {
@@ -77,94 +71,101 @@ const ConflictCard: React.FC<ConflictCardProps> = ({
   selected,
   onChoose,
   onFocus,
-}) => (
-  <fieldset
-    data-key={assetKey(conflict.asset_type, conflict.asset_code)}
-    onClick={onFocus}
-    className={`cursor-pointer rounded-xl border p-3 ${frame(selected)}`}
-  >
-    <legend className="px-1 text-[13px] font-semibold text-slate-900 dark:text-white">
-      <button type="button" onClick={onFocus} className="cursor-pointer hover:underline">
-        {ASSET_LABELS[conflict.asset_type ?? ''] ?? conflict.asset_type} {conflict.asset_code}
-      </button>
-    </legend>
-    {CONFLICT_HINTS[conflict.conflict_type ?? ''] && (
-      <p className="mb-1.5">{CONFLICT_HINTS[conflict.conflict_type ?? '']}</p>
-    )}
-    <div className="space-y-0.5 break-words">
-      {diffRows(conflict).map(({ field, existing, incoming }) => {
-        const label =
-          conflict.asset_type === 'segment' && field === 'geom_wkt'
-            ? 'Đường đi'
-            : (FIELD_LABELS[field ?? ''] ?? field)
-        const linkField = LINK_SOURCES[field ?? ''] ?? field ?? ''
-        const link = PARENT_LINKS[linkField]
-        const parent = conflict.incoming_data?.[linkField]
-        if (link && skipped.has(assetKey(link.type, parent))) {
-          if (linkField !== field) return null
-          return (
-            <div key={field} className="text-slate-500 dark:text-slate-400">
-              &nbsp;{' '}
-              {conflict.existing_data ? (
-                `${label}: ${formatFieldValue(field, existing)} (giữ nguyên vì ${link.name} ${parent} không được thêm)`
-              ) : (
-                <>
-                  <s>
-                    {label}: {parent}
-                  </s>{' '}
-                  (không gán vì {link.name} này không được thêm)
-                </>
-              )}
-            </div>
-          )
-        }
-        if (existing === incoming) {
-          return (
-            <div key={field} className="text-slate-500 dark:text-slate-400">
-              &nbsp; {label}: {formatFieldValue(field, existing)}
-            </div>
-          )
-        }
-        const moved = field === 'geom_wkt' ? movedMeters(existing, incoming) : null
-        return (
-          <div key={field}>
-            {conflict.existing_data && (
-              <div className="text-rose-700 dark:text-rose-300">
-                - {label}: {formatFieldValue(field, existing)}
+}) => {
+  const titleId = useId()
+  return (
+    // fieldset/legend bị trình duyệt kéo tiêu đề đè lên viền, nên dùng div có role="group"
+    <div
+      role="group"
+      aria-labelledby={titleId}
+      data-key={assetKey(conflict.asset_type, conflict.asset_code)}
+      onClick={onFocus}
+      className={`cursor-pointer rounded-xl border p-3 ${frame(selected)}`}
+    >
+      <h5 id={titleId} className="mb-1.5 text-[13px] font-semibold text-slate-900 dark:text-white">
+        {/* Bấm từ bàn phím; click nổi lên thẻ nên không cần onClick riêng */}
+        <button type="button" aria-pressed={selected} className="cursor-pointer hover:underline">
+          {ASSET_LABELS[conflict.asset_type ?? ''] ?? conflict.asset_type} {conflict.asset_code}
+        </button>
+      </h5>
+      {CONFLICT_HINTS[conflict.conflict_type ?? ''] && (
+        <p className="mb-1.5">{CONFLICT_HINTS[conflict.conflict_type ?? '']}</p>
+      )}
+      <div className="space-y-0.5 break-words">
+        {diffRows(conflict).map(({ field, existing, incoming }) => {
+          const label =
+            conflict.asset_type === 'segment' && field === 'geom_wkt'
+              ? 'Đường đi'
+              : (FIELD_LABELS[field ?? ''] ?? field)
+          const linkField = LINK_SOURCES[field ?? ''] ?? field ?? ''
+          const link = PARENT_LINKS[linkField]
+          const parent = conflict.incoming_data?.[linkField]
+          if (link && skipped.has(assetKey(link.type, parent))) {
+            if (linkField !== field) return null
+            return (
+              <div key={field} className="text-slate-500 dark:text-slate-400">
+                &nbsp;{' '}
+                {conflict.existing_data ? (
+                  `${label}: ${formatFieldValue(field, existing)} (giữ nguyên vì ${link.name} ${parent} không được thêm)`
+                ) : (
+                  <>
+                    <s>
+                      {label}: {parent}
+                    </s>{' '}
+                    (không gán vì {link.name} này không được thêm)
+                  </>
+                )}
               </div>
-            )}
-            <div className="text-emerald-700 dark:text-emerald-300">
-              + {label}: {formatFieldValue(field, incoming)}
+            )
+          }
+          if (existing === incoming) {
+            return (
+              <div key={field} className="text-slate-500 dark:text-slate-400">
+                &nbsp; {label}: {formatFieldValue(field, existing)}
+              </div>
+            )
+          }
+          const moved = field === 'geom_wkt' ? movedMeters(existing, incoming) : null
+          return (
+            <div key={field}>
+              {conflict.existing_data && (
+                <div className="text-rose-700 dark:text-rose-300">
+                  - {label}: {formatFieldValue(field, existing)}
+                </div>
+              )}
+              <div className="text-emerald-700 dark:text-emerald-300">
+                + {label}: {formatFieldValue(field, incoming)}
+              </div>
+              {moved != null && moved > 0 && <div>&nbsp; Dời khoảng {moved} m</div>}
             </div>
-            {moved != null && moved > 0 && <div>&nbsp; Dời khoảng {moved} m</div>}
-          </div>
-        )
-      })}
+          )
+        })}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+        {choicesOf(conflict).map(({ action, label }) => (
+          <label key={action} className="inline-flex cursor-pointer items-center gap-1.5 py-1">
+            <input
+              type="radio"
+              name={conflict.conflict_id ?? ''}
+              checked={choice === action}
+              onChange={() => onChoose(action)}
+              className="accent-teal-700"
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+      {choice === 'REPLACE_LAMP' && (
+        <p className="text-amber-700 dark:text-amber-300">
+          Đèn đang lắp sẽ được ghi là đã tháo, đèn trong tệp được thêm mới.
+        </p>
+      )}
+      {choice === 'ASSIGN_CODE_TO_EXISTING' && (
+        <p className="text-slate-500 dark:text-slate-400">Chỉ ghi thêm mã cho đèn đang lắp.</p>
+      )}
     </div>
-    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-      {choicesOf(conflict).map(({ action, label }) => (
-        <label key={action} className="inline-flex cursor-pointer items-center gap-1.5 py-1">
-          <input
-            type="radio"
-            name={conflict.conflict_id ?? ''}
-            checked={choice === action}
-            onChange={() => onChoose(action)}
-            className="accent-teal-700"
-          />
-          {label}
-        </label>
-      ))}
-    </div>
-    {choice === 'REPLACE_LAMP' && (
-      <p className="text-amber-700 dark:text-amber-300">
-        Đèn đang lắp sẽ được ghi là đã tháo, đèn trong tệp được thêm mới.
-      </p>
-    )}
-    {choice === 'ASSIGN_CODE_TO_EXISTING' && (
-      <p className="text-slate-500 dark:text-slate-400">Chỉ ghi thêm mã cho đèn đang lắp.</p>
-    )}
-  </fieldset>
-)
+  )
+}
 
 const EMPTY_ROUTE_TEXT = {
   new: 'là tuyến mới và chưa có cột nào. Tuyến vẫn được lưu, chưa có cột.',

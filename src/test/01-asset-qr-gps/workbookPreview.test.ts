@@ -50,6 +50,20 @@ describe('workbookPreview (Task 7a)', { timeout: 30000 }, () => {
     ])
   })
 
+  it('sheet Tủ điện nhận cột "Đặt trên tuyến" không báo cột lạ', async () => {
+    const buffer = await createWorkbookBuffer({
+      'Tủ điện': {
+        headers: ['Mã tủ', 'Tên tủ', 'Vị trí tủ', 'Đặt trên tuyến'],
+        rows: [['CAB-01', 'Tủ điện 1', 'POINT(106.7012 10.7765)', 'TUYEN-01']],
+      },
+    })
+
+    const result = await previewAssetWorkbook(buffer)
+
+    expect(result.issues).toEqual([])
+    expect(result.totalRows).toBe(1)
+  })
+
   it('tệp hợp lệ nhỏ (1 tuyến, 1 tủ, 1 cột có GPS, 1 bóng) → đếm đúng, không lỗi', async () => {
     const buffer = await createWorkbookBuffer({
       'Tuyến đường': {

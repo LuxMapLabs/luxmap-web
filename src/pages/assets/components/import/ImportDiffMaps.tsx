@@ -46,6 +46,8 @@ const STYLE: Record<
 }
 
 const FEEDER_COLOR = '#7c3aed'
+const IN_FILE_COLOR = '#facc15'
+const IN_FILE_RING = `0 0 0 2.5px ${IN_FILE_COLOR}, 0 0 8px 3px rgba(250,204,21,0.7)`
 const CHANGES = Object.keys(STYLE) as Change[]
 
 function poleElement(
@@ -57,7 +59,7 @@ function poleElement(
   const { sphere, symbol, label } = STYLE[point.change]
   const size = point.change === 'unchanged' ? 17 : 24
   const element = document.createElement('div')
-  element.style.zIndex = selected ? '35' : '15'
+  element.style.zIndex = selected ? '35' : point.inFile ? '18' : '15'
   const button = document.createElement('button')
   button.type = 'button'
   button.title = `${point.code} · ${label}`
@@ -66,6 +68,7 @@ function poleElement(
   button.style.cssText = `display:block;position:relative;width:${size}px;height:${size}px;padding:0;border:0;background:none;cursor:pointer;`
   button.innerHTML = `
     <span style="position:absolute;inset:-4px;border-radius:9999px;background:${selected ? 'rgba(56,189,248,0.95)' : 'rgba(255,255,255,0.25)'};filter:blur(2.5px);"></span>
+    ${point.inFile ? `<span style="position:absolute;inset:-1px;border-radius:9999px;box-shadow:${IN_FILE_RING};"></span>` : ''}
     ${poleSphereSvg({ id: `import-${side}-${escapeHtml(point.code)}`, size, sphere })}
     <span style="position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;color:#fff;font:800 14px/1 sans-serif;text-shadow:0 1px 2px rgba(0,0,0,0.6);">${symbol}</span>`
   button.addEventListener('click', () => onSelect(assetKey('pole', point.code)))
@@ -86,6 +89,12 @@ function cabinetElement(point: AssetPoint, selected: boolean, onSelect: (key: st
   const wrap = element.firstElementChild as HTMLElement
   const { sphere, symbol, label } = STYLE[point.change]
   wrap.title = `Tủ ${point.code} · ${label}`
+  if (point.inFile) {
+    wrap.insertAdjacentHTML(
+      'beforeend',
+      `<span style="position:absolute;inset:-1px;border-radius:9px;box-shadow:${IN_FILE_RING};pointer-events:none;"></span>`
+    )
+  }
   if (symbol) {
     wrap.insertAdjacentHTML(
       'beforeend',
@@ -148,7 +157,9 @@ interface ImportDiffMapsProps {
   cabinets: AssetPoint[]
   lines: DiffLines
   selected: string | null
-  focus: LngLat | null
+  focus: LngLat[] | null
+  focusRequest: number
+  notice: string | null
   boundary: Geometry | null
   onSelect: (key: string) => void
 }
@@ -159,6 +170,8 @@ export const ImportDiffMaps: React.FC<ImportDiffMapsProps> = ({
   lines,
   selected,
   focus,
+  focusRequest,
+  notice,
   boundary,
   onSelect,
 }) => {
@@ -263,9 +276,21 @@ export const ImportDiffMaps: React.FC<ImportDiffMapsProps> = ({
     return () => markers.forEach((marker) => marker.remove())
   }, [maps, points, cabinets, lines, selected, onSelect])
 
+  const focusRef = useRef(focus)
   useEffect(() => {
-    if (maps && focus) maps[0].easeTo({ center: focus, duration: 500 })
-  }, [maps, focus])
+    focusRef.current = focus
+  }, [focus])
+
+  // Chỉ zoom khi người dùng bấm, đổi lựa chọn "Thêm/Không thêm" thì khung nhìn giữ nguyên
+  useEffect(() => {
+    const target = focusRef.current
+    if (!maps || !focusRequest || !target?.length) return
+    const bounds = target.reduce(
+      (box, position) => box.extend(position),
+      new maplibregl.LngLatBounds(target[0], target[0])
+    )
+    maps[0].fitBounds(bounds, { padding: 70, maxZoom: MAP_MAX_ZOOM, duration: 600 })
+  }, [maps, focusRequest])
 
   const missing = points.filter((p) => p.change !== 'unchanged' && !p.after).length
   const card =
@@ -273,7 +298,13 @@ export const ImportDiffMaps: React.FC<ImportDiffMapsProps> = ({
 
   return (
     <div className="flex h-full flex-col gap-2">
-      <div className="grid min-h-0 flex-1 grid-rows-2 gap-2 md:grid-cols-2 md:grid-rows-1">
+      <div className="relative grid min-h-0 flex-1 grid-rows-2 gap-2 md:grid-cols-2 md:grid-rows-1">
+        <div
+          role="status"
+          className={`pointer-events-none absolute inset-x-3 bottom-10 z-50 mx-auto w-fit px-3 py-2 text-xs font-semibold ${notice ? card : ''}`}
+        >
+          {notice}
+        </div>
         {(['Hiện tại', 'Sau khi nhập'] as const).map((title, side) => (
           <div key={title} className="relative min-h-0 overflow-hidden rounded-2xl bg-slate-800">
             <div ref={side === 0 ? beforeRef : afterRef} className="h-full w-full" />
@@ -300,6 +331,16 @@ export const ImportDiffMaps: React.FC<ImportDiffMapsProps> = ({
             {STYLE[change].label}
           </span>
         ))}
+        {[...points, ...cabinets].some((point) => point.inFile) && (
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="h-3.5 w-3.5 rounded-full border-2"
+              style={{ borderColor: IN_FILE_COLOR }}
+            />
+            Có trong tệp
+          </span>
+        )}
         <span className="inline-flex items-center gap-1.5">
           <span
             aria-hidden="true"

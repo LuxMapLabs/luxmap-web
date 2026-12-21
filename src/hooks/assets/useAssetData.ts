@@ -220,6 +220,7 @@ export function useAssetData() {
       external_ref: item.external_ref || item.cabinet_id || null,
       cabinet_name: item.cabinet_name || item.cabinet_id || null,
       commune_id: item.commune_id || userCommuneId || null,
+      segment_id: item.segment_id || null,
       geom_wkt: item.location ? `POINT(${item.location.lng} ${item.location.lat})` : null,
       data_source: item.data_source || 'field',
       install_date: item.install_date,
@@ -240,6 +241,8 @@ export function useAssetData() {
     const updateReq: UpdateCabinetRequest = {
       external_ref: updated.external_ref || null,
       cabinet_name: updated.cabinet_name || null,
+      // undefined thì JSON bỏ khoá (BE giữ tuyến cũ), null thì BE xoá
+      segment_id: updated.segment_id,
       geom_wkt: updated.location
         ? `POINT(${updated.location.lng} ${updated.location.lat})`
         : null,

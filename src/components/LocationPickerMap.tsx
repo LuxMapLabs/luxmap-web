@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
+import { createRoot } from 'react-dom/client'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useSelector } from 'react-redux'
@@ -40,6 +41,8 @@ export interface LocationPickerMapProps {
   unpicked?: boolean
   /** Bán kính (km): > 0 thì vẽ vòng nét đứt quanh ghim, 0 hoặc rỗng thì không vẽ. */
   radiusKm?: number
+  /** Điểm tham chiếu chỉ để xem (vd tủ điện trong xã): không kéo được, bấm vào vẫn đặt ghim tại đó. */
+  references?: { id: string; label: string; lat: number; lng: number; icon: React.ReactNode }[]
 }
 
 const BOUNDARY_SOURCE = 'picker-boundary-source'
@@ -58,6 +61,7 @@ export const LocationPickerMap: React.FC<LocationPickerMapProps> = ({
   boundaryGeometry,
   unpicked = false,
   radiusKm,
+  references,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
@@ -297,6 +301,27 @@ export const LocationPickerMap: React.FC<LocationPickerMapProps> = ({
       markerRef.current = null
     }
   }, [createMarkerElement, readOnly, initialZoom, mapBounds])
+
+  // Điểm tham chiếu (tủ điện), khác ghim gateway. Phụ thuộc giống effect khởi tạo để vẽ lại khi bản đồ dựng lại.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !references?.length) return
+    const roots: ReturnType<typeof createRoot>[] = []
+    const markers = references.map((point) => {
+      const el = document.createElement('div')
+      el.title = point.label
+      el.setAttribute('aria-label', point.label)
+      const root = createRoot(el)
+      root.render(point.icon)
+      roots.push(root)
+      return new maplibregl.Marker({ element: el }).setLngLat([point.lng, point.lat]).addTo(map)
+    })
+    return () => {
+      markers.forEach((m) => m.remove())
+      // Gỡ React root sau khi render hiện tại xong để tránh cảnh báo unmount đồng bộ.
+      setTimeout(() => roots.forEach((r) => r.unmount()), 0)
+    }
+  }, [references, createMarkerElement, readOnly, initialZoom, mapBounds])
 
   // Viền địa bàn: ranh giới thật của xã (chưa có thì khung bbox), căn bản đồ vừa viền.
   const boundaryFeature = useMemo(

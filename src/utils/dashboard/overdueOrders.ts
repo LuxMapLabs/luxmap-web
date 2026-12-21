@@ -41,3 +41,13 @@ export function listOverdueOrders(
     .filter((row) => row.lateDays > 0)
     .sort((a, b) => b.lateDays - a.lateDays)
 }
+
+/** Số phiếu quá hạn theo loại, nhiều nhất trước */
+export function countOverdueByKind(rows: OverdueOrder[]): { label: string; count: number }[] {
+  const counts = new Map<string, number>()
+  for (const { order } of rows) {
+    const label = TASK_KIND_LABELS_VN[order.task_kind ?? ''] ?? 'Khác'
+    counts.set(label, (counts.get(label) ?? 0) + 1)
+  }
+  return [...counts].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count)
+}

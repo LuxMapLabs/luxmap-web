@@ -258,9 +258,9 @@ describe('GIS Drawer Cột đèn - Lịch sử sự cố', () => {
       page_size: 10,
     })
 
-    // Thứ tự chuẩn: Thông số kỹ thuật -> Thao tác -> Lịch sử sự cố
+    // Thứ tự chuẩn: Thông số kỹ thuật -> Bộ đèn -> Lịch sử sự cố
     const specs = screen.getByText('Thông số kỹ thuật')
-    const actions = screen.getByText('Thao tác')
+    const actions = screen.getByText('Bộ đèn')
     expect(specs.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(actions.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
