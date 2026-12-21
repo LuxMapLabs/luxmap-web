@@ -121,7 +121,7 @@ describe('citizenReportsSlice Unit Tests (Redux State & Actions)', () => {
   })
 
   // 2. Fetch Reports Request & Success
-  it('2. should handle fetchReportsRequest and fetchReportsSuccess with pending count calculation', () => {
+  it('2. should handle fetchReportsRequest and fetchReportsSuccess without touching pendingCount', () => {
     // Request sets isFetchingList = true, listError = null
     const stateRequest = citizenReportsReducer(
       { ...initialSliceState, listError: 'Old error' },
@@ -130,7 +130,7 @@ describe('citizenReportsSlice Unit Tests (Redux State & Actions)', () => {
     expect(stateRequest.isFetchingList).toBe(true)
     expect(stateRequest.listError).toBeNull()
 
-    // Success stores items, total, page, pageSize and updates pendingCount if statusFilter is ['pending']
+    // Success stores items, total, page, pageSize. total counts every status, so it must not become pendingCount
     const stateWithPendingFilter: CitizenReportsState = {
       ...stateRequest,
       statusFilter: ['pending'],
@@ -140,7 +140,7 @@ describe('citizenReportsSlice Unit Tests (Redux State & Actions)', () => {
       stateWithPendingFilter,
       fetchReportsSuccess({
         items: [mockItemPending],
-        total: 1,
+        total: 10,
         page: 1,
         pageSize: 10,
       })
@@ -148,10 +148,10 @@ describe('citizenReportsSlice Unit Tests (Redux State & Actions)', () => {
 
     expect(stateSuccess.isFetchingList).toBe(false)
     expect(stateSuccess.items).toHaveLength(1)
-    expect(stateSuccess.total).toBe(1)
+    expect(stateSuccess.total).toBe(10)
     expect(stateSuccess.page).toBe(1)
     expect(stateSuccess.pageSize).toBe(10)
-    expect(stateSuccess.pendingCount).toBe(1)
+    expect(stateSuccess.pendingCount).toBe(0)
   })
 
   // 3. Fetch Reports Failure
