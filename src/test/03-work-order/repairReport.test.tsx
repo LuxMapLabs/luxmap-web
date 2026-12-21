@@ -87,7 +87,7 @@ const renderRepair = (patch: Partial<WorkOrderDetail> = {}) => {
     store.dispatch(fetchCasePreviewSuccess({ ...loaded, conflictFaults: [] }))
   })
   const openReport = () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Xem báo cáo' }))
+    fireEvent.click(screen.getByRole('button', { name: /Xem Báo Cáo Hiện Trường/ }))
     act(() => {
       store.dispatch(fetchWorkOrderDetailSuccess(detail(patch)))
       store.dispatch(fetchFieldReportDataSuccess(loaded))

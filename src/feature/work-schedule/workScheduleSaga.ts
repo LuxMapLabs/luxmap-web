@@ -32,7 +32,7 @@ import type { FaultItem } from '../../types/faults/faults'
 import { faultAPI } from '../faults/faultAPI'
 import { fetchAllPages } from '../assets/fetchAllPages'
 import { SurveyNotReadyError } from '../../utils/work-schedule/surveyReport'
-import { surveyFaultPoleIds, surveyConflictSegmentIds } from '../../utils/work-schedule/surveyPreview'
+import { buildSurveyConflicts, surveyConflictSegmentIds, surveyFaultTargets } from '../../utils/work-schedule/surveyPreview'
 import type { RootState } from '../../redux/rootReducer'
 import { fetchDashboardDataRequest } from '../dashboard/dashboardSlice'
 import type { SegmentListItem, SegmentDetail } from '../../types/assets/segments'
@@ -48,6 +48,8 @@ import {
   checkGpsRoute,
   gpsIssueMessage,
   isBlockingIssue,
+  isGpsReportChanged,
+  isStoredLineChanged,
   nearbyOtherSegmentPoles,
   routeLine,
   withSegmentLabel,
@@ -589,6 +591,14 @@ function* fetchAllAssetPoles() {
   return allPoles
 }
 
+/** Bản tạm Xem GIS không còn khớp dữ liệu hiện tại: bỏ bản tạm và dừng Duyệt, chưa ghi gì lên máy chủ. */
+function* rejectOutdatedGpsDraft(workOrderId: string, reason: string) {
+  const msg = `Chưa duyệt: ${reason} sau khi bạn lưu tạm nên bản tạm đã được bỏ. Mở "Xem GIS" để xem lại rồi Duyệt.`
+  yield put(clearEditedGpsLocations(workOrderId))
+  yield put(verifyWorkOrderFailure(msg))
+  toast.error(msg)
+}
+
 /** Duyệt phiếu kiểm tra xong thì chuyển luôn báo cáo "IoT đo sai" lên Admin; không chuyển thì Admin không thấy. */
 function* forwardMeasurementReports(detail?: WorkOrderDetail) {
   const pending = (detail?.inspection_reports ?? []).filter(
@@ -627,6 +637,7 @@ export function* handleVerifyWorkOrder(
     const savedEdits: Record<string, SetPoleLocationRequest> =
       editedPoleLocations || state.workSchedule.editedGpsByWorkOrder?.[workOrderId] || {}
     const savedRoute: GpsRouteNode[] | undefined = state.workSchedule.editedRouteByWorkOrder?.[workOrderId]
+    const draftBase = state.workSchedule.editedGpsBaseByWorkOrder?.[workOrderId]
     const editEntries = Object.entries(savedEdits).filter(
       ([poleId, loc]) => Boolean(poleId) && typeof loc?.lat === 'number' && typeof loc?.lng === 'number'
     )
@@ -641,6 +652,16 @@ export function* handleVerifyWorkOrder(
     const reportedPoleLocations = (currentDetail?.pole_locations || []).filter(
       (rp) => Boolean(rp.pole_id) && typeof rp.lat === 'number' && typeof rp.lng === 'number'
     )
+    if (
+      draftBase &&
+      isGpsReportChanged(
+        draftBase,
+        reportedPoleLocations.map((rp) => ({ id: rp.pole_id as string, coord: [rp.lng as number, rp.lat as number] }))
+      )
+    ) {
+      yield* rejectOutdatedGpsDraft(workOrderId, 'kỹ sư đã gửi GPS mới')
+      return
+    }
     const targetSegmentId = currentDetail?.segment_id || state.workSchedule.workOrderDetail?.segment_id
     let routeUpdate: { segmentId: string; segDetail: SegmentDetail; newWkt: string; lengthM: number } | null =
       null
@@ -650,6 +671,11 @@ export function* handleVerifyWorkOrder(
         call(assetAPI.getSegmentDetail, targetSegmentId),
         call(fetchAllAssetPoles),
       ])
+      const storedLine = parseLineStringWkt(segDetail.geom_wkt)
+      if (draftBase && isStoredLineChanged(draftBase, storedLine, savedRoute)) {
+        yield* rejectOutdatedGpsDraft(workOrderId, 'hình tuyến đã thay đổi')
+        return
+      }
       const segmentPoles = orderedPolesOfSegment(assetPoles, targetSegmentId)
       const reportedIds = new Set(reportedPoleLocations.map((rp) => rp.pole_id as string))
       const otherPoles = segmentPoles.filter((p) => !reportedIds.has(p.id))
@@ -662,7 +688,6 @@ export function* handleVerifyWorkOrder(
         return { id, engineerCoord, coord }
       })
 
-      const storedLine = parseLineStringWkt(segDetail.geom_wkt)
       // Cột tuyến khác ở gần: cùng cách chọn với popup Xem GIS để Duyệt thẳng cũng chặn giống popup
       const neighborPoles = nearbyOtherSegmentPoles({
         assetPoles,
@@ -898,7 +923,7 @@ function* handleReturnWorkOrder(
         toast.success(`✓ Đã gửi yêu cầu làm lại, Kỹ sư hoàn thành trước ${dueDate.split('-').reverse().join('/')} (giữ nguyên phiếu ${workOrderId}).`)
       } catch (patchError: unknown) {
         toast.warning(
-          `Đã gửi yêu cầu làm lại nhưng chưa đổi được hạn chót: ${extractApiErrorMessage(patchError, 'lỗi không xác định')}. Hãy dùng Sửa lịch để đổi hạn.`
+          `Đã gửi yêu cầu làm lại nhưng chưa đổi được hạn chót: ${extractApiErrorMessage(patchError, 'lỗi không xác định')}. Phiếu giữ hạn cũ, bạn có thể gia hạn khi phiếu quá hạn.`
         )
       }
     } else {
@@ -1131,7 +1156,8 @@ export function* handleFetchCasePreview(action: PayloadAction<CasePreviewRequest
       const polePhotos = photosRes.items || []
 
       let conflictFaults: FaultItem[] = []
-      if (surveyFaultPoleIds(poles, polePhotos).length > 0) {
+      const targets = surveyFaultTargets(poles, polePhotos)
+      if (targets.length > 0) {
         const segIds = surveyConflictSegmentIds(poles, extraSegmentIds)
         if (segIds.length > 0) {
           // Một tuyến lỗi thì bỏ cả kết quả dò trùng, giống cách làm trước đây
@@ -1149,6 +1175,15 @@ export function* handleFetchCasePreview(action: PayloadAction<CasePreviewRequest
           }
         }
       }
+      // Trạng thái phiếu đang giữ cột quyết định có hủy được không; phiếu nào tải lỗi thì popup báo chưa rõ trạng thái
+      const conflictOrderIds = new Set(
+        buildSurveyConflicts({ faults: conflictFaults, targets, currentWorkOrderId: workOrderId }).flatMap((c) => c.workOrderIds)
+      )
+      const conflictOrders: (WorkOrderDetail | null)[] = yield all(
+        Array.from(conflictOrderIds, (id) =>
+          call(callOrNull<WorkOrderDetail>, () => workScheduleAPI.getWorkOrderDetail(id))
+        )
+      )
       yield put(
         fetchCasePreviewSuccess({
           workOrderId,
@@ -1156,6 +1191,7 @@ export function* handleFetchCasePreview(action: PayloadAction<CasePreviewRequest
           polePhotos,
           evidence: [],
           conflictFaults,
+          conflictOrders: conflictOrders.filter((order): order is WorkOrderDetail => order !== null),
           assets: [],
           assetsFailed: false,
         })

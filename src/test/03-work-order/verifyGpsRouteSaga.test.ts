@@ -34,7 +34,7 @@ import {
   clearEditedGpsLocations,
 } from '../../feature/work-schedule/workScheduleSlice'
 import type { WorkOrderDetail } from '../../types/workorders/orders'
-import type { GpsRouteNode, LngLat } from '../../utils/work-schedule/gpsReportRoute'
+import type { GpsDraftBase, GpsRouteNode, LngLat } from '../../utils/work-schedule/gpsReportRoute'
 
 const LAT0 = 21.0
 const LNG0 = 105.8
@@ -57,7 +57,11 @@ const detail = {
 
 const mocked = (fn: unknown) => fn as ReturnType<typeof vi.fn>
 
-const run = async (route?: GpsRouteNode[], edits: Record<string, { lat: number; lng: number }> = {}) => {
+const run = async (
+  route?: GpsRouteNode[],
+  edits: Record<string, { lat: number; lng: number }> = {},
+  base?: GpsDraftBase
+) => {
   const dispatched: Action[] = []
   await runSaga(
     {
@@ -68,6 +72,7 @@ const run = async (route?: GpsRouteNode[], edits: Record<string, { lat: number; 
           workOrderDetail: detail,
           editedGpsByWorkOrder: { 'WO-GPS': edits },
           editedRouteByWorkOrder: route ? { 'WO-GPS': route } : {},
+          editedGpsBaseByWorkOrder: base ? { 'WO-GPS': base } : {},
         },
       }),
     },
@@ -170,6 +175,52 @@ describe('handleVerifyWorkOrder — báo cáo GPS cột', () => {
     expect(mocked(workScheduleAPI.verifyWorkOrder)).not.toHaveBeenCalled()
     const failure = out.find((a) => a.type === verifyWorkOrderFailure.type) as ReturnType<typeof verifyWorkOrderFailure>
     expect(failure.payload).toContain('H01 (tuyến SEG-2)')
+  })
+
+  describe('bản tạm đã cũ', () => {
+    const draft = at(170, 0)
+    const route: GpsRouteNode[] = [{ coord: at(0, 0) }, { poleId: 'R1', coord: draft }, { coord: at(400, 0) }]
+    const freshBase: GpsDraftBase = {
+      line: [at(0, 0), at(400, 0)],
+      poles: [{ id: 'R1', coord: at(160, 5) }],
+    }
+    const expectRejected = (out: Action[], reason: string) => {
+      expect(mocked(workScheduleAPI.confirmAllPendingPolePhotos)).not.toHaveBeenCalled()
+      expect(mocked(assetAPI.updateSegment)).not.toHaveBeenCalled()
+      expect(mocked(workScheduleAPI.verifyWorkOrder)).not.toHaveBeenCalled()
+      expect(mocked(assetAPI.setPoleLocation)).not.toHaveBeenCalled()
+      expect(out).toContainEqual(clearEditedGpsLocations('WO-GPS'))
+      const failure = out.find((a) => a.type === verifyWorkOrderFailure.type) as ReturnType<typeof verifyWorkOrderFailure>
+      expect(failure.payload).toContain(reason)
+    }
+
+    it('tuyến và GPS không đổi thì duyệt bản tạm như thường', async () => {
+      const out = await run(route, { R1: loc(draft) }, freshBase)
+      expect(out).toContainEqual(verifyWorkOrderSuccess())
+      expect(mocked(assetAPI.setPoleLocation)).toHaveBeenCalledWith('R1', loc(draft))
+    })
+
+    it('tuyến vừa đổi do duyệt phiếu khác: dừng, không ghi đè', async () => {
+      const out = await run(route, { R1: loc(draft) }, { ...freshBase, line: [at(0, 0), at(300, 8), at(400, 0)] })
+      expectRejected(out, 'hình tuyến đã thay đổi')
+    })
+
+    it('kỹ sư nộp lại GPS khác: dừng, không dùng vị trí kéo cũ', async () => {
+      const out = await run(route, { R1: loc(draft) }, { ...freshBase, poles: [{ id: 'R1', coord: at(145, 0) }] })
+      expectRejected(out, 'kỹ sư đã gửi GPS mới')
+    })
+
+    it('kỹ sư nộp lại mà không còn cột trong bản tạm: dừng', async () => {
+      const out = await run(undefined, { R9: loc(draft) }, { ...freshBase, poles: [{ id: 'R9', coord: draft }] })
+      expectRejected(out, 'kỹ sư đã gửi GPS mới')
+    })
+
+    it('tuyến hiện tại chính là tuyến tạm (lần trước lưu tuyến xong, nghiệm thu lỗi): duyệt lại được', async () => {
+      const seg = await assetAPI.getSegmentDetail('SEG-1')
+      mocked(assetAPI.getSegmentDetail).mockResolvedValue({ ...seg, geom_wkt: wkt(route.map((n) => n.coord)) })
+      const out = await run(route, { R1: loc(draft) }, { ...freshBase, line: [] })
+      expect(out).toContainEqual(verifyWorkOrderSuccess())
+    })
   })
 
   it('cột tuyến khác cách 2–5 m chỉ cảnh báo trong popup, không chặn Duyệt', async () => {

@@ -23,6 +23,8 @@ export interface SegmentDetailState {
   isLoading: boolean
   /** true khi đã có kết quả (thành công hoặc lỗi) cho segmentId hiện tại */
   isSettled: boolean
+  /** Tải lỗi: geomWkt null vì không đọc được, không phải vì tuyến chưa có hình */
+  isError?: boolean
 }
 
 export interface PoleAssetDetailState {
@@ -350,7 +352,7 @@ const assetSlice = createSlice({
     },
     fetchSegmentDetailFailure: (state, action: PayloadAction<string>) => {
       if (state.segmentDetail?.segmentId !== action.payload) return
-      state.segmentDetail = { segmentId: action.payload, geomWkt: null, isLoading: false, isSettled: true }
+      state.segmentDetail = { segmentId: action.payload, geomWkt: null, isLoading: false, isSettled: true, isError: true }
     },
     clearSegmentDetail: (state) => {
       state.segmentDetail = { segmentId: null, geomWkt: null, isLoading: false, isSettled: false }

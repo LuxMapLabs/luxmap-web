@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { useDispatch, useSelector } from 'react-redux'
 import type { RootState } from '../../../redux/rootReducer'
 import { saveEditedGpsLocations } from '../../../feature/work-schedule/workScheduleSlice'
-import type { WorkOrderPoleLocation } from '../../../types/workorders/orders'
+import type { WorkOrderPoleLampReport, WorkOrderPoleLocation } from '../../../types/workorders/orders'
 import type { PoleListItem, SetPoleLocationRequest } from '../../../types/assets/poles'
 import { SegmentRouteMap, type SegmentPoleItem } from '../../../components/SegmentRouteMap'
 import { Modal } from '../../../components/Modal'
@@ -38,11 +38,18 @@ interface GisPreviewPopupProps {
   segmentLabel: string
   segmentId: string
   communeId?: string | null
-  /** Phiếu chưa nghiệm thu: Quản lý kéo cột / điểm uốn được. Đã nghiệm thu thì chỉ xem. */
+  /** Phiếu đang chờ duyệt: Quản lý kéo cột / điểm uốn được. Còn lại chỉ xem. */
   canEdit: boolean
+  /** Phiếu đã nghiệm thu / hủy: hiện tuyến và vị trí đang lưu thay cho GPS kỹ sư gửi */
+  isClosed: boolean
   /** Đang tải hình tuyến hoặc danh sách cột: chưa dựng được tuyến ban đầu */
   isLoading: boolean
+  /** Không tải được hình tuyến: không dựng tuyến và không cho chỉnh, tránh lưu đè hình thật */
+  isLoadError: boolean
+  onRetry: () => void
   reportedLocations: WorkOrderPoleLocation[]
+  /** Cột đã có vị trí, kỹ sư chỉ báo trạng thái đèn: hiện màu đèn, không kéo được */
+  lampReports: WorkOrderPoleLampReport[]
   assetPoles: PoleListItem[]
   /** Hình tuyến đang lưu trên hệ thống (rỗng nếu tuyến chưa có hình) */
   storedLine: LngLat[]
@@ -52,6 +59,9 @@ interface GisPreviewPopupProps {
   savedRoute?: GpsRouteNode[]
   onClose: () => void
 }
+
+/** Số mã cột liệt kê trong dòng lỗi gộp */
+const MAX_LISTED_POLES = 5
 
 const isFiniteCoord = (lat?: number | null, lng?: number | null): boolean =>
   typeof lat === 'number' &&
@@ -77,6 +87,10 @@ const sameDrafts = (a: Record<string, SetPoleLocationRequest>, b: Record<string,
 }
 
 const meters = (m: number) => `${m.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} m`
+
+// Trạng thái đèn kỹ sư báo → màu ghim trên bản đồ (đỏ / xanh / xám)
+const lampStatus = (state?: string | null) => (state === 'off' ? 'out' : state === 'on' ? 'normal' : 'unknown')
+
 /**
  * Popup Xem GIS của báo cáo GPS cột: kéo cột báo cáo thì tuyến đi theo, chỉnh tay bằng điểm uốn.
  * Chỉ lưu tạm vào store; khi Quản lý bấm Duyệt, hình tuyến được lưu trước rồi mới nghiệm thu và ghi tọa độ.
@@ -87,9 +101,13 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
   segmentLabel,
   segmentId,
   communeId,
-  canEdit,
+  canEdit: isEditable,
+  isClosed,
   isLoading,
+  isLoadError,
+  onRetry,
   reportedLocations,
+  lampReports,
   assetPoles,
   storedLine,
   storedLocationOf,
@@ -98,6 +116,7 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
   onClose,
 }) => {
   const dispatch = useDispatch()
+  const canEdit = isEditable && !isLoadError
   const code = usePoleCode()
   const segments = useSelector((state: RootState) => state.assets.segments)
   const [drafts, setDrafts] = useState<Record<string, SetPoleLocationRequest>>(() => ({ ...savedEdits }))
@@ -171,10 +190,10 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
 
   const currentCoordOf = useCallback(
     (r: (typeof reported)[number]): LngLat => {
-      if (!canEdit) return storedLocationOf(r.id) ?? r.engineerCoord
+      if (isClosed) return storedLocationOf(r.id) ?? r.engineerCoord
       return draftCoord(drafts[r.id]) ?? r.engineerCoord
     },
-    [canEdit, drafts, storedLocationOf]
+    [isClosed, drafts, storedLocationOf]
   )
 
   const issues = useMemo(() => {
@@ -195,12 +214,34 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
     () => warningIssues.filter((i) => i.kind === 'far_moved').map((i) => i.poleId),
     [warningIssues]
   )
-  const errorMessages = useMemo(() => blockingIssues.map((i) => gpsIssueMessage(i, issueLabel)), [blockingIssues, issueLabel])
+  // Tuyến lệch một chỗ là kéo theo nhiều cột có sẵn cùng báo lỗi: gộp thành một dòng
+  const strandedPoles = useMemo(
+    () => blockingIssues.filter((i) => i.kind === 'pole_off_route' && !reportedIds.has(i.poleId)),
+    [blockingIssues, reportedIds]
+  )
+  const errorMessages = useMemo(() => {
+    if (strandedPoles.length < 2) return blockingIssues.map((i) => gpsIssueMessage(i, issueLabel))
+    const codes = strandedPoles.slice(0, MAX_LISTED_POLES).map((i) => issueLabel(i.poleId)).join(', ')
+    const rest = strandedPoles.length - MAX_LISTED_POLES
+    return [
+      ...blockingIssues.filter((i) => !strandedPoles.includes(i)).map((i) => gpsIssueMessage(i, issueLabel)),
+      `${strandedPoles.length} cột có sẵn cách tuyến mới quá ${ROUTE_CORRIDOR_M} m (${codes}${rest > 0 ? ` và ${rest} cột khác` : ''}). Bấm "Làm gọn tuyến theo cột" hoặc kéo điểm uốn lại gần các cột này`,
+    ]
+  }, [blockingIssues, strandedPoles, issueLabel])
   const warningMessages = useMemo(() => warningIssues.map((i) => gpsIssueMessage(i, issueLabel)), [warningIssues, issueLabel])
+
+  const lampStateById = useMemo(
+    () => new Map(lampReports.flatMap((r) => (r.pole_id ? [[r.pole_id, r.observed_lamp_state] as const] : []))),
+    [lampReports]
+  )
 
   const mapPoles = useMemo<SegmentPoleItem[]>(() => {
     const items: SegmentPoleItem[] = [
-      ...otherPoles.map((p) => ({ id: p.id, code: code(p.id), coord: p.coord, variant: 'segment' as const })),
+      ...otherPoles.map((p) =>
+        lampStateById.has(p.id)
+          ? { id: p.id, code: code(p.id), coord: p.coord, status: lampStatus(lampStateById.get(p.id)) }
+          : { id: p.id, code: code(p.id), coord: p.coord, variant: 'segment' as const }
+      ),
       ...neighborPoles.map((p) => ({ id: p.id, code: code(p.id), coord: p.coord, variant: 'neighbor' as const })),
     ]
     reported.forEach((r) => {
@@ -208,22 +249,23 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
         id: r.id,
         code: code(r.id),
         coord: currentCoordOf(r),
-        status: r.report.observed_lamp_state === 'off' ? 'out' : 'normal',
+        status: lampStatus(r.report.observed_lamp_state),
       })
     })
     return items
-  }, [otherPoles, neighborPoles, reported, currentCoordOf, code])
+  }, [otherPoles, neighborPoles, reported, lampStateById, currentCoordOf, code])
 
   const editablePoleIds = useMemo(() => (canEdit && !isLoading ? reported.map((r) => r.id) : []), [canEdit, isLoading, reported])
+  // Chỉ cột kỹ sư báo có ghim; cột có sẵn bị lỗi chỉ đổi viền, không bung nhãn chồng lên nhau
   const labeledPoleIds = useMemo(
-    () => Array.from(new Set([...reported.map((r) => r.id), ...invalidPoleIds])),
-    [reported, invalidPoleIds]
+    () => [...reported.map((r) => r.id), ...lampStateById.keys()],
+    [reported, lampStateById]
   )
 
   const mapCoords = useMemo<LngLat[]>(() => {
-    if (canEdit) return nodes.map((n) => n.coord)
+    if (!isClosed) return nodes.map((n) => n.coord)
     return storedLine.length >= 2 ? storedLine : routeLine(buildInitialRoute([], segmentPoles, []))
-  }, [canEdit, nodes, storedLine, segmentPoles])
+  }, [isClosed, nodes, storedLine, segmentPoles])
   const lockedVertexIndices = useMemo(
     () => nodes.flatMap((n, i) => (n.poleId ? [i] : [])),
     [nodes]
@@ -287,12 +329,14 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
 
   const handleTidyRoute = useCallback(() => {
     const before = routeLengthM(nodes)
-    const tidy = tidyRoute(nodes)
+    const tidy = tidyRoute(nodes, otherPoles)
     updateNodes(() => tidy)
-    toast.success(
-      `Đã làm gọn tuyến: ${meters(before)} → ${meters(routeLengthM(tidy))}. Chỗ đường cong thật, kéo chấm mờ để thêm điểm uốn.`
-    )
-  }, [nodes, updateNodes])
+    if (isTangledRoute(routeLine(tidy))) {
+      toast.warning('Đã làm gọn nhưng tuyến vẫn gấp khúc vì có cột nằm xa đường. Kéo cột đó lại gần tuyến rồi làm gọn lại.')
+      return
+    }
+    toast.success(`Đã làm gọn tuyến: ${meters(before)} → ${meters(routeLengthM(tidy))}.`)
+  }, [nodes, otherPoles, updateNodes])
 
   const handleRestoreAll = useCallback(() => {
     setDrafts({})
@@ -306,10 +350,17 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
 
   const handleSave = () => {
     if (!canSave) {
-      toast.error('Còn lỗi vị trí (xem thông báo đỏ trên bản đồ). Vui lòng chỉnh lại trước khi lưu!')
+      toast.error('Còn lỗi vị trí (xem danh sách dưới bản đồ). Vui lòng chỉnh lại trước khi lưu!')
       return
     }
-    dispatch(saveEditedGpsLocations({ workOrderId, locations: drafts, route: isRouteChanged ? nodes : [] }))
+    dispatch(
+      saveEditedGpsLocations({
+        workOrderId,
+        locations: drafts,
+        route: isRouteChanged ? nodes : [],
+        base: { line: storedLine, poles: reported.map((r) => ({ id: r.id, coord: r.engineerCoord })) },
+      })
+    )
     const editedCount = Object.keys(drafts).length
     if (isRouteChanged) {
       toast.success(
@@ -351,7 +402,13 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-mono text-xs bg-white/20 px-2 py-0.5 rounded-md font-bold">{workOrderId}</span>
                   <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/30">
-                    {canEdit ? 'Kéo cột (✥) hoặc điểm uốn để chỉnh tuyến' : 'Phiếu đã nghiệm thu — Chế độ chỉ xem'}
+                    {isClosed
+                      ? 'Phiếu đã nghiệm thu — Chế độ chỉ xem'
+                      : !isEditable
+                      ? 'Chờ kỹ sư nộp báo cáo — Chế độ chỉ xem'
+                      : isLoadError
+                      ? 'Chưa tải được hình tuyến'
+                      : 'Kéo cột (✥) hoặc điểm uốn để chỉnh tuyến'}
                   </span>
                 </div>
                 <h3 className="font-extrabold text-sm sm:text-base mt-0.5 truncate">Xem &amp; chỉnh tuyến GIS: {title}</h3>
@@ -391,10 +448,17 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
             </div>
 
             {canEdit && (
-              <div className="px-3 py-2 rounded-2xl bg-indigo-50/80 border border-indigo-200 text-[11px] text-indigo-900 leading-relaxed shrink-0">
-                Kéo ghim cột <strong>✥</strong> thì tuyến đi theo cột. Chỗ tuyến lệch đường: kéo <strong>chấm trắng</strong> để
-                uốn, kéo <strong>chấm mờ</strong> giữa hai điểm để thêm điểm uốn, <strong>nhấp đúp</strong> chấm trắng để xoá.
-              </div>
+              <ol className="px-3 py-2 rounded-2xl bg-indigo-50/80 border border-indigo-200 text-[11px] text-indigo-900 leading-relaxed shrink-0">
+                <li>
+                  <strong>1. Cột sai chỗ:</strong> kéo ghim có dấu <strong>✥</strong> về đúng vị trí, tuyến tự đi theo.
+                </li>
+                <li>
+                  <strong>2. Tuyến lệch đường:</strong> kéo điểm uốn để chỉnh, kéo chấm mờ để thêm, nhấp đúp điểm uốn để xoá.
+                </li>
+                <li>
+                  <strong>3. Xong:</strong> bấm Lưu, rồi bấm Duyệt trên phiếu để cập nhật lên bản đồ.
+                </li>
+              </ol>
             )}
 
             {/* Bản đồ */}
@@ -403,6 +467,19 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
                 <div className="absolute inset-0 flex items-center justify-center gap-2 text-xs font-bold text-slate-200">
                   <Loader2 className="w-4 h-4 animate-spin" />
                   <span>Đang tải hình tuyến và danh sách cột…</span>
+                </div>
+              ) : isLoadError ? (
+                <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-xs font-bold text-slate-200">
+                  <AlertTriangle className="w-6 h-6 text-amber-400" />
+                  <span>Không tải được hình tuyến nên chưa chỉnh được.</span>
+                  <button
+                    type="button"
+                    onClick={onRetry}
+                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition active:scale-95"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Tải lại</span>
+                  </button>
                 </div>
               ) : (
                 <SegmentRouteMap
@@ -431,10 +508,7 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
                       title={errorMessages.join('\n')}
                     >
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-200" />
-                      <span className="truncate">
-                        {errorMessages[0]}
-                        {errorMessages.length > 1 ? ` (+${errorMessages.length - 1} lỗi khác)` : ''}
-                      </span>
+                      <span>Có {blockingIssues.length} lỗi vị trí, xem bên dưới</span>
                     </div>
                   ) : (
                     <div className="px-3 py-1.5 rounded-xl bg-slate-900/80 text-emerald-300 text-[11px] font-bold shadow-md border border-white/15 flex items-center gap-1.5 backdrop-blur-xs">
@@ -447,12 +521,12 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
             </div>
 
             {/* Đặt dưới bản đồ: hiện / ẩn giữa lúc kéo cột cũng không đẩy bản đồ */}
-            {isTangled && (
+            {(isTangled || strandedPoles.length > 0) && (
               <div className="px-3 py-2 rounded-2xl bg-amber-50 border border-amber-300 text-[11px] text-amber-900 leading-relaxed flex items-center gap-3 flex-wrap shrink-0">
                 <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
                 <span className="flex-1 min-w-48">
-                  Hình tuyến đang đi lùi hoặc chồng lên chính nó ({meters(routeLengthM(nodes))}). Làm gọn sẽ bỏ các điểm uốn cũ, giữ
-                  hai đầu mút xa nhất của tuyến và nối qua các cột kỹ sư gửi theo đường ngắn nhất.
+                  {isTangled ? 'Tuyến đang gấp khúc hoặc đi lùi.' : 'Tuyến đang bỏ xa một số cột có sẵn.'} Làm gọn sẽ nối lại tuyến
+                  đi qua cột kỹ sư gửi và sát các cột có sẵn.
                 </span>
                 <button
                   type="button"
@@ -465,18 +539,39 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
               </div>
             )}
 
-            {!isLoading && (
+            {!isLoading && !isLoadError && (
               <div className="flex items-center gap-x-4 gap-y-1 flex-wrap text-[11px] text-slate-600 font-semibold shrink-0">
+                <span className="text-slate-500">Cột kỹ sư báo:</span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="px-1.5 py-0.5 rounded-md bg-violet-600 text-white text-[10px] font-bold">✥ Mã</span>
-                  Cột kỹ sư gửi
+                  <span className="px-1.5 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-bold">Mã</span>
+                  Có sự cố
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3.5 h-3.5 rounded-full bg-teal-400/30 border-[3px] border-teal-500 ring-1 ring-slate-900" />
-                  Cột đã có trên tuyến ({otherPoles.length})
+                  <span className="px-1.5 py-0.5 rounded-md bg-green-600 text-white text-[10px] font-bold">Mã</span>
+                  Bình thường
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3.5 h-3.5 rounded-full bg-slate-200/30 border-[3px] border-slate-200 ring-1 ring-slate-900" />
+                  <span className="px-1.5 py-0.5 rounded-md bg-slate-500 text-white text-[10px] font-bold">Mã</span>
+                  Không ghi nhận đèn
+                </span>
+                {canEdit && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="px-1.5 py-0.5 rounded-md bg-white border-2 border-orange-500 text-orange-700 text-[10px] font-bold">⚠</span>
+                    Viền cam: lỗi vị trí
+                  </span>
+                )}
+                {canEdit && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-4 h-3 rounded bg-white border-2 border-yellow-300" />
+                    Viền vàng: cần xem lại
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1.5" title="Rê chuột vào chấm để xem mã cột">
+                  <span className="w-2.5 h-2.5 rounded-full bg-teal-400 border border-slate-900" />
+                  Cột có sẵn ({mapPoles.filter((p) => p.variant === 'segment').length}), rê chuột để xem mã
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-slate-200 border border-slate-900" />
                   Cột tuyến khác trong {NEIGHBOR_RADIUS_M} m ({neighborPoles.length})
                 </span>
                 {canEdit && (
@@ -485,12 +580,13 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
                     Điểm uốn
                   </span>
                 )}
+                <span className="text-slate-500">Nhấp đúp vào bản đồ để phóng to.</span>
               </div>
             )}
 
-            {canEdit && (errorMessages.length > 1 || warningMessages.length > 0) && (
+            {canEdit && (errorMessages.length > 0 || warningMessages.length > 0) && (
               <ul className="flex flex-col gap-1 text-[11px] font-semibold shrink-0">
-                {errorMessages.slice(1).map((msg) => (
+                {errorMessages.map((msg) => (
                   <li key={msg} className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800">
                     {msg}
                   </li>
@@ -543,7 +639,6 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
                         const isMod = !sameCoord(cur, r.engineerCoord)
                         const hasErr = invalidPoleIds.includes(r.id)
                         const isFar = farMovedPoleIds.includes(r.id)
-                        const g = r.report
                         return (
                           <tr
                             key={r.id}
@@ -565,16 +660,7 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
                               </div>
                             </td>
                             <td className="py-2 px-3 font-mono text-slate-500">
-                              <div>{`${r.engineerCoord[1].toFixed(6)}, ${r.engineerCoord[0].toFixed(6)}`}</div>
-                              {typeof g.accuracy_m === 'number' && (
-                                <span
-                                  className={`mt-0.5 inline-block px-1.5 rounded text-[10px] font-bold ${
-                                    g.accuracy_m > 10 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'
-                                  }`}
-                                >
-                                  Sai số GPS: ±{g.accuracy_m.toFixed(1)} m
-                                </span>
-                              )}
+                              {`${r.engineerCoord[1].toFixed(6)}, ${r.engineerCoord[0].toFixed(6)}`}
                             </td>
                             <td className="py-2 px-3 font-mono font-extrabold text-indigo-700">
                               {`${cur[1].toFixed(6)}, ${cur[0].toFixed(6)}`}
@@ -612,9 +698,8 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
           {/* Footer */}
           <div className="px-6 py-3.5 border-t border-slate-200 bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div className="text-[11px] text-slate-600 max-w-xl leading-relaxed">
-              💡 <strong>Lưu ý:</strong> Thay đổi ở đây là <strong>dữ liệu tạm</strong>. Khi bấm{' '}
-              <strong className="text-emerald-700">Duyệt</strong> trên phiếu, hình tuyến được lưu trước, sau đó mới nghiệm thu và
-              cập nhật tọa độ cột lên Bản đồ GIS.
+              💡 Thay đổi ở đây chỉ là <strong>bản tạm</strong>, chưa lên bản đồ cho tới khi bạn bấm{' '}
+              <strong className="text-emerald-700">Duyệt</strong> trên phiếu.
             </div>
             <div className="flex items-center gap-2 ml-auto">
               <button
@@ -629,7 +714,7 @@ export const GisPreviewPopup: React.FC<GisPreviewPopupProps> = ({
                   type="button"
                   disabled={!canSave}
                   onClick={handleSave}
-                  title={blockingIssues.length > 0 ? 'Còn lỗi vị trí, xem thông báo đỏ trên bản đồ' : undefined}
+                  title={blockingIssues.length > 0 ? 'Còn lỗi vị trí, xem danh sách dưới bản đồ' : undefined}
                   className={`flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold rounded-xl shadow-xs transition ${
                     canSave
                       ? 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer active:scale-95'

@@ -55,11 +55,6 @@ export function surveyFaultTargets(poles: WorkOrderPole[], photos: PolePhotoItem
   return targets
 }
 
-/** pole_id của các cột ghi nhận sự cố trong ca khảo sát */
-export function surveyFaultPoleIds(poles: WorkOrderPole[], photos: PolePhotoItem[]): string[] {
-  return surveyFaultTargets(poles, photos).map((t) => t.poleId)
-}
-
 /** Mã các tuyến cần kiểm tra trùng phiếu: tuyến của các cột và tuyến của chính lệnh */
 export function surveyConflictSegmentIds(poles: WorkOrderPole[], extraSegmentIds: string[]): string[] {
   return Array.from(

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   buildInitialRoute,
+  distanceToLineM,
   checkGpsRoute,
   insertPoleNode,
   isBlockingIssue,
@@ -253,7 +254,38 @@ describe('tidyRoute with a stored end in the middle of the road', () => {
     ]
     const tidy = tidyRoute(nodes)
     // Hai cột là hai đầu mút xa nhất; điểm uốn ở giữa bị bỏ
-    expect(tidy.map((n) => n.poleId)).toEqual(['Z', 'Y'])
+    expect(tidy.map((n) => n.poleId)).toEqual(['Z', undefined, undefined, 'Y'])
+  })
+})
+
+describe('tidyRoute theo các cột có sẵn', () => {
+  // Đường cong: giữa tuyến phình ra 120 m so với đường nối thẳng hai đầu
+  const CURVE = [at(0, 0), at(100, 70), at(200, 120), at(300, 70), at(400, 0)]
+  const others = CURVE.map((coord, i) => ({ id: `S${i}`, coord }))
+
+  it('cột bị kéo vượt qua điểm bên cạnh thì đặt lại đúng chỗ, giữ mọi điểm uốn', () => {
+    const nodes = movePoleNode(buildInitialRoute(CURVE, [], [{ id: 'P', coord: at(50, 35) }]), 'P', at(350, 35))
+    expect(isTangledRoute(routeLine(nodes))).toBe(true)
+    const tidy = tidyRoute(nodes, others)
+    expect(isTangledRoute(routeLine(tidy))).toBe(false)
+    expect(tidy.map((n) => n.poleId)).toEqual([undefined, undefined, undefined, undefined, 'P', undefined])
+  })
+
+  it('hình tuyến vẽ đi lùi: nối lại và bám theo cột có sẵn, không nối tắt đường cong', () => {
+    const nodes = [CURVE[0], CURVE[3], CURVE[1], CURVE[2], CURVE[4]].map((coord) => ({ coord }))
+    const tidy = tidyRoute(insertPoleNode(nodes, 'P', at(50, 35)), others)
+    const line = routeLine(tidy)
+    expect(isTangledRoute(line)).toBe(false)
+    others.forEach((p) => expect(distanceToLineM(p.coord, line)).toBeLessThanOrEqual(10))
+    // Cột có sẵn chỉ là điểm uốn, không thành cột báo cáo
+    expect(tidy.flatMap((n) => n.poleId ?? [])).toEqual(['P'])
+  })
+
+  it('cột báo cáo kéo tuyến rời xa cột có sẵn: làm gọn đưa tuyến về lại cột đó', () => {
+    const stranded = { id: 'S', coord: at(200, 0) }
+    const nodes = insertPoleNode(STRAIGHT.map((coord) => ({ coord })), 'P', at(210, 45))
+    expect(distanceToLineM(stranded.coord, routeLine(nodes))).toBeGreaterThan(25)
+    expect(distanceToLineM(stranded.coord, routeLine(tidyRoute(nodes, [stranded])))).toBeLessThan(1)
   })
 })
 

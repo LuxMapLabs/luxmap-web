@@ -10,7 +10,6 @@ import { ChevronRight,
   MapPin,
   Clock,
   Wrench,
-  Video,
   ExternalLink,
   Zap,
   RotateCcw,
@@ -41,9 +40,6 @@ import { repairableInspectionFaults } from '../../../utils/iot/inspectionReport'
 import { surveyFaultTargets, buildSurveyConflicts, type SurveyPoleConflict } from '../../../utils/work-schedule/surveyPreview'
 import { pickCurrentPoleEvidence } from '../../../utils/work-schedule/currentRoundEvidence'
 import { useWaitUntilIdle } from '../../../hooks/work-schedule/useWaitUntilIdle'
-import { FAULT_TYPE_LABELS_VN } from '../../../utils/citizen-report/citizenReviewFormat'
-import { iotAnomalyLabel } from '../../../constants/iot'
-import { IotInspectionConclusion } from '../../../components/IotInspectionConclusion'
 import { FieldReportDetailModal } from './FieldReportDetailModal'
 import { EditScheduleModal } from './EditScheduleModal'
 import { CancelScheduleModal } from './CancelScheduleModal'
@@ -54,6 +50,7 @@ import { SurveyReportSummary } from './SurveyReportSummary'
 import { surveyApprovalBlockers } from '../../../utils/work-schedule/surveyReport'
 import {
   checkScheduleModificationAllowed,
+  formatYmdToVi,
   getLocalTodayYmd,
   getPhaseOverdueInfo,
 } from '../../../utils/work-schedule/scheduleRules'
@@ -69,13 +66,13 @@ import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
 import { EvidenceImage } from './EvidenceImage'
 import { ReportNoteText } from './ReportNoteText'
 import { RepairVerifyConfirmModal } from './RepairVerifyConfirmModal'
-import { RepairReportSummary } from './RepairReport'
+import { FaultReportSummary } from './FaultReport'
+import { OpenReportButton } from './OpenReportButton'
 import { MaterialsLine } from './MaterialsLine'
 import { MaintenanceTargetList } from './MaintenanceTargetList'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import { PoleQuickViewModal } from './PoleQuickViewModal'
 import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
-import { evidenceCaption } from '../../../utils/work-schedule/evidenceLabel'
 import { luxAwaitingVerdict } from '../../../utils/work-schedule/luxVerdict'
 
 interface CaseDetailModalProps {
@@ -373,15 +370,6 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
     }
   }
 
-  // Kiểm tra quy chế: cho phép sửa/hủy khi chưa hoàn tất (đồng bộ với Backend C#)
-  const modificationCheck = checkScheduleModificationAllowed(
-    currentPhase?.date || currentPhase?.dueDate,
-    currentPhase?.status,
-    caseItem.isTerminated,
-    currentPhase?.rawStatus
-  )
-  const canModify = modificationCheck.canModify
-
   // Trạng thái kỹ thuật thực tế đồng bộ 100% với Backend (wo_status)
   const effectiveRawStatus = String(
     (isCurrentPhaseDetail && workOrderDetail?.wo_status) ||
@@ -406,6 +394,17 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
     caseItem.isTerminated,
     effectiveRawStatus
   )
+
+  // Kiểm tra quy chế: chỉ sửa/hủy khi kỹ sư chưa bắt đầu, hoặc phiếu đã quá hạn
+  const modificationCheck = checkScheduleModificationAllowed(
+    currentPhase?.date || currentPhase?.dueDate,
+    currentPhase?.status,
+    caseItem.isTerminated,
+    effectiveRawStatus,
+    overdueInfo.isOverdue
+  )
+  const canModify = modificationCheck.canModify
+
   const isOverdue =
     overdueInfo.isOverdue &&
     currentPhase?.cancellationRequest?.status !== 'pending' &&
@@ -845,7 +844,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
               {/* Thông báo quy chế Chỉnh sửa & Hủy lịch */}
               {!caseItem.isTerminated && currentPhase.status !== 'ended' && (
                 <>
-                  {!canModify ? (
+                  {!canModify && (
                     <div className="p-3 bg-amber-50/70 border border-amber-200/90 rounded-2xl flex items-start gap-2.5 text-xs text-amber-900 leading-relaxed shadow-2xs">
                       <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                       <div>
@@ -853,7 +852,8 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                         {modificationCheck.reason}
                       </div>
                     </div>
-                  ) : !overdueInfo.isOverdue ? (
+                  )}
+                  {(canModify || effectiveRawStatus === 'in_progress') && !overdueInfo.isOverdue && (
                     overdueInfo.isExtended ? (
                       <div className="p-3 bg-indigo-50/70 border border-indigo-200/90 rounded-2xl flex items-center justify-between gap-2 flex-wrap text-xs text-indigo-950 shadow-2xs">
                         <span className="flex items-center gap-2 font-bold">
@@ -861,14 +861,14 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                           <span>
                             Đã gia hạn hoàn thành đến ngày{' '}
                             <strong className="text-indigo-800">{overdueInfo.deadlineFormatted}</strong>{' '}
-                            (Ngày giao ban đầu: {modificationCheck.scheduledDateFormatted})
+                            (Ngày giao ban đầu: {formatYmdToVi(currentPhase.date)})
                           </span>
                         </span>
                         <span className="text-[11px] font-semibold text-indigo-700 bg-indigo-100/80 px-2 py-0.5 rounded-full shrink-0">
                           Đang trong hạn gia hạn
                         </span>
                       </div>
-                    ) : (
+                    ) : canModify ? (
                       <div className="p-3 bg-emerald-50/70 border border-emerald-200/90 rounded-2xl flex items-center justify-between text-xs text-emerald-950 shadow-2xs">
                         <span className="flex items-center gap-2 font-bold">
                           <Check className="w-4 h-4 text-emerald-600 stroke-[3]" />
@@ -879,8 +879,8 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                           {modificationCheck.isFutureDate ? 'Lịch sau ngày hôm nay' : 'Lịch trong ngày'}
                         </span>
                       </div>
-                    )
-                  ) : null}
+                    ) : null
+                  )}
                 </>
               )}
 
@@ -1328,9 +1328,6 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                           missingPoleIds: missingGpsPoles,
                           lampOffPoleIds,
                         } = summarizePoleReports(assignedGpsPoles, effectivePoleGpsLocations, effectivePoleLampReports)
-                        const highAccuracyErrorPoles = effectivePoleGpsLocations.filter(
-                          (g) => typeof g.accuracy_m === 'number' && g.accuracy_m > 10
-                        )
 
                         return (
                           <div className="flex flex-col gap-2">
@@ -1377,10 +1374,6 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                 <div className="flex flex-wrap gap-1.5 pt-1 border-t border-violet-200/70">
                                   {effectivePoleGpsLocations.map((g, idx) => {
                                     const poleId = code(g.pole_id)
-                                    const accText =
-                                      typeof g.accuracy_m === 'number'
-                                        ? `±${g.accuracy_m.toFixed(1)}m`
-                                        : 'Không rõ'
                                     const isLampEligible = Boolean(
                                       g.pole_id && lampStatePoleIdSet.has(g.pole_id)
                                     )
@@ -1392,7 +1385,6 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                         <span className="font-mono font-extrabold text-slate-900">
                                           {poleId}
                                         </span>
-                                        <span className="font-mono text-slate-500">({accText})</span>
                                         {g.observed_lamp_state === 'on' ? (
                                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-[10px]">
                                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -1440,26 +1432,13 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                               <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 flex items-start gap-2">
                                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                                 <span>
-                                  {currentPhase.status === 'ended' ? (
-                                    <>
-                                      <strong>Đã ghi nhận {lampOffPoleIds.length} cột có sự cố (</strong>
-                                      <strong className="font-mono">
-                                        {lampOffPoleIds.map((id) => code(id)).join(', ')}
-                                      </strong>
-                                      <strong>):</strong> Nhãn mới hơn quan sát đã có thì được áp lên Bản đồ GIS và tạo sự cố{' '}
-                                      <strong>Mất sáng (Đã xác nhận)</strong>, trừ cột đã có sự cố Mất sáng đang mở.
-                                    </>
-                                  ) : (
-                                    <>
-                                      <strong>Phát hiện {lampOffPoleIds.length} cột có sự cố (</strong>
-                                      <strong className="font-mono">
-                                        {lampOffPoleIds.map((id) => code(id)).join(', ')}
-                                      </strong>
-                                      <strong>):</strong> Khi bấm <strong>Duyệt &amp; Import GIS</strong>, cột có thể chuyển sang trạng thái có sự cố trên Bản đồ GIS và sinh sự cố{' '}
-                                      <strong>Mất sáng (Đã xác nhận)</strong> chờ phân lịch sửa chữa. Bỏ qua cột đã có quan sát mới hơn
-                                      hoặc đã có sự cố Mất sáng đang mở.
-                                    </>
-                                  )}
+                                  <strong>
+                                    {lampOffPoleIds.length} cột có sự cố (
+                                    <span className="font-mono">{lampOffPoleIds.map((id) => code(id)).join(', ')}</span>).
+                                  </strong>{' '}
+                                  {currentPhase.status === 'ended'
+                                    ? 'Đã tạo sự cố Mất sáng cho cột chưa có.'
+                                    : 'Duyệt sẽ tạo sự cố Mất sáng nếu cột chưa có.'}
                                 </span>
                               </div>
                             )}
@@ -1472,18 +1451,6 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                                   Kỹ sư chưa báo cáo cột{' '}
                                   <strong className="font-mono">{missingGpsPoles.join(', ')}</strong>.
                                 </span>
-                              </div>
-                            )}
-
-                            {highAccuracyErrorPoles.length > 0 && (
-                              <div className="p-2.5 bg-amber-50/80 border border-amber-200 rounded-xl text-[11px] text-amber-800">
-                                📡 Có <strong>{highAccuracyErrorPoles.length} cột</strong> có sai số tín hiệu GPS hiện trường &gt; 10 m (
-                                <strong className="font-mono">
-                                  {highAccuracyErrorPoles
-                                    .map((g) => `${code(g.pole_id)} (±${g.accuracy_m?.toFixed(1)}m)`)
-                                    .join(', ')}
-                                </strong>
-                                ). Khuyến nghị mở <strong>Xem GIS</strong> để kiểm tra và kéo chỉnh vị trí nếu cần.
                               </div>
                             )}
                           </div>
@@ -1545,8 +1512,9 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       ⏳ Kỹ sư hiện trường đang thực hiện nhiệm vụ, chưa gửi báo cáo tọa độ GPS.
                     </div>
                   )
-                ) : hasPhaseReport && currentPhase.phaseType === 'repair' ? (
-                  <RepairReportSummary
+                ) : hasPhaseReport && (currentPhase.phaseType === 'repair' || currentPhase.phaseType === 'inspection') ? (
+                  <FaultReportSummary
+                    kind={currentPhase.phaseType}
                     note={effectiveReportNote}
                     faults={(isCurrentPhaseDetail && workOrderDetail?.faults) || []}
                     fixtureChanges={(isCurrentPhaseDetail && workOrderDetail?.fixture_changes) || []}
@@ -1575,163 +1543,11 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       <ReportNoteText note={effectiveReportNote} className="text-xs text-slate-800 leading-relaxed font-medium whitespace-pre-line" />
                     )}
 
-                    {/* NÚT BẤM DUY NHẤT: XEM BÁO CÁO HIỆN TRƯỜNG CHI TIẾT */}
-                    <button
-                      type="button"
-                      onClick={() => setIsFieldReportModalOpen(true)}
-                      className="w-full py-2.5 px-3.5 rounded-xl bg-linear-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-700 hover:to-indigo-800 text-white font-extrabold text-xs shadow-md shadow-blue-500/20 hover:shadow-lg transition-all flex items-center justify-between group cursor-pointer active:scale-[0.99]"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="p-1 rounded-lg bg-white/20">
-                          <Video className="w-4 h-4 text-white" />
-                        </span>
-                        <span className="tracking-tight">Xem Báo Cáo Hiện Trường Thực Địa</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 text-[11px] font-bold bg-white/20 px-2 py-0.5 rounded-full">
-                        <span>Chi tiết hiện trường</span>
-                        <ExternalLink className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                      </div>
-                    </button>
+                    <OpenReportButton onClick={() => setIsFieldReportModalOpen(true)} />
 
-                    {/* Kết quả kiểm tra / xử lý từng sự cố từ Kỹ sư (cho cả sự cố Cột đèn lẫn Tủ/Node IoT) */}
-                    {currentPhase.phaseType !== 'survey' &&
-                      isCurrentPhaseDetail &&
-                      workOrderDetail?.faults &&
-                      workOrderDetail.faults.length > 0 && (
-                        <div className="flex flex-col gap-2">
-                          <span className="text-[11px] font-bold text-indigo-800">
-                            Kết quả kiểm tra từng sự cố từ Kỹ sư ({workOrderDetail.faults.length}):
-                          </span>
-                          <div className="flex flex-col gap-1.5">
-                            {workOrderDetail.faults.map((f) => {
-                              const outcome = f.inspection_outcome
-                              const outcomeBadge =
-                                outcome === 'fault_present'
-                                  ? {
-                                      label: 'Xác nhận có sự cố',
-                                      cls: 'bg-rose-100 text-rose-800 border-rose-200',
-                                    }
-                                  : outcome === 'fault_absent'
-                                  ? {
-                                      label: 'Không có sự cố (Bình thường)',
-                                      cls: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-                                    }
-                                  : outcome === 'inconclusive'
-                                  ? {
-                                      label: 'Chưa kết luận',
-                                      cls: 'bg-amber-100 text-amber-800 border-amber-200',
-                                    }
-                                  : {
-                                      label: 'Đã tiếp nhận / xử lý',
-                                      cls: 'bg-slate-100 text-slate-700 border-slate-200',
-                                    }
-
-                              return (
-                                <div
-                                  key={f.fault_id}
-                                  className="p-2.5 rounded-xl border border-indigo-200 bg-white text-xs flex flex-wrap items-center justify-between gap-2"
-                                >
-                                  <div className="min-w-0">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <span className="font-mono font-bold text-slate-900">
-                                        {f.fault_id}
-                                      </span>
-                                      {f.pole_id && (
-                                        <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200 font-mono text-[10.5px] font-bold">
-                                          Cột: {code(f.pole_id)}
-                                        </span>
-                                      )}
-                                      <span className="text-[11px] font-semibold text-slate-600">
-                                        {(f.fault_type && FAULT_TYPE_LABELS_VN[f.fault_type]) ||
-                                          f.fault_type ||
-                                          '-'}
-                                      </span>
-                                      {f.iot_anomaly_code && (
-                                        <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[10.5px] font-semibold">
-                                          {iotAnomalyLabel(f.iot_anomaly_code)}
-                                        </span>
-                                      )}
-                                      {f.recovered_at && (
-                                        <span
-                                          className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-semibold"
-                                          title={`Tự phục hồi lúc ${new Date(f.recovered_at).toLocaleString('vi-VN')}`}
-                                        >
-                                          Đã tự phục hồi
-                                        </span>
-                                      )}
-                                    </div>
-                                    {(f.cabinet_id || f.feeder_id || f.origin_node_id) && (
-                                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] font-mono text-indigo-700 mt-1">
-                                        {f.cabinet_id && <span>Tủ: {cabinetCode(f.cabinet_id)}</span>}
-                                        {f.feeder_id && <span>Mạch: {feederCode(f.feeder_id)}</span>}
-                                        {f.origin_node_id && <span>Node: {f.origin_node_id}</span>}
-                                      </div>
-                                    )}
-                                    {f.location?.lat != null && f.location?.lng != null && (
-                                      <div className="text-[10.5px] font-mono text-slate-400 mt-0.5">
-                                        GPS: {f.location.lat.toFixed(6)}, {f.location.lng.toFixed(6)}
-                                      </div>
-                                    )}
-                                    <IotInspectionConclusion
-                                      reports={workOrderDetail.inspection_reports}
-                                      faultId={f.fault_id}
-                                    />
-                                  </div>
-                                  <span
-                                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${outcomeBadge.cls}`}
-                                  >
-                                    {outcomeBadge.label}
-                                  </span>
-                                </div>
-                              )
-                            })}
-                          </div>
-                        </div>
-                      )}
-
-                    {/* Ảnh bằng chứng: ca khảo sát đã tóm tắt ở trên, ca bảo dưỡng chỉ xem trong báo cáo hiện trường */}
-                    {currentPhase.phaseType === 'survey' ||
-                    (currentPhase.phaseType === 'maintenance' && previewEvidence.length > 0) ? null : previewEvidence.length > 0 ? (
-                      <div className="grid grid-cols-3 gap-2 select-none">
-                        {/* Quá 3 ảnh: hiện 2 ảnh đầu và ô "+N ảnh" mở báo cáo hiện trường (xem đủ, gom theo cột) */}
-                        {previewEvidence.slice(0, previewEvidence.length > 3 ? 2 : 3).map((ev, idx) => {
-                          const caption = evidenceCaption(ev, code, cabinetCode)
-                          return (
-                            <div
-                              key={ev.evidence_id || idx}
-                              className="relative rounded-xl overflow-hidden aspect-4/3 border border-slate-200 shadow-2xs bg-slate-950"
-                            >
-                              <EvidenceImage
-                                evidenceId={ev.evidence_id}
-                                fallbackSrc={ev.thumbnail_url || ev.original_url || undefined}
-                                alt={`Bằng chứng ${idx + 1}: ${caption}`}
-                                className="w-full h-full object-cover"
-                              />
-                              <span
-                                title={caption}
-                                className="absolute bottom-1 inset-x-1 text-center bg-slate-900/80 text-white text-[9px] font-bold rounded py-0.5 px-1 truncate"
-                              >
-                                {caption}
-                              </span>
-                            </div>
-                          )
-                        })}
-                        {previewEvidence.length > 3 && (
-                          <button
-                            type="button"
-                            onClick={() => setIsFieldReportModalOpen(true)}
-                            title="Mở báo cáo hiện trường để xem đủ ảnh"
-                            className="rounded-xl aspect-4/3 border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 font-black text-sm flex flex-col items-center justify-center gap-0.5 transition cursor-pointer"
-                          >
-                            +{previewEvidence.length - 2} ảnh
-                            <span className="text-[10px] font-semibold text-slate-500">Xem báo cáo</span>
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500 text-center">
-                        Chưa có ảnh bằng chứng đính kèm — bấm nút trên để xem chi tiết báo cáo.
-                      </div>
+                    {/* Ảnh của ca khảo sát đã tóm tắt ở trên, ca bảo dưỡng xem trong báo cáo hiện trường */}
+                    {currentPhase.phaseType === 'maintenance' && previewEvidence.length === 0 && (
+                      <p className="text-[11px] text-slate-500">Chưa có ảnh đính kèm.</p>
                     )}
 
                     {/* Đo độ rọi Luxmeter từ cảm biến BLE hiện trường (nếu có) */}
@@ -1834,11 +1650,12 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                     <>
                       <button
                         type="button"
+                        disabled={isSubmitting}
                         onClick={() => {
                           setReturnReason('')
                           setIsReturnModalOpen(true)
                         }}
-                        className="flex items-center gap-1 px-3.5 py-2 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition cursor-pointer active:scale-95"
+                        className="flex items-center gap-1 px-3.5 py-2 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Yêu cầu kỹ sư hiện trường đo lại tọa độ GPS"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
@@ -1846,12 +1663,13 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       </button>
                       <button
                         type="button"
+                        disabled={isSubmitting}
                         onClick={() => onApproveGpsUpdate?.(caseItem.code)}
-                        className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95"
+                        className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Duyệt báo cáo và import thẳng tọa độ GPS của các cột vào bản đồ GIS"
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>Duyệt &amp; Import GIS</span>
+                        <span>{isSubmitting ? 'Đang xử lý...' : 'Duyệt & Import GIS'}</span>
                       </button>
                     </>
                   )}
@@ -1871,11 +1689,12 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                     <>
                       <button
                         type="button"
+                        disabled={isSubmitting}
                         onClick={() => {
                           setReturnReason('')
                           setIsReturnModalOpen(true)
                         }}
-                        className="flex items-center gap-1 px-3.5 py-2 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition cursor-pointer active:scale-95"
+                        className="flex items-center gap-1 px-3.5 py-2 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Yêu cầu kỹ sư hiện trường bổ sung hoặc làm lại khảo sát"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
@@ -1883,15 +1702,16 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       </button>
                       <button
                         type="button"
+                        disabled={isSubmitting}
                         onClick={() => {
                           setSurveyVerifyNote('Quản lý đã nghiệm thu đạt báo cáo khảo sát.')
                           setIsSurveyVerifyModalOpen(true)
                         }}
-                        className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95"
+                        className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Duyệt nghiệm thu báo cáo khảo sát và cập nhật lên hệ thống"
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>Duyệt báo cáo khảo sát</span>
+                        <span>{isSubmitting ? 'Đang xử lý...' : 'Duyệt báo cáo khảo sát'}</span>
                       </button>
                     </>
                   )}
@@ -2100,11 +1920,12 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                     <>
                       <button
                         type="button"
+                        disabled={isSubmitting}
                         onClick={() => {
                           setReturnReason('')
                           setIsReturnModalOpen(true)
                         }}
-                        className="flex items-center gap-1 px-3.5 py-2 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition cursor-pointer active:scale-95"
+                        className="flex items-center gap-1 px-3.5 py-2 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Yêu cầu kỹ sư hiện trường bổ sung báo cáo bảo dưỡng"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
@@ -2112,12 +1933,13 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       </button>
                       <button
                         type="button"
+                        disabled={isSubmitting}
                         onClick={() => onEndNormally(caseItem.code, 'Quản lý đã nghiệm thu đạt báo cáo bảo dưỡng.')}
-                        className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-cyan-600 hover:bg-cyan-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95"
+                        className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-cyan-600 hover:bg-cyan-700 rounded-xl shadow-xs transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Duyệt báo cáo bảo dưỡng và đóng phiếu"
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>Duyệt báo cáo bảo dưỡng</span>
+                        <span>{isSubmitting ? 'Đang xử lý...' : 'Duyệt báo cáo bảo dưỡng'}</span>
                       </button>
                     </>
                   )}
@@ -2137,11 +1959,12 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                     <>
                       <button
                         type="button"
+                        disabled={isSubmitting}
                         onClick={() => {
                           setReturnReason('')
                           setIsReturnModalOpen(true)
                         }}
-                        className="flex items-center gap-1 px-3.5 py-2 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition cursor-pointer active:scale-95"
+                        className="flex items-center gap-1 px-3.5 py-2 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Yêu cầu kỹ sư hiện trường sửa lại hoặc bổ sung ảnh sau sửa chữa"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
@@ -2149,12 +1972,13 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       </button>
                       <button
                         type="button"
+                        disabled={isSubmitting}
                         onClick={() => {
                           // Lỗi theo cột của lần duyệt trước có thể đã cũ (kỹ sư vừa nộp lại): bỏ trước khi mở
                           dispatch(setVerifyFixtureIssue(null))
                           setIsRepairVerifyOpen(true)
                         }}
-                        className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition cursor-pointer"
+                        className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Send className="w-3.5 h-3.5" />
                         <span>Duyệt &amp; Gửi lên cấp trên</span>
@@ -2513,7 +2337,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
         isOpen={isConflictModalOpen}
         conflicts={surveyConflicts}
         faults={casePreview.conflictFaults}
-        workOrders={workOrders}
+        workOrders={[...casePreview.conflictOrders, ...workOrders]}
         freePoleIds={freeSurveyPolesForNext}
         isProcessing={isResolvingConflict}
         onClose={() => setIsConflictModalOpen(false)}
