@@ -17,8 +17,17 @@ export interface FaultCitizenPhotos {
   reports: CitizenReportDetail[]
 }
 
+/** Báo cáo của một cột theo trạng thái, để Dashboard mở thẳng popup duyệt thay vì sang trang hàng chờ */
+export interface PoleCitizenReports {
+  poleId: string
+  isLoading: boolean
+  error: string | null
+  items: CitizenReportItem[]
+}
+
 export interface CitizenReportsState {
   faultPhotos?: FaultCitizenPhotos
+  poleReports?: PoleCitizenReports
 
   // Danh sách hàng đợi
   items: CitizenReportItem[]
@@ -84,6 +93,21 @@ export const citizenReportsSlice = createSlice({
     fetchFaultPhotosFailure: (state, action: PayloadAction<{ faultId: string; error: string }>) => {
       if (state.faultPhotos?.faultId !== action.payload.faultId) return
       state.faultPhotos = { ...state.faultPhotos, isLoading: false, error: action.payload.error }
+    },
+
+    fetchPoleReportsRequest: (state, action: PayloadAction<{ poleId: string; statuses: CitizenReportStatus[] }>) => {
+      state.poleReports = { poleId: action.payload.poleId, isLoading: true, error: null, items: [] }
+    },
+    fetchPoleReportsSuccess: (state, action: PayloadAction<{ poleId: string; items: CitizenReportItem[] }>) => {
+      if (state.poleReports?.poleId !== action.payload.poleId) return
+      state.poleReports = { ...state.poleReports, isLoading: false, items: action.payload.items }
+    },
+    fetchPoleReportsFailure: (state, action: PayloadAction<{ poleId: string; error: string }>) => {
+      if (state.poleReports?.poleId !== action.payload.poleId) return
+      state.poleReports = { ...state.poleReports, isLoading: false, error: action.payload.error }
+    },
+    clearPoleReports: (state) => {
+      state.poleReports = undefined
     },
 
     // 1. Fetch danh sách hàng đợi
@@ -220,6 +244,10 @@ export const {
   fetchFaultPhotosRequest,
   fetchFaultPhotosSuccess,
   fetchFaultPhotosFailure,
+  fetchPoleReportsRequest,
+  fetchPoleReportsSuccess,
+  fetchPoleReportsFailure,
+  clearPoleReports,
   fetchReportsRequest,
   fetchReportsSuccess,
   fetchReportsFailure,

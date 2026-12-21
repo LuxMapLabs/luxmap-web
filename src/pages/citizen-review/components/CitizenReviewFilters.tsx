@@ -1,6 +1,7 @@
 import React from 'react'
-import { Filter, MapPin, Search } from 'lucide-react'
+import { CircleCheck, CircleX, Clock, GitMerge, ListFilter, MapPin, Search } from 'lucide-react'
 import { OpsSelect } from '../../../components/ops/OpsSelect'
+import { OPTION_TONE } from '../../../components/ops/optionTone'
 import type { CitizenReportStatus } from '../../../types/common/enums'
 
 export interface CitizenReviewFiltersProps {
@@ -13,6 +14,16 @@ export interface CitizenReviewFiltersProps {
   onStatusChange: (status: CitizenReportStatus[]) => void
   onCommuneChange: (communes: string[]) => void
   onPoleChange: (poleId: string | null) => void
+}
+
+const ICON_CLASS = 'w-3.5 h-3.5'
+
+// Icon của từng trạng thái; nút lọc lấy lại đúng icon của mục đang chọn
+const STATUS_ICON: Record<CitizenReportStatus, React.ReactNode> = {
+  pending: <Clock className={ICON_CLASS} />,
+  accepted: <CircleCheck className={ICON_CLASS} />,
+  merged: <GitMerge className={ICON_CLASS} />,
+  rejected: <CircleX className={ICON_CLASS} />,
 }
 
 export const CitizenReviewFilters: React.FC<CitizenReviewFiltersProps> = ({
@@ -79,7 +90,7 @@ export const CitizenReviewFilters: React.FC<CitizenReviewFiltersProps> = ({
               const statusVal = val as CitizenReportStatus | ''
               onStatusChange(statusVal ? [statusVal] : [])
             }}
-            icon={<Filter className="w-3.5 h-3.5" />}
+            icon={currentStatus ? STATUS_ICON[currentStatus] : <ListFilter className={ICON_CLASS} />}
             headerLabel="Trạng thái phản ánh"
             headerBadge={pendingCount > 0 ? `${pendingCount} chờ duyệt` : undefined}
             align="right"
@@ -90,32 +101,37 @@ export const CitizenReviewFilters: React.FC<CitizenReviewFiltersProps> = ({
                 value: '',
                 label: 'Tất cả trạng thái',
                 subLabel: 'Toàn bộ phản ánh từ người dân',
+                icon: <ListFilter className={ICON_CLASS} />,
               },
               {
                 value: 'pending',
                 label: 'Chờ duyệt',
                 nativeLabel: `Chờ duyệt ${pendingCount > 0 ? `(${pendingCount})` : ''}`.trim(),
                 subLabel: 'Phản ánh mới cần quản lý thẩm định',
-                dotColor: 'bg-amber-400',
+                icon: STATUS_ICON.pending,
+                iconClassName: OPTION_TONE.amber,
                 badge: pendingCount > 0 ? pendingCount : undefined,
               },
               {
                 value: 'accepted',
                 label: 'Đã duyệt (Fault)',
                 subLabel: 'Đã tạo hồ sơ sự cố kỹ thuật',
-                dotColor: 'bg-emerald-500',
+                icon: STATUS_ICON.accepted,
+                iconClassName: OPTION_TONE.emerald,
               },
               {
                 value: 'merged',
                 label: 'Đã gộp',
                 subLabel: 'Gộp vào sự cố đang mở trên cùng cột',
-                dotColor: 'bg-blue-500',
+                icon: STATUS_ICON.merged,
+                iconClassName: OPTION_TONE.blue,
               },
               {
                 value: 'rejected',
                 label: 'Đã từ chối',
                 subLabel: 'Báo cáo trùng lặp hoặc không hợp lệ',
-                dotColor: 'bg-rose-500',
+                icon: STATUS_ICON.rejected,
+                iconClassName: OPTION_TONE.rose,
               },
             ]}
           />

@@ -41,6 +41,8 @@ import { UrgentFaultsCard } from './components/UrgentFaultsCard'
 import { OverdueOrdersModal } from './components/OverdueOrdersModal'
 import { DataIssueBanner } from './components/DataIssueBanner'
 import { FaultDetailModal } from './components/FaultDetailModal'
+import { CitizenPoleReportPicker } from './components/CitizenPoleReportPicker'
+import { CitizenPoleReviewModal } from './components/CitizenPoleReviewModal'
 import { IotDiagnosticsCard } from './components/IotDiagnosticsCard'
 import { countFaultTypes, faultTypeGroup } from '../../utils/dashboard/dashboardDisplay'
 import { CitizenScreeningCard } from './components/CitizenScreeningCard'
@@ -701,6 +703,17 @@ export const ManagerDashboardPage: React.FC = () => {
           onClose={citizenPole.closeChoices}
         />
       )}
+
+      {citizenPole.reportChoices && (
+        <CitizenPoleReportPicker
+          reports={citizenPole.reportChoices}
+          onPick={citizenPole.openReport}
+          onClose={citizenPole.closeReportChoices}
+        />
+      )}
+
+      {/* Duyệt báo cáo công dân của cột ngay tại đây; quyết định xong thì tải lại số liệu */}
+      <CitizenPoleReviewModal onDecided={refreshCitizenScreening} />
 
       {/* Modal xem chi tiết sự cố */}
       <FaultDetailModal

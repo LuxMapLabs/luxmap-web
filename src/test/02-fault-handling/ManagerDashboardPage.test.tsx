@@ -7,6 +7,10 @@ import dashboardSaga from '../../feature/dashboard/dashboardSaga'
 import { createWorkOrderSuccess } from '../../feature/work-schedule/workScheduleSlice'
 import faultReducer from '../../feature/faults/faultSlice'
 import iotMonitorReducer from '../../feature/iot/iotMonitorSlice'
+import citizenReportsReducer from '../../feature/citizen-reports/citizenReportsSlice'
+import { citizenReportsSaga } from '../../feature/citizen-reports/citizenReportsSaga'
+import { citizenReportsAPI } from '../../feature/citizen-reports/citizenReportsAPI'
+import assetReducer from '../../feature/assets/assetSlice'
 import { toast } from 'sonner'
 import * as dashboardAPI from '../../feature/dashboard/dashboardAPI'
 import iotAPI from '../../feature/iot/iotAPI'
@@ -54,6 +58,27 @@ vi.mock('../../pages/work-schedule/components/CreateScheduleDialog', () => ({
       <button type="button" onClick={onClose}>Đóng form</button>
     </div>
   ),
+}))
+vi.mock('../../feature/citizen-reports/citizenReportsAPI', () => ({
+  citizenReportsAPI: { list: vi.fn(), detail: vi.fn(), accept: vi.fn(), merge: vi.fn(), reject: vi.fn() },
+}))
+// Popup duyệt có test riêng (CitizenReviewPage.test.tsx); ở đây chỉ kiểm tra Dashboard mở đúng báo cáo và nhận quyết định
+vi.mock('../../pages/citizen-review/components/CitizenReviewDetailModal', () => ({
+  CitizenReviewDetailModal: ({
+    isOpen,
+    detail,
+    onReject,
+  }: {
+    isOpen: boolean
+    detail: { report_id: string | null } | null
+    onReject: (data: { reason: string }) => void
+  }) =>
+    isOpen ? (
+      <div role="dialog" aria-label="Duyệt báo cáo">
+        <p data-testid="review-report">{detail?.report_id}</p>
+        <button type="button" onClick={() => onReject({ reason: 'trùng' })}>Từ chối báo cáo</button>
+      </div>
+    ) : null,
 }))
 vi.mock('../../feature/faults/faultAPI', () => ({ default: { getFaults: vi.fn() }, faultAPI: {} }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }))
@@ -138,8 +163,14 @@ const renderDashboard = () => renderWithSagaStore(
     </Routes>
   </MemoryRouter>,
   {
-    reducers: { dashboard: dashboardReducer, faults: faultReducer, iotMonitor: iotMonitorReducer },
-    sagas: [dashboardSaga],
+    reducers: {
+      dashboard: dashboardReducer,
+      faults: faultReducer,
+      iotMonitor: iotMonitorReducer,
+      citizenReports: citizenReportsReducer,
+      assets: assetReducer,
+    },
+    sagas: [dashboardSaga, citizenReportsSaga],
   }
 )
 
@@ -425,9 +456,64 @@ describe('Dashboard Quản lý · tự cập nhật báo cáo QR', () => {
   const poleFaults = (...items: object[]) =>
     vi.mocked(faultAPI.getFaults).mockReset().mockResolvedValue({ page: 1, page_size: 200, total: items.length, items } as never)
 
-  it('bấm cột chờ duyệt thì sang hàng chờ đã lọc đúng cột', async () => {
+  const poleReport = (report_id: string, over: object = {}) => ({
+    report_id, pole_id: 'POLE-0001', status: 'pending', night_of: '2026-12-01',
+    submission_count: 1, photo_count: 1, kinds: ['lamp_out'], ...over,
+  })
+  const poleReports = (...items: object[]) =>
+    vi.mocked(citizenReportsAPI.list).mockReset().mockResolvedValue({ page: 1, page_size: 200, total: items.length, items } as never)
+
+  it('bấm cột chờ duyệt có một báo cáo thì mở thẳng popup duyệt, không rời Dashboard', async () => {
+    poleReports(poleReport('CR-0001'))
+    vi.mocked(citizenReportsAPI.detail).mockResolvedValue({ report_id: 'CR-0001' } as never)
     await clickPoleRow('awaiting_review')
-    expect(screen.getByTestId('queue-query')).toHaveTextContent('?pole_id=POLE-0001&status=pending')
+    expect(citizenReportsAPI.list).toHaveBeenCalledWith(
+      expect.objectContaining({ pole_id: 'POLE-0001', status: 'pending' })
+    )
+    expect(screen.getByRole('dialog', { name: 'Duyệt báo cáo' })).toBeInTheDocument()
+    expect(screen.getByTestId('review-report')).toHaveTextContent('CR-0001')
+    expect(screen.queryByTestId('queue-query')).not.toBeInTheDocument()
+  })
+
+  it('cột chờ duyệt có hai báo cáo thì cho chọn trước khi mở popup', async () => {
+    poleReports(poleReport('CR-0001'), poleReport('CR-0002', { night_of: '2026-12-02' }))
+    vi.mocked(citizenReportsAPI.detail).mockResolvedValue({ report_id: 'CR-0002' } as never)
+    await clickPoleRow('awaiting_review')
+    const picker = screen.getByRole('dialog', { name: 'Chọn báo cáo' })
+    fireEvent.click(within(picker).getByText(/CR-0002/))
+    await tick(0)
+    expect(screen.queryByRole('dialog', { name: 'Chọn báo cáo' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('review-report')).toHaveTextContent('CR-0002')
+  })
+
+  it('bấm cột không có sự cố thì mở các báo cáo đã quyết của cột đó', async () => {
+    poleReports(poleReport('CR-0009', { status: 'rejected' }))
+    vi.mocked(citizenReportsAPI.detail).mockResolvedValue({ report_id: 'CR-0009' } as never)
+    await clickPoleRow('no_fault')
+    expect(citizenReportsAPI.list).toHaveBeenCalledWith(
+      expect.objectContaining({ pole_id: 'POLE-0001', status: 'accepted,merged,rejected' })
+    )
+    expect(screen.getByTestId('review-report')).toHaveTextContent('CR-0009')
+  })
+
+  it('duyệt xong trong popup thì tải lại số liệu báo cáo QR', async () => {
+    poleReports(poleReport('CR-0001'))
+    vi.mocked(citizenReportsAPI.detail).mockResolvedValue({ report_id: 'CR-0001' } as never)
+    vi.mocked(citizenReportsAPI.reject).mockResolvedValue({ report_id: 'CR-0001' } as never)
+    await clickPoleRow('awaiting_review')
+    const before = api.fetchCitizenScreeningStatistics.mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: 'Từ chối báo cáo' }))
+    await tick(0)
+    expect(citizenReportsAPI.reject).toHaveBeenCalledWith('CR-0001', { reason: 'trùng' })
+    expect(api.fetchCitizenScreeningStatistics.mock.calls.length).toBeGreaterThan(before)
+  })
+
+  it('cột chờ duyệt mà báo cáo đã được xử lý ở nơi khác thì báo và tải lại số liệu', async () => {
+    vi.mocked(toast.info).mockClear()
+    poleReports()
+    await clickPoleRow('awaiting_review')
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('vừa đổi'))
+    expect(api.fetchCitizenScreeningStatistics).toHaveBeenCalledTimes(2)
   })
 
   it('bấm cột đã có phiếu thì mở đúng phiếu, kể cả khi nhiều sự cố chung một phiếu', async () => {

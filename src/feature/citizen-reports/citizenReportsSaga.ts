@@ -25,6 +25,9 @@ import {
   fetchFaultPhotosRequest,
   fetchFaultPhotosSuccess,
   fetchFaultPhotosFailure,
+  fetchPoleReportsRequest,
+  fetchPoleReportsSuccess,
+  fetchPoleReportsFailure,
 } from './citizenReportsSlice'
 import type {
   CitizenReportItemPagedResult,
@@ -110,6 +113,23 @@ function* handleFetchFaultPhotos(
     yield put(fetchFaultPhotosSuccess({ faultId, reports }))
   } catch {
     yield put(fetchFaultPhotosFailure({ faultId, error: 'Không tải được ảnh người dân gửi.' }))
+  }
+}
+
+// Báo cáo của một cột theo trạng thái: Dashboard dùng để mở popup duyệt tại chỗ
+function* handleFetchPoleReports(
+  action: ReturnType<typeof fetchPoleReportsRequest>
+): Generator<unknown, void, unknown> {
+  const { poleId, statuses } = action.payload
+  try {
+    const page = (yield call(citizenReportsAPI.list, {
+      pole_id: poleId,
+      status: statuses.join(','),
+      page_size: 200,
+    })) as CitizenReportItemPagedResult
+    yield put(fetchPoleReportsSuccess({ poleId, items: page.items || [] }))
+  } catch {
+    yield put(fetchPoleReportsFailure({ poleId, error: 'Không tải được báo cáo của cột này.' }))
   }
 }
 
@@ -260,6 +280,7 @@ export function* citizenReportsSaga() {
   yield takeLatest(fetchPendingCountRequest.type, handleFetchPendingCount)
   yield takeLatest(fetchReportDetailRequest.type, handleFetchReportDetail)
   yield takeLatest(fetchFaultPhotosRequest.type, handleFetchFaultPhotos)
+  yield takeLatest(fetchPoleReportsRequest.type, handleFetchPoleReports)
   yield takeLatest(acceptReportRequest.type, handleAcceptReport)
   yield takeLatest(mergeReportRequest.type, handleMergeReport)
   yield takeLatest(rejectReportRequest.type, handleRejectReport)
