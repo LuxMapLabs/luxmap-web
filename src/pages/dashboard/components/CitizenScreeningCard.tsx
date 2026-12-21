@@ -159,7 +159,6 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
 
   const scope =
     selectedSegment === 'all' ? 'toàn địa bàn' : segmentNameMap[selectedSegment] || selectedSegment
-  const versions = source?.artifact_versions ?? []
   const segmentLabel = (segmentId: string | null) =>
     segmentId ? segmentNameMap[segmentId] || segmentId : 'Chưa phân tuyến'
   const topPoles = sortTopPoles(
@@ -303,11 +302,6 @@ export const CitizenScreeningCard: React.FC<CitizenScreeningCardProps> = ({
               {source.by_verdict.not_analyzed > 0 && (
                 <p className="text-[11px] text-slate-500 mt-2">
                   Báo cáo có ảnh nhưng CV chưa chạy xong hoặc không chạy được nằm ở "Chưa phân tích".
-                </p>
-              )}
-              {versions.length > 1 && (
-                <p className="text-[11px] text-amber-700 mt-1">
-                  ⚠ Số liệu gộp {versions.length} phiên bản model: {versions.map((v) => `${v.artifact_version} (${v.photos} ảnh)`).join(', ')}
                 </p>
               )}
             </div>
