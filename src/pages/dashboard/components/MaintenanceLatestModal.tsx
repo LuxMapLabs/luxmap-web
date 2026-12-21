@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { ClipboardList, PenLine } from 'lucide-react'
+import { CalendarClock, ClipboardList, PenLine } from 'lucide-react'
 import type { RootState } from '../../../redux/rootReducer'
 import type { MaintenanceDueItem } from '../../../types/assets/maintenance-due'
 import { MAINTENANCE_HISTORY_PAGE_SIZE, fetchMaintenanceHistoryRequest } from '../../../feature/assets/assetSlice'
@@ -87,6 +87,7 @@ export const MaintenanceLatestModal: React.FC<MaintenanceLatestModalProps> = ({
   const totalPages = Math.max(1, Math.ceil(total / MAINTENANCE_HISTORY_PAGE_SIZE))
   const error = isCurrent ? history.error : null
   const isLoading = !isCurrent || history.isLoading
+  const daysLeft = daysUntilDue(item, getLocalTodayYmd())
   const load = (nextPage: number) => dispatch(fetchMaintenanceHistoryRequest({ assetKind, assetId, page: nextPage }))
 
   return (
@@ -178,17 +179,26 @@ export const MaintenanceLatestModal: React.FC<MaintenanceLatestModalProps> = ({
           )}
         </section>
 
-        <div className="space-y-2 rounded-2xl border border-slate-200 p-4">
+        {/* Nền khác hẳn các thẻ ở trên để không bị nhìn nhầm thành một lần bảo dưỡng */}
+        <section aria-label="Thông tin lịch bảo dưỡng" className="space-y-2 rounded-2xl border border-blue-300 bg-blue-100/70 p-4">
+          <div className="flex items-center gap-1.5 border-b border-blue-200 pb-2 font-bold text-blue-800">
+            <CalendarClock className="h-4 w-4 shrink-0" aria-hidden />
+            Thông tin lịch bảo dưỡng
+          </div>
           <Row label="Ngày lắp đặt:">{formatYmdVn(item.install_date)}</Row>
           <Row label="Chu kỳ bảo dưỡng:">
             {item.maintenance_interval_months != null ? `${item.maintenance_interval_months} tháng` : '-'}
           </Row>
           <Row label="Hạn kế tiếp:">
-            {item.next_maintenance_due
-              ? `${formatYmdVn(item.next_maintenance_due)} · ${maintenanceDueLabel(daysUntilDue(item, getLocalTodayYmd()))}`
-              : '-'}
+            {item.next_maintenance_due ? (
+              <span className={daysLeft !== null && daysLeft < 0 ? 'text-rose-600' : 'text-blue-700'}>
+                {formatYmdVn(item.next_maintenance_due)} · {maintenanceDueLabel(daysLeft)}
+              </span>
+            ) : (
+              '-'
+            )}
           </Row>
-        </div>
+        </section>
       </div>
     </Modal>
   )
