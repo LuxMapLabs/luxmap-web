@@ -1,5 +1,4 @@
 import React from 'react'
-import { ChevronRight } from 'lucide-react'
 import { IotInspectionConclusion } from '../../../components/IotInspectionConclusion'
 import { iotAnomalyLabel } from '../../../constants/iot'
 import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
@@ -13,10 +12,12 @@ import type {
 import { FAULT_TYPE_LABELS_VN } from '../../../utils/citizen-report/citizenReviewFormat'
 import { evidenceCaption } from '../../../utils/work-schedule/evidenceLabel'
 import { repairFaultResult } from '../../../utils/work-schedule/fixtureChanges'
+import { inspectionOutcomeBadge } from '../../../utils/work-schedule/inspectionOutcome'
 import { groupPhotosByPole } from '../../../utils/work-schedule/photoGroups'
 import { EvidenceImage } from './EvidenceImage'
 import { FixtureChangeDetails, FixtureStageNote } from './FixtureChangesPanel'
 import { MaterialsLine } from './MaterialsLine'
+import { OpenReportButton } from './OpenReportButton'
 import { ReportNoteText } from './ReportNoteText'
 
 const faultTypeLabel = (fault: WorkOrderFaultDetail): string =>
@@ -42,13 +43,17 @@ function useFaultPlace() {
   }
 }
 
-const ResultBadge: React.FC<{ result: ReturnType<typeof repairFaultResult> }> = ({ result }) => (
+const ResultBadge: React.FC<{ result: { label: string; cls: string } }> = ({ result }) => (
   <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${result.cls}`}>{result.label}</span>
 )
 
 const PREVIEW_PHOTOS = 4
 
-interface RepairReportSummaryProps {
+/** Phiếu kiểm tra và sửa chữa cùng báo cáo theo từng sự cố, chỉ khác cách ghi kết quả */
+type FaultReportKind = 'inspection' | 'repair'
+
+interface FaultReportSummaryProps {
+  kind: FaultReportKind
   note: string
   faults: WorkOrderFaultDetail[]
   fixtureChanges: WorkOrderFixtureChangeItem[]
@@ -59,8 +64,9 @@ interface RepairReportSummaryProps {
   onOpenReport: () => void
 }
 
-/** Tóm tắt báo cáo sửa chữa trong chi tiết sự vụ; bộ đèn và ảnh lớn nằm trong cửa sổ báo cáo */
-export const RepairReportSummary: React.FC<RepairReportSummaryProps> = ({
+/** Tóm tắt báo cáo kiểm tra / sửa chữa trong chi tiết sự vụ; kết luận, bộ đèn và ảnh lớn nằm trong cửa sổ báo cáo */
+export const FaultReportSummary: React.FC<FaultReportSummaryProps> = ({
+  kind,
   note,
   faults,
   fixtureChanges,
@@ -79,15 +85,23 @@ export const RepairReportSummary: React.FC<RepairReportSummaryProps> = ({
     <div className="flex flex-col gap-3">
       <ReportNoteText note={note} className="text-xs text-slate-800 leading-relaxed font-medium whitespace-pre-line" />
 
+      <OpenReportButton onClick={onOpenReport} />
+
       {faults.length > 0 && (
-        <ul aria-label="Kết quả sửa chữa" className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white text-xs">
+        <ul aria-label={kind === 'inspection' ? 'Kết quả kiểm tra' : 'Kết quả sửa chữa'} className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white text-xs">
           {faults.map((fault, idx) => (
             <li key={fault.fault_id || idx} title={fault.fault_id ?? undefined} className="flex items-center justify-between gap-3 px-3 py-2">
               <span className="min-w-0 text-slate-600">
                 <strong className="mr-2 font-mono text-slate-900">{placeOf(fault)}</strong>
                 {faultTypeLabel(fault)}
               </span>
-              <ResultBadge result={repairFaultResult(fault, fixtureChanges, isVerified)} />
+              <ResultBadge
+                result={
+                  kind === 'inspection'
+                    ? inspectionOutcomeBadge(fault.inspection_outcome)
+                    : repairFaultResult(fault, fixtureChanges, isVerified)
+                }
+              />
             </li>
           ))}
         </ul>
@@ -129,20 +143,11 @@ export const RepairReportSummary: React.FC<RepairReportSummaryProps> = ({
       )}
 
       <MaterialsLine planned={materialsPlanned} used={materialsUsed} />
-
-      <button
-        type="button"
-        onClick={onOpenReport}
-        className="inline-flex items-center justify-center gap-1 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-700 transition hover:bg-blue-100 cursor-pointer"
-      >
-        Xem báo cáo
-        <ChevronRight className="h-3.5 w-3.5" />
-      </button>
     </div>
   )
 }
 
-export interface RepairReportPhoto {
+export interface FaultReportPhoto {
   evidenceId?: string | null
   poleId?: string | null
   src?: string
@@ -150,23 +155,27 @@ export interface RepairReportPhoto {
   time: string
 }
 
-interface RepairReportViewProps {
+interface FaultReportViewProps {
+  kind: FaultReportKind
   note: string
   /** Chi tiết của đúng phiếu này; null khi chưa tải được */
   detail: WorkOrderDetail | null
-  photos: { current: RepairReportPhoto[]; previous: RepairReportPhoto[] }
+  photos: { current: FaultReportPhoto[]; previous: FaultReportPhoto[] }
   isVerified: boolean
   /** Còn đang tải hoặc tải lỗi: cửa sổ đã báo, không kết luận là thiếu dữ liệu */
   isUnavailable: boolean
   materialsPlanned?: string | null
   materialsUsed?: string | null
-  onZoom: (photo: RepairReportPhoto) => void
+  /** Nội dung thay cho thẻ sự cố khi phiếu kiểm tra không kèm sự cố nào */
+  noFaultContent?: React.ReactNode
+  onZoom: (photo: FaultReportPhoto) => void
 }
 
 const CARD = 'rounded-2xl border border-slate-200 bg-white p-4 flex flex-col gap-3 text-xs'
 
-/** Báo cáo sửa chữa trên một trang: mỗi cột một thẻ gồm kết quả, bộ đèn và ảnh */
-export const RepairReportView: React.FC<RepairReportViewProps> = ({
+/** Báo cáo kiểm tra / sửa chữa trên một trang: mỗi cột một thẻ gồm kết quả, bộ đèn và ảnh */
+export const FaultReportView: React.FC<FaultReportViewProps> = ({
+  kind,
   note,
   detail,
   photos,
@@ -174,6 +183,7 @@ export const RepairReportView: React.FC<RepairReportViewProps> = ({
   isUnavailable,
   materialsPlanned,
   materialsUsed,
+  noFaultContent,
   onZoom,
 }) => {
   const code = usePoleCode()
@@ -197,13 +207,24 @@ export const RepairReportView: React.FC<RepairReportViewProps> = ({
           {faultTypeLabel(fault)}
           {fault.recovered_at && `, đã tự phục hồi lúc ${new Date(fault.recovered_at).toLocaleString('vi-VN')}`}
         </span>
-        <ResultBadge result={repairFaultResult(fault, changes, isVerified)} />
+        <ResultBadge
+          result={
+            kind === 'inspection'
+              ? inspectionOutcomeBadge(fault.inspection_outcome)
+              : repairFaultResult(fault, changes, isVerified)
+          }
+        />
       </div>
+      {kind === 'inspection' && !fault.pole_id && fault.location?.lat != null && fault.location?.lng != null && (
+        <p className="mt-0.5 font-mono text-[11px] text-slate-500">
+          GPS: {fault.location.lat.toFixed(6)}, {fault.location.lng.toFixed(6)}
+        </p>
+      )}
       <IotInspectionConclusion reports={detail?.inspection_reports} faultId={fault.fault_id} />
     </div>
   )
 
-  const renderPhotos = (items: RepairReportPhoto[]) => (
+  const renderPhotos = (items: FaultReportPhoto[]) => (
     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
       {items.map((photo, idx) => (
         <button key={photo.evidenceId || idx} type="button" onClick={() => onZoom(photo)} className="text-left cursor-zoom-in">
@@ -230,6 +251,7 @@ export const RepairReportView: React.FC<RepairReportViewProps> = ({
       {changes.length > 0 ? (
         <FixtureStageNote status={detail?.wo_status} />
       ) : (
+        kind === 'repair' &&
         detail &&
         faults.some((f) => f.pole_id) && (
           <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
@@ -237,6 +259,8 @@ export const RepairReportView: React.FC<RepairReportViewProps> = ({
           </p>
         )
       )}
+
+      {noFaultContent}
 
       {poleIds.map((poleId) => {
         const change = changes.find((c) => c.pole_id === poleId)
@@ -274,7 +298,7 @@ export const RepairReportView: React.FC<RepairReportViewProps> = ({
         </article>
       )}
 
-      {isEmpty && !isUnavailable && (
+      {isEmpty && !noFaultContent && !isUnavailable && (
         <p className="py-8 text-center text-xs text-slate-500">Báo cáo này chưa có cột hoặc ảnh nào.</p>
       )}
     </div>

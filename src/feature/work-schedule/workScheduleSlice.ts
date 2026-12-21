@@ -5,7 +5,7 @@ import type { FaultItem } from '../../types/faults/faults'
 import type { SurveyRecurringItem } from '../../types/survey-schedules/recurring'
 import type { SegmentListItem } from '../../types/assets/segments'
 import type { SaveOp, ScheduleError } from '../../utils/work-schedule/recurringGrid'
-import type { GpsRouteNode } from '../../utils/work-schedule/gpsReportRoute'
+import type { GpsDraftBase, GpsRouteNode } from '../../utils/work-schedule/gpsReportRoute'
 import type { TaskKind } from '../../types/common/enums'
 import type { GetWorkOrdersFilter } from './workScheduleAPI'
 import {
@@ -130,6 +130,8 @@ export interface WorkScheduleState {
   editedGpsByWorkOrder: Record<string, Record<string, SetPoleLocationRequest>>
   /** Hình tuyến tạm Quản lý chỉnh trong popup Xem GIS (lưu lên tuyến trước khi nghiệm thu, lúc bấm Duyệt) */
   editedRouteByWorkOrder: Record<string, GpsRouteNode[]>
+  /** Hình tuyến và GPS kỹ sư gửi lúc lưu bản tạm, để biết bản tạm đã cũ */
+  editedGpsBaseByWorkOrder: Record<string, GpsDraftBase>
   /**
    * Phiếu đang mở vừa bị thay đổi ở nơi khác (kỹ sư trên mobile, phiên Quản lý khác).
    * Chỉ báo cho Quản lý bấm Tải lại, không tự ghi đè dữ liệu đang xem để không xoá form đang nhập dở.
@@ -160,6 +162,8 @@ export interface WorkScheduleState {
     evidence: EvidenceItem[]
     /** Sự cố trên các tuyến liên quan, dùng để dò cột đang nằm trong phiếu khác */
     conflictFaults: FaultItem[]
+    /** Các phiếu đang giữ cột khảo sát, để biết trạng thái cả khi phiếu nằm ngoài tháng đang xem */
+    conflictOrders: WorkOrderDetail[]
     /** Tủ điện / IoT node của phiếu bảo dưỡng (GET /work-orders/{id}/assets), theo position */
     assets: WorkOrderAssetItem[]
     assetsFailed: boolean
@@ -279,6 +283,7 @@ const initialState: WorkScheduleState = {
   filterPhase: 'all',
   editedGpsByWorkOrder: {},
   editedRouteByWorkOrder: {},
+  editedGpsBaseByWorkOrder: {},
   remoteWorkOrderChange: null,
   fieldReport: {
     workOrderId: null,
@@ -298,6 +303,7 @@ const initialState: WorkScheduleState = {
     polePhotos: [],
     evidence: [],
     conflictFaults: [],
+    conflictOrders: [],
     assets: [],
     assetsFailed: false,
     isLoading: false,
@@ -804,9 +810,11 @@ export const workScheduleSlice = createSlice({
         locations: Record<string, SetPoleLocationRequest>
         /** Không truyền thì giữ hình tuyến tạm đang có; mảng rỗng thì xoá */
         route?: GpsRouteNode[]
+        /** Không truyền thì giữ dữ liệu gốc đang có */
+        base?: GpsDraftBase
       }>
     ) {
-      const { workOrderId, locations, route } = action.payload
+      const { workOrderId, locations, route, base } = action.payload
       if (Object.keys(locations).length === 0) {
         delete state.editedGpsByWorkOrder[workOrderId]
       } else {
@@ -819,10 +827,16 @@ export const workScheduleSlice = createSlice({
           state.editedRouteByWorkOrder[workOrderId] = route
         }
       }
+      if (!state.editedGpsByWorkOrder[workOrderId] && !state.editedRouteByWorkOrder[workOrderId]) {
+        delete state.editedGpsBaseByWorkOrder[workOrderId]
+      } else if (base) {
+        state.editedGpsBaseByWorkOrder[workOrderId] = base
+      }
     },
     clearEditedGpsLocations(state, action: PayloadAction<string>) {
       delete state.editedGpsByWorkOrder[action.payload]
       delete state.editedRouteByWorkOrder[action.payload]
+      delete state.editedGpsBaseByWorkOrder[action.payload]
     },
 
     // -------------------------------------------------------------
@@ -900,6 +914,7 @@ export const workScheduleSlice = createSlice({
         polePhotos: sameOrder ? state.casePreview.polePhotos : [],
         evidence: sameOrder ? state.casePreview.evidence : [],
         conflictFaults: sameOrder ? state.casePreview.conflictFaults : [],
+        conflictOrders: sameOrder ? state.casePreview.conflictOrders : [],
         assets: sameOrder ? state.casePreview.assets : [],
         assetsFailed: false,
         isLoading: true,
@@ -914,6 +929,7 @@ export const workScheduleSlice = createSlice({
         polePhotos: PolePhotoItem[]
         evidence: EvidenceItem[]
         conflictFaults: FaultItem[]
+        conflictOrders?: WorkOrderDetail[]
         assets: WorkOrderAssetItem[]
         assetsFailed: boolean
       }>
@@ -923,6 +939,7 @@ export const workScheduleSlice = createSlice({
       state.casePreview.polePhotos = action.payload.polePhotos
       state.casePreview.evidence = action.payload.evidence
       state.casePreview.conflictFaults = action.payload.conflictFaults
+      state.casePreview.conflictOrders = action.payload.conflictOrders ?? []
       state.casePreview.assets = action.payload.assets
       state.casePreview.assetsFailed = action.payload.assetsFailed
       state.casePreview.isLoading = false
@@ -934,6 +951,7 @@ export const workScheduleSlice = createSlice({
       state.casePreview.polePhotos = []
       state.casePreview.evidence = []
       state.casePreview.conflictFaults = []
+      state.casePreview.conflictOrders = []
       state.casePreview.assets = []
       state.casePreview.isLoading = false
       state.casePreview.error = action.payload.error

@@ -271,7 +271,10 @@ describe('SurveyConflictModal', () => {
         isOpen
         conflicts={conflicts}
         faults={[{ pole_id: 'POLE-0007', work_order_id: 'WO-0036' } as FaultItem]}
-        workOrders={[{ work_order_id: 'WO-0022', wo_status: 'done' } as WorkOrderItem]}
+        workOrders={[
+          { work_order_id: 'WO-0022', wo_status: 'done' } as WorkOrderItem,
+          { work_order_id: 'WO-0036', wo_status: 'assigned' } as WorkOrderItem,
+        ]}
         freePoleIds={['POLE-0002']}
         isProcessing={false}
         onClose={vi.fn()}

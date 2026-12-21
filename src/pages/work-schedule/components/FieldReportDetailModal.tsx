@@ -5,9 +5,7 @@ import {
   Maximize2,
   CheckCircle2,
   AlertTriangle,
-  FileText,
   Map as MapIcon,
-  Cpu,
   RotateCcw,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -31,26 +29,21 @@ import { workScheduleAPI } from '../../../feature/work-schedule/workScheduleAPI'
 import { WorkOrderPoleLocation, WorkOrderPoleLampReport } from '../../../types/workorders/orders'
 import { summarizePoleReports } from '../../../utils/work-schedule/poleReports'
 import { formatSegmentDisplay } from '../../../utils/work-schedule/workScheduleUtils'
-import { FAULT_TYPE_LABELS_VN } from '../../../utils/citizen-report/citizenReviewFormat'
-import { iotAnomalyLabel } from '../../../constants/iot'
 import { parseLineStringWkt } from '../../../utils/gis-map/routeUtils'
-import { movePoleNode } from '../../../utils/work-schedule/gpsReportRoute'
+import { isGpsReportChanged, isStoredLineChanged, movePoleNode } from '../../../utils/work-schedule/gpsReportRoute'
 import { pickCurrentPoleEvidence } from '../../../utils/work-schedule/currentRoundEvidence'
-import { groupPhotosBy, groupPhotosByPole, splitPhotosByRound } from '../../../utils/work-schedule/photoGroups'
-import { IotInspectionConclusion } from '../../../components/IotInspectionConclusion'
+import { groupPhotosBy, splitPhotosByRound } from '../../../utils/work-schedule/photoGroups'
 import { GisPreviewPopup } from './GisPreviewPopup'
 import { EvidenceImage } from './EvidenceImage'
 import { ReportNoteText } from './ReportNoteText'
 import { PolePhotoImage } from './PolePhotoImage'
-import { MaintenanceTargetList } from './MaintenanceTargetList'
 import { usePoleCode } from '../../../hooks/assets/usePoleCode'
 import { useAssetCodes } from '../../../hooks/assets/useAssetCodes'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { SurveyReportView } from './SurveyReportView'
 import { RejectPolePhotoModal } from './RejectPolePhotoModal'
 import type { SurveyPoleConflict } from '../../../utils/work-schedule/surveyPreview'
-import { MaterialsLine } from './MaterialsLine'
-import { RepairReportView } from './RepairReport'
+import { FaultReportView } from './FaultReport'
 
 interface FieldReportDetailModalProps {
   isOpen: boolean
@@ -85,8 +78,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
   const dispatch = useDispatch()
   const code = usePoleCode()
   // API phiếu/sự cố chỉ trả mã nội bộ của tủ, mạch: đổi sang mã external_ref để hiển thị
-  const { cabinetCode, feederCode } = useAssetCodes()
-  const [activeTab, setActiveTab] = useState<'photos' | 'ai' | 'gps'>('photos')
+  const { cabinetCode } = useAssetCodes()
+  const [activeTab, setActiveTab] = useState<'photos' | 'gps'>('photos')
   const [zoomImage, setZoomImage] = useState<ZoomImageTarget | null>(null)
   const fieldReport = useSelector((state: RootState) => state.workSchedule.fieldReport)
   const backendEvidence = fieldReport.evidence
@@ -122,6 +115,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
   const segmentDetail = useSelector((state: RootState) => state.assets.segmentDetail)
   const editedGpsByWorkOrder = useSelector((state: RootState) => state.workSchedule.editedGpsByWorkOrder)
   const editedRouteByWorkOrder = useSelector((state: RootState) => state.workSchedule.editedRouteByWorkOrder)
+  const editedGpsBaseByWorkOrder = useSelector((state: RootState) => state.workSchedule.editedGpsBaseByWorkOrder)
   const isLoadingAssets = useSelector((state: RootState) => state.assets.isLoadingAssets)
 
   // Xác định mã lệnh công tác (hỗ trợ fallback caseItem.code nếu phase.workOrderId trống)
@@ -132,6 +126,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
     [editedGpsByWorkOrder, targetWorkOrderId]
   )
   const savedRoute = targetWorkOrderId ? editedRouteByWorkOrder?.[targetWorkOrderId] : undefined
+  const savedBase = targetWorkOrderId ? editedGpsBaseByWorkOrder?.[targetWorkOrderId] : undefined
   const hasGpsDraft = Object.keys(savedEditedGps).length > 0 || Boolean(savedRoute)
 
   const effectivePoleGpsLocations: WorkOrderPoleLocation[] = useMemo(() => {
@@ -195,15 +190,18 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
     [allSegments, targetSegmentId]
   )
 
-  // Cho phép Quản lý kéo thả tinh chỉnh tọa độ khi phiếu chưa đóng / chưa duyệt
-  const canEditGps = Boolean(
-    phase &&
-      phase.status !== 'ended' &&
-      phase.rawStatus !== 'verified' &&
-      phase.rawStatus !== 'cancelled' &&
-      (!isTargetDetail ||
-        (workOrderDetail?.wo_status !== 'verified' && workOrderDetail?.wo_status !== 'cancelled'))
-  )
+  const isGpsClosed =
+    !phase ||
+    phase.status === 'ended' ||
+    phase.rawStatus === 'verified' ||
+    phase.rawStatus === 'cancelled' ||
+    (isTargetDetail && (workOrderDetail?.wo_status === 'verified' || workOrderDetail?.wo_status === 'cancelled'))
+  // Chỉ cho Quản lý kéo chỉnh khi phiếu đang chờ duyệt: đang làm lại thì kỹ sư sẽ gửi GPS khác
+  const canEditGps =
+    !isGpsClosed &&
+    (isTargetDetail
+      ? workOrderDetail?.wo_status === 'done'
+      : phase?.rawStatus === 'done' || phase?.status === 'reported')
 
   // Vị trí đang lưu trên bản đồ của một cột (danh sách cột của phiếu, rồi danh mục tài sản)
   const storedLocationOf = useCallback(
@@ -237,6 +235,35 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
   const isGisDataLoading =
     Boolean(targetSegmentId && !(segmentDetail?.segmentId === targetSegmentId && segmentDetail.isSettled)) ||
     (isLoadingAssets && allAssetPoles.length === 0)
+
+  const isGisLoadError = Boolean(
+    targetSegmentId && segmentDetail?.segmentId === targetSegmentId && segmentDetail.isError
+  )
+
+  // Tuyến hoặc GPS kỹ sư gửi đã đổi sau khi lưu bản tạm: dùng tiếp sẽ ghi đè dữ liệu mới
+  const isGpsDraftOutdated = useMemo(() => {
+    if (!isGisPreviewOpen || isGisDataLoading || isGisLoadError || !isTargetDetail || !savedBase) return false
+    const reported = effectivePoleGpsLocations.flatMap((g) =>
+      g.pole_id && typeof g.lat === 'number' && typeof g.lng === 'number'
+        ? [{ id: g.pole_id, coord: [g.lng, g.lat] as [number, number] }]
+        : []
+    )
+    return isGpsReportChanged(savedBase, reported) || isStoredLineChanged(savedBase, storedLine, savedRoute)
+  }, [
+    isGisPreviewOpen,
+    isGisDataLoading,
+    isGisLoadError,
+    isTargetDetail,
+    savedBase,
+    savedRoute,
+    effectivePoleGpsLocations,
+    storedLine,
+  ])
+  useEffect(() => {
+    if (!isGpsDraftOutdated || !targetWorkOrderId) return
+    dispatch(clearEditedGpsLocations(targetWorkOrderId))
+    toast.warning('Hình tuyến hoặc GPS kỹ sư gửi đã thay đổi sau khi bạn lưu tạm nên bản tạm đã được bỏ. Vui lòng chỉnh lại.')
+  }, [isGpsDraftOutdated, targetWorkOrderId, dispatch])
 
   const handleOpenGisPreview = useCallback(() => {
     if (allSegments.length === 0 || allAssetPoles.length === 0) {
@@ -293,7 +320,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
 
   if (!isOpen || !caseItem || !phase) return null
 
-  const isSinglePage = phase.phaseType === 'survey' || phase.phaseType === 'repair'
+  const isFaultReport = phase.phaseType === 'repair' || phase.phaseType === 'inspection'
+  const isSinglePage = phase.phaseType === 'survey' || isFaultReport
 
   const report = phase.report
 
@@ -313,7 +341,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
     (isTargetDetail && workOrderDetail?.materials_used) ||
     report?.usedMaterialsNote
 
-  // Phân loại báo cáo IoT (không tuyến, không cột) để hiển thị đúng Mạch & Node thay vì Cột đèn
+  // Phiếu IoT không có tuyến: tiêu đề ghi tủ điện thay cho tuyến đường
   const normalizedSeg = (caseItem.segment || '').trim()
   const hasSegment = Boolean(
     normalizedSeg && normalizedSeg !== '-' && normalizedSeg !== '—'
@@ -327,13 +355,6 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
         .filter((v): v is string => Boolean(v))
     )
   )
-  const isIotReport =
-    phase.phaseType !== 'survey' &&
-    phase.phaseType !== 'pole_gps_update' &&
-    !hasSegment &&
-    poles.length === 0 &&
-    polePhotos.length === 0
-
   // Lọc các cột đèn có cảnh báo / bất thường
   const abnormalPoles = poles.filter(
     (p) =>
@@ -372,22 +393,10 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
         : 'Hiện trường',
   }))
 
-  // Phiếu kiểm tra: nhóm ảnh theo cột (thứ tự sự cố, rồi cột của phiếu),
-  // ảnh không gắn cột (ảnh cũ, ảnh chụp chung cho cả phiếu) để nhóm "Chưa gắn cột" cuối cùng
   // Ảnh tải lên trước lần trả phiếu gần nhất (RFW-3) gom riêng vào nhóm "Lần nộp trước" ở cuối
   const photoRounds = splitPhotosByRound(displayPhotos, isTargetDetail ? workOrderDetail?.last_returned_at : null)
-  const polePhotoGroups =
-    phase.phaseType === 'inspection'
-      ? [
-          ...groupPhotosByPole(photoRounds.current, [
-            ...detailFaults.map((f) => f.pole_id),
-            ...poles.map((p) => p.pole_id),
-          ]).map((g) => ({ ...g, label: g.poleId ? `Cột ${code(g.poleId)}` : 'Chưa gắn cột' })),
-          ...(photoRounds.previous.length > 0
-            ? [{ key: 'previous-round', poleId: null, photos: photoRounds.previous, label: 'Lần nộp trước (đã trả lại)' }]
-            : []),
-        ]
-      : phase.phaseType === 'maintenance'
+  const assetPhotoGroups =
+    phase.phaseType === 'maintenance'
       ? // Phiếu bảo dưỡng: ảnh gắn tủ điện / IoT node (AM-B6b), theo thứ tự asset_targets; ảnh cũ không gắn tài sản để cuối
         groupPhotosBy(
           displayPhotos,
@@ -406,6 +415,48 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
           }
         })
       : []
+
+  // Phiếu kiểm tra giao theo tuyến không có sự cố kèm theo: hiện tình trạng các cột của tuyến
+  const noFaultContent =
+    phase.phaseType !== 'inspection' || !isTargetDetail || isLoadingFieldReport || fieldReportError || detailFaults.length > 0
+      ? null
+      : abnormalPoles.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          {abnormalPoles.map((p, idx) => (
+            <div
+              key={p.pole_id || idx}
+              className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 flex items-start gap-3"
+            >
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="flex flex-col gap-1 text-xs text-amber-950 flex-1">
+                <div className="font-extrabold text-sm flex items-center gap-2 flex-wrap">
+                  <span className="font-mono text-blue-700 font-bold">{code(p.pole_id)}</span>
+                  <StatusBadge type="fixture" status={p.fixture_status} size="sm" />
+                  {p.open_fault_count && p.open_fault_count > 0 ? (
+                    <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">
+                      {p.open_fault_count} sự cố mở
+                    </span>
+                  ) : null}
+                </div>
+                <p className="text-[11px] text-amber-800 leading-relaxed">
+                  {p.note || 'Chưa có ghi chú cho cột này.'}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : poles.length > 0 ? (
+        <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center gap-2.5 text-xs text-emerald-900">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>
+            Tuyến <strong>{formatSegmentDisplay(caseItem.segment)}</strong> ({poles.length} cột): Không có cột đèn nào bị đánh dấu bất thường hoặc đang có sự cố mở.
+          </span>
+        </div>
+      ) : (
+        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
+          Tuyến: <strong>{formatSegmentDisplay(caseItem.segment)}</strong>. Chưa có dữ liệu cột đèn cho lệnh này.
+        </div>
+      )
 
   return (
     <div className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-200">
@@ -432,7 +483,11 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                 </span>
                 <span className="text-slate-300">•</span>
                 <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-                  {phase.phaseType === 'repair' ? 'Báo cáo sửa chữa' : `Báo Cáo Hiện Trường Thực Địa: ${phase.name}`}
+                  {phase.phaseType === 'repair'
+                    ? 'Báo cáo sửa chữa'
+                    : phase.phaseType === 'inspection'
+                    ? 'Báo cáo kiểm tra'
+                    : `Báo Cáo Hiện Trường Thực Địa: ${phase.name}`}
                 </h2>
               </div>
               <p className="text-xs text-slate-500 font-medium line-clamp-1 mt-0.5">
@@ -456,61 +511,19 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
           </button>
         </div>
 
-        {/* Navigation Tabs (báo cáo khảo sát, sửa chữa và bảo dưỡng chỉ có một trang nên không có tab) */}
-        {!isSinglePage && phase.phaseType !== 'maintenance' && (
+        {/* Các báo cáo khác chỉ có một trang nên không có tab */}
+        {phase.phaseType === 'pole_gps_update' && (
         <div className="px-6 border-b border-slate-200 bg-white flex items-center gap-2 shrink-0">
-          {phase.phaseType === 'pole_gps_update' ? (
-            <button
-              type="button"
-              onClick={() => setActiveTab('gps')}
-              className={`py-3 px-4 text-xs font-bold flex items-center gap-2 border-b-2 transition cursor-pointer ${
-                activeTab === 'gps'
-                  ? 'border-violet-600 text-violet-700'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <MapIcon className="w-4 h-4" />
-              <span>
-                Tọa Độ GPS &amp; Ảnh Từng Cột ({effectivePoleGpsLocations.length + effectivePoleLampReports.length})
-              </span>
-            </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => setActiveTab('photos')}
-                className={`py-3 px-4 text-xs font-bold flex items-center gap-2 border-b-2 transition cursor-pointer ${
-                  activeTab === 'photos'
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <Camera className="w-4 h-4" />
-                <span>
-                  {phase.phaseType === 'inspection'
-                    ? `Ảnh Hiện Trường & Đo Đạc (${displayPhotos.length})`
-                    : `Ảnh Chụp Bằng Chứng (${displayPhotos.length})`}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('ai')}
-                className={`py-3 px-4 text-xs font-bold flex items-center gap-2 border-b-2 transition cursor-pointer ${
-                  activeTab === 'ai'
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <FileText className="w-4 h-4" />
-                <span>
-                  {phase.phaseType === 'inspection'
-                    ? 'Kết Quả Kiểm Tra'
-                    : 'Nghiệm Thu Kỹ Thuật'}
-                </span>
-              </button>
-            </>
-          )}
+          <button
+            type="button"
+            onClick={() => setActiveTab('gps')}
+            className="py-3 px-4 text-xs font-bold flex items-center gap-2 border-b-2 transition cursor-pointer border-violet-600 text-violet-700"
+          >
+            <MapIcon className="w-4 h-4" />
+            <span>
+              Tọa Độ GPS &amp; Ảnh Từng Cột ({effectivePoleGpsLocations.length + effectivePoleLampReports.length})
+            </span>
+          </button>
         </div>
         )}
 
@@ -566,7 +579,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                             .filter(Boolean)
                             .join(', ')}
                         </span>
-                        {canEditGps && targetWorkOrderId && (
+                        {!isGpsClosed && targetWorkOrderId && (
                           <button
                             type="button"
                             onClick={() => {
@@ -616,32 +629,13 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                       <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2.5">
                         <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                         <div>
-                          {phase.status === 'ended' ? (
-                            <>
-                              <strong>
-                                Đã ghi nhận {lampOffPoleIds.length} cột có sự cố (
-                                <span className="font-mono">
-                                  {lampOffPoleIds.map((id) => code(id)).join(', ')}
-                                </span>
-                                ):
-                              </strong>{' '}
-                              Nhãn mới hơn quan sát đã có thì được áp lên Bản đồ GIS và tạo sự cố{' '}
-                              <strong>Mất sáng (Đã xác nhận)</strong>, trừ cột đã có sự cố Mất sáng đang mở.
-                            </>
-                          ) : (
-                            <>
-                              <strong>
-                                Phát hiện {lampOffPoleIds.length} cột có sự cố (
-                                <span className="font-mono">
-                                  {lampOffPoleIds.map((id) => code(id)).join(', ')}
-                                </span>
-                                ):
-                              </strong>{' '}
-                              Khi Quản lý bấm <strong>Duyệt &amp; Import GIS</strong>, cột có thể chuyển sang trạng thái có sự cố trên Bản đồ GIS và sinh sự cố{' '}
-                              <strong>Mất sáng (Đã xác nhận)</strong> chờ phân lịch sửa chữa. Bỏ qua cột đã có quan sát mới hơn
-                              hoặc đã có sự cố Mất sáng đang mở.
-                            </>
-                          )}
+                          <strong>
+                            {lampOffPoleIds.length} cột có sự cố (
+                            <span className="font-mono">{lampOffPoleIds.map((id) => code(id)).join(', ')}</span>).
+                          </strong>{' '}
+                          {phase.status === 'ended'
+                            ? 'Đã tạo sự cố Mất sáng cho cột chưa có.'
+                            : 'Duyệt sẽ tạo sự cố Mất sáng nếu cột chưa có.'}
                         </div>
                       </div>
                     )}
@@ -669,7 +663,6 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                       <th className="py-2.5 px-3 font-extrabold">Ảnh chụp</th>
                       <th className="py-2.5 px-3 font-extrabold">Vĩ độ (Lat)</th>
                       <th className="py-2.5 px-3 font-extrabold">Kinh độ (Lng)</th>
-                      <th className="py-2.5 px-3 font-extrabold">Sai số GPS</th>
                       <th className="py-2.5 px-3 font-extrabold">Trạng thái đèn</th>
                       <th className="py-2.5 px-3 font-extrabold">Thời gian ghi nhận</th>
                     </tr>
@@ -695,7 +688,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                             typeof savedEdit.lng === 'number'
                         )
                         const verifiedAssetLoc =
-                          !canEditGps && g.pole_id
+                          isGpsClosed && g.pole_id
                             ? poles.find((p) => p.pole_id === g.pole_id)?.location ||
                               allAssetPoles.find((p) => p.pole_id === g.pole_id)?.location
                             : undefined
@@ -810,26 +803,6 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                                     {isSavedModified ? 'Đã chỉnh:' : 'GIS:'} {subLng.toFixed(6)}
                                   </span>
                                 </div>
-                              )}
-                            </td>
-                            <td className="py-2.5 px-3">
-                              {typeof g.accuracy_m === 'number' ? (
-                                <span
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[11px] font-bold border ${
-                                    g.accuracy_m > 10
-                                      ? 'bg-amber-50 text-amber-800 border-amber-300'
-                                      : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                  }`}
-                                  title={
-                                    g.accuracy_m > 10
-                                      ? 'Sai số GPS hiện trường cao (> 10m), nên kiểm tra lại trong Xem GIS'
-                                      : 'Độ chính xác GPS tốt (≤ 10m)'
-                                  }
-                                >
-                                  ±{g.accuracy_m.toFixed(1)} m
-                                </span>
-                              ) : (
-                                <span className="text-[11px] text-slate-400 font-medium">Không rõ</span>
                               )}
                             </td>
                             <td className="py-2.5 px-3">
@@ -949,7 +922,6 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                                 </div>
                               )}
                             </td>
-                            <td className="py-2.5 px-3 text-[11px] text-slate-400">-</td>
                             <td className="py-2.5 px-3">
                               {r.observed_lamp_state === 'off' ? (
                                 <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200 text-[11px] font-bold">
@@ -974,7 +946,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
                       </>
                     ) : (
                       <tr>
-                        <td colSpan={7} className="py-6 text-center text-slate-400">
+                        <td colSpan={6} className="py-6 text-center text-slate-400">
                           Chưa có dữ liệu tọa độ GPS chi tiết cho từng cột.
                         </td>
                       </tr>
@@ -1010,9 +982,10 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
             />
           )}
 
-          {/* BÁO CÁO SỬA CHỮA: một trang, mỗi cột một thẻ gồm kết quả, bộ đèn và ảnh */}
-          {phase.phaseType === 'repair' && (
-            <RepairReportView
+          {/* BÁO CÁO KIỂM TRA / SỬA CHỮA: một trang, mỗi cột một thẻ gồm kết quả, bộ đèn và ảnh */}
+          {(phase.phaseType === 'repair' || phase.phaseType === 'inspection') && (
+            <FaultReportView
+              kind={phase.phaseType}
               note={effectiveReportNote}
               detail={isTargetDetail ? workOrderDetail : null}
               photos={photoRounds}
@@ -1020,6 +993,7 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
               isUnavailable={isLoadingFieldReport || Boolean(fieldReportError)}
               materialsPlanned={effectiveSuggestedMaterials}
               materialsUsed={effectiveUsedMaterials}
+              noFaultContent={noFaultContent}
               onZoom={(photo) => setZoomImage({ evidenceId: photo.evidenceId, src: photo.src })}
             />
           )}
@@ -1030,8 +1004,8 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
               {/* Ảnh Before/After/Observation của phiếu Kiểm tra / Sửa chữa / Bảo dưỡng */}
               {displayPhotos.length > 0 ? (
                 <div className="flex flex-col gap-5">
-                {(polePhotoGroups.length > 0
-                  ? polePhotoGroups
+                {(assetPhotoGroups.length > 0
+                  ? assetPhotoGroups
                   : [{ key: 'all', label: '', photos: displayPhotos }]
                 ).map((group) => (
                 <div key={group.key} className="flex flex-col gap-2">
@@ -1089,227 +1063,10 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
               )}
             </div>
           )}
-
-          {/* TAB 2: KẾT QUẢ & ĐÁNH GIÁ KỸ THUẬT */}
-          {!isSinglePage && activeTab === 'ai' && (
-            <div className="flex flex-col gap-4 animate-in fade-in duration-150">
-              {/* Thẻ danh sách cột đèn, sự cố hoặc Mạch & Node IoT kỹ sư hiện trường ghi nhận */}
-              <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col gap-3">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                  <h4 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                    {phase.phaseType === 'maintenance' ? (
-                      <>
-                        <Cpu className="w-4 h-4 text-cyan-600" />
-                        Tủ Điện &amp; IoT Node Của Phiếu Bảo Dưỡng ({phase.assetTargets?.length || 0})
-                      </>
-                    ) : isIotReport ? (
-                      <>
-                        <Cpu className="w-4 h-4 text-indigo-600" />
-                        Danh Sách Mạch (Feeder) &amp; Node IoT Ghi Nhận Từ Kỹ Sư Hiện Trường
-                      </>
-                    ) : (
-                      <>
-                        <FileText className="w-4 h-4 text-blue-600" />
-                        Kết Quả Kiểm Tra Từng Sự Cố Từ Kỹ Sư Hiện Trường ({detailFaults.length || abnormalPoles.length})
-                      </>
-                    )}
-                  </h4>
-                </div>
-
-                {/* Phiếu bảo dưỡng: chỉ có danh sách tủ / node, không có cột đèn hay sự cố */}
-                {phase.phaseType === 'maintenance' ? (
-                  <MaintenanceTargetList
-                    assets={fieldReport.workOrderId === targetWorkOrderId ? fieldReport.assets : []}
-                    targets={phase.assetTargets}
-                    isLoading={fieldReport.workOrderId !== targetWorkOrderId || isLoadingFieldReport}
-                    failed={
-                      fieldReport.workOrderId === targetWorkOrderId &&
-                      (fieldReport.assetsFailed || Boolean(fieldReportError))
-                    }
-                  />
-                ) : detailFaults.length > 0 ? (
-                  /* Phiếu Kiểm tra có danh sách sự cố từ Backend (cả cột đèn lẫn Tủ/Node IoT) */
-                  <div className="flex flex-col gap-2">
-                    {detailFaults.map((f, idx) => {
-                      const outcome = f.inspection_outcome
-                      const outcomeBadge =
-                        outcome === 'fault_present'
-                          ? {
-                              label: 'Xác nhận có sự cố',
-                              cls: 'bg-rose-100 text-rose-800 border-rose-200',
-                            }
-                          : outcome === 'fault_absent'
-                          ? {
-                              label: 'Không có sự cố (Bình thường)',
-                              cls: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-                            }
-                          : outcome === 'inconclusive'
-                          ? {
-                              label: 'Chưa kết luận',
-                              cls: 'bg-amber-100 text-amber-800 border-amber-200',
-                            }
-                          : {
-                              label: 'Đã tiếp nhận / xử lý',
-                              cls: 'bg-slate-100 text-slate-700 border-slate-200',
-                            }
-                      const typeLabel =
-                        (f.fault_type && FAULT_TYPE_LABELS_VN[f.fault_type]) || f.fault_type || '-'
-
-                      return (
-                        <div
-                          key={f.fault_id || idx}
-                          className="p-3 rounded-xl bg-indigo-50/50 border border-indigo-200 flex flex-wrap items-start justify-between gap-2.5 text-xs"
-                        >
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono font-bold text-slate-900">
-                                {f.fault_id || '-'}
-                              </span>
-                              {f.pole_id && (
-                                <span className="px-2 py-0.5 rounded-md text-[10.5px] font-mono font-bold bg-blue-100 text-blue-800 border border-blue-200">
-                                  Cột: {code(f.pole_id)}
-                                </span>
-                              )}
-                              <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-purple-50 text-purple-700 border border-purple-200/70">
-                                {typeLabel}
-                              </span>
-                              {f.iot_anomaly_code && (
-                                <span className="px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                                  {iotAnomalyLabel(f.iot_anomaly_code)}
-                                </span>
-                              )}
-                              {f.recovered_at && (
-                                <span
-                                  className="px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                  title={`Tự phục hồi lúc ${new Date(f.recovered_at).toLocaleString('vi-VN')}`}
-                                >
-                                  Đã tự phục hồi
-                                </span>
-                              )}
-                            </div>
-                            {(f.cabinet_id || f.feeder_id || f.origin_node_id || f.segment_id) && (
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-mono text-indigo-800">
-                                {f.segment_id && (
-                                  <span>Tuyến: {formatSegmentDisplay(f.segment_id)}</span>
-                                )}
-                                {f.cabinet_id && <span>Tủ: {cabinetCode(f.cabinet_id)}</span>}
-                                {f.feeder_id && <span>Mạch: {feederCode(f.feeder_id)}</span>}
-                                {f.origin_node_id && <span>Node: {f.origin_node_id}</span>}
-                              </div>
-                            )}
-                            {f.location?.lat != null && f.location?.lng != null && (
-                              <div className="text-[10.5px] font-mono text-slate-500">
-                                GPS: {f.location.lat.toFixed(6)}, {f.location.lng.toFixed(6)}
-                              </div>
-                            )}
-                            <IotInspectionConclusion reports={workOrderDetail?.inspection_reports} faultId={f.fault_id} />
-                          </div>
-                          <span
-                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 ${outcomeBadge.cls}`}
-                          >
-                            {outcomeBadge.label}
-                          </span>
-                        </div>
-                      )
-                    })}
-                  </div>
-                ) : isIotReport ? (
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
-                    Chưa có dữ liệu thiết bị IoT (Mạch / Node) gắn với lệnh công tác này.
-                  </div>
-                ) : abnormalPoles.length > 0 ? (
-                  <div className="flex flex-col gap-2">
-                    {abnormalPoles.map((p, idx) => (
-                      <div
-                        key={p.pole_id || idx}
-                        className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 flex items-start gap-3"
-                      >
-                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                        <div className="flex flex-col gap-1 text-xs text-amber-950 flex-1">
-                          <div className="font-extrabold text-sm flex items-center gap-2 flex-wrap">
-                            <span className="font-mono text-blue-700 font-bold">{code(p.pole_id)}</span>
-                            <StatusBadge type="fixture" status={p.fixture_status} size="sm" />
-                            {p.open_fault_count && p.open_fault_count > 0 ? (
-                              <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">
-                                {p.open_fault_count} sự cố mở
-                              </span>
-                            ) : null}
-                          </div>
-                          <p className="text-[11px] text-amber-800 leading-relaxed">
-                            {p.note || 'Chưa có ghi chú cho cột này.'}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : poles.length > 0 ? (
-                  <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center gap-2.5 text-xs text-emerald-900">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>
-                      Tuyến <strong>{formatSegmentDisplay(caseItem.segment)}</strong> ({poles.length} cột): Không có cột đèn nào bị đánh dấu bất thường hoặc đang có sự cố mở.
-                    </span>
-                  </div>
-                ) : (
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
-                    Tuyến: <strong>{formatSegmentDisplay(caseItem.segment)}</strong>. Chưa có dữ liệu cột đèn cho lệnh này.
-                  </div>
-                )}
-              </div>
-
-              {/* Báo cáo kỹ thuật thực tế của Kỹ sư */}
-              <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col gap-2">
-                <span className="text-[10px] font-bold text-slate-500 uppercase flex items-center gap-1">
-                  <FileText className="w-3.5 h-3.5 text-blue-600" />
-                  Nội dung báo cáo hiện trường từ Kỹ sư ({phase.assigneeName})
-                </span>
-                <ReportNoteText note={effectiveReportNote} className="text-xs text-slate-800 leading-relaxed font-medium bg-slate-50 p-3 rounded-xl border border-slate-200 whitespace-pre-line" />
-              </div>
-
-              {phase.phaseType === 'inspection' && (
-                <>
-                  {/* Tổng hợp Kết quả Kiểm tra Sự cố */}
-                  <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col gap-2">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />
-                      Tổng hợp Kết luận Kiểm tra từ Kỹ sư
-                    </span>
-                    {(() => {
-                      const presentCount = detailFaults.filter(
-                        (f) => f.inspection_outcome === 'fault_present'
-                      ).length
-                      const absentCount = detailFaults.filter(
-                        (f) => f.inspection_outcome === 'fault_absent'
-                      ).length
-                      const incCount = detailFaults.filter(
-                        (f) => f.inspection_outcome === 'inconclusive'
-                      ).length
-                      return (
-                        <div className="grid grid-cols-3 gap-2 text-xs">
-                          <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 flex flex-col">
-                            <span className="text-[10.5px] text-rose-700 font-semibold">Có sự cố</span>
-                            <span className="text-base font-mono font-black text-rose-900">{presentCount}</span>
-                          </div>
-                          <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col">
-                            <span className="text-[10.5px] text-emerald-700 font-semibold">Bình thường</span>
-                            <span className="text-base font-mono font-black text-emerald-900">{absentCount}</span>
-                          </div>
-                          <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-col">
-                            <span className="text-[10.5px] text-amber-700 font-semibold">Chưa rõ</span>
-                            <span className="text-base font-mono font-black text-amber-900">{incCount}</span>
-                          </div>
-                        </div>
-                      )
-                    })()}
-                  </div>
-                </>
-              )}
-              <MaterialsLine planned={effectiveSuggestedMaterials} used={effectiveUsedMaterials} />
-            </div>
-          )}
         </div>
 
-        {/* Modal Footer (báo cáo sửa chữa đóng bằng nút X) */}
-        {phase.phaseType !== 'repair' && (
+        {/* Modal Footer (báo cáo kiểm tra, sửa chữa đóng bằng nút X) */}
+        {!isFaultReport && (
         <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-slate-600 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -1333,14 +1090,20 @@ export const FieldReportDetailModal: React.FC<FieldReportDetailModalProps> = ({
       {/* Popup Xem GIS: kéo cột / điểm uốn để chỉnh tạm tuyến trước khi Duyệt */}
       {isGisPreviewOpen && targetWorkOrderId && (
         <GisPreviewPopup
+          // Bản tạm bị bỏ thì dựng lại popup từ dữ liệu mới
+          key={hasGpsDraft ? 'draft' : 'fresh'}
           workOrderId={targetWorkOrderId}
           title={matchedSegment?.segment_name || formatSegmentDisplay(caseItem.segment)}
           segmentLabel={matchedSegment?.external_ref || targetSegmentId || formatSegmentDisplay(caseItem.segment)}
           segmentId={targetSegmentId}
           communeId={matchedSegment?.commune_id || workOrderDetail?.commune_id}
           canEdit={canEditGps}
+          isClosed={isGpsClosed}
           isLoading={isGisDataLoading}
+          isLoadError={isGisLoadError}
+          onRetry={() => dispatch(fetchSegmentDetailRequest(targetSegmentId))}
           reportedLocations={effectivePoleGpsLocations}
+          lampReports={effectivePoleLampReports}
           assetPoles={allAssetPoles}
           storedLine={storedLine}
           storedLocationOf={storedLocationOf}

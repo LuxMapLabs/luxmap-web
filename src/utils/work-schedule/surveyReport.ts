@@ -39,7 +39,7 @@ function groupOf(photo: PolePhotoItem): SurveyCardGroup {
 
 /**
  * Gom báo cáo khảo sát theo cột. `photos` giữ đúng thứ tự backend trả về: bản có hiệu lực của một cột là bản
- * chưa bị từ chối nằm sau cùng (khớp `surveyFaultPoleIds`). Bản khác chưa quyết vẫn có thẻ riêng để Quản lý duyệt được.
+ * chưa bị từ chối nằm sau cùng (khớp `surveyFaultTargets`). Bản khác chưa quyết vẫn có thẻ riêng để Quản lý duyệt được.
  */
 export function buildSurveyReport(
   photos: PolePhotoItem[],

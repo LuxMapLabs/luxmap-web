@@ -6,14 +6,40 @@ import { WO_STATUS_LABELS_VN } from '../../../constants/enums'
 import type { FaultItem } from '../../../types/faults/faults'
 import type { WorkOrderItem } from '../../../types/workorders/orders'
 import type { SurveyPoleConflict } from '../../../utils/work-schedule/surveyPreview'
+import { checkScheduleModificationAllowed, getPhaseOverdueInfo } from '../../../utils/work-schedule/scheduleRules'
+
+/** Phần của phiếu đủ để biết trạng thái và hạn */
+type ConflictOrder = Pick<WorkOrderItem, 'work_order_id' | 'wo_status' | 'scheduled_date' | 'due_date' | 'created_at'>
+
+/** Phiếu đang giữ cột có hủy được không, cùng luật với nút Hủy lịch trong chi tiết sự vụ */
+function conflictOrderState(order: ConflictOrder | undefined): { canCancel: boolean; note?: string } {
+  if (!order?.wo_status) {
+    return { canCancel: false, note: 'Chưa tải được trạng thái phiếu này nên chưa thể hủy. Hãy đóng sự vụ rồi mở lại.' }
+  }
+  if (order.wo_status === 'done') {
+    return { canCancel: false, note: 'Phiếu đã có báo cáo nên không hủy được. Cần duyệt hoặc yêu cầu làm lại phiếu này.' }
+  }
+  const overdue = getPhaseOverdueInfo({
+    date: order.scheduled_date || order.created_at || undefined,
+    dueDate: order.due_date || undefined,
+    rawStatus: order.wo_status,
+  })
+  const { canModify } = checkScheduleModificationAllowed(undefined, undefined, false, order.wo_status, overdue.isOverdue)
+  if (order.wo_status === 'in_progress') {
+    return canModify
+      ? { canCancel: true, note: `Phiếu đã quá hạn ${overdue.overdueDays} ngày mà chưa có báo cáo.` }
+      : { canCancel: false, note: 'Kỹ sư đang thực hiện nên không hủy được. Cột này do phiếu đó xử lý.' }
+  }
+  return { canCancel: canModify, note: canModify ? undefined : 'Phiếu đã đóng, không cần hủy.' }
+}
 
 interface SurveyConflictModalProps {
   isOpen: boolean
   conflicts: SurveyPoleConflict[]
   /** Sự cố đang mở trên các tuyến khảo sát, để biết phiếu kia còn giữ cột nào khác */
   faults: FaultItem[]
-  /** Lịch đang có trên trang, để biết trạng thái phiếu kia (phiếu tháng khác có thể không có trong danh sách) */
-  workOrders: WorkOrderItem[]
+  /** Phiếu đang giữ cột và lịch đang có trên trang, để biết trạng thái phiếu kia; trùng mã thì lấy phần tử đầu */
+  workOrders: ConflictOrder[]
   freePoleIds: string[]
   isProcessing: boolean
   onClose: () => void
@@ -79,8 +105,8 @@ export const SurveyConflictModal: React.FC<SurveyConflictModalProps> = ({
         {/* Body */}
         <div className="p-5 overflow-y-auto flex-1 flex flex-col gap-3">
           <p className="text-xs text-slate-600 leading-relaxed">
-            Để đưa các cột dưới đây vào lịch kiểm tra mới, Quản lý cần{' '}
-            <strong>hủy hết các phiếu đang giữ cột</strong>.
+            Muốn đưa một cột vào lịch kiểm tra mới thì phải hủy hết các phiếu đang giữ cột đó. Chỉ hủy được phiếu{' '}
+            <strong>kỹ sư chưa bắt đầu</strong> hoặc <strong>đã quá hạn</strong>.
           </p>
 
           <div className="flex flex-col gap-2">
@@ -93,9 +119,9 @@ export const SurveyConflictModal: React.FC<SurveyConflictModalProps> = ({
                   {code(c.poleId)}
                 </span>
                 {c.workOrderIds.map((workOrderId) => {
-                  const status = workOrders.find((wo) => wo.work_order_id === workOrderId)?.wo_status
-                  // Backend chỉ cho hủy phiếu chưa có báo cáo (INVALID_STATE_TRANSITION)
-                  const isReported = status === 'done'
+                  const order = workOrders.find((wo) => wo.work_order_id === workOrderId)
+                  const status = order?.wo_status
+                  const { canCancel, note } = conflictOrderState(order)
                   const otherPoles = otherPolesOf(workOrderId, c.poleId)
                   return (
                     <div
@@ -107,17 +133,14 @@ export const SurveyConflictModal: React.FC<SurveyConflictModalProps> = ({
                           Đang ở phiếu <strong className="font-mono text-slate-900">{workOrderId}</strong>
                           {status ? ` · ${WO_STATUS_LABELS_VN[status] ?? status}` : ''}
                         </span>
-                        {isReported ? (
-                          <span>Phiếu đã có báo cáo nên không hủy được. Cần duyệt hoặc yêu cầu làm lại phiếu này.</span>
-                        ) : (
-                          otherPoles.length > 0 && (
-                            <span className="text-amber-800 font-semibold">
-                              Hủy là hủy cả phiếu, gồm cả cột {otherPoles.map((id) => code(id)).join(', ')}
-                            </span>
-                          )
+                        {note && <span>{note}</span>}
+                        {canCancel && otherPoles.length > 0 && (
+                          <span className="text-amber-800 font-semibold">
+                            Hủy là hủy cả phiếu, gồm cả cột {otherPoles.map((id) => code(id)).join(', ')}
+                          </span>
                         )}
                       </div>
-                      {!isReported && (
+                      {canCancel && (
                         <button
                           type="button"
                           disabled={isProcessing}

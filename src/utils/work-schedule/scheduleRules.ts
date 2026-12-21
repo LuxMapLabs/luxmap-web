@@ -1,12 +1,14 @@
 /**
  * Quy tắc nghiệp vụ kiểm tra quyền Chỉnh sửa hoặc Hủy lịch làm việc.
  * Quy định:
- * - Đồng bộ với Backend C# (WorkOrderRules.cs):
- *   Quản lý được phép Chỉnh sửa và Hủy lịch khi lệnh ở các trạng thái chưa hoàn tất (Open, Assigned, InProgress).
+ * - Quản lý được phép Chỉnh sửa và Hủy lịch khi kỹ sư chưa bắt đầu (Open, Assigned).
  * - Không cho phép Chỉnh sửa hoặc Hủy khi:
- *   1. Kỹ sư đã nộp báo cáo nghiệm thu (reported / Done) -> Quản lý phải duyệt hoặc yêu cầu làm lại.
- *   2. Giai đoạn hoặc toàn bộ sự vụ đã kết thúc/nghiệm thu (ended / Verified).
- *   3. Lệnh đã bị hủy trước đó (cancelled).
+ *   1. Kỹ sư đang thực hiện (InProgress) và chưa quá hạn. Web chặt hơn Backend (WorkOrderRules.cs vẫn cho phép):
+ *      đổi kỹ sư giữa chừng đưa phiếu về "Đã giao việc" và người đang làm không nộp được nữa.
+ *      Đã quá hạn thì vẫn gia hạn, đổi kỹ sư hoặc hủy được, để phiếu không bị kẹt.
+ *   2. Kỹ sư đã nộp báo cáo nghiệm thu (reported / Done) -> Quản lý phải duyệt hoặc yêu cầu làm lại.
+ *   3. Giai đoạn hoặc toàn bộ sự vụ đã kết thúc/nghiệm thu (ended / Verified).
+ *   4. Lệnh đã bị hủy trước đó (cancelled).
  */
 
 export type PhaseOverdueKind = 'none' | 'overdue'
@@ -169,6 +171,7 @@ export function checkScheduleModificationAllowed(
   phaseStatus?: string,
   isTerminated?: boolean,
   rawStatus?: string,
+  isOverdue: boolean = false,
   todayYmd: string = getLocalTodayYmd()
 ): ScheduleModificationCheck {
   const normRaw = String(rawStatus || '').toLowerCase()
@@ -186,6 +189,14 @@ export function checkScheduleModificationAllowed(
       canModify: false,
       reason:
         'Kỹ sư hiện trường đã nộp báo cáo nghiệm thu. Vui lòng Duyệt báo cáo hoặc Yêu cầu làm lại trước khi chỉnh sửa hoặc hủy lịch.',
+    }
+  }
+
+  if (normRaw === 'in_progress' && !isOverdue) {
+    return {
+      canModify: false,
+      reason:
+        'Kỹ sư đang thực hiện phiếu này nên không thể chỉnh sửa hoặc hủy lịch. Nếu quá hạn mà chưa có báo cáo, bạn có thể gia hạn, đổi kỹ sư hoặc hủy.',
     }
   }
 

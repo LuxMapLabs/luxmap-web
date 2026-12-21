@@ -24,6 +24,14 @@ export interface PoleRef {
   coord: LngLat
 }
 
+/** Dữ liệu gốc lúc Quản lý lưu bản tạm trong Xem GIS; gốc đổi thì bản tạm không còn dùng được. */
+export interface GpsDraftBase {
+  /** Hình tuyến đang lưu trên hệ thống lúc đó (rỗng nếu tuyến chưa có hình) */
+  line: LngLat[]
+  /** GPS kỹ sư gửi lúc đó */
+  poles: PoleRef[]
+}
+
 /** Cột báo cáo: GPS kỹ sư gửi và vị trí hiện tại (đã kéo hoặc chưa). */
 export interface ReportedPoleRef {
   id: string
@@ -70,6 +78,25 @@ export const distanceToLineM = (p: LngLat, line: LngLat[]): number => {
   }
   return best
 }
+
+const SAME_COORD_M = 0.01
+const isSameCoords = (a: LngLat[], b: LngLat[]): boolean =>
+  a.length === b.length && a.every((c, i) => calculateDistanceMeters(c, b[i]) < SAME_COORD_M)
+
+/** Kỹ sư đã gửi GPS khác với lúc lưu bản tạm (nộp lại sau yêu cầu làm lại). */
+export const isGpsReportChanged = (base: GpsDraftBase, reported: PoleRef[]): boolean =>
+  base.poles.length !== reported.length ||
+  base.poles.some((p) => {
+    const now = reported.find((r) => r.id === p.id)
+    return !now || !isSameCoords([p.coord], [now.coord])
+  })
+
+/**
+ * Hình tuyến trên hệ thống đã khác lúc lưu bản tạm (vừa duyệt phiếu khác cùng tuyến).
+ * Trùng với chính tuyến tạm thì không tính: lần Duyệt trước đã lưu được tuyến nhưng nghiệm thu lỗi.
+ */
+export const isStoredLineChanged = (base: GpsDraftBase, line: LngLat[], draftRoute?: GpsRouteNode[]): boolean =>
+  !isSameCoords(base.line, line) && !(draftRoute && isSameCoords(routeLine(draftRoute), line))
 
 /** Cột của tuyến khác trong bán kính này quanh tuyến hoặc quanh GPS kỹ sư gửi thì hiện và đưa vào kiểm tra khoảng cách. */
 export const NEIGHBOR_RADIUS_M = 50
@@ -251,14 +278,12 @@ const pathLength = (pts: LngLat[]): number =>
   pts.slice(1).reduce((sum, p, i) => sum + calculateDistanceMeters(pts[i], p), 0)
 
 /**
- * Làm gọn tuyến theo cột: bỏ mọi điểm uốn, nối các cột báo cáo theo đường ngắn nhất giữa hai đầu mút.
+ * Nối lại tuyến từ đầu: bỏ mọi điểm uốn, nối các cột báo cáo theo đường ngắn nhất giữa hai đầu mút.
  * Hai đầu mút là hai điểm xa nhau nhất trong các đỉnh hiện có (điểm uốn lẫn cột), đầu nào gần đầu tuyến cũ thì làm đầu:
  * tuyến vẽ đi lùi thường có đỉnh đầu / cuối đang lưu nằm giữa đường, giữ nguyên chúng thì tuyến gọn vẫn phải quay đầu.
  * Thứ tự cột: láng giềng gần nhất từ đầu mút, rồi gỡ chỗ cắt nhau bằng 2-opt (hai đầu cố định).
  */
-export const tidyRoute = (nodes: GpsRouteNode[]): GpsRouteNode[] => {
-  if (nodes.length < 3) return nodes
-
+const rejoinRoute = (nodes: GpsRouteNode[]): GpsRouteNode[] => {
   let ia = 0
   let ib = nodes.length - 1
   let farthest = -1
@@ -307,6 +332,43 @@ export const tidyRoute = (nodes: GpsRouteNode[]): GpsRouteNode[] => {
     }
   }
   return path
+}
+
+/** Cho tuyến đi qua từng cột đang cách tuyến quá `limitM`, cột xa nhất trước, tới khi mọi cột đều nằm trong mức đó. */
+const followPoles = (nodes: GpsRouteNode[], poles: PoleRef[], limitM: number): GpsRouteNode[] => {
+  let route = nodes
+  for (let i = 0; i < poles.length; i++) {
+    const line = routeLine(route)
+    const [farthest] = poles
+      .map((p) => ({ ...p, distM: distanceToLineM(p.coord, line) }))
+      .sort((a, b) => b.distM - a.distM)
+    if (farthest.distM <= limitM) break
+    // Cột có sẵn chỉ thành điểm uốn, không thành cột báo cáo
+    route = insertPoleNode(route, farthest.id, farthest.coord).map((n) => (n.poleId === farthest.id ? { coord: n.coord } : n))
+  }
+  return route
+}
+
+/** Khi nối lại tuyến từ đầu, cột khác của tuyến cách đường nối quá mức này thì tuyến phải đi qua cột đó. */
+const REJOIN_TOLERANCE_M = 10
+
+/**
+ * Làm gọn tuyến theo cột. Thường tuyến rối vì cột báo cáo bị kéo vượt qua đỉnh bên cạnh: gỡ các cột đó ra rồi đặt lại
+ * vào đúng chỗ dọc đường, giữ nguyên các điểm uốn. Nếu bản thân hình tuyến đã đi lùi thì nối lại từ đầu.
+ * Cả hai cách đều cho tuyến đi theo các cột có sẵn (`otherPoles`), để đoạn đường cong không bị nối tắt.
+ */
+export const tidyRoute = (nodes: GpsRouteNode[], otherPoles: PoleRef[] = []): GpsRouteNode[] => {
+  if (nodes.length < 3) return nodes
+  const bends = nodes.filter((n) => !n.poleId)
+  if (bends.length >= 2) {
+    const reseated = followPoles(
+      nodes.reduce((acc, n) => (n.poleId ? insertPoleNode(acc, n.poleId, n.coord) : acc), bends),
+      otherPoles,
+      ROUTE_CORRIDOR_M
+    )
+    if (!isTangledRoute(routeLine(reseated))) return reseated
+  }
+  return followPoles(rejoinRoute(nodes), otherPoles, REJOIN_TOLERANCE_M)
 }
 
 /** Chiều dài tuyến (mét), để báo cho Quản lý biết làm gọn rút ngắn bao nhiêu. */

@@ -13,7 +13,6 @@ import {
   getCommuneBboxInfo,
 } from '../utils/gis-map/mapUtils'
 import type { CommuneBbox } from '../types/admin/communes'
-import { escapeHtml } from '../utils/escapeHtml'
 import { calculateDistanceMeters } from '../utils/gis-map/routeUtils'
 import { ZoomIn, ZoomOut, Maximize2 } from 'lucide-react'
 
@@ -26,16 +25,17 @@ export interface SegmentPoleItem {
   id: string
   code?: string
   coord: [number, number]
+  /** Trạng thái đèn kỹ sư báo, quyết định màu ghim: `out` đỏ, `normal` xanh, khác là xám */
   status?: string
   atlas?: string
   /**
-   * `segment`: cột cũ của tuyến; `neighbor`: cột của tuyến khác ở gần. Hai loại này vẽ chấm to có nhãn mã cột.
-   * Bỏ trống: chấm nhỏ mặc định (cột có ghim).
+   * `segment`: cột có sẵn của tuyến; `neighbor`: cột của tuyến khác ở gần. Hai loại này vẽ chấm nhỏ,
+   * rê chuột hoặc phóng gần mới hiện mã cột. Bỏ trống: cột có ghim.
    */
   variant?: 'segment' | 'neighbor'
 }
 
-const poleFeature = (p: SegmentPoleItem) => ({
+const poleFeature = (p: SegmentPoleItem, isInvalid = false) => ({
   type: 'Feature' as const,
   geometry: { type: 'Point' as const, coordinates: p.coord },
   properties: {
@@ -44,6 +44,7 @@ const poleFeature = (p: SegmentPoleItem) => ({
     status: p.status || 'normal',
     atlas: p.atlas || '',
     variant: p.variant || '',
+    invalid: isInvalid,
   },
 })
 
@@ -60,7 +61,7 @@ export interface SegmentRouteMapProps {
   invalidPoleIds?: string[]
   /** Cột luôn hiện ghim có nhãn mã cột (kể cả khi không kéo được, ví dụ phiếu đã nghiệm thu) */
   labeledPoleIds?: string[]
-  /** Cột có cảnh báo (ghim màu vàng cam), không chặn lưu */
+  /** Cột có cảnh báo (ghim viền vàng), không chặn lưu */
   warningPoleIds?: string[]
   onPoleLocationChange?: (poleId: string, lng: number, lat: number) => void
   /**
@@ -76,7 +77,12 @@ export interface SegmentRouteMapProps {
   hideVertices?: boolean
 }
 
+const EXISTING_POLE_LAYER = 'segment-poles-existing'
+/** Phóng từ mức này thì mã các cột có sẵn tự hiện */
+const POLE_LABEL_MIN_ZOOM = 16.5
 const MIN_EDGE_FOR_MIDPOINT_M = 6
+/** Điểm uốn cách cột có sẵn dưới mức này thì vẽ như chấm cột, để cột không bị tay nắm che mất */
+const BEND_ON_POLE_M = 1.5
 const roundCoord = (v: number) => Math.round(v * 1000000) / 1000000
 
 // Coordinate validator (checks if longitude and latitude are in valid range)
@@ -99,8 +105,15 @@ const isMatchingPoleCoord = (pt: [number, number], poles: SegmentPoleItem[], thr
   return poles.some((p) => isValidCoord(p.coord) && Math.hypot(p.coord[0] - pt[0], p.coord[1] - pt[1]) < threshold)
 }
 
-// Mốc đỉnh của lộ trình: cột đèn vàng viền đen, mốc thường trắng viền xanh, đầu/cuối tô màu riêng
-const createVertexMarkerElement = (isStart: boolean, isEnd: boolean, isSingle: boolean, isPole: boolean) => {
+// Mốc đỉnh của lộ trình: cột đèn vàng viền đen, mốc thường trắng viền xanh, đầu/cuối tô màu riêng.
+// Đang sửa tuyến mà điểm uốn nằm đúng cột có sẵn (isOnPole) thì vẽ nhỏ, cùng màu với chấm cột.
+const createVertexMarkerElement = (
+  isStart: boolean,
+  isEnd: boolean,
+  isSingle: boolean,
+  isPole: boolean,
+  isOnPole = false
+) => {
   const el = document.createElement('div')
   el.className = 'segment-vertex-handle'
   el.style.width = '22px'
@@ -112,18 +125,21 @@ const createVertexMarkerElement = (isStart: boolean, isEnd: boolean, isSingle: b
   el.style.pointerEvents = 'auto'
   el.style.zIndex = isPole ? '20' : '30'
 
-  const ringColor = isPole ? '#0f172a' : isSingle || isStart ? '#10b981' : isEnd ? '#f43f5e' : '#0284c7'
-  const coreColor = isPole ? '#fde047' : isSingle || isStart ? '#10b981' : isEnd ? '#f43f5e' : '#ffffff'
+  const isSmall = isOnPole && !isStart && !isEnd && !isSingle
+  const size = isSmall ? 7 : 13
+  const ringColor = isPole || isSmall ? '#0f172a' : isSingle || isStart ? '#10b981' : isEnd ? '#f43f5e' : '#0284c7'
+  const coreColor = isPole ? '#fde047' : isSmall ? '#2dd4bf' : isSingle || isStart ? '#10b981' : isEnd ? '#f43f5e' : '#ffffff'
   const shadow = isPole ? '0 1px 6px rgba(0,0,0,0.65)' : '0 2px 8px rgba(2, 132, 199, 0.7)'
 
   el.innerHTML = `
     <div class="vertex-dot" style="
       pointer-events: none;
-      width: 13px;
-      height: 13px;
+      box-sizing: content-box;
+      width: ${size}px;
+      height: ${size}px;
       border-radius: 50%;
       background: ${coreColor};
-      border: 2.5px solid ${ringColor};
+      border: ${isSmall ? 1 : 2.5}px solid ${ringColor};
       box-shadow: ${shadow};
     "></div>
   `
@@ -202,36 +218,57 @@ const createMidpointElement = () => {
   return el
 }
 
-type PinTone = 'invalid' | 'warning' | 'editable' | 'readonly'
+/** Vị trí cột: lỗi (chặn lưu), cần xem lại, hoặc bình thường. Chỉ đổi viền ghim, không đổi màu trạng thái đèn. */
+type PinIssue = 'invalid' | 'warning' | 'none'
 
-const PIN_COLORS: Record<PinTone, { badge: string; dot: string; border: string }> = {
-  invalid: { badge: '#e11d48', dot: '#fb7185', border: '#881337' },
-  warning: { badge: '#d97706', dot: '#fde047', border: '#78350f' },
-  editable: { badge: '#7c3aed', dot: '#fde047', border: '#4c1d95' },
-  readonly: { badge: '#334155', dot: '#e2e8f0', border: '#1e293b' },
+interface PinLook {
+  /** Trạng thái đèn kỹ sư báo */
+  status?: string
+  issue: PinIssue
+  isEditable: boolean
 }
 
-const pinTone = (isInvalid: boolean, isWarning: boolean, isEditable: boolean): PinTone =>
-  isInvalid ? 'invalid' : isWarning ? 'warning' : isEditable ? 'editable' : 'readonly'
+const LAMP_COLORS: Record<string, string> = { out: '#dc2626', normal: '#16a34a' }
+const LAMP_COLOR_UNKNOWN = '#64748b'
+const ISSUE_BORDERS: Record<PinIssue, string> = { invalid: '#f97316', warning: '#fde047', none: '#ffffff' }
+
+const samePinLook = (a: PinLook, b: PinLook) =>
+  a.status === b.status && a.issue === b.issue && a.isEditable === b.isEditable
 
 const poleMarkerTitle = (label: string, isEditable: boolean) =>
   isEditable ? `Cột ${label} — Giữ chuột và kéo để chỉnh vị trí, tuyến đi theo cột` : `Cột ${label}`
 
+// Tô lại ghim theo trạng thái đèn, lỗi vị trí và quyền kéo; dùng cả khi tạo mới lẫn khi cập nhật
+const applyPinLook = (el: HTMLElement, label: string, { status, issue, isEditable }: PinLook) => {
+  const lampColor = LAMP_COLORS[status ?? ''] ?? LAMP_COLOR_UNKNOWN
+  el.style.zIndex = isEditable ? '48' : '44'
+  el.style.cursor = isEditable ? 'grab' : 'default'
+  el.title = poleMarkerTitle(label, isEditable)
+  const badge = el.querySelector<HTMLElement>('.draggable-pole-badge')
+  const arrow = el.querySelector<HTMLElement>('.draggable-pole-arrow')
+  const dot = el.querySelector<HTMLElement>('.draggable-pole-dot')
+  const text = el.querySelector<HTMLElement>('.draggable-pole-text')
+  if (badge) {
+    badge.style.background = lampColor
+    badge.style.border = `${issue === 'none' ? 1.5 : 3}px solid ${ISSUE_BORDERS[issue]}`
+  }
+  if (arrow) arrow.style.borderTopColor = issue === 'none' ? lampColor : ISSUE_BORDERS[issue]
+  if (dot) {
+    dot.style.background = lampColor
+    dot.style.borderColor = ISSUE_BORDERS[issue]
+  }
+  if (text) text.textContent = `${issue === 'invalid' ? '⚠ ' : ''}${isEditable ? '✥ ' : ''}${label}`
+}
+
 // Ghim cột đèn: kéo thả để tinh chỉnh vị trí trên ảnh vệ tinh, hoặc chỉ hiện nhãn khi không sửa được
-const createDraggablePoleMarkerElement = (label: string, tone: PinTone, isEditable: boolean) => {
+const createDraggablePoleMarkerElement = (label: string, look: PinLook) => {
   const el = document.createElement('div')
   el.className = 'segment-draggable-pole-pin'
   el.style.display = 'flex'
   el.style.flexDirection = 'column'
   el.style.alignItems = 'center'
   el.style.pointerEvents = 'auto'
-  el.style.zIndex = isEditable ? '48' : '44'
   el.style.userSelect = 'none'
-  el.style.cursor = isEditable ? 'grab' : 'default'
-  el.title = poleMarkerTitle(label, isEditable)
-
-  const { badge: badgeBg, dot: dotBg, border: dotBorder } = PIN_COLORS[tone]
-  const badgePrefix = isEditable ? '✥ ' : ''
 
   el.innerHTML = `
     <div class="draggable-pole-badge" style="
@@ -239,37 +276,35 @@ const createDraggablePoleMarkerElement = (label: string, tone: PinTone, isEditab
       align-items: center;
       gap: 4px;
       padding: 2.5px 7px;
-      background: ${badgeBg};
       color: #ffffff;
       font-size: 10px;
       font-weight: 800;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       border-radius: 6px;
-      border: 1.5px solid #ffffff;
       box-shadow: 0 3px 8px rgba(0,0,0,0.45);
       white-space: nowrap;
       transform: translateY(-2px);
     ">
-      <span class="draggable-pole-text">${badgePrefix}${escapeHtml(label)}</span>
+      <span class="draggable-pole-text"></span>
     </div>
     <div class="draggable-pole-arrow" style="
       width: 0;
       height: 0;
       border-left: 4px solid transparent;
       border-right: 4px solid transparent;
-      border-top: 5px solid ${badgeBg};
+      border-top: 5px solid transparent;
       margin-top: -2px;
     "></div>
     <div class="draggable-pole-dot" style="
       width: 14px;
       height: 14px;
       border-radius: 50%;
-      background: ${dotBg};
-      border: 2.5px solid ${dotBorder};
-      box-shadow: 0 0 0 2px rgba(255,255,255,0.85), 0 2px 6px rgba(0,0,0,0.5);
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.5);
       margin-top: -1px;
     "></div>
   `
+  applyPinLook(el, label, look)
   return el
 }
 
@@ -324,8 +359,7 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
       string,
       {
         marker: maplibregl.Marker
-        tone: PinTone
-        isEditable: boolean
+        look: PinLook
       }
     >
   >(new Map())
@@ -446,7 +480,11 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
           idx === 0,
           idx === coords.length - 1,
           validCount === 1,
-          !isEditing && isMatchingPoleCoord(pt, polesRef.current)
+          !isEditing && isMatchingPoleCoord(pt, polesRef.current),
+          isEditing &&
+            polesRef.current.some(
+              (p) => p.variant === 'segment' && isValidCoord(p.coord) && calculateDistanceMeters(p.coord, pt) < BEND_ON_POLE_M
+            )
         )
         const marker = new maplibregl.Marker({ element: el, anchor: 'center', draggable: isEditing })
           .setLngLat(pt)
@@ -469,6 +507,7 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
             const ll = marker.getLngLat()
             routeEditRef.current.onMoveVertex?.(idx, [roundCoord(ll.lng), roundCoord(ll.lat)])
           })
+          // Chặn lan ra bản đồ: nhấp đúp điểm uốn là xoá, nhấp đúp chỗ khác là phóng to
           el.addEventListener('dblclick', (e) => {
             e.preventDefault()
             e.stopPropagation()
@@ -673,34 +712,33 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
       // Cột đèn
       map.addSource('segment-poles', {
         type: 'geojson',
-        data: { type: 'FeatureCollection', features: validPoles.map(poleFeature) },
+        data: { type: 'FeatureCollection', features: validPoles.map((p) => poleFeature(p)) },
       })
-      // Cột cũ của tuyến / cột tuyến khác: vòng tròn rỗng to hơn chấm ghim (14 px) và chấm mờ điểm uốn (18 px),
-      // nên vẫn thấy viền vòng khi nằm dưới các mốc đó. Biểu thức theo zoom phải nằm ngoài cùng (luật của MapLibre).
-      const RING_FILTER = ['in', ['get', 'variant'], ['literal', ['segment', 'neighbor']]] as maplibregl.FilterSpecification
+      // Cột có sẵn của tuyến / cột tuyến khác: chấm nhỏ; cột có lỗi vị trí to hơn và viền cam.
+      // Biểu thức theo zoom phải nằm ngoài cùng (luật của MapLibre).
+      const EXISTING_FILTER = [
+        'in',
+        ['get', 'variant'],
+        ['literal', ['segment', 'neighbor']],
+      ] as maplibregl.FilterSpecification
       map.addLayer({
-        id: 'segment-poles-ring-halo',
+        id: EXISTING_POLE_LAYER,
         type: 'circle',
         source: 'segment-poles',
-        filter: RING_FILTER,
+        filter: EXISTING_FILTER,
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 9, 17, 12, 19, 13],
-          'circle-opacity': 0,
-          'circle-stroke-width': 1.5,
-          'circle-stroke-color': '#0f172a',
-        },
-      })
-      map.addLayer({
-        id: 'segment-poles-ring',
-        type: 'circle',
-        source: 'segment-poles',
-        filter: RING_FILTER,
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 6, 17, 9, 19, 10],
+          'circle-radius': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            13,
+            ['case', ['get', 'invalid'], 4, 2.5],
+            17,
+            ['case', ['get', 'invalid'], 6, 4],
+          ],
           'circle-color': ['match', ['get', 'variant'], 'neighbor', '#e2e8f0', '#2dd4bf'],
-          'circle-opacity': 0.3,
-          'circle-stroke-width': 3,
-          'circle-stroke-color': ['match', ['get', 'variant'], 'neighbor', '#e2e8f0', '#14b8a6'],
+          'circle-stroke-width': ['case', ['get', 'invalid'], 3, 1],
+          'circle-stroke-color': ['case', ['get', 'invalid'], ISSUE_BORDERS.invalid, '#0f172a'],
         },
       })
       // Chấm nhỏ dưới ghim cột (cột không có variant)
@@ -708,7 +746,7 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
         id: 'segment-poles-core',
         type: 'circle',
         source: 'segment-poles',
-        filter: ['!', RING_FILTER] as maplibregl.FilterSpecification,
+        filter: ['!', EXISTING_FILTER] as maplibregl.FilterSpecification,
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2, 16, 3],
           'circle-color': '#fde047',
@@ -717,31 +755,45 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
           'circle-opacity': 0.9,
         },
       })
+      // Mã cột có sẵn: tự hiện khi phóng thật gần, còn lại rê chuột vào cột nào thì hiện cột đó
+      const labelLayout = {
+        'text-field': ['get', 'code'] as maplibregl.ExpressionSpecification,
+        'text-font': ['Noto Sans Regular'],
+        'text-size': 11,
+        'text-anchor': 'top' as const,
+        'text-offset': [0, 0.8] as [number, number],
+      }
+      const labelPaint = {
+        'text-color': ['match', ['get', 'variant'], 'neighbor', '#e2e8f0', '#5eead4'] as maplibregl.ExpressionSpecification,
+        'text-halo-color': '#0f172a',
+        'text-halo-width': 1.5,
+      }
+      const hoverFilter = (id: string) => ['==', ['get', 'id'], id] as maplibregl.FilterSpecification
       map.addLayer({
         id: 'segment-poles-label',
         type: 'symbol',
         source: 'segment-poles',
-        minzoom: 16,
-        filter: RING_FILTER,
-        layout: {
-          'text-field': ['get', 'code'],
-          'text-font': ['Noto Sans Regular'],
-          'text-size': 11,
-          'text-anchor': 'top',
-          'text-offset': [0, 1.3],
-          'text-allow-overlap': true,
-        },
-        paint: {
-          'text-color': ['match', ['get', 'variant'], 'neighbor', '#e2e8f0', '#5eead4'],
-          'text-halo-color': '#0f172a',
-          'text-halo-width': 1.5,
-        },
+        minzoom: POLE_LABEL_MIN_ZOOM,
+        filter: EXISTING_FILTER,
+        layout: labelLayout,
+        paint: labelPaint,
       })
+      map.addLayer({
+        id: 'segment-poles-label-hover',
+        type: 'symbol',
+        source: 'segment-poles',
+        filter: hoverFilter(''),
+        layout: { ...labelLayout, 'text-allow-overlap': true, 'text-ignore-placement': true },
+        paint: labelPaint,
+      })
+      map.on('mousemove', EXISTING_POLE_LAYER, (e) =>
+        map.setFilter('segment-poles-label-hover', hoverFilter(String(e.features?.[0]?.properties?.id ?? '')))
+      )
+      map.on('mouseleave', EXISTING_POLE_LAYER, () => map.setFilter('segment-poles-label-hover', hoverFilter('')))
 
       loadedRef.current = true
       renderRoute(route)
       syncEditableMarkers(polesRef.current, editablePoleIds, invalidPoleIds, labeledPoleIds, warningPoleIds)
-      if (routeEditRef.current.onMoveVertex) map.doubleClickZoom.disable()
 
       const b = getBounds()
       if (b) map.fitBounds(b, ROUTE_FIT_SMOOTH)
@@ -794,10 +846,13 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
 
       const validPoles = currentPoles.filter((p) => isValidCoord(p.coord))
       const polesSource = map.getSource('segment-poles') as maplibregl.GeoJSONSource | undefined
-      polesSource?.setData({ type: 'FeatureCollection', features: validPoles.map(poleFeature) })
+      const invalidSet = new Set(invalidIds)
+      polesSource?.setData({
+        type: 'FeatureCollection',
+        features: validPoles.map((p) => poleFeature(p, invalidSet.has(p.id))),
+      })
 
       const editableSet = new Set(editableIds)
-      const invalidSet = new Set(invalidIds)
       const labeledSet = new Set(labeledIds)
       const warningSet = new Set(warningIds)
 
@@ -814,7 +869,11 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
 
       activePinPoles.forEach((p) => {
         const isEditable = editableSet.has(p.id)
-        const tone = pinTone(invalidSet.has(p.id), warningSet.has(p.id), isEditable)
+        const look: PinLook = {
+          status: p.status,
+          issue: invalidSet.has(p.id) ? 'invalid' : warningSet.has(p.id) ? 'warning' : 'none',
+          isEditable,
+        }
         const label = p.code || p.id
         const currentEntry = draggablePoleMarkersRef.current.get(p.id)
 
@@ -822,32 +881,15 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
           if (draggingPoleIdRef.current !== p.id) {
             currentEntry.marker.setLngLat(p.coord)
           }
-          if (currentEntry.isEditable !== isEditable) {
+          if (currentEntry.look.isEditable !== isEditable) {
             currentEntry.marker.setDraggable(isEditable)
           }
-          if (currentEntry.tone !== tone || currentEntry.isEditable !== isEditable) {
-            const el = currentEntry.marker.getElement()
-            el.style.zIndex = isEditable ? '48' : '44'
-            el.style.cursor = isEditable ? 'grab' : 'default'
-            el.title = poleMarkerTitle(label, isEditable)
-
-            const colors = PIN_COLORS[tone]
-            const badge = el.querySelector('.draggable-pole-badge') as HTMLElement | null
-            const textSpan = el.querySelector('.draggable-pole-text') as HTMLElement | null
-            const arrow = el.querySelector('.draggable-pole-arrow') as HTMLElement | null
-            const dot = el.querySelector('.draggable-pole-dot') as HTMLElement | null
-            if (badge) badge.style.background = colors.badge
-            if (arrow) arrow.style.borderTopColor = colors.badge
-            if (textSpan) textSpan.textContent = `${isEditable ? '✥ ' : ''}${label}`
-            if (dot) {
-              dot.style.background = colors.dot
-              dot.style.borderColor = colors.border
-            }
-            currentEntry.tone = tone
-            currentEntry.isEditable = isEditable
+          if (!samePinLook(currentEntry.look, look)) {
+            applyPinLook(currentEntry.marker.getElement(), label, look)
+            currentEntry.look = look
           }
         } else {
-          const el = createDraggablePoleMarkerElement(label, tone, isEditable)
+          const el = createDraggablePoleMarkerElement(label, look)
           const marker = new maplibregl.Marker({
             element: el,
             draggable: isEditable,
@@ -881,7 +923,7 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
             renderRoute(currentCoordsRef.current)
           })
 
-          draggablePoleMarkersRef.current.set(p.id, { marker, tone, isEditable })
+          draggablePoleMarkersRef.current.set(p.id, { marker, look })
         }
       })
     },
@@ -897,10 +939,7 @@ export const SegmentRouteMap: React.FC<SegmentRouteMapProps> = ({
   const isEditingRoute = Boolean(onMoveVertex)
   const lockedKey = (lockedVertexIndices ?? []).join(',')
   useEffect(() => {
-    const map = mapRef.current
-    if (!map || !loadedRef.current) return
-    if (isEditingRoute) map.doubleClickZoom.disable()
-    else map.doubleClickZoom.enable()
+    if (!mapRef.current || !loadedRef.current) return
     if (!draggingPoleIdRef.current && !draggingHandleRef.current) {
       rebuildVertexHandles(currentCoordsRef.current)
     }

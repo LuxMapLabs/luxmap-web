@@ -11,7 +11,8 @@ import {
 } from '../../feature/work-schedule/workScheduleSlice'
 import { CaseDetailModal } from '../../pages/work-schedule/components/CaseDetailModal'
 import type { FaultItem } from '../../types/faults/faults'
-import type { PolePhotoItem, WorkOrderPole } from '../../types/workorders/orders'
+import type { PolePhotoItem, WorkOrderPole, WorkOrderDetail } from '../../types/workorders/orders'
+import type { WorkOrderStatus } from '../../types/common/enums'
 
 vi.mock('../../hooks/assets/usePoleCode', () => ({ usePoleCode: () => (id?: string | null) => id ?? '' }))
 
@@ -28,7 +29,7 @@ const phase = (patch: Partial<SchedulePhase>): SchedulePhase => ({
   ...patch,
 })
 
-const renderCase = (phases: SchedulePhase[], photoPatch: Partial<PolePhotoItem> = {}) => {
+const renderCase = (phases: SchedulePhase[], photoPatch: Partial<PolePhotoItem> = {}, conflictStatus: WorkOrderStatus = 'assigned') => {
   const store = configureStore({
     reducer: rootReducer,
     middleware: (getDefault) => getDefault({ serializableCheck: false, immutableCheck: false }),
@@ -66,6 +67,8 @@ const renderCase = (phases: SchedulePhase[], photoPatch: Partial<PolePhotoItem> 
         polePhotos: [{ photo_id: 'PPH-1', pole_id: 'LB-003', cv_state: 'off', final_cv_state: 'off', ...photoPatch } as PolePhotoItem],
         evidence: [],
         conflictFaults: [{ pole_id: 'LB-003', work_order_id: 'WO-0036', fault_status: 'confirmed', fault_type: 'lamp_out' } as FaultItem],
+        // Phiếu tháng khác: không có trong danh sách lịch, chỉ có ở đây
+        conflictOrders: [{ work_order_id: 'WO-0036', wo_status: conflictStatus } as WorkOrderDetail],
         assets: [],
         assetsFailed: false,
       })
@@ -108,6 +111,13 @@ describe('Cột khảo sát đang ở phiếu khác, trong popup chi tiết lị
 
     fireEvent.click(screen.getByRole('button', { name: /Đang trùng phiếu/ }))
     expect(screen.getByRole('button', { name: 'Hủy phiếu WO-0036' })).toBeInTheDocument()
+  })
+
+  it('phiếu giữ cột đang thực hiện: popup trùng phiếu không cho hủy', () => {
+    renderCase([phase(verified)], {}, 'in_progress')
+    fireEvent.click(screen.getByRole('button', { name: /Đang trùng phiếu/ }))
+    expect(screen.queryByRole('button', { name: 'Hủy phiếu WO-0036' })).toBeNull()
+    expect(screen.getByText(/Kỹ sư đang thực hiện nên không hủy được/)).toBeInTheDocument()
   })
 
   it('đã tạo lịch tiếp theo: không coi phiếu của chính sự vụ là phiếu khác', () => {
