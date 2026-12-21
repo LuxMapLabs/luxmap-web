@@ -125,10 +125,6 @@ export const citizenReportsSlice = createSlice({
       state.total = action.payload.total
       state.page = action.payload.page
       state.pageSize = action.payload.pageSize
-      // Nếu đang xem tab pending, cập nhật pendingCount
-      if (state.statusFilter.length === 1 && state.statusFilter[0] === 'pending') {
-        state.pendingCount = action.payload.total
-      }
     },
     fetchReportsFailure: (state, action: PayloadAction<string>) => {
       state.isFetchingList = false
