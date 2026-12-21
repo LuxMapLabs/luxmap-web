@@ -101,6 +101,7 @@ export const CitizenReviewFilters: React.FC<CitizenReviewFiltersProps> = ({
                 value: '',
                 label: 'Tất cả trạng thái',
                 subLabel: 'Toàn bộ phản ánh từ người dân',
+                icon: <ListFilter className={ICON_CLASS} />,
               },
               {
                 value: 'pending',
