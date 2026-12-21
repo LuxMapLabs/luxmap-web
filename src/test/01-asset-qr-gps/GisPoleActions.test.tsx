@@ -32,7 +32,6 @@ import rootReducer from '../../redux/rootReducer'
 import { loginSuccess } from '../../feature/auth/authSlice'
 import { fetchSegmentPanelSuccess, fetchPoleDetailSuccess } from '../../feature/map/mapSlice'
 import {
-  retireFixtureRequest,
   createFixtureRequest,
   updateFixtureRequest,
   updatePoleRequest,
@@ -138,18 +137,17 @@ const setup = (
   return { dispatched, props, store }
 }
 
-describe('Panel cột trên Bản đồ GIS: sửa cột và tháo bộ đèn', () => {
-  it('Quản lý thấy đúng một nút sửa cột (không còn nút dời riêng) và một nút tháo cho từng bộ đèn', () => {
+describe('Panel cột trên Bản đồ GIS: sửa cột và bộ đèn', () => {
+  it('Quản lý thấy đúng một nút sửa cột, mỗi bộ đèn một nút sửa và không có nút tháo', () => {
     setup('manager')
     expect(screen.getAllByRole('button', { name: /Sửa cột/ })).toHaveLength(1)
     expect(screen.queryByRole('button', { name: /Dời vị trí cột/ })).not.toBeInTheDocument()
-    const retire = screen.getAllByRole('button', { name: /Tháo bộ đèn/ })
-    expect(retire).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: 'Sửa' })).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: /Tháo/ })).not.toBeInTheDocument()
     expect(screen.getByText('LC-0001')).toBeInTheDocument()
     expect(screen.getByText('LC-0002')).toBeInTheDocument()
-    // "Bóng" ở đây là bộ đèn; mỗi dòng ghi cả số bóng trong bộ
-    const row = screen.getByText('LC-0001').parentElement as HTMLElement
-    expect(row.textContent).toMatch(/60 W \(1 bóng\)/)
+    // Cột có hai bộ đèn (dữ liệu cũ) thì ghi công suất để phân biệt
+    expect(screen.getByText('60 W')).toBeInTheDocument()
   })
 
   it('hiện ghi chú hiện trường lưu từ form sửa cột', () => {
@@ -162,30 +160,6 @@ describe('Panel cột trên Bản đồ GIS: sửa cột và tháo bộ đèn', 
     expect(screen.queryByText('Thao tác')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Sửa cột/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Tháo bộ đèn/ })).not.toBeInTheDocument()
-  })
-
-  it('tháo bộ đèn thứ hai: hỏi lại bằng form tháo dỡ, xác nhận thì gửi kèm mã cột để tải lại bản đồ', () => {
-    const { dispatched } = setup('manager')
-    fireEvent.click(screen.getAllByRole('button', { name: /Tháo bộ đèn/ })[1])
-
-    expect(screen.getByText('Tháo Dỡ Bộ Đèn')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Xác nhận tháo dỡ/ }))
-
-    const sent = dispatched.filter((a) => a.type === retireFixtureRequest.type) as ReturnType<
-      typeof retireFixtureRequest
-    >[]
-    expect(sent).toHaveLength(1)
-    expect(sent[0].payload.fixtureId).toBe('FIX-0002')
-    expect(sent[0].payload.poleId).toBe('POLE-0061')
-    expect(sent[0].payload.data.removed_date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    expect(screen.queryByText('Tháo Dỡ Bộ Đèn')).not.toBeInTheDocument()
-  })
-
-  it('huỷ form tháo dỡ thì không gửi gì', () => {
-    const { dispatched } = setup('manager')
-    fireEvent.click(screen.getAllByRole('button', { name: /Tháo bộ đèn/ })[0])
-    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }))
-    expect(dispatched.some((a) => a.type === retireFixtureRequest.type)).toBe(false)
   })
 })
 
@@ -219,7 +193,7 @@ describe('Mở khung tuyến từ khung cột / mạch điện', () => {
 })
 
 describe('Khung cột trên Bản đồ GIS: sửa thông tin cột và gắn bộ đèn', () => {
-  it('cột đang có bộ đèn (một hay hai bộ): không có nút gắn, phải tháo bộ cũ trước', () => {
+  it('cột đang có bộ đèn (một hay hai bộ): không có nút gắn', () => {
     setup('manager')
     expect(screen.queryByRole('button', { name: /Gắn/ })).not.toBeInTheDocument()
     cleanup()
@@ -288,9 +262,9 @@ describe('Khung cột trên Bản đồ GIS: sửa thông tin cột và gắn b�
     expect(screen.getByRole('button', { name: /Lưu thay đổi/ })).toBeEnabled()
   })
 
-  it('bộ đèn có ghi chú: hiện dưới dòng bộ đèn và điền sẵn vào form sửa', () => {
+  it('bộ đèn có ghi chú: không hiện trên thẻ, vẫn điền sẵn vào form sửa', () => {
     setup('manager', {}, { ...DETAIL, fixtures: [{ ...DETAIL.fixtures![0], note: 'thực tế chỉ thay 1 bóng' }] })
-    expect(screen.getByText('Ghi chú: thực tế chỉ thay 1 bóng')).toBeInTheDocument()
+    expect(screen.queryByText(/thực tế chỉ thay 1 bóng/)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /^Sửa$/ }))
     expect((screen.getByLabelText('Ghi chú') as HTMLTextAreaElement).value).toBe('thực tế chỉ thay 1 bóng')
   })
@@ -642,13 +616,27 @@ describe('Tên cột và điều hướng theo tuyến', () => {
     expect(props.setSelectedSegmentId).toHaveBeenCalledWith('SEG-001')
   })
 
-  it('hiện nguồn CV khi có; lịch sử sự cố ở dưới Thao tác', () => {
+  it('hiện nguồn CV khi có; lịch sử sự cố ở dưới thẻ Bộ đèn', () => {
     setup('manager', {}, { ...DETAIL, current_status: { fixture_status: 'normal', source_channel: 'cv' } })
     expect(screen.getByText(/Trạng thái theo:/)).toHaveTextContent('AI/CV')
     const specs = screen.getByText('Thông số kỹ thuật')
-    const actions = screen.getByText('Thao tác')
+    const actions = screen.getByText('Bộ đèn')
     const faultHistory = screen.getByText('Lịch sử sự cố')
     expect(specs.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(actions.compareDocumentPosition(faultHistory) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+describe('Khung cột trên Bản đồ GIS: popup chi tiết bộ đèn', () => {
+  it('bấm thẻ bộ đèn thì mở popup chi tiết, Cấp giám sát chỉ xem được', () => {
+    setup('superior', {}, { ...DETAIL, fixtures: [{ ...DETAIL.fixtures![0], note: 'ghi chú của đèn' }] })
+    expect(screen.queryByText('ghi chú của đèn')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Xem chi tiết/ }))
+    expect(screen.getByText('ghi chú của đèn')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Sửa thông tin/ })).not.toBeInTheDocument()
+    // Khung cột cũng có nút "Đóng"; nút của popup nằm sau cùng
+    const closeButtons = screen.getAllByRole('button', { name: 'Đóng' })
+    fireEvent.click(closeButtons[closeButtons.length - 1])
+    expect(screen.queryByText('ghi chú của đèn')).not.toBeInTheDocument()
   })
 })
