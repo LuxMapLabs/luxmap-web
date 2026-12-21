@@ -45,6 +45,15 @@ vi.mock('../../utils/citizen-report/photoExif', async (importOriginal) => ({
   }),
 }))
 
+/** Đính một ảnh qua ô chọn tệp ẩn; ảnh là bắt buộc để nút gửi mở khoá. */
+async function attachPhoto(container: HTMLElement) {
+  const photo = new File(['jpeg'], 'den-tat.jpg', { type: 'image/jpeg' })
+  const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
+  fireEvent.change(fileInput, { target: { files: [photo] } })
+  await waitFor(() => expect(screen.getByText('1/3 ảnh')).toBeInTheDocument())
+  return photo
+}
+
 describe('CitizenReportPage End-to-End Test Suite (TASK-CITIZEN-QR-END-TO-END)', () => {
   const mockPublicQr: PublicQrInfo = {
     segment_name: 'Đường Tỉnh Lộ 8 (Đoạn Cầu Tân Quy)',
@@ -337,13 +346,14 @@ describe('CitizenReportPage End-to-End Test Suite (TASK-CITIZEN-QR-END-TO-END)',
       expect(tiltButton).toHaveClass('border-[#1f3864]')
     })
 
-    it('nhập form hợp lệ và gửi phản ánh thành công, dispatch đúng action submitReportRequest', () => {
+    it('nhập form hợp lệ và gửi phản ánh thành công, dispatch đúng action submitReportRequest', async () => {
       const store = createTestStore({
         autoResolvePole: mockPublicQr,
       })
       const dispatchSpy = vi.spyOn(store, 'dispatch')
 
-      renderWithProviders(<CitizenReportPage />, { store })
+      const { container } = renderWithProviders(<CitizenReportPage />, { store })
+      await attachPhoto(container)
 
       const descInput = screen.getByPlaceholderText(/Ví dụ: Đèn bị tắt từ hôm qua/i)
       fireEvent.change(descInput, {
@@ -379,10 +389,7 @@ describe('CitizenReportPage End-to-End Test Suite (TASK-CITIZEN-QR-END-TO-END)',
 
       const { container } = renderWithProviders(<CitizenReportPage />, { store })
 
-      const photo = new File(['jpeg'], 'den-tat.jpg', { type: 'image/jpeg' })
-      const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
-      fireEvent.change(fileInput, { target: { files: [photo] } })
-      await waitFor(() => expect(screen.getByText('1/3 ảnh')).toBeInTheDocument())
+      const photo = await attachPhoto(container)
 
       fireEvent.change(screen.getByPlaceholderText(/Ví dụ: Đèn bị tắt từ hôm qua/i), {
         target: { value: 'Đèn tắt từ tối qua, đường rất tối.' },
@@ -433,30 +440,65 @@ describe('CitizenReportPage End-to-End Test Suite (TASK-CITIZEN-QR-END-TO-END)',
       expect(disabledBtn).toBeDisabled()
     })
 
-    it('chặn gửi khi mô tả sự cố dưới 5 ký tự và hiển thị lỗi cụ thể', () => {
-      renderWithProviders(<CitizenReportPage />, {
+    it('khóa nút gửi khi chưa có ảnh và mở lại khi đã đính ảnh', async () => {
+      const { container } = renderWithProviders(<CitizenReportPage />, {
         store: createTestStore({
           autoResolvePole: mockPublicQr,
         }),
       })
 
-      const descInput = screen.getByPlaceholderText(/Ví dụ: Đèn bị tắt từ hôm qua/i)
-      fireEvent.change(descInput, { target: { value: 'Đèn' } })
+      expect(screen.getByRole('button', { name: /^Gửi phản ánh$/i })).toBeDisabled()
+      expect(screen.getByText(/Cần ít nhất 1 ảnh để gửi/i)).toBeInTheDocument()
 
-      const submitBtn = screen.getByRole('button', { name: /^Gửi phản ánh$/i })
-      fireEvent.click(submitBtn)
+      await attachPhoto(container)
 
-      expect(
-        screen.getByText('Vui lòng nhập mô tả sự cố cụ thể hơn (tối thiểu 5 ký tự).')
-      ).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /^Gửi phản ánh$/i })).toBeEnabled()
     })
 
-    it('chặn gửi khi số điện thoại không hợp lệ', () => {
-      renderWithProviders(<CitizenReportPage />, {
+    it('gửi được khi bỏ trống mô tả, chỉ cần ảnh', async () => {
+      const store = createTestStore({
+        autoResolvePole: mockPublicQr,
+      })
+      const dispatchSpy = vi.spyOn(store, 'dispatch')
+      const { container } = renderWithProviders(<CitizenReportPage />, { store })
+      const photo = await attachPhoto(container)
+
+      fireEvent.click(screen.getByRole('button', { name: /^Gửi phản ánh$/i }))
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: submitReportRequest.type,
+          payload: expect.objectContaining({ kind: 'lamp_out', description: '', photos: [photo] }),
+        })
+      )
+    })
+
+    it('bỏ trống mô tả nhưng có liên hệ: mô tả gửi đi không bắt đầu bằng xuống dòng', async () => {
+      const store = createTestStore({
+        autoResolvePole: mockPublicQr,
+      })
+      const dispatchSpy = vi.spyOn(store, 'dispatch')
+      const { container } = renderWithProviders(<CitizenReportPage />, { store })
+      await attachPhoto(container)
+      fireEvent.change(screen.getByPlaceholderText(/Họ và tên của bạn/i), { target: { value: 'Nguyễn Văn Dân' } })
+
+      fireEvent.click(screen.getByRole('button', { name: /^Gửi phản ánh$/i }))
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: submitReportRequest.type,
+          payload: expect.objectContaining({ description: '[Người dân phản ánh: Họ tên: Nguyễn Văn Dân]' }),
+        })
+      )
+    })
+
+    it('chặn gửi khi số điện thoại không hợp lệ', async () => {
+      const { container } = renderWithProviders(<CitizenReportPage />, {
         store: createTestStore({
           autoResolvePole: mockPublicQr,
         }),
       })
+      await attachPhoto(container)
 
       const descInput = screen.getByPlaceholderText(/Ví dụ: Đèn bị tắt từ hôm qua/i)
       fireEvent.change(descInput, {
@@ -476,16 +518,16 @@ describe('CitizenReportPage End-to-End Test Suite (TASK-CITIZEN-QR-END-TO-END)',
       ).toBeInTheDocument()
     })
 
-    it('chặn gửi khi mất kết nối mạng và hiển thị cảnh báo offline', () => {
-      Object.defineProperty(navigator, 'onLine', {
-        configurable: true,
-        value: false,
-      })
-
-      renderWithProviders(<CitizenReportPage />, {
+    it('chặn gửi khi mất kết nối mạng và hiển thị cảnh báo offline', async () => {
+      const { container } = renderWithProviders(<CitizenReportPage />, {
         store: createTestStore({
           autoResolvePole: mockPublicQr,
         }),
+      })
+      await attachPhoto(container)
+      Object.defineProperty(navigator, 'onLine', {
+        configurable: true,
+        value: false,
       })
 
       const descInput = screen.getByPlaceholderText(/Ví dụ: Đèn bị tắt từ hôm qua/i)
