@@ -9,7 +9,6 @@ import {
   Layers,
   Flame,
   Trash2,
-  User,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useDispatch, useSelector } from 'react-redux'
@@ -56,6 +55,8 @@ interface AutoDispatchModalProps {
 interface ProposalRow {
   key: string
   proposal: DispatchProposal
+  /** Kỹ sư hệ thống chọn ban đầu, giữ lại để Quản lý quay về sau khi đổi người; null khi không chọn được ai */
+  suggested: { id: string; name: string } | null
 }
 
 type PendingConfirmation =
@@ -186,6 +187,7 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
       if (removed.has(key)) continue
       next.push({
         key,
+        suggested: p.assigned_to ? { id: p.assigned_to, name: p.assigned_to_name || p.assigned_to } : null,
         proposal: { ...p, note: buildDispatchNote(p, faultsById, { cabinetCode, feederCode }), ...editsRef.current[key] },
       })
     }
@@ -234,6 +236,8 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
 
   const busy = submitting || loading || confirmation !== null
   const bulkDisabled = busy || selectedRows.length === 0
+  // Phiếu không có kỹ sư thì không ai nhận được việc, nên phải chọn đủ người mới cho duyệt
+  const unassignedCount = selectedRows.filter((r) => !r.proposal.assigned_to).length
 
   const updateProposals = (keys: string[], patch: ProposalEdit) => {
     if (busy || keys.length === 0) return
@@ -250,9 +254,11 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
     updateProposals(keys, { scheduled_date: ymd, due_date: ymd })
   }
 
-  const updateAssignee = (keys: string[], id: string) => {
+  const updateAssignee = ({ key, suggested }: ProposalRow, id: string) => {
+    if (!id) return
     const engineer = engineers.find((item) => item.user_id === id)
-    updateProposals(keys, { assigned_to: id || null, assigned_to_name: engineer?.full_name || null })
+    const name = engineer?.full_name || (suggested?.id === id ? suggested.name : null)
+    updateProposals([key], { assigned_to: id, assigned_to_name: name })
   }
 
   const toggleRow = (key: string) => {
@@ -281,35 +287,40 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
 
   const dailyLoad = (id: string, date: string) => engineerDailyCounts.get(`${id}_${date}`) ?? 0
 
-  const engineerOptions = (
-    placeholder: string,
-    projectedLoad: (id: string) => number | undefined
-  ): OpsSelectOption[] => [
-    { value: '', label: placeholder, icon: <User className="w-3.5 h-3.5" /> },
-    ...engineers.flatMap(({ user_id, full_name }) => {
-      if (!user_id) return []
-      const load = projectedLoad(user_id)
+  /** Kỹ sư hệ thống đề xuất đứng đầu, rồi đến các kỹ sư khác của xã */
+  const engineerOptions = ({ proposal, suggested }: ProposalRow): OpsSelectOption[] => {
+    const { scheduled_date: date, assigned_to: assignedId } = proposal
+    const people = new Map<string, string>()
+    if (suggested) people.set(suggested.id, suggested.name)
+    for (const { user_id, full_name } of engineers) if (user_id) people.set(user_id, full_name || user_id)
+    if (assignedId && !people.has(assignedId)) people.set(assignedId, proposal.assigned_to_name || assignedId)
+
+    const options = [...people].map(([id, name]): OpsSelectOption => {
+      const load = date ? dailyLoad(id, date) + Number(id !== assignedId) : undefined
       const loadLabel = load === undefined ? undefined
         : `${load} ca đề xuất/ngày${load > DISPATCH_DAILY_QUOTA ? ` · Vượt gợi ý ${DISPATCH_DAILY_QUOTA} ca` : ''}`
-      return [{
-        value: user_id,
-        label: full_name || user_id,
-        nativeLabel: loadLabel ? `${full_name || user_id}, ${loadLabel}` : full_name || user_id,
+      const label = id === suggested?.id ? `Hệ thống đề xuất: ${name}` : name
+      return {
+        value: id,
+        label,
+        nativeLabel: loadLabel ? `${label}, ${loadLabel}` : label,
         subLabel: loadLabel,
-        icon: nameInitials(full_name || user_id),
+        icon: nameInitials(name),
         // Kỹ sư vượt số ca gợi ý thì ảnh đại diện đổi sang màu cảnh báo
         iconClassName: `${load !== undefined && load > DISPATCH_DAILY_QUOTA
           ? 'bg-amber-100 text-amber-700'
           : PHASE_ICON_CLASSES[selectedKind]} rounded-full!`,
-      }]
-    }),
-  ]
+      }
+    })
+    // Chỉ là chữ gợi ý khi chưa có ai: thiếu mục này thì ô chọn sẽ hiện nhầm tên kỹ sư đầu danh sách
+    return assignedId ? options : [{ value: '', label: 'Chọn kỹ sư' }, ...options]
+  }
 
   const selectedKeys = selectedRows.map((row) => row.key)
 
   // Phê duyệt các ca đang chọn (saga chia lô 50 và gửi lần lượt)
   const handleApproveSelected = () => {
-    if (bulkDisabled || !hasCurrentPreview) return
+    if (bulkDisabled || !hasCurrentPreview || unassignedCount > 0) return
     submittedKeysRef.current = selectedKeys
     dispatch(submitAutoDispatchBatchRequest(selectedRows.map((r) => toBatchItem(r.proposal))))
   }
@@ -540,27 +551,13 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {rows.map(({ key, proposal }, index) => {
+                  {rows.map((row, index) => {
+                    const { key, proposal } = row
                     const date = proposal.scheduled_date
                     const assignedId = proposal.assigned_to
                     const recoveredCount = proposal.task_kind === 'repair'
                       ? (proposal.fault_ids || []).filter((id) => faultsById[id]?.recovered_at).length
                       : 0
-                    const getEngineerOptions = () => {
-                      const options = engineerOptions('Chưa gán (mở để nhận sau)', (id) =>
-                        date ? dailyLoad(id, date) + Number(id !== assignedId) : undefined
-                      )
-                      if (assignedId && !options.some((option) => option.value === assignedId)) {
-                        const name = proposal.assigned_to_name || assignedId
-                        options.push({
-                          value: assignedId,
-                          label: name,
-                          icon: nameInitials(name),
-                          iconClassName: `${PHASE_ICON_CLASSES[selectedKind]} rounded-full!`,
-                        })
-                      }
-                      return options
-                    }
 
                     return (
                       <AutoDispatchProposalRow
@@ -574,13 +571,13 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
                         recoveredCount={recoveredCount}
                         dailyLoad={date && assignedId ? dailyLoad(assignedId, date) : 0}
                         minDate={minDate}
-                        getEngineerOptions={getEngineerOptions}
+                        getEngineerOptions={() => engineerOptions(row)}
                         poleCode={code}
                         onToggle={() => toggleRow(key)}
                         onRemove={() => setConfirmation({ action: 'remove', keys: [key] })}
                         onViewFaults={() => setViewingFaultsProposal(proposal)}
                         onDateChange={(date) => updateDate([key], date)}
-                        onAssigneeChange={(id) => updateAssignee([key], id)}
+                        onAssigneeChange={(id) => updateAssignee(row, id)}
                         onUpdate={(patch) => updateProposals([key], patch)}
                       />
                     )
@@ -603,12 +600,18 @@ export const AutoDispatchModal: React.FC<AutoDispatchModalProps> = ({
                 ca công tác
               </span>
             )}
+            {unassignedCount > 0 && (
+              <p role="status" className="mt-0.5 flex items-center gap-1 font-semibold text-amber-700">
+                <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+                {unassignedCount} ca chưa có kỹ sư. Chọn kỹ sư hoặc bỏ chọn ca để phê duyệt.
+              </p>
+            )}
           </div>
 
           <button
             type="button"
             onClick={handleApproveSelected}
-            disabled={bulkDisabled || !hasCurrentPreview}
+            disabled={bulkDisabled || !hasCurrentPreview || unassignedCount > 0}
             className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white shadow-md hover:shadow-lg hover:-translate-y-0.5 transition cursor-pointer active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
           >
             {submitting ? (

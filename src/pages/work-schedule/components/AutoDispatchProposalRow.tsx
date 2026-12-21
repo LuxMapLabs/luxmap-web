@@ -4,7 +4,12 @@ import { DatePicker } from '../../../components/DatePicker'
 import { OpsSelect, type OpsSelectOption } from '../../../components/ops/OpsSelect'
 import type { DispatchProposal } from '../../../types/workorders/orders'
 import { parseDate } from '../../../utils/dateUtils'
-import { DISPATCH_DAILY_QUOTA, DISPATCH_KIND_META, type DispatchTaskKind } from '../../../utils/work-schedule/autoDispatch'
+import {
+  DISPATCH_DAILY_QUOTA,
+  DISPATCH_KIND_META,
+  dispatchUnassignedReasonLabel,
+  type DispatchTaskKind,
+} from '../../../utils/work-schedule/autoDispatch'
 
 export type ProposalEdit = Pick<DispatchProposal, 'scheduled_date' | 'due_date' | 'assigned_to' | 'assigned_to_name' | 'note'>
 
@@ -191,6 +196,12 @@ export function AutoDispatchProposalRow({
                 portal
                 showTriggerBadge={false}
               />
+              {!proposal.assigned_to && (
+                <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-amber-700">
+                  <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+                  {dispatchUnassignedReasonLabel(proposal.unassigned_reason)}
+                </p>
+              )}
               {overQuota && (
                 <p className="mt-1 text-[11px] font-medium text-amber-700">
                   Kỹ sư có {dailyLoad} ca đề xuất trong ngày, vượt mức gợi ý {DISPATCH_DAILY_QUOTA} ca.

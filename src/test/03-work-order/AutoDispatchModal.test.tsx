@@ -35,7 +35,8 @@ const proposal = (i: number, patch: Partial<DispatchProposal> = {}): DispatchPro
   title: `Kiểm tra ca ${i}`,
   scheduled_date: '2099-01-10',
   due_date: '2099-01-10',
-  assigned_to: null,
+  assigned_to: 'USR-1',
+  assigned_to_name: 'Nguyễn Văn Huy',
   fault_ids: [`FAULT-${i}`],
   pole_ids: [],
   segment_id: 'SEG-001',
@@ -262,6 +263,66 @@ describe('AutoDispatchModal — chọn ca và giữ chỉnh sửa', () => {
     expect(workScheduleAPI.createBatchWorkOrders).not.toHaveBeenCalled()
   })
 
+})
+
+describe('AutoDispatchModal — kỹ sư phụ trách', () => {
+  const picker = () => screen.findByRole('combobox', { name: 'Kỹ sư phụ trách' }) as Promise<HTMLSelectElement>
+  const labels = (select: HTMLSelectElement) => [...select.options].map((o) => o.text)
+
+  beforeEach(() => {
+    vi.mocked(workScheduleAPI.getAssignees).mockResolvedValue({
+      items: [
+        { user_id: 'USR-2', full_name: 'Ngô Minh Hoàng' },
+        { user_id: 'USR-1', full_name: 'Nguyễn Văn Huy' },
+      ],
+    })
+    vi.mocked(workScheduleAPI.createBatchWorkOrders).mockResolvedValue({ count: 1 })
+  })
+
+  it('mặc định là kỹ sư hệ thống đề xuất, đổi người rồi quay lại được, không có mục Chưa gán', async () => {
+    vi.mocked(workScheduleAPI.getAutoDispatchPreview).mockResolvedValue(preview([proposal(1)]))
+    renderModal()
+    const select = await picker()
+    expect(select.value).toBe('USR-1')
+    expect(labels(select)).toEqual([
+      'Hệ thống đề xuất: Nguyễn Văn Huy, 1 ca đề xuất/ngày',
+      'Ngô Minh Hoàng, 1 ca đề xuất/ngày',
+    ])
+
+    fireEvent.change(select, { target: { value: 'USR-2' } })
+    expect(select.value).toBe('USR-2')
+    expect(labels(select)[0]).toContain('Hệ thống đề xuất: Nguyễn Văn Huy')
+
+    fireEvent.change(select, { target: { value: 'USR-1' } })
+    fireEvent.click(screen.getByText('Phê duyệt (1 ca)'))
+    await waitFor(() => expect(workScheduleAPI.createBatchWorkOrders).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(workScheduleAPI.createBatchWorkOrders).mock.calls[0][0][0].assigned_to).toBe('USR-1')
+  })
+
+  it('hệ thống không chọn được ai: báo lý do và khoá phê duyệt đến khi chọn kỹ sư', async () => {
+    vi.mocked(workScheduleAPI.getAutoDispatchPreview).mockResolvedValue(
+      preview([proposal(1, { assigned_to: null, assigned_to_name: null, unassigned_reason: 'SEARCH_LIMIT_EXCEEDED' })])
+    )
+    renderModal()
+    const select = await picker()
+    const approve = screen.getByRole('button', { name: 'Phê duyệt (1 ca)' }) as HTMLButtonElement
+    expect(select.selectedOptions[0].text).toBe('Chọn kỹ sư')
+    expect(screen.getByText('Kỹ sư trong xã đã kín lịch')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toContain('1 ca chưa có kỹ sư')
+    expect(approve.disabled).toBe(true)
+
+    // Bỏ chọn ca thì không còn chặn vì thiếu kỹ sư
+    fireEvent.click(screen.getByLabelText('Chọn ca Kiểm tra ca 1'))
+    expect(screen.queryByRole('status')).toBeNull()
+    fireEvent.click(screen.getByLabelText('Chọn ca Kiểm tra ca 1'))
+
+    fireEvent.change(select, { target: { value: 'USR-2' } })
+    expect(labels(select)).not.toContain('Chọn kỹ sư')
+    expect(screen.queryByRole('status')).toBeNull()
+    fireEvent.click(approve)
+    await waitFor(() => expect(workScheduleAPI.createBatchWorkOrders).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(workScheduleAPI.createBatchWorkOrders).mock.calls[0][0][0].assigned_to).toBe('USR-2')
+  })
 })
 
 describe('AutoDispatchModal — lỗi tải đề xuất', () => {

@@ -38,6 +38,15 @@ export const DISPATCH_SKIP_REASON_LABELS: Record<string, string> = {
 export const dispatchSkipReasonLabel = (reason?: string | null): string =>
   (reason && DISPATCH_SKIP_REASON_LABELS[reason]) || reason || 'Không rõ lý do'
 
+/** Lý do hệ thống không chọn được kỹ sư cho một ca (`proposals[].unassigned_reason`) */
+const DISPATCH_UNASSIGNED_REASON_LABELS: Record<string, string> = {
+  NO_ELIGIBLE_ENGINEER: 'Xã này chưa có kỹ sư phù hợp',
+  SEARCH_LIMIT_EXCEEDED: 'Kỹ sư trong xã đã kín lịch',
+}
+
+export const dispatchUnassignedReasonLabel = (reason?: string | null): string =>
+  (reason && DISPATCH_UNASSIGNED_REASON_LABELS[reason]) || 'Hệ thống chưa chọn được kỹ sư cho ca này'
+
 /** Mã hiển thị của một mục bị bỏ qua: cột (ca GPS) hoặc sự cố */
 export const skippedTargetId = (s: DispatchSkipped): string => s.pole_id || s.fault_id || '-'
 
