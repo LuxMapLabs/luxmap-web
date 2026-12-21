@@ -1,25 +1,12 @@
-import React, { useEffect } from 'react'
-import { useDispatch, useSelector } from 'react-redux'
-import type { AppDispatch } from '../../../redux/store'
-import { AlertTriangle, Radio } from 'lucide-react'
+import React from 'react'
+import { Radio } from 'lucide-react'
 import { useElectricalSeries } from '../../../hooks/iot/useElectricalSeries'
 import { formatMetric } from '../../../utils/iot/electricalSeries'
-import {
-  fetchDiagnosticsRequest,
-  selectNodeDiagnostics,
-  type IotMonitorState,
-} from '../../../feature/iot/iotMonitorSlice'
-import { iotAnomalyLabel } from '../../../constants/iot'
-
 /** Số mẫu gần nhất tải để lấy số đo mới nhất. */
 export const SPARKLINE_SAMPLES = 30
 
-/** Chu kỳ gọi lại chẩn đoán khi drawer đang mở (bằng nhịp làm mới màu mạch). */
-export const DIAGNOSTICS_POLL_MS = 5_000
-
 /**
- * Khối tóm tắt số đo điện của mạch trong drawer GIS: node IoT, số điện mới nhất (W / mA / V)
- * và cảnh báo chẩn đoán (chỉ hiển thị số đo/trạng thái).
+ * Khối tóm tắt số đo điện của mạch trong drawer GIS: node IoT và số điện mới nhất (W / mA / V).
  */
 export const FeederElectricalSummary: React.FC<{
   feederId: string
@@ -32,22 +19,6 @@ export const FeederElectricalSummary: React.FC<{
     maxPoints: SPARKLINE_SAMPLES,
     live: Boolean(nodeId),
   })
-  const dispatch = useDispatch<AppDispatch>()
-  const entry = useSelector((s: { iotMonitor: IotMonitorState }) => selectNodeDiagnostics(s, nodeId))
-  // Giữ kết quả cũ trong lúc tải lại để khung cảnh báo không nháy
-  const diagnostics = entry?.data
-
-  useEffect(() => {
-    if (!nodeId) return
-    dispatch(fetchDiagnosticsRequest(nodeId))
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') dispatch(fetchDiagnosticsRequest(nodeId))
-    }, DIAGNOSTICS_POLL_MS)
-    return () => window.clearInterval(timer)
-  }, [nodeId, dispatch])
-
-  const anomalies = diagnostics?.anomalies || []
-
   if (!nodeId && !latest) {
     if (loading) {
       return <p className="mt-1.5 text-[10.5px] text-slate-400">Đang tải số đo…</p>
@@ -85,21 +56,6 @@ export const FeederElectricalSummary: React.FC<{
           <p className="text-[10.5px] text-slate-400 italic">Chưa có mẫu điện.</p>
         )}
       </div>
-      {anomalies.length > 0 && (
-        <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-[10.5px] text-rose-800 dark:text-rose-200 space-y-0.5">
-          <div className="font-bold flex items-center gap-1">
-            <AlertTriangle className="w-3 h-3 shrink-0" />
-            <span>Cảnh báo chẩn đoán</span>
-          </div>
-          <ul className="list-disc list-inside space-y-0.5">
-            {anomalies.map((a, idx) => (
-              <li key={`${a.code}-${idx}`} className="truncate" title={iotAnomalyLabel(a.code)}>
-                {iotAnomalyLabel(a.code)}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </div>
   )
 }
