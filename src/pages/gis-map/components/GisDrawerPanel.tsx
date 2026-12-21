@@ -1,4 +1,3 @@
-import { lampCodeLabel } from '../../../utils/assets/fixtureLabel'
 import { useSegmentPanel } from '../../../hooks/gis-map/useSegmentPanel'
 import React, { useState, useMemo, useEffect, useRef } from 'react'
 import {
@@ -16,13 +15,13 @@ import {
   Moon,
   Clock,
   History,
-  Unplug,
   ChevronRight,
   Pencil,
   PlugZap,
   Upload,
   Loader2,
   ChevronLeft,
+  Lightbulb,
 } from 'lucide-react'
 
 import type { SegmentInfo, PoleFeature } from '../GisMapPage'
@@ -61,21 +60,17 @@ import { RelayPendingNote, RelaySpinner } from './RelayPending'
 import { FeederElectricalSummary } from './FeederElectricalSummary'
 import { segmentDisplayCode } from '../../../utils/gis-map/gisSearchUtils'
 import { poleStatusConfidenceText, poleStatusSourceLabel } from '../../../utils/gis-map/poleStatusSource'
-import { formatDate } from '../../../utils/dateUtils'
 import { isManager } from '../../../utils/roleUtils'
 import {
-  retireFixtureRequest,
   createFixtureRequest,
   updateFixtureRequest,
   updatePoleRequest,
 } from '../../../feature/assets/assetSlice'
 import { AddFixtureModal } from '../../assets/components/fixtures/components/AddFixtureModal'
+import { FixtureSummaryCard } from './FixtureSummaryCard'
+import { FixtureDetailModal } from '../../assets/components/fixtures/components/FixtureDetailModal'
 import { EditPoleModal } from '../../assets/components/poles/components/EditPoleModal'
 import { poleUpdateRequest } from '../../../utils/assets/poleUpdateRequest'
-import {
-  RetireFixtureModal,
-  type RetirableFixture,
-} from '../../assets/components/fixtures/components/RetireFixtureModal'
 import { useAuthImage } from '../../../hooks/useAuthImage'
 import { POLE_LAMP_UI, feederHealthUi, feederLampLabel, poleFeatureLampState, poleLampState } from '../../../utils/gis-map/poleLampState'
 import {
@@ -245,10 +240,10 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
   const canControlLighting = useSelector((state: RootState) => isManager(state.auth.user?.role))
   // Dời cột (EditPoleLocation), tháo bóng và sửa hình tuyến (ManageAssets): trên web chỉ Quản lý có các quyền này
   const canEditAssets = canControlLighting
-  const [retiringFixture, setRetiringFixture] = useState<RetirableFixture | null>(null)
   // Sửa thông tin cột / gắn bộ đèn: cùng form với tab Quản lý tài sản, dữ liệu lấy từ danh sách tài sản đã tải
   const [isEditingPole, setIsEditingPole] = useState(false)
   const [isAddingFixture, setIsAddingFixture] = useState(false)
+  const [viewingFixtureId, setViewingFixtureId] = useState<string | null>(null)
   const [editingFixtureId, setEditingFixtureId] = useState<string | null>(null)
   const poleItem = poleId ? (assetPoles ?? []).find((p) => p.pole_id === poleId) ?? null : null
 
@@ -395,6 +390,8 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
       : []
     : []
   const poleLabel = selectedPole?.properties?.external_ref || poleItem?.external_ref || ''
+  // Popup chi tiết bộ đèn (chỉ xem), dùng chung với trang Quản lý tài sản
+  const viewingFixture = viewingFixtureId ? poleFixtures.find((f) => f.fixture_id === viewingFixtureId) : undefined
   // Sửa bộ đèn: cùng form gắn, điền sẵn từ chi tiết cột
   const editingFixture = editingFixtureId ? poleFixtures.find((f) => f.fixture_id === editingFixtureId) : undefined
   const editFixtureTarget =
@@ -931,11 +928,25 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                             <Info className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                             <span>Thông số kỹ thuật</span>
                           </span>
-                          {physOwned && (
-                            <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold border bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800">
-                              {formatPoleOwnership(true)}
-                            </span>
+                          <div className="flex items-center gap-1.5">
+                            {physOwned && (
+                              <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold border bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800">
+                                {formatPoleOwnership(true)}
+                              </span>
+                            )}
+                          {canEditAssets && (
+                          <button
+                            type="button"
+                            onClick={() => setIsEditingPole(true)}
+                            disabled={!poleItem}
+                            title={poleItem ? 'Sửa mã, tuyến, mạch, ghi chú và vị trí GPS của cột' : 'Đang tải danh sách cột…'}
+                            className="shrink-0 flex items-center gap-1 px-2 py-1 rounded-md border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-semibold text-[11px] hover:bg-blue-100 dark:hover:bg-blue-900/50 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            Sửa cột
+                          </button>
                           )}
+                          </div>
                         </div>
 
                         {/* Nhóm 1: Định danh & định vị */}
@@ -988,11 +999,11 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                           )}
                         </div>
 
-                        {/* Nhóm 2: Bộ đèn & bảo hành */}
+                        {/* Nhóm 2: Đèn — chỉ loại đèn và nguồn cấp; thông số riêng của bộ đèn nằm ở thẻ bên dưới */}
                         <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/60 grid grid-cols-2 gap-x-4 gap-y-2 text-[11.5px] text-slate-600 dark:text-slate-400">
                           <div className="min-w-0">
                             <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
-                              Bộ đèn
+                              Loại đèn
                             </span>
                             <strong className="mt-0.5 block font-semibold text-slate-900 dark:text-white leading-snug">
                               {fixtureTypeLabel(poleDetail?.fixture?.fixture_type || selectedPole.properties.fixture_type)}
@@ -1009,38 +1020,6 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                               {selectedPole.properties.power_source === 'grid' ? 'Điện lưới' : '-'}
                             </strong>
                           </div>
-
-                          <div className="min-w-0">
-                            <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
-                              Lắp đặt
-                            </span>
-                            <span className="mt-0.5 block font-medium text-slate-800 dark:text-slate-200 tabular-nums">
-                              {formatDate(poleDetail?.fixture?.install_date || selectedPole.properties.install_date) || '—'}
-                            </span>
-                          </div>
-
-                          <div className="min-w-0">
-                            <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
-                              Hạn bảo hành
-                            </span>
-                            <span className="mt-0.5 block font-medium text-slate-800 dark:text-slate-200 tabular-nums">
-                              {formatDate(poleDetail?.fixture?.warranty_expiry || selectedPole.properties.warranty_expiry) || '—'}
-                            </span>
-                          </div>
-
-                          {showLifetime && lifetimeFixture && (
-                            <div className="col-span-2 min-w-0">
-                              <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-                                Tuổi thọ
-                              </span>
-                              <FixtureLifetime
-                                variant="compact"
-                                ratedHours={lifetimeFixture.rated_lifetime_hours}
-                                onHours={lifetimeFixture.total_on_hours}
-                                remainingHours={lifetimeFixture.remaining_lifetime_hours}
-                              />
-                            </div>
-                          )}
                         </div>
 
                         {/* Nhóm 3: Kết cấu thân trụ */}
@@ -1096,24 +1075,26 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                     )
                   })()}
 
-                  {/* Thao tác trên cột (Quản lý): sửa cột (cả vị trí GPS, trong form), gắn / tháo từng bộ đèn */}
-                  {canEditAssets && (
+                  {/* Bộ đèn đang dùng: ai cũng xem được; Quản lý thêm nút sửa / gắn */}
+                  {(canEditAssets || poleFixtures.length > 0) && (
                     <div className="bg-white dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700/60 shadow-2xs space-y-2">
                       <div className="font-bold text-slate-800 dark:text-slate-200 text-xs border-b border-slate-200/80 dark:border-slate-700/60 pb-1 flex items-center justify-between gap-2">
                         <span className="flex items-center gap-1.5">
-                          <Wrench className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                          <span>Thao tác</span>
+                          <Lightbulb className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                          <span>Bộ đèn</span>
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => setIsEditingPole(true)}
-                          disabled={!poleItem}
-                          title={poleItem ? 'Sửa mã, tuyến, mạch, ghi chú và vị trí GPS của cột' : 'Đang tải danh sách cột…'}
-                          className="shrink-0 flex items-center gap-1 px-2 py-1 rounded-md border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-semibold text-[11px] hover:bg-blue-100 dark:hover:bg-blue-900/50 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          <Pencil className="w-3 h-3" />
-                          Sửa cột
-                        </button>
+                        {canEditAssets && poleFixtures.length === 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingFixtureId(poleFixtures[0].fixture_id)}
+                            disabled={!poleFixtures[0].fixture_id || !poleItem}
+                            title="Sửa thông tin nhập sai của bộ đèn"
+                            className="shrink-0 flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-semibold text-[11px] hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            Sửa
+                          </button>
+                        )}
                       </div>
 
                       <div className="space-y-1.5">
@@ -1121,62 +1102,43 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
                           poleFixtures.map((fixture, idx) => (
                             <div
                               key={fixture.fixture_id || idx}
-                              className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-100 dark:border-slate-800 text-[11px]"
+                              className="text-[11px] space-y-1.5"
                             >
-                              <span className="text-slate-700 dark:text-slate-300">
-                                <span className="font-mono font-bold text-slate-900 dark:text-white">
-                                  {lampCodeLabel(fixture.lamp_code)}
-                                </span>
-                                {typeof fixture.lamp_watt === 'number' &&
-                                  ` · ${fixture.lamp_watt} W (${fixture.lamp_count || 1} bóng)`}
-                                {fixture.install_date && ` · lắp ${formatDate(fixture.install_date)}`}
-                                {(fixture.manufacturer || fixture.lamp_model) && (
-                                  <span className="block text-slate-500 dark:text-slate-400">
-                                    {[fixture.manufacturer, fixture.lamp_model].filter(Boolean).join(' ')}
-                                  </span>
-                                )}
-                                {fixture.note && (
-                                  <span className="block italic text-slate-500 dark:text-slate-400">
-                                    Ghi chú: {fixture.note}
-                                  </span>
-                                )}
-                              </span>
-                              <span className="shrink-0 flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => setEditingFixtureId(fixture.fixture_id)}
-                                disabled={!fixture.fixture_id || !poleItem}
-                                title="Sửa thông tin nhập sai của bộ đèn"
-                                className="flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                              >
-                                <Pencil className="w-3 h-3" />
-                                Sửa
-                              </button>
-                              <details className="relative">
-                                <summary aria-label="Thao tác khác với bộ đèn" className="cursor-pointer list-none px-2 py-1 rounded border border-slate-200 dark:border-slate-700">⋯</summary>
-                                <div className="absolute right-0 top-full z-10 p-1 bg-white dark:bg-slate-900 rounded-lg shadow-lg whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setRetiringFixture({
-                                    fixture_id: fixture.fixture_id,
-                                    pole_id: poleId,
-                                    pole_external_ref: poleLabel,
-                                    install_date: fixture.install_date ?? null,
-                                    lamp_code: fixture.lamp_code ?? null,
-                                    lamp_watt: fixture.lamp_watt,
-                                    lamp_count: fixture.lamp_count,
-                                  })
-                                }
-                                disabled={!fixture.fixture_id}
-                                className="flex items-center gap-1 px-2 py-1 rounded-md border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/50 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                              >
-                                <Unplug className="w-3 h-3" />
-                                Tháo bộ đèn
-                              </button>
+                              {canEditAssets && poleFixtures.length > 1 && (
+                                <div className="flex justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingFixtureId(fixture.fixture_id)}
+                                    disabled={!fixture.fixture_id || !poleItem}
+                                    title="Sửa thông tin nhập sai của bộ đèn"
+                                    className="shrink-0 flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-semibold text-[11px] hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                    Sửa
+                                  </button>
                                 </div>
-                              </details>
-                              </span>
+                              )}
+
+                              <FixtureSummaryCard
+                                fixture={fixture}
+                                showWatt={poleFixtures.length > 1}
+                                disabled={!fixture.fixture_id}
+                                onOpen={() => setViewingFixtureId(fixture.fixture_id)}
+                              />
+
+                              {idx === 0 && showLifetime && lifetimeFixture && (
+                                <div>
+                                  <span className="block text-[10.5px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                                    Tuổi thọ
+                                  </span>
+                                  <FixtureLifetime
+                                    variant="compact"
+                                    ratedHours={lifetimeFixture.rated_lifetime_hours}
+                                    onHours={lifetimeFixture.total_on_hours}
+                                    remainingHours={lifetimeFixture.remaining_lifetime_hours}
+                                  />
+                                </div>
+                              )}
                             </div>
                           ))
                         ) : (
@@ -1967,12 +1929,33 @@ export const GisDrawerPanel: React.FC<GisDrawerPanelProps> = ({
         />
       )}
 
-      {/* Tháo bộ đèn: cùng form với tab Quản lý tài sản; xong thì tải lại chi tiết cột và lớp bản đồ */}
-      <RetireFixtureModal
-        isOpen={retiringFixture !== null}
-        onClose={() => setRetiringFixture(null)}
-        fixture={retiringFixture}
-        onConfirm={(fixtureId, req) => dispatch(retireFixtureRequest({ fixtureId, data: req, poleId }))}
+      <FixtureDetailModal
+        isOpen={!!viewingFixture}
+        fixture={
+          viewingFixture
+            ? {
+                ...viewingFixture,
+                install_date: viewingFixture.install_date ?? null,
+                fixture_type: viewingFixture.fixture_type ?? 'led_road_lamp',
+                power_source: viewingFixture.power_source ?? 'grid',
+                // Popup hiện '-' khi bằng 0
+                lamp_watt: viewingFixture.lamp_watt ?? 0,
+                lamp_count: viewingFixture.lamp_count ?? 0,
+                pole_id: poleId,
+                pole_external_ref: poleLabel,
+                removed_date: null,
+              }
+            : null
+        }
+        onClose={() => setViewingFixtureId(null)}
+        onEdit={
+          canEditAssets && poleItem && viewingFixture
+            ? () => {
+                setEditingFixtureId(viewingFixture.fixture_id)
+                setViewingFixtureId(null)
+              }
+            : undefined
+        }
       />
 
       {/* Gắn bộ đèn / sửa thông tin cột: xong thì tải lại chi tiết cột và lớp bản đồ */}
