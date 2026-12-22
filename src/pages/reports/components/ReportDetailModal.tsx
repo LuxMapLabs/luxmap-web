@@ -53,7 +53,8 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
     }
   }
   const handlePrint = () => runWhenImagesReady('print', () => window.print())
-  const handleExportPdf = () => runWhenImagesReady('pdf', (paper) => exportReportToPdf(report, paper, superiorApproverName))
+  // Không chụp khung biên bản: class Tailwind v4 cho màu oklch mà html2canvas không đọc được, nên dựng lại bằng mẫu HTML màu hex
+  const handleExportPdf = () => runWhenImagesReady('pdf', () => exportReportToPdf(report, null, superiorApproverName))
   const isActionDisabled = busyAction !== null || detailStatus !== 'idle'
 
   const reportYear = extractReportYear(report.verifiedDate || report.completedDate)
